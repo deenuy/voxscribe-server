@@ -17,10 +17,12 @@ Three parts, all used by the voice host's reply stage:
                     interruption the detector holds off for BARGE_IN_DEBOUNCE_MS.
   is_self_echo      the check on the turn after an interruption: words that mostly repeat what
                     the assistant was saying are the assistant heard back, not the person.
-  HeardReply        wraps the talker, the gate, the speaker and the sentence source for one
-                    reply, and records which clauses were released for speech (full text) and
-                    which finished playing (heard text). After an interruption the stored turn
-                    and the next turn's history carry only the heard text.
+  HeardReply        wraps the gate, the speaker and the sentence source for one reply, and
+                    records which clauses were released for speech (full text) and which
+                    finished playing (heard text). The reply stage hands the speaker each clause
+                    with its words (SpokenClause), so the record is kept per clause, whatever
+                    number of chunks its audio arrives in. After an interruption the stored
+                    turn and the next turn's history carry only the heard text.
   interruption_note the line added to the next turn's system prompt, so the reply model answers
                     the interjection and does not say again what was already heard.
 
@@ -205,19 +207,16 @@ class Interruption:
 class HeardReply:
     """One reply's record of what was released for speech and what finished playing.
 
-    `scripted` are the stream's cue and lead-in: spoken first, through Talker.fixed, and not
-    part of the reply text (the reply stage does not record them either).
+    The stream's cue and lead-in arrive marked scripted: they are spoken and are not part of
+    the reply text (the reply stage does not record them either).
 
-    `on_speaking` is called each time a reply clause is handed to the speaker, with the reply
-    text handed over so far: the host tells the app the reply is being spoken, and with which
-    words. Every clause in it has passed the gate, or is the gate's own phrase.
+    `on_speaking` is called each time a reply clause's first audio is handed to the speaker,
+    with the reply text handed over so far: the host tells the app the reply is being spoken,
+    and with which words. Every clause in it has passed the gate, or is the gate's own phrase.
     """
 
-    def __init__(self, clock, *, scripted: Sequence[str | None] = (),
-                 on_speaking: Callable[[str], None] | None = None) -> None:
+    def __init__(self, clock, *, on_speaking: Callable[[str], None] | None = None) -> None:
         self._clock = clock
-        self._scripted = [s for s in scripted if s]
-        self._pending: tuple[object, str | None] | None = None
         self._on_speaking = on_speaking
         self.released: list[str] = []
         self.speaking_clauses: list[str] = []
@@ -239,9 +238,6 @@ class HeardReply:
         return Interruption(played_text=self.played_text, full_text=self.full_text)
 
     # ---------------------------------------------------------------- wrappers
-
-    def talker(self, inner) -> _HeardTalker:
-        return _HeardTalker(inner, self)
 
     def gate(self, inner) -> _HeardGate:
         return _HeardGate(inner, self)
@@ -282,29 +278,16 @@ class HeardReply:
 
     # ---------------------------------------------------------------- bookkeeping
 
-    def _release(self, clause: str | None) -> None:
-        # At hand-off to the talker, so a clause cut off during synthesis is in the full text.
-        if clause is not None:
-            self.released.append(clause)
-
-    def _synthesised(self, pcm, clause: str | None) -> None:
-        self._pending = (pcm, clause)
-
-    def _claim(self, pcm) -> str | None:
-        """The clause this audio speaks, if it is the audio the talker just produced."""
-        pending, self._pending = self._pending, None
-        if pending is not None and pending[0] is pcm:
-            return pending[1]
-        return None
-
-    def _is_scripted(self, phrase: str) -> bool:
-        if self._scripted and phrase == self._scripted[0]:
-            self._scripted.pop(0)
-            return True
-        return False
+    def _release(self, clause: str) -> None:
+        # At hand-off, before any audio exists, so a clause cut off during synthesis is in the
+        # full text.
+        self.released.append(clause)
 
     def _speaking(self, clause: str) -> None:
-        # At hand-off to the speaker. A listener that fails must not cost the clause its audio.
+        # As the clause's first audio reaches the speaker. A listener that fails must not cost
+        # the clause its audio.
+        if self.first_audio_ms is None:
+            self.first_audio_ms = self._clock.mono_ms()
         self.speaking_clauses.append(clause)
         if self._on_speaking is None:
             return
@@ -315,31 +298,6 @@ class HeardReply:
 
     def _played(self, clause: str) -> None:
         self.played_clauses.append(clause)
-
-
-class _HeardTalker:
-    def __init__(self, inner, heard: HeardReply) -> None:
-        self._inner, self._heard = inner, heard
-
-    @property
-    def sample_rate(self) -> int:
-        return self._inner.sample_rate
-
-    async def synthesize(self, text: str):
-        self._heard._release(text)
-        pcm = await self._inner.synthesize(text)
-        self._heard._synthesised(pcm, text)
-        return pcm
-
-    async def fixed(self, phrase: str):
-        clause = None if self._heard._is_scripted(phrase) else phrase
-        self._heard._release(clause)
-        pcm = await self._inner.fixed(phrase)
-        self._heard._synthesised(pcm, clause)
-        return pcm
-
-    async def warm(self) -> None:
-        await self._inner.warm()
 
 
 class _HeardGate:
@@ -368,10 +326,9 @@ class _HeardGate:
 
 
 class _HeardAudioOut:
-    """The speaker, with each reply clause marked heard once its audio has played to the end.
-
-    With an adapter that reports playback (`reports_played`), that is when the engine has
-    written the last sample; otherwise it is when play() returns.
+    """The speaker, with each reply clause marked heard once its audio has played to the end:
+    the speaker's `on_played`, which a device runs when it has written the clause's last sample.
+    A clause cut short, or one that produced no audio, is released and never heard.
     """
 
     def __init__(self, inner, heard: HeardReply) -> None:
@@ -382,19 +339,29 @@ class _HeardAudioOut:
         return getattr(self._inner, "available", True)
 
     async def play(self, pcm_float32_mono, sample_rate: int) -> None:
-        clause = self._heard._claim(pcm_float32_mono)
-        if clause is None:
-            await self._inner.play(pcm_float32_mono, sample_rate)
+        await self._inner.play(pcm_float32_mono, sample_rate)
+
+    async def play_clause(self, clause, *, on_played=None) -> None:
+        if clause.scripted:
+            await self._inner.play_clause(clause, on_played=on_played)
             return
-        self._heard._speaking(clause)
-        done: Callable[[], None] = lambda: self._heard._played(clause)  # noqa: E731
-        if getattr(self._inner, "reports_played", False):
-            await self._inner.play(pcm_float32_mono, sample_rate, on_played=done)
-        else:
-            await self._inner.play(pcm_float32_mono, sample_rate)
-            done()
-        if self._heard.first_audio_ms is None:
-            self._heard.first_audio_ms = self._heard._clock.mono_ms()
+        heard, text = self._heard, clause.text
+        heard._release(text)
+
+        async def audio():
+            announced = False
+            async for chunk in clause.audio:
+                if not announced:
+                    announced = True
+                    heard._speaking(text)
+                yield chunk
+
+        def played() -> None:
+            heard._played(text)
+            if on_played is not None:
+                on_played()
+
+        await self._inner.play_clause(replace(clause, audio=audio()), on_played=played)
 
     async def play_file(self, path: str) -> None:
         await self._inner.play_file(path)

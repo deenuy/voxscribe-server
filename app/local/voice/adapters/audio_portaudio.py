@@ -8,7 +8,8 @@ loop's fallback) and `PortAudioOut` is unavailable: replies are not synthesised,
 
 Barge-in (T13): `PortAudioIn.echo_cancelled` tells the host whether capture is cleaned against
 playback, which is what lets it read capture energy during a reply as the user's voice, and
-`PortAudioOut.play(..., on_played=)` reports when a sentence has been played to its end.
+`PortAudioOut.play_clause(..., on_played=)` reports when a clause has been played to its end.
+A clause arrives in chunks (the streamed speech ports, CA03) and is one playback throughout.
 """
 from __future__ import annotations
 
@@ -133,8 +134,6 @@ class PortAudioIn:
 
 
 class PortAudioOut:
-    reports_played = True      # play() takes on_played (see voice/barge_in.py)
-
     def __init__(self, engine=None) -> None:
         self._engine = engine
         self.available = engine is not None
@@ -146,6 +145,41 @@ class PortAudioOut:
         if sample_rate != self._engine.playback_rate:
             raise ValueError(f"playback runs at {self._engine.playback_rate} Hz, got {sample_rate}")
         await self._engine.play(pcm_float32_mono, block=True, on_played=on_played)
+
+    async def play_clause(self, clause, *, on_played=None) -> None:
+        """Queue one clause chunk by chunk as its audio arrives; returns once the last is queued.
+
+        Each chunk is queued the moment it exists. From the first chunk to the end of the
+        clause's audio the engine counts as playing, so a late chunk is a silence inside the
+        clause and not a second playback. on_played rides behind the last chunk and runs when
+        the engine has written it. Once playback is cancelled no further chunk of this clause
+        is queued and on_played never runs: the clause was not heard.
+        """
+        engine = self._engine
+        if engine is None:
+            return
+        if clause.sample_rate != engine.playback_rate:
+            raise ValueError(f"playback runs at {engine.playback_rate} Hz, "
+                             f"got {clause.sample_rate}")
+        generation = engine.cancel_generation
+        started = False
+        try:
+            async for chunk in clause.audio:
+                if engine.cancel_generation != generation:
+                    return                      # cut short: the rest is never played
+                if not getattr(chunk, "size", len(chunk)):
+                    continue
+                await engine.play(chunk, block=True)
+                if not started:
+                    started = True
+                    engine.clause_started()
+            if started and on_played is not None and engine.cancel_generation == generation:
+                # An empty chunk carries the callback: the engine reaches it only after every
+                # sample before it has been written, and drops it if playback is cancelled.
+                await engine.play(_END_OF_CLAUSE, block=True, on_played=on_played)
+        finally:
+            if started:
+                engine.clause_ended()
 
     async def play_file(self, path: str) -> None:
         # The cue plays through afplay, outside the engine's playback queue, so the echo guard
@@ -171,6 +205,9 @@ class PortAudioOut:
         if self._engine is None:
             return np.zeros(0, dtype=np.float32)
         return np.asarray(self._engine.playback_ref(), dtype=np.float32)
+
+
+_END_OF_CLAUSE = np.zeros(0, dtype=np.float32)
 
 
 def _offer(q: asyncio.Queue, chunk) -> None:

@@ -64,7 +64,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 
 import numpy as np
@@ -538,52 +538,64 @@ class StreamClock:
 
 
 class _ClauseTalker:
-    """Talker wrapper that logs a warning when synthesis of clause N+1 is not ready
+    """Talker wrapper that logs a warning when the first audio of clause N+1 is not ready
     before clause N's expected playback end (a perceptible gap between clauses).
 
-    The gap estimate is conservative: it compares synthesis duration against the
-    PCM length of the previous clause, treating play() as non-blocking (queued)
-    which is the AudioOut contract.
+    The gap estimate is conservative: it compares the moment the next clause's first chunk
+    exists against the moment the previous clause's first chunk existed plus the length of
+    that clause's audio, treating a chunk as playing from the moment it is queued, which is
+    the AudioOut contract.
     """
 
     def __init__(self, inner: Talker, clock: StreamClock) -> None:
         self._inner = inner
         self._clock = clock
         self._prev_pcm_duration_ms: int = 0
-        self._prev_synth_done_ms: int | None = None
+        self._prev_first_audio_ms: int | None = None
         self._clause_index: int = 0
 
     @property
     def sample_rate(self) -> int:
         return self._inner.sample_rate
 
-    async def synthesize(self, text: str) -> np.ndarray:
+    async def stream(self, text: str):
         self._clause_index += 1
+        index = self._clause_index
         t_start = self._clock.mono_ms()
-        pcm = await self._inner.synthesize(text)
-        t_done = self._clock.mono_ms()
-        synth_ms = t_done - t_start
+        first_ms: int | None = None
+        samples = 0
+        source = self._inner.stream(text)
+        try:
+            async for chunk in source:
+                size = getattr(chunk, "size", len(chunk))
+                if size and first_ms is None:
+                    first_ms = self._clock.mono_ms()
+                    # Gap = how much later this clause's audio is than the end of the last one.
+                    if self._prev_first_audio_ms is not None and index > 1:
+                        expected_prev_end = self._prev_first_audio_ms + self._prev_pcm_duration_ms
+                        gap_ms = max(0, first_ms - expected_prev_end)
+                        if gap_ms > 0:
+                            log_tts.warning(
+                                "tts: gap before clause %d dur_ms=%d synth_ms=%d (max=%d ms)",
+                                index, gap_ms, first_ms - t_start, _CLAUSE_GAP_MAX_MS,
+                            )
+                samples += size
+                yield chunk
+        finally:
+            # Record timing for the next clause's gap check, also for a clause cut short.
+            if first_ms is not None:
+                self._prev_first_audio_ms = first_ms
+                self._prev_pcm_duration_ms = int(samples * 1000 / self._inner.sample_rate)
+            aclose = getattr(source, "aclose", None)
+            if aclose is not None:
+                await aclose()
 
-        # Gap = how much longer synthesis took than the previous clause's playback.
-        if self._prev_synth_done_ms is not None and self._clause_index > 1:
-            expected_prev_end = self._prev_synth_done_ms + self._prev_pcm_duration_ms
-            gap_ms = max(0, t_done - expected_prev_end)
-            if gap_ms > 0:
-                log_tts.warning(
-                    "tts: gap before clause %d dur_ms=%d synth_ms=%d (max=%d ms)",
-                    self._clause_index, gap_ms, synth_ms, _CLAUSE_GAP_MAX_MS,
-                )
-
-        # Record timing for the next clause's gap check.
-        pcm_len = getattr(pcm, "size", len(pcm))
-        if pcm_len > 0:
-            self._prev_pcm_duration_ms = int(pcm_len * 1000 / self._inner.sample_rate)
-        self._prev_synth_done_ms = t_done
-        return pcm
+    async def synthesize(self, text: str) -> np.ndarray:
+        return await self._inner.synthesize(text)
 
     async def fixed(self, phrase: str) -> np.ndarray:
         # Fixed phrases (cues, refusals) are not clauses; reset gap tracking.
-        self._prev_synth_done_ms = None
+        self._prev_first_audio_ms = None
         self._clause_index = 0
         return await self._inner.fixed(phrase)
 
@@ -594,7 +606,8 @@ class _ClauseTalker:
 class _FirstAudio:
     """The reply's speaker, marking when the reply's first audio is queued. Its lock lets a late
     thinking line be queued ahead of the reply's first clause, so one follows the other with no
-    gap and no overlap (PL67)."""
+    gap and no overlap (PL67). A clause counts as started when its first chunk exists, not when
+    its synthesis begins: until then a thinking line may still be due."""
 
     def __init__(self, inner) -> None:
         self._inner = inner
@@ -610,6 +623,17 @@ class _FirstAudio:
             self.started.set()
             await self._inner.play(pcm_float32_mono, sample_rate)
 
+    async def play_clause(self, clause, *, on_played=None) -> None:
+        audio = clause.audio.__aiter__()
+        try:
+            first = await audio.__anext__()
+        except StopAsyncIteration:
+            return                               # no audio was made: nothing started
+        async with self.lock:
+            self.started.set()
+            await self._inner.play_clause(replace(clause, audio=_then(first, audio)),
+                                          on_played=on_played)
+
     async def play_file(self, path: str) -> None:
         await self._inner.play_file(path)
 
@@ -622,6 +646,13 @@ class _FirstAudio:
 
     def playback_ref(self) -> np.ndarray:
         return self._inner.playback_ref()
+
+
+async def _then(first, rest):
+    """`first`, then everything `rest` still has."""
+    yield first
+    async for chunk in rest:
+        yield chunk
 
 
 async def _only(sentence: str):
@@ -2218,15 +2249,15 @@ class VoiceHost:
                                              "phase": "speaking", "userText": text,
                                              "text": spoken})
 
-            heard = HeardReply(p.clock, scripted=(clause_stream.cue, clause_stream.lead_in),
-                               on_speaking=speaking)
+            heard = HeardReply(p.clock, on_speaking=speaking)
             sentences = heard.sentences(clause_stream.sentences)
             clause_stream.sentences = sentences
-            heard_out = heard.audio_out(p.audio_out)
-            speaker = _FirstAudio(heard_out) if heard_out is not None else None
+            # The record is outermost: a clause is released the moment the stage hands it
+            # over, and announced when its first audio is pulled towards the speaker.
+            speaker = _FirstAudio(p.audio_out) if p.audio_out is not None else None
             speak = asyncio.create_task(speak_reply(
-                clause_stream, gate=heard.gate(turn_gate), talker=heard.talker(clause_talker),
-                audio_out=speaker, clock=p.clock, user_text=text,
+                clause_stream, gate=heard.gate(turn_gate), talker=clause_talker,
+                audio_out=heard.audio_out(speaker), clock=p.clock, user_text=text,
                 # G7 reads this turn's receipts, not the session's tool rows (PL43).
                 session_tools=turn_gate.tools(
                     lambda: p.store.turn_receipts(session_id, turn.turn_id))),

@@ -441,6 +441,8 @@ class AudioEngine:
         self._playback_task: asyncio.Task | None = None
         self._writing = False                    # a dequeued chunk is being written
         self._cancel_gen = 0                     # bumped by cancel_playback()
+        self._clauses_open = 0                   # clauses whose audio is still arriving
+        self._clause_gen = 0                     # the cancel generation they were opened in
         self._started = False
         self._capture_cb = None                  # set by start(), reused by reopen_stream()
         self._reopen_lock = asyncio.Lock()
@@ -508,8 +510,28 @@ class AudioEngine:
 
     @property
     def is_playing(self) -> bool:
-        """True while the playback queue has samples or a chunk is being written."""
-        return self._writing or not self._playback_q.empty()
+        """True while the playback queue has samples, a chunk is being written, or a clause
+        that has started playing still has audio to come (clause_started)."""
+        return (self._writing or not self._playback_q.empty()
+                or (self._clauses_open > 0 and self._clause_gen == self._cancel_gen))
+
+    @property
+    def cancel_generation(self) -> int:
+        """Changes each time playback is cancelled. A caller that feeds one clause in chunks
+        reads it before the first chunk and stops feeding when it has changed."""
+        return self._cancel_gen
+
+    def clause_started(self) -> None:
+        """The first chunk of a streamed clause has been queued. Until clause_ended(), a gap
+        between its chunks is silence inside one playback, not the end of it: is_playing stays
+        true, so the interruption detector does not take the next chunk for a new playback and
+        measure its echo again. cancel_playback() ends the hold at once."""
+        self._clauses_open += 1
+        self._clause_gen = self._cancel_gen
+
+    def clause_ended(self) -> None:
+        """No more audio is coming for a clause passed to clause_started()."""
+        self._clauses_open = max(0, self._clauses_open - 1)
 
     def cancel_playback(self) -> None:
         """Discard all queued playback and stop the chunk being written at its next slice.
@@ -722,6 +744,8 @@ class AudioEngine:
 
     async def _write_chunk(self, chunk, slice_samples: int) -> bool:
         """Write one chunk slice by slice. True when all of it was written."""
+        if chunk.size == 0:
+            return True      # an end-of-clause marker: nothing to write, only its callback
         gen = self._cancel_gen
         self._playback_ref.push(chunk.tolist())
         # Before the first write, not after: write() blocks until the audio is nearly played,
