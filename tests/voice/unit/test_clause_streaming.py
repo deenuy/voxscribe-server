@@ -12,6 +12,7 @@ from collections.abc import AsyncIterator
 
 import numpy as np
 import pytest
+from voxscribe.session.clause_audio import play_chunks, whole_clause
 from voxscribe.session.ports import (
     GATE_PASS,
     GateDecision,
@@ -110,6 +111,9 @@ class _FakeTalker:
         self.synthesized: list[str] = []
         self.fixed_phrases: list[str] = []
 
+    def stream(self, text: str):
+        return whole_clause(self.synthesize, text)
+
     async def synthesize(self, text: str) -> np.ndarray:
         self.synthesized.append(text)
         return _pcm(text)
@@ -131,6 +135,9 @@ class _FakeAudioOut:
 
     async def play(self, pcm_float32_mono, sample_rate: int) -> None:
         self.played.append(len(pcm_float32_mono))
+
+    async def play_clause(self, clause, *, on_played=None) -> None:
+        await play_chunks(self.play, clause, on_played)
 
     async def play_file(self, path: str) -> None:
         pass
@@ -223,6 +230,9 @@ async def test_pipeline_timing():
             self.synthesized: list[str] = []
             self.fixed_phrases: list[str] = []
 
+        def stream(self, text: str):
+            return whole_clause(self.synthesize, text)
+
         async def synthesize(self, text: str) -> np.ndarray:
             # Yield so other tasks can run, simulating async synthesis work.
             await asyncio.sleep(0)
@@ -249,6 +259,9 @@ async def test_pipeline_timing():
             pcm_label = f"pcm_len={len(pcm)}"
             events.append(f"play:{pcm_label}")
             self.played.append(len(pcm))
+
+        async def play_clause(self, clause, *, on_played=None) -> None:
+            await play_chunks(self.play, clause, on_played)
 
         async def play_file(self, path: str) -> None:
             pass

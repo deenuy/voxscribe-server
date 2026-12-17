@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import numpy as np
+from voxscribe.session.clause_audio import whole_clause
 
 from app.local import tts_engine
 
@@ -27,6 +28,12 @@ class KokoroTalker:
         # the original spelling.
         self._get_voice_speed = get_voice_speed or (lambda: ("", 1.0))
         self._pronounce = pronounce or (lambda text: text)
+
+    def stream(self, text: str):
+        # One chunk per clause. Kokoro's own streaming call splits only past 510 phonemes, far
+        # more than a clause holds, so it would yield the same single chunk without this
+        # module's lock, timeout and fallback.
+        return whole_clause(self.synthesize, text)
 
     async def synthesize(self, text: str) -> np.ndarray:
         voice, speed = self._get_voice_speed()

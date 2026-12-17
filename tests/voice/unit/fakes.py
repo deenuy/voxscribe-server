@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Sequence
 
 import numpy as np
+from voxscribe.session.clause_audio import play_chunks, whole_clause
 from voxscribe.session.ports import (
     GATE_PASS,
     GateDecision,
@@ -97,6 +98,9 @@ class FakeAudioOut:
         assert sample_rate == TALKER_RATE
         self.played.append(len(pcm_float32_mono))
 
+    async def play_clause(self, clause, *, on_played=None) -> None:
+        await play_chunks(self.play, clause, on_played)
+
     async def play_file(self, path: str) -> None:
         self.files.append(path)
 
@@ -167,6 +171,9 @@ class FakeTalker:
     def __init__(self) -> None:
         self.synthesized: list[str] = []
         self.fixed_phrases: list[str] = []
+
+    def stream(self, text: str):
+        return whole_clause(self.synthesize, text)
 
     async def synthesize(self, text: str) -> np.ndarray:
         self.synthesized.append(text)
@@ -407,10 +414,9 @@ class SimClock:
 
 
 class SimPlayback:
-    """AudioOut on the sim clock. Reports each clause played to its end (reports_played)."""
+    """AudioOut on the sim clock. Reports each clause played to its end (on_played)."""
 
     available = True
-    reports_played = True
 
     def __init__(self, clock: SimClock) -> None:
         from app.local.audio_engine import PLAYBACK_SLICE_MS
@@ -432,6 +438,16 @@ class SimPlayback:
             self.head_started_ms = self.clock.now_ms
             self.started.append(self.clock.now_ms)
         self.queue.append((len(pcm_float32_mono) * 1000 / sample_rate, on_played))
+
+    async def play_clause(self, clause, *, on_played=None) -> None:
+        # on_played rides on the clause's last chunk, so it runs at the sim time that chunk ends.
+        held = None
+        async for chunk in clause.audio:
+            if held is not None:
+                await self.play(held, clause.sample_rate)
+            held = chunk
+        if held is not None:
+            await self.play(held, clause.sample_rate, on_played=on_played)
 
     async def play_file(self, path: str) -> None:
         self.files.append(path)
@@ -534,12 +550,25 @@ class SimTalker(FakeTalker):
                         dtype=np.float32)
 
 
+class ChunkedSimTalker(SimTalker):
+    """SimTalker whose clause arrives in `pieces` chunks, as a streaming voice delivers it."""
+
+    def __init__(self, pieces: int = 4) -> None:
+        super().__init__()
+        self.pieces = pieces
+
+    async def stream(self, text: str):
+        for part in np.array_split(await self.synthesize(text), self.pieces):
+            if part.size:
+                yield part
+
+
 def sim_ports(bursts: Sequence[Burst] = (), **over):
     """Ports on one sim clock; returns (ports, capture)."""
     clock = SimClock()
     out = SimPlayback(clock)
     capture = SimCapture(clock, out, bursts)
     over.setdefault("speech", PauseSpeech())
-    ports = fake_ports(audio_out=out, talker=SimTalker(), clock=StreamClock(mono=clock.mono),
-                       **over)
+    over.setdefault("talker", SimTalker())
+    ports = fake_ports(audio_out=out, clock=StreamClock(mono=clock.mono), **over)
     return ports, capture

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Uses voxscribe-core 0.7.0. No database migration.
+
+### Changed
+- Speech now reaches the speaker a clause at a time as its audio is made, through the streamed speech ports of voxscribe-core 0.7.0. A voice that produces audio in pieces starts playing with its first piece. Kokoro still delivers a clause as one piece, so how the assistant sounds and when it starts are unchanged.
+- A clause counts as heard only when its last sample has played, whatever number of pieces its audio arrived in. After an interruption the stored reply and the next turn's context still hold exactly the clauses that were heard to their end.
+- While a clause's audio is still arriving the speaker counts as playing, so a late piece is a short silence inside the clause and is not taken for the start of a new reply by the interruption detector.
+- Stopping playback in the middle of a clause drops the rest of that clause's audio, including pieces not made yet.
+
 ## What's New in VoxScribe Server 0.12.0
 
 Release of 2026-11-20. Uses voxscribe-core 0.6.0. No database migration.

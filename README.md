@@ -247,7 +247,7 @@ make core-dev                          # switch to editable sibling for core dev
 make core-pinned                       # switch back to the tracked wheel
 ```
 
-Current pin: `voxscribe-core==0.5.0` (`wheels/voxscribe_core-0.5.0-py3-none-any.whl`).
+Current pin: `voxscribe-core==0.7.0` (`wheels/voxscribe_core-0.7.0-py3-none-any.whl`).
 
 ## Tests
 
