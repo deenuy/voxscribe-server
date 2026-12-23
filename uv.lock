@@ -2789,14 +2789,14 @@ wheels = [
 
 [[package]]
 name = "voxscribe-core"
-version = "0.6.0"
-source = { path = "wheels/voxscribe_core-0.6.0-py3-none-any.whl" }
+version = "0.7.0"
+source = { path = "wheels/voxscribe_core-0.7.0-py3-none-any.whl" }
 dependencies = [
     { name = "pyyaml" },
     { name = "tzdata" },
 ]
 wheels = [
-    { filename = "voxscribe_core-0.6.0-py3-none-any.whl", hash = "sha256:039683756aad770d71e0aec99b8cfc45139197ebbf07e0e538ecd880fd9c70e6" },
+    { filename = "voxscribe_core-0.7.0-py3-none-any.whl", hash = "sha256:c5f7e2c7fee2f0a9beb5b59a023944fa5d21ce2cde8650034bedd9695f48392c" },
 ]
 
 [package.optional-dependencies]
@@ -2924,7 +2924,7 @@ requires-dist = [
     { name = "sounddevice", marker = "extra == 'wake'", specifier = ">=0.4" },
     { name = "soundfile", specifier = ">=0.14.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.29" },
-    { name = "voxscribe-core", extras = ["knowledge", "wake"], path = "wheels/voxscribe_core-0.6.0-py3-none-any.whl" },
+    { name = "voxscribe-core", extras = ["knowledge", "wake"], path = "wheels/voxscribe_core-0.7.0-py3-none-any.whl" },
     { name = "voxscribe-server", extras = ["aec"], marker = "extra == 'wake'" },
     { name = "voxscribe-server", extras = ["local-asr", "wake", "aec", "dev"], marker = "extra == 'all'" },
     { name = "youtube-transcript-api", specifier = ">=1.2.4" },
