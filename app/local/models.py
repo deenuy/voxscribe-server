@@ -12,6 +12,10 @@ from pydantic import BaseModel, Field, field_validator
 class ProviderStatus(BaseModel):
     ok: bool
     name: str
+    # The voice entry (providers.tts) also carries the provider asked for and, when another one
+    # speaks, why.
+    requested: str | None = None
+    reason: str | None = None
 
 
 class HealthResponse(BaseModel):

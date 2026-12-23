@@ -18,6 +18,9 @@ from typing import Literal
 # of core's speech capability. Order is the order a person reads in an error message.
 LIVE_VAD_MODES = ("adaptive", "fixed", "silero", "heuristic")
 MAX_TICKET_TTL_S = 300  # a ticket is a one-shot credential, not a session: keep its lifetime short
+# The voices VOXSCRIBE_VOICE_PROVIDER can name, and the voices of the Caramel-2 release core pins.
+VOICE_PROVIDERS = ("kokoro", "caramel")
+CARAMEL_VOICES = ("caramel-2-female", "caramel-2-male")
 
 
 def live_vad_mode_unavailable(mode: str) -> str | None:
@@ -194,6 +197,17 @@ class Config:
     # A voice session ends after this long listening with no usable speech, however loud the
     # room (VOXSCRIBE_VOICE_NO_SPEECH_LIMIT_S, PL61). Only recognised speech extends a wait.
     voice_no_speech_limit_s: float = 120.0
+    # Which voice speaks (VOXSCRIBE_VOICE_PROVIDER): "kokoro" or "caramel" (Caramel-2, Apple Silicon,
+    # the `caramel` extra and provisioned weights). A Caramel voice that cannot run speaks with
+    # Kokoro and health gives the reason (app/local/voice/voice_provider.py).
+    voice_provider: str = "kokoro"
+    # The Caramel weights folder (VOXSCRIBE_CARAMEL_WEIGHTS_DIR). Empty: core's default folder for
+    # the pinned revision, ~/.voxscribe/caramel/<revision>/.
+    caramel_weights_dir: str = ""
+    # The Caramel voice when the session's stored voice is not one of its own (VOXSCRIBE_CARAMEL_VOICE).
+    caramel_voice: str = "caramel-2-female"
+    # The GPU memory limit the Caramel engine runs under, in GB (VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB).
+    caramel_memory_limit_gb: float = 6.0
 
     # Wake word — any phrase, no model training required (VOXSCRIBE_WAKE_PHRASE)
     wake_phrase: str = "hey vox"
@@ -484,6 +498,34 @@ class Config:
         voice_reply_model = env_vars.get("VOXSCRIBE_VOICE_REPLY_MODEL", "").strip()
         if voice_reply_model:
             config_dict["voice_reply_model"] = voice_reply_model
+
+        voice_provider = env_vars.get("VOXSCRIBE_VOICE_PROVIDER", "").strip().lower()
+        if voice_provider:
+            if voice_provider not in VOICE_PROVIDERS:
+                _fail("VOXSCRIBE_VOICE_PROVIDER",
+                      f"must be {'|'.join(VOICE_PROVIDERS)}, got {voice_provider!r}")
+            config_dict["voice_provider"] = voice_provider
+
+        caramel_weights_dir = env_vars.get("VOXSCRIBE_CARAMEL_WEIGHTS_DIR", "").strip()
+        if caramel_weights_dir:
+            config_dict["caramel_weights_dir"] = caramel_weights_dir
+
+        caramel_voice = env_vars.get("VOXSCRIBE_CARAMEL_VOICE", "").strip().lower()
+        if caramel_voice:
+            if caramel_voice not in CARAMEL_VOICES:
+                _fail("VOXSCRIBE_CARAMEL_VOICE",
+                      f"must be {'|'.join(CARAMEL_VOICES)}, got {caramel_voice!r}")
+            config_dict["caramel_voice"] = caramel_voice
+
+        memory_raw = env_vars.get("VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB", "").strip()
+        if memory_raw:
+            try:
+                memory_gb = float(memory_raw)
+            except ValueError:
+                _fail("VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB", f"must be a number of GB, got {memory_raw!r}")
+            if not memory_gb > 0:
+                _fail("VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB", f"must be above 0, got {memory_raw!r}")
+            config_dict["caramel_memory_limit_gb"] = memory_gb
 
         wake_phrase = env_vars.get("VOXSCRIBE_WAKE_PHRASE", "").strip().lower()
         if wake_phrase:

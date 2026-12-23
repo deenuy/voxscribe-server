@@ -127,6 +127,12 @@ VOXSCRIBE_VOICE_EXPRESSIVENESS=natural    # plain | natural; unset: natural for 
 VOXSCRIBE_VOICE_THINKING_AFTER_S=1.5      # natural: one thinking line if a reply is this late
 VOXSCRIBE_VOICE_NO_SPEECH_LIMIT_S=120     # a session with no recognised speech ends after this
 
+# Voice (see "Choose the voice" below)
+VOXSCRIBE_VOICE_PROVIDER=kokoro           # kokoro | caramel
+VOXSCRIBE_CARAMEL_WEIGHTS_DIR=            # unset: ~/.voxscribe/caramel/<revision>/
+VOXSCRIBE_CARAMEL_VOICE=caramel-2-female  # or caramel-2-male
+VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB=6       # GPU memory the Caramel engine may use
+
 # Clause streaming
 MIN_CLAUSE_WORDS=4
 MAX_CLAUSE_WORDS=25
@@ -140,6 +146,24 @@ VOXSCRIBE_DEBUG_TRIGGER=false         # true to allow POST /v1/wake/trigger
 ```
 
 Full reference: `app/local/config.py` (server-level) and `voxscribe/profile/schema.py` (assistant profile).
+
+### Choose the voice
+
+Kokoro is the default voice. Caramel-2 runs on Apple Silicon only and needs the `caramel` extra and
+its weights, which are not in any wheel and are provisioned once per machine:
+
+```bash
+uv sync --extra all --extra caramel
+uv run python -m voxscribe.tts.caramel.provision                 # downloads and checks the weights
+uv run python -m voxscribe.tts.caramel.provision --from <folder> # or copies them from a folder
+```
+
+Then set `VOXSCRIBE_VOICE_PROVIDER=caramel` in the environment or the `.env` and start the engine
+as usual. The weights land in `~/.voxscribe/caramel/<revision>/` unless `VOXSCRIBE_CARAMEL_WEIGHTS_DIR`
+points elsewhere. They are checked against their checksums when the engine starts. Without the
+extra or the weights, or when they do not match, the engine speaks with Kokoro, and
+`GET /v1/health` says so under `providers.tts`: `name` is the voice speaking, `requested` the one
+asked for, and `reason` why they differ.
 
 ### Hear the assistant's lines
 

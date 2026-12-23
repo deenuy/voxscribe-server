@@ -302,3 +302,46 @@ def test_silero_that_cannot_run_is_a_startup_error_not_a_quiet_fallback(monkeypa
         Config.from_env()
     assert exc_info.value.code == 2
     assert "onnxruntime is missing" in capsys.readouterr().err
+
+
+def _from_clean_env(monkeypatch, tmp_path, **env):
+    """Config.from_env() with only `env` set, run from an empty directory (no .env)."""
+    monkeypatch.chdir(tmp_path)
+    for key in list(os.environ):
+        if key.startswith("VOXSCRIBE_") or key == "OLLAMA_HOST":
+            monkeypatch.delenv(key)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    return Config.from_env()
+
+
+def test_voice_provider_defaults(monkeypatch, tmp_path):
+    cfg = _from_clean_env(monkeypatch, tmp_path)
+    assert cfg.voice_provider == "kokoro"
+    assert cfg.caramel_weights_dir == ""
+    assert cfg.caramel_voice == "caramel-2-female"
+    assert cfg.caramel_memory_limit_gb == 6.0
+
+
+def test_voice_provider_settings_are_read(monkeypatch, tmp_path):
+    cfg = _from_clean_env(monkeypatch, tmp_path, VOXSCRIBE_VOICE_PROVIDER="caramel",
+                          VOXSCRIBE_CARAMEL_WEIGHTS_DIR="/opt/caramel",
+                          VOXSCRIBE_CARAMEL_VOICE="caramel-2-male",
+                          VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB="4.5")
+    assert (cfg.voice_provider, cfg.caramel_weights_dir, cfg.caramel_voice,
+            cfg.caramel_memory_limit_gb) == ("caramel", "/opt/caramel", "caramel-2-male", 4.5)
+
+
+@pytest.mark.parametrize("name, value", [
+    ("VOXSCRIBE_VOICE_PROVIDER", "piper"),
+    ("VOXSCRIBE_CARAMEL_VOICE", "af_heart"),
+    ("VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB", "0"),
+    ("VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB", "-2"),
+    ("VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB", "lots"),
+])
+def test_a_bad_voice_setting_fails_startup_naming_it(monkeypatch, tmp_path, capsys, name, value):
+    with pytest.raises(SystemExit) as exc_info:
+        _from_clean_env(monkeypatch, tmp_path, **{name: value})
+    assert exc_info.value.code == 2
+    err = capsys.readouterr().err
+    assert name in err and value in err
