@@ -52,8 +52,17 @@ _kokoro_instance = None
 _kokoro_lock = None
 
 
+KOKORO_VOICE = _KOKORO_VOICE         # the voice synthesize() uses when none is given
+SAY_VOICE = _SAY_VOICE               # the system voice it speaks with when Kokoro cannot run
+
+
 def _kokoro_available() -> bool:
     return _KOKORO_MODEL.exists() and _KOKORO_VOICES.exists()
+
+
+def kokoro_available() -> bool:
+    """True when Kokoro's model files are present; without them synthesize() uses the system voice."""
+    return _kokoro_available()
 
 
 def _get_lock():
@@ -89,7 +98,6 @@ async def _get_kokoro():
 
 def _kokoro_synth_sync(kokoro, text: str, voice: str, speed: float = 1.0):
     """Blocking Kokoro synthesis. Returns (samples_f32, sample_rate)."""
-    import numpy as np
     samples, sr = kokoro.create(text, voice=voice, speed=speed, lang="en-us")
     return samples.astype("float32"), sr
 

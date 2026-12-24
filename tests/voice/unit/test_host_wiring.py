@@ -112,13 +112,15 @@ def test_host_imports_adapters_only_inside_builders():
     Allowed lazy app.* prefixes:
       - app.local.voice.adapters     (I/O adapters: audio, ASR, TTS, store, wake)
       - app.local.voice.wake_setup   (detector factory)
-      - app.local.voice.controls     (T15: spoken-control detection, pure logic)
+      - app.local.voice.voice_provider (CA04: talker factory, the voice provider setting)
+      - app.local.voice.controls    (T15: spoken-control detection, pure logic)
       - app.local.voice.memory       (T19: in-session fact store, pure logic)
       - app.local.voice.expression   (PL66: the spoken register's lists and rules, pure logic)
     """
     _ALLOWED = (
         "app.local.voice.adapters",
         "app.local.voice.wake_setup",
+        "app.local.voice.voice_provider",   # CA04
         "app.local.voice.clause_splitter",  # T11
         "app.local.voice.barge_in",         # T13
         "app.local.voice.controls",         # T15

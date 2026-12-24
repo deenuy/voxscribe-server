@@ -2,9 +2,17 @@
 
 ## Unreleased
 
-Uses voxscribe-core 0.7.0. No database migration.
+Uses voxscribe-core 0.8.0. No database migration.
+
+### New Features
+- Added a choice of voice: `VOXSCRIBE_VOICE_PROVIDER=caramel` speaks with the Caramel-2 voice on Apple Silicon, and `kokoro` (the default) keeps the voice the assistant has today. The Caramel voice is loaded and warmed when the engine starts, never during a conversation, and its audio starts playing with its first piece.
+- Added the Caramel voice settings: `VOXSCRIBE_CARAMEL_WEIGHTS_DIR` (where its provisioned weights are; unset means the standard folder), `VOXSCRIBE_CARAMEL_VOICE` (`caramel-2-female` or `caramel-2-male`, used when the stored voice is not a Caramel voice) and `VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB` (the memory it may use, 6 by default). An unknown value stops the engine at startup with the setting named.
+- Health now reports the voice under `providers.tts`: the voice asked for, the one speaking, and the reason when they differ.
 
 ### Changed
+- When the Caramel voice cannot run (not Apple Silicon, MLX not installed, weights missing or not matching their checksums, or a failed load), the engine still starts and speaks with Kokoro, and health says why. When a single Caramel clause fails before any of it was played, Kokoro says that clause instead, so the assistant is never silent.
+- Each Caramel clause is converted to the playback rate and brought to one loudness as it streams, so quiet and loud clauses sound alike.
+- A Caramel clause that runs far past the length its words need, or stops arriving, is cut off and recorded as not heard.
 - Speech now reaches the speaker a clause at a time as its audio is made, through the streamed speech ports of voxscribe-core 0.7.0. A voice that produces audio in pieces starts playing with its first piece. Kokoro still delivers a clause as one piece, so how the assistant sounds and when it starts are unchanged.
 - A clause counts as heard only when its last sample has played, whatever number of pieces its audio arrived in. After an interruption the stored reply and the next turn's context still hold exactly the clauses that were heard to their end.
 - While a clause's audio is still arriving the speaker counts as playing, so a late piece is a short silence inside the clause and is not taken for the start of a new reply by the interruption detector.

@@ -185,3 +185,36 @@ async def test_health_and_ideas_work_after_the_meetings_store_has_run(client):
         assert (await client.get("/v1/ideas")).status_code == 200
         health = (await client.get("/v1/health")).json()
         assert health["database"]["ok"] is True
+
+
+@pytest.mark.asyncio
+async def test_health_reports_the_voice_beside_the_other_providers(client):
+    tts = (await client.get("/v1/health")).json()["providers"]["tts"]
+    assert tts == {"ok": True, "name": "fake:deterministic", "requested": "kokoro", "reason": ""}
+
+
+@pytest.mark.asyncio
+async def test_health_names_kokoro_and_the_reason_when_caramel_cannot_run(throwaway_schema, tmp_path,
+                                                                         monkeypatch):
+    from app.local import tts_engine
+    from app.local.voice import voice_provider
+
+    monkeypatch.setattr(voice_provider, "_apple_silicon", lambda: True)
+    monkeypatch.setattr(voice_provider, "find_spec", lambda name: object())
+    monkeypatch.setattr(tts_engine, "kokoro_available", lambda: True)
+    voice_provider.reset()
+    empty = tmp_path / "caramel"
+    empty.mkdir()
+    app = await create_app(
+        settings=Config(database_url=TEST_DATABASE_URL, data_dir=str(tmp_path / "data"), providers="fake",
+                        voice_provider="caramel", caramel_weights_dir=str(empty)),
+        auth_disabled=True, schema=throwaway_schema)
+    async with app.router.lifespan_context(app):
+        # Started on fake providers, so nothing loads; the route then reports the real voice.
+        app.state.settings.providers = "local"
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://engine.test") as http:
+            body = (await http.get("/v1/health")).json()
+    tts = body["providers"]["tts"]
+    assert tts["ok"] is False and tts["name"] == f"kokoro:{tts_engine.KOKORO_VOICE}"
+    assert tts["requested"] == "caramel"
+    assert "model.safetensors" in tts["reason"] and str(empty) in tts["reason"]

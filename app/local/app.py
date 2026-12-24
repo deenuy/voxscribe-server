@@ -3,31 +3,30 @@
 import asyncio
 import hmac
 import logging
-import time
 import os
 import sys
+import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import psycopg
-from fastapi.exceptions import RequestValidationError
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from psycopg_pool import PoolTimeout
 from starlette.exceptions import HTTPException as StarletteHTTPException
-
 from voxscribe.profile.loader import load_profile
 from voxscribe.profile.schema import ProfileValidationError
 
 from app.local import tenancy, tickets
 from app.local.errors import EngineError
 from app.local.identity import AccessDenied, IdentityError, caller_for
-from app.local.version import engine_version
 from app.local.pg_index import PostgresKnowledgeIndex
 from app.local.providers import select_providers
 from app.local.store import Store
+from app.local.version import engine_version
 
 log = logging.getLogger(__name__)
 
@@ -40,8 +39,9 @@ async def lifespan(app: FastAPI):
     # Start AudioEngine (single mic + speaker stream) when wake is enabled.
     if getattr(app.state, "wake_enabled", False):
         try:
-            from app.local.audio_engine import AudioEngine
             import os as _os
+
+            from app.local.audio_engine import AudioEngine
             _settings = getattr(app.state, "settings", None)
             engine = AudioEngine(
                 capture_device=_os.environ.get("VOXSCRIBE_CAPTURE_DEVICE") or None,
@@ -580,6 +580,15 @@ async def create_app(
             searxng_ok = False
         searxng_status = "reachable" if searxng_ok else "down"
 
+        # Voice health: the voice asked for, the one speaking, and why they differ. Reported
+        # beside the others; it does not change the top-level status.
+        if settings.providers == "fake":
+            tts_health = {"ok": True, "name": "fake:deterministic",
+                          "requested": settings.voice_provider, "reason": ""}
+        else:
+            from app.local.voice import voice_provider
+            tts_health = voice_provider.health(settings)
+
         status = "ok" if (db_ok and asr_ok and llm_ok and embedding_ok) else "degraded"
 
         from app.local.live_support import speech_activity_capability
@@ -628,6 +637,7 @@ async def create_app(
                     "ok": embedding_ok,
                     "name": embedding_name,
                 },
+                "tts": tts_health,
             },
             "searxng": searxng_status,
         }

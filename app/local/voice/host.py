@@ -695,7 +695,7 @@ def build_ports(app) -> VoicePorts:
     from app.local.voice.adapters.gate_policy import CorePolicyGate, session_policy
     from app.local.voice.adapters.speech_heuristic import HeuristicSpeech
     from app.local.voice.adapters.store_postgres import PostgresSessionStore
-    from app.local.voice.adapters.tts_kokoro import KokoroTalker
+    from app.local.voice.voice_provider import build_talker
     from app.local.voice.wake_setup import make_detector
 
     settings = getattr(app.state, "settings", None)
@@ -728,7 +728,7 @@ def build_ports(app) -> VoicePorts:
         wake=make_detector(phrase=ASR_CONFIRM_PHRASE,
                            transcribe=getattr(recognizer, "confirm_words", None)),
         recognizer=recognizer,
-        talker=KokoroTalker(get_voice_speed=_get_voice_speed, pronounce=_pronounce),
+        talker=build_talker(settings, get_voice_speed=_get_voice_speed, pronounce=_pronounce),
         delegate=OllamaDelegate(app),
         speech=HeuristicSpeech(),
         gate=CorePolicyGate(session_policy(app)),
@@ -2370,7 +2370,7 @@ class VoiceHost:
     @staticmethod
     async def _line_pcm(p: VoicePorts, text: str):
         """A fixed line the assistant says on its own, pre-rendered in the reply voice when the
-        talker can (KokoroTalker.line), else the talker's fixed-phrase cache. None on failure."""
+        talker can (its `line`), else the talker's fixed-phrase cache. None on failure."""
         try:
             line = getattr(p.talker, "line", None)
             return await (line(text) if line is not None else p.talker.fixed(text))
