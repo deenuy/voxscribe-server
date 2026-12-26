@@ -142,6 +142,21 @@ def status(settings) -> VoiceStatus:
     return found
 
 
+def active_provider(settings) -> str:
+    """The voice provider that is actually speaking, never raises.
+
+    Returns 'caramel' only when Caramel was requested AND is confirmed running (either a
+    talker was already built, or preflight says it can run here). When Caramel was requested
+    but cannot run (not Apple Silicon, MLX absent, weights missing, failed load), Kokoro is
+    the fallback and 'kokoro' is returned. This is the single authoritative answer to
+    "which provider is speaking right now" and must be called from both the router and scope.
+    """
+    try:
+        return status(settings).active
+    except Exception:
+        return KOKORO
+
+
 def health(settings) -> dict:
     """The `providers.tts` entry of /v1/health: ok when the voice asked for is the one speaking."""
     found = status(settings)
