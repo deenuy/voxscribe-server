@@ -153,6 +153,13 @@ def _talker(made, fake: FakeEngine | None = None, *, loader: Loader | None = Non
     return talker, fake, loader, fallback
 
 
+async def _idle(talker: CaramelTalker) -> None:
+    """Waits until the talker's worker has finished its last job. warm() returns when the last
+    warm-up line has arrived, which is just before the worker closes that line's stream; a count
+    read in that gap is one short."""
+    await _until(lambda: talker._job is None or talker._job.done())
+
+
 async def _all(stream) -> list[np.ndarray]:
     return [chunk async for chunk in stream]
 
@@ -227,6 +234,7 @@ async def test_a_clause_that_never_stops_is_cut_off_and_not_heard(made):
     never = "This one never ends."
     talker, fake, _, _ = _talker(made, FakeEngine(endless=(never,)))
     await talker.warm()
+    await _idle(talker)
     closed = fake.closed
 
     with pytest.raises(ClauseCutOff):
@@ -401,6 +409,7 @@ async def test_closing_the_stream_mid_clause_stops_the_engine_within_one_chunk(m
     endless = "Keep talking."
     talker, fake, _, _ = _talker(made, FakeEngine(endless=(endless,), delay_s=0.02))
     await talker.warm()
+    await _idle(talker)
     closed = fake.closed
     stream = talker.stream(endless)
     await stream.__anext__()
