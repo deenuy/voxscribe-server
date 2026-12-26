@@ -136,7 +136,12 @@ def test_natural_keeps_what_the_prompt_must_carry():
 
     owner = "Call me Sam."
     prompt = reply_chain.talker_system_prompt(_settings(), _persona(owner), NATURAL)
-    assert prompt.startswith(current_context_header(_settings()))
+    # The day and date open the prompt; the clock time is said just before the person's
+    # words, so the prompt is the same text all day (PL75).
+    from app.local.context import current_date_line
+
+    assert prompt.startswith(current_date_line(_settings()) + "\nYour name is Nova.")
+    assert current_context_header(_settings()) not in prompt
     assert "Your name is Nova." in prompt and "I'm Nova" not in prompt.split("How you sound")[0]
     assert TALKER_DELEGATE_INSTRUCTION in prompt
     assert prompt.endswith(owner_preferences_block(owner))
@@ -499,3 +504,53 @@ async def test_x35_a_natural_reply_request_carries_the_note_and_plain_does_not(m
     with Conversation(monkeypatch, PLAIN) as c:
         await c.say(OWNER_QUESTION, OWNER_BOT_REPLY)
     assert c.notes and all(n is None for n in c.notes)
+
+
+# ── X37: the natural instructions are read once and reused (PL75) ────────────
+
+
+def test_x37_the_natural_prompt_is_the_same_from_one_minute_to_the_next(monkeypatch):
+    import datetime
+
+    from app.local import context
+
+    prompts, notes = [], []
+    for minute in (1, 2):
+        now = datetime.datetime(2026, 12, 26, 21, minute, tzinfo=datetime.UTC)
+        monkeypatch.setattr(context, "_local_now", lambda tz, now=now: now)
+        prompts.append(reply_chain.talker_system_prompt(_settings(), _persona(), NATURAL))
+        notes.append(reply_chain.recency_note(_settings(), NATURAL))
+    assert prompts[0] == prompts[1]                 # nothing in it moves with the clock
+    assert prompts[0].startswith("Today is Saturday 26 December 2026.\n")
+    assert notes[0] != notes[1]                     # the time is in the note, said last
+    assert "9:01 pm" in notes[0] and "9:02 pm" in notes[1]
+
+
+async def test_x37_what_changes_in_a_session_comes_after_the_register(monkeypatch):
+    with Conversation(monkeypatch, NATURAL) as c:
+        await c.say(OWNER_QUESTION, OWNER_BOT_REPLY)
+        register = reply_chain.talker_system_prompt(c.app.state.settings, None, NATURAL)
+        source = reply_chain.talker_sentences(c.app, "m1", "hello", system_prefix="[Memory] tea",
+                                              expressiveness=NATURAL)
+        async for _ in source.sentences:
+            pass
+    assert c.prompts[-1].startswith(register) and c.prompts[-1].endswith("[Memory] tea")
+
+
+async def test_x37_warming_sends_the_instructions_a_reply_will_carry(monkeypatch):
+    with Conversation(monkeypatch, NATURAL) as c:
+        c.session.settings = _persona("Call me Sam.")
+        await c.delegate.warm()                     # in a session: its name and register
+        await c.say(OWNER_QUESTION, OWNER_BOT_REPLY)
+    warmed, replied = c.prompts[-2], c.prompts[-1]
+    assert c.notes[-2] == "" and "Your name is Nova." in warmed
+    assert "Call me Sam." not in warmed and replied.startswith(warmed)   # the owner's text is last
+    await c.delegate.warm()                         # between sessions: the same instructions
+    assert c.prompts[-1] == warmed
+
+
+async def test_x37_warming_before_any_session_uses_the_engines_own_instructions(monkeypatch):
+    with Conversation(monkeypatch, NATURAL) as c:
+        pass
+    await c.delegate.warm()
+    assert c.prompts[-1] == reply_chain.talker_system_prompt(c.app.state.settings, None, NATURAL)

@@ -40,17 +40,6 @@ in the current build, with the measured number and the reason.
 **Resolution path:** migrate wake loop capture to AudioEngine.subscribe() in R7 barge-in round.
 **Round added:** R6
 
-## Caramel voice: the speed setting has no effect
-
-**Check blocked:** VOX-SPK-007 item 4 (voice and speed from the stored settings)
-**Bar:** the stored speaking speed applies to every voice
-**Current:** with `VOXSCRIBE_VOICE_PROVIDER=caramel` the stored speed is ignored; the Caramel-2
-  streaming call has one pace. The person is not yet told that the setting does nothing.
-**Reason:** the upstream streaming call takes no speed. Kokoro still honours the setting.
-**Resolution path:** report the voice's single pace in the voice list and settings, so the speed
-  control is not offered for it.
-**Round added:** Caramel-2 voice provider (Unreleased)
-
 ## Caramel voice: some numbers and times are not said as given
 
 **Check blocked:** VOX-SPK-009 item 5 (a voice in use changes or drops no number, date, time or

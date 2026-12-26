@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-Uses voxscribe-core 0.9.0. No database migration.
+Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`.
 
 ### New Features
+- The voice list and the speed setting now follow the voice that is speaking (VOX-SPK-007). `GET /v1/assistant/voices` lists that provider's voices and reports `speed_fixed`; the profile reports the voice in use and `speed_fixed`. With the Caramel voice a different speed is refused (a save that repeats the stored speed is accepted), an unknown voice is refused by name, and asking aloud for faster or slower is answered with a short notice. Each provider keeps its own voice choice (migration 027 adds `caramel_voice_id`).
 - Added a choice of voice: `VOXSCRIBE_VOICE_PROVIDER=caramel` speaks with the Caramel-2 voice on Apple Silicon, and `kokoro` (the default) keeps the voice the assistant has today. The Caramel voice is loaded and warmed when the engine starts, never during a conversation, and its audio starts playing with its first piece.
 - Added the Caramel voice settings: `VOXSCRIBE_CARAMEL_WEIGHTS_DIR` (where its provisioned weights are; unset means the standard folder), `VOXSCRIBE_CARAMEL_VOICE` (`caramel-2-female` or `caramel-2-male`, used when the stored voice is not a Caramel voice) and `VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB` (the memory it may use, 6 by default). An unknown value stops the engine at startup with the setting named.
 - Health now reports the voice under `providers.tts`: the voice asked for, the one speaking, and the reason when they differ.
@@ -25,6 +26,7 @@ Uses voxscribe-core 0.9.0. No database migration.
 - Stopping playback in the middle of a clause drops the rest of that clause's audio, including pieces not made yet.
 
 ### Bug Fixes
+- Fixed replies starting late whenever the minute had changed since the last one. The clock time stood at the top of the reply model's instructions, so the model read all of them again; the date stays there and the time is now said just before the person's words. The model also reads the session's instructions when the session opens, while the first request is still being spoken (PL75, VOX-RPL-007).
 - Fixed the assistant, in its natural speaking style, sometimes telling a person they had said something they never said ("You said you got a new puppy today"). The style examples in its instructions were written as a conversation and a small reply model answered them. They now state no fact about anyone, the instructions say that only this conversation is known, and an unclear or cut-off sentence gets "say that again?" instead of a guess.
 - The reply request is smaller in the natural style: the date and time are said again before the person's words, not the whole set of instructions.
 - Fixed the first request after starting, or after a few idle minutes, being slow or lost. The recognizer for a conversation's words is now loaded before the first wake phrase (only the small wake-check model was), and while the assistant waits, the recognizer, the reply model and the voice each do a moment of work every minute so none has been unloaded when a person speaks. The reply model and the voice are also woken the instant the wake phrase is heard. `VOXSCRIBE_VOICE_KEEP_WARM_S` sets the interval; 0 turns it off.

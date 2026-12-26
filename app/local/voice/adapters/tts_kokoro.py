@@ -20,6 +20,7 @@ def _pcm(samples) -> np.ndarray:
 
 class KokoroTalker:
     sample_rate = tts_engine.PLAYBACK_RATE_HZ
+    speed_fixed: bool = False   # Kokoro honours the stored speed setting
 
     def __init__(self, get_voice_speed: Callable[[], tuple[str, float]] | None = None,
                  pronounce: Callable[[str], str] | None = None) -> None:

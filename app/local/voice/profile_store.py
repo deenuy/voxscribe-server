@@ -131,12 +131,21 @@ class AssistantConfig:
 
     Stored separately from voxscribe-core's Profile because core's schema
     does not expose voice_id / speed / persona fields in this wheel version.
+
+    voice_id        the Kokoro voice the tenant has chosen; persisted in the DB column of the
+                    same name. An empty string means use the engine default.
+    caramel_voice_id  the Caramel-2 voice the tenant has chosen; persisted in its own column
+                    (migration 027), so each provider keeps its choice. An empty string
+                    means use the config default (VOXSCRIBE_CARAMEL_VOICE).
+    speed           the speaking rate for voices that honour it (Kokoro); held in DB and used
+                    unchanged when the provider switches. Caramel ignores it.
     """
 
     name: str = "vox"
     wake_phrase: str = "hey vox"
     end_phrases: tuple[str, ...] = ("goodbye", "stop listening")
     voice_id: str = ""
+    caramel_voice_id: str = ""
     speed: float = 1.0
     system_prompt: str = ""
     persona_label: str = "assistant"
@@ -320,6 +329,8 @@ def _apply_patch(base: AssistantConfig, partial: dict) -> AssistantConfig:
         cfg.end_phrases = validate_end_phrases(ap["end_phrases"])
     if "voice_id" in ap:
         cfg.voice_id = str(ap["voice_id"])
+    if "caramel_voice_id" in ap:
+        cfg.caramel_voice_id = str(ap["caramel_voice_id"])
     if "speed" in ap:
         speed = float(ap["speed"])
         if not (_SPEED_MIN <= speed <= _SPEED_MAX):
@@ -336,15 +347,33 @@ def _apply_patch(base: AssistantConfig, partial: dict) -> AssistantConfig:
     return cfg
 
 
-def check_patch(partial: dict, product_profile) -> None:
+def _same_speed(sent, stored: float | None) -> bool:
+    """True when a patch's speed is the stored one: a client that sends every field with each
+    save is not asking for a change."""
+    try:
+        return stored is not None and abs(float(sent) - float(stored)) < 1e-6
+    except (TypeError, ValueError):
+        return False
+
+
+def check_patch(partial: dict, product_profile, *,
+                valid_voice_ids: frozenset[str] | None = None,
+                speed_fixed: bool = False, stored_speed: float | None = None) -> None:
     """Refuse, by name, a patch that asks for what this engine or product mode cannot do.
 
     The store clamps whatever reaches it (apply_product_clamp); this is what the API says to
     the person instead of clamping silently:
       wake_phrase    anything but FIXED_WAKE_PHRASE: AssistantFieldFixedError
       system_prompt  any text in senior_care or classroom mode: AssistantFieldFixedError
-      voice_id       anything but empty or a voice from GET /v1/assistant/voices (the
-                     synthesizer has no other voice to use): ProfileValidationError
+      voice_id       anything but empty or a voice the active provider has: ProfileValidationError
+      speed          any change when speed_fixed is True (the active voice has one pace):
+                     ProfileValidationError
+
+    valid_voice_ids  the voices the active provider has (from list_voices). None means the
+                     default Kokoro set. The named voice in a refusal is the value the person sent.
+    speed_fixed      True when the active voice provider has no speed control.
+    stored_speed     the speed already stored; a patch that repeats it is not a change.
+
     Sending a fixed field's current value is not a change and is accepted, so a client may send
     the whole profile back."""
     ap = partial.get("assistant", {}) if isinstance(partial, dict) else {}
@@ -361,9 +390,14 @@ def check_patch(partial: dict, product_profile) -> None:
             "system_prompt", FIXED_BY_PRODUCT_MODE,
             "system_prompt is fixed (empty) in this product mode: the product's prompt is the "
             "only one")
-    if "voice_id" in ap and str(ap["voice_id"]) not in _LOCAL_VOICE_IDS | {""}:
+    _valid = valid_voice_ids if valid_voice_ids is not None else (_LOCAL_VOICE_IDS | {""})
+    if "voice_id" in ap and str(ap["voice_id"]) not in _valid:
         raise ProfileValidationError(
-            "voice_id must be empty or one of the voices listed by GET /v1/assistant/voices")
+            f"voice_id {str(ap['voice_id'])!r} is not available with the active voice provider; "
+            "use GET /v1/assistant/voices to see the current list")
+    if speed_fixed and "speed" in ap and not _same_speed(ap["speed"], stored_speed):
+        raise ProfileValidationError(
+            "this voice has one pace; the speed setting has no effect")
 
 
 def field_states(product_profile) -> dict[str, dict]:

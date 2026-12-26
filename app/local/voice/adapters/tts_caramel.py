@@ -86,6 +86,7 @@ def _check_weights(folder: Path) -> list[str]:
 
 class CaramelTalker:
     sample_rate = tts_engine.PLAYBACK_RATE_HZ
+    speed_fixed: bool = True    # Caramel-2's streaming call has one pace
 
     def __init__(self, *, weights_dir: Path, fallback, voice: str, memory_limit_gb: float,
                  get_voice_speed: Callable[[], tuple[str, float]] | None = None,

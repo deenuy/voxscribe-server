@@ -1575,6 +1575,11 @@ class VoiceHost:
                 if self._stop_pending:
                     session.request_stop()
                 self._session_opened(session)
+                # The reply model reads this session's instructions while the person is still
+                # saying their first request, so the first reply reads only their words.
+                if self.ports is not None:
+                    warm = asyncio.create_task(self.ports.delegate.warm(), name="voice-warm")
+                    warm.add_done_callback(lambda t: t.cancelled() or t.exception())
                 try:
                     await self._conversation(audio_q, session, score=score, detector=detector,
                                              speech_ratio=speech_ratio)
@@ -1949,6 +1954,17 @@ class VoiceHost:
             return True
 
         if control_state is not None:
+            # Speed controls do nothing when the active voice has one pace; speak a notice
+            # through the same synthesis path as other control replies (synthesize -> play).
+            if intent in (ControlIntent.SLOWER, ControlIntent.FASTER):
+                if getattr(p.talker, "speed_fixed", False):
+                    from app.local.voice.controls import FIXED_PACE_CUE
+                    try:
+                        pcm = await p.talker.synthesize(FIXED_PACE_CUE)
+                        await p.audio_out.play(pcm, p.talker.sample_rate)
+                    except Exception:
+                        log.debug("voice host: fixed-pace notice failed (non-critical)")
+                    return True
             if intent == ControlIntent.SLOWER:
                 control_state.apply_slower()
             elif intent == ControlIntent.FASTER:
