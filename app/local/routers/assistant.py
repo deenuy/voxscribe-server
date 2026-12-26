@@ -5,12 +5,17 @@ GET  /v1/assistant/profile       -- return the current profile (tenant-aware), w
 PATCH /v1/assistant/profile      -- merge partial update; returns updated profile and `change`
                                     (what changed, and that it applies to the next session)
 POST /v1/assistant/profile/reset -- revert to startup profile
-GET  /v1/assistant/voices        -- list available Kokoro voice IDs
+GET  /v1/assistant/voices        -- list available voice IDs for the active provider
 
 Every field either takes effect for the tenant's voice sessions or is fixed (profile_store:
 field_states, check_patch). A PATCH that changes a fixed field is refused with 400
 assistant_field_fixed and `field`; sending a fixed field's current value is accepted. Nothing a
 person typed into a field is logged here.
+
+Provider awareness: the voice list and voice/speed validation depend on which provider is
+currently speaking. With Caramel active the list contains only the two Caramel voices and
+speed_fixed is True; with Kokoro active (or when Caramel was requested but cannot run here)
+the list contains the Kokoro voices and speed_fixed is False.
 
 The profile is persisted in the assistant_profiles table (migration 022), one row per
 tenant schema. app.state.profile_store holds the in-memory cache.
@@ -22,6 +27,7 @@ task aligns all validation errors to 400).
 """
 from __future__ import annotations
 
+import copy
 import logging
 
 from fastapi import APIRouter, Request
@@ -37,6 +43,10 @@ from app.local.models import (
 log = logging.getLogger("app.local.routers.assistant")
 
 router = APIRouter(prefix="/v1/assistant", tags=["assistant"])
+
+# Provider name constants (match voice_provider.py).
+_KOKORO = "kokoro"
+_CARAMEL = "caramel"
 
 # Standard Kokoro voice IDs shipped with the kokoro-onnx model bundle.
 # Format: <language_gender>_<name>  (a=American, b=British; f=female, m=male)
@@ -68,18 +78,72 @@ KNOWN_KOKORO_VOICE_IDS: tuple[str, ...] = (
 )
 
 
+def _active_provider(request: Request) -> str:
+    """The voice provider that is actually speaking for this request.
+
+    Delegates to voice_provider.active_provider -- the single authority for this question.
+    Returns "caramel" only when Caramel is confirmed running; "kokoro" in every other case
+    (Kokoro selected, Caramel requested but cannot run, no settings available).
+    """
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        return _KOKORO
+    from app.local.voice.voice_provider import active_provider as _vp_active
+    return _vp_active(settings)
+
+
+def _valid_voice_ids(active_provider: str) -> frozenset[str]:
+    """The voices the active provider can speak, plus empty string (use the engine default)."""
+    if active_provider == _CARAMEL:
+        from app.local.config import CARAMEL_VOICES
+        return frozenset(CARAMEL_VOICES) | {""}
+    return frozenset(KNOWN_KOKORO_VOICE_IDS) | {""}
+
+
+def _translate_voice_in_body(body: dict, active_provider: str) -> dict:
+    """When Caramel is active, voice_id in a patch targets the internal caramel_voice_id field.
+
+    The Kokoro voice_id is never overwritten by a Caramel choice, so switching back to Kokoro
+    returns the original Kokoro voice.
+    """
+    if active_provider != _CARAMEL:
+        return body
+    ap = body.get("assistant", {})
+    if not isinstance(ap, dict) or "voice_id" not in ap:
+        return body
+    body = copy.deepcopy(body)
+    body["assistant"]["caramel_voice_id"] = body["assistant"].pop("voice_id")
+    return body
+
+
 def _profile_to_dict(profile, request: Request) -> dict:
-    """Serialize a profile view to a plain dict for JSON responses."""
+    """Serialize a profile view to a plain dict for JSON responses.
+
+    voice_id in the response is the voice for the ACTIVE provider, so a client always sees
+    the voice the assistant is speaking with. speed_fixed is True when the active provider
+    ignores the speed setting (Caramel-2 has one pace).
+    """
     from app.local.voice.profile_store import field_limits, field_states
 
     cfg = profile.assistant
+    active = _active_provider(request)
+    speed_fixed = (active == _CARAMEL)
+
+    if active == _CARAMEL:
+        settings = getattr(request.app.state, "settings", None)
+        caramel_default = (getattr(settings, "caramel_voice", "caramel-2-female") or "caramel-2-female")
+        shown_voice = cfg.caramel_voice_id or caramel_default
+    else:
+        shown_voice = cfg.voice_id
+
     return {
         "assistant": {
             "name": cfg.name,
             "wake_phrase": cfg.wake_phrase,
             "end_phrases": list(cfg.end_phrases),
-            "voice_id": cfg.voice_id,
+            "voice_id": shown_voice,
             "speed": cfg.speed,
+            "speed_fixed": speed_fixed,
             "system_prompt": cfg.system_prompt,
             "persona_label": cfg.persona_label,
         },
@@ -163,28 +227,43 @@ async def patch_profile(request: Request):
     try:
         body = await request.json()
     except Exception:
-        raise InvalidRequestError("request body must be valid JSON")
+        raise InvalidRequestError("request body must be valid JSON") from None
 
     if not isinstance(body, dict):
         raise InvalidRequestError("body: must be a JSON object")
 
     try:
+        active = _active_provider(request)
+        valid_voices = _valid_voice_ids(active)
+        speed_fixed = (active == _CARAMEL)
+
         if _has_pool(request):
             from app.local.voice.adapters.scope import save_profile_for_request
             tenant = _current_tenant(request)
-            updated = await save_profile_for_request(request.app, body, tenant)
+            # Validate before translation so the person sees the voice_id they sent.
+            product_profile = getattr(request.app.state, "profile", None)
+            stored = None
+            if speed_fixed:     # a client may send the stored speed back with every save
+                from app.local.voice.adapters.scope import load_profile_for_request
+                stored = (await load_profile_for_request(request.app, tenant)).assistant.speed
+            check_patch(body, product_profile, valid_voice_ids=valid_voices,
+                        speed_fixed=speed_fixed, stored_speed=stored)
+            translated = _translate_voice_in_body(body, active)
+            updated = await save_profile_for_request(request.app, translated, tenant)
         else:
             store = _get_store(request)
             product_profile = getattr(request.app.state, "profile", None)
-            check_patch(body, product_profile)
-            updated = store.patch(body, product_profile=product_profile)
+            check_patch(body, product_profile, valid_voice_ids=valid_voices,
+                        speed_fixed=speed_fixed, stored_speed=store.get().assistant.speed)
+            translated = _translate_voice_in_body(body, active)
+            updated = store.patch(translated, product_profile=product_profile)
     except AssistantFieldFixedError as exc:
-        raise EngineError(exc.code, str(exc), 400, {"field": exc.field})
+        raise EngineError(exc.code, str(exc), 400, {"field": exc.field}) from exc
     except ProfileValidationError as exc:
-        raise InvalidRequestError(str(exc))
+        raise InvalidRequestError(str(exc)) from exc
     except Exception:
         log.exception("patch_profile: unexpected error")
-        raise InvalidRequestError("failed to update profile")
+        raise InvalidRequestError("failed to update profile") from None
 
     return JSONResponse(_profile_to_dict(updated, request)
                         | {"change": _change(request, updated.changed)})
@@ -209,10 +288,15 @@ async def reset_profile(request: Request):
 
 
 @router.get("/voices", response_model=AssistantVoicesResponse)
-async def list_voices():
-    """Return the list of available Kokoro voice IDs.
+async def list_voices(request: Request):
+    """Return the available voice IDs for the active provider.
 
-    The list is static: it reflects the voices bundled with the kokoro-onnx model.
-    The first entry is the default voice used when no voice_id is set in the profile.
+    With Caramel active the list contains the two Caramel voices and speed_fixed is True.
+    With Kokoro active (or when Caramel was requested but cannot run here, so Kokoro is the
+    fallback) the list contains the standard Kokoro voices and speed_fixed is False.
     """
-    return JSONResponse({"voices": list(KNOWN_KOKORO_VOICE_IDS)})
+    active = _active_provider(request)
+    if active == _CARAMEL:
+        from app.local.config import CARAMEL_VOICES
+        return JSONResponse({"voices": list(CARAMEL_VOICES), "speed_fixed": True})
+    return JSONResponse({"voices": list(KNOWN_KOKORO_VOICE_IDS), "speed_fixed": False})

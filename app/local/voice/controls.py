@@ -26,6 +26,8 @@ VOLUME_INITIAL: float = 1.0
 # Acknowledgement cues spoken instead of an LLM reply on a control intent.
 ACK_CUE: str = "Got it."
 ALT_CUE: str = "Sure."
+# Spoken when the person asks for a speed change but the active voice has one pace.
+FIXED_PACE_CUE: str = "This voice has one pace."
 
 
 class ControlIntent(Enum):

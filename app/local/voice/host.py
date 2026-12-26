@@ -1591,6 +1591,11 @@ class VoiceHost:
                 if self._stop_pending:
                     session.request_stop()
                 self._session_opened(session)
+                # The reply model reads this session's instructions while the person is still
+                # saying their first request, so the first reply reads only their words.
+                if self.ports is not None:
+                    warm = asyncio.create_task(self.ports.delegate.warm(), name="voice-warm")
+                    warm.add_done_callback(lambda t: t.cancelled() or t.exception())
                 try:
                     await self._conversation(audio_q, session, score=score, detector=detector,
                                              speech_ratio=speech_ratio)
@@ -1975,6 +1980,17 @@ class VoiceHost:
             return True
 
         if control_state is not None:
+            # Speed controls do nothing when the active voice has one pace; speak a notice
+            # through the same synthesis path as other control replies (synthesize -> play).
+            if intent in (ControlIntent.SLOWER, ControlIntent.FASTER):
+                if getattr(p.talker, "speed_fixed", False):
+                    from app.local.voice.controls import FIXED_PACE_CUE
+                    try:
+                        pcm = await p.talker.synthesize(FIXED_PACE_CUE)
+                        await p.audio_out.play(pcm, p.talker.sample_rate)
+                    except Exception:
+                        log.debug("voice host: fixed-pace notice failed (non-critical)")
+                    return True
             if intent == ControlIntent.SLOWER:
                 control_state.apply_slower()
             elif intent == ControlIntent.FASTER:
@@ -2473,14 +2489,45 @@ class VoiceHost:
             return None
 
     async def _warm_lines(self, p: VoicePorts) -> None:
-        """Pre-render the thinking lines and farewells in the reply voice (natural), off the
-        hot path, so a late reply's line costs nothing to start."""
+        """Pre-render fixed lines and known fixed phrases in the talker's voice, off the hot
+        path and before the first turn, so a cache hit during a turn costs nothing.
+
+        For a Caramel talker this waits for the engine to finish loading before rendering, so
+        the lines come from Caramel rather than the fallback. A failed or cancelled load is
+        handled silently; lines then come from Kokoro on demand.
+        """
+        # This starts at the same moment as the talker's own warm-up, so a talker that loads
+        # (wait_ready) is waited for; True means its own voice renders the phrases below.
+        wait_ready = getattr(p.talker, "wait_ready", None)
+        own_voice = bool(await wait_ready()) if wait_ready is not None else False
+
         from app.local.voice.expression import NATURAL, THINKING, farewells  # lazy
 
-        if self.config.expressiveness != NATURAL or getattr(p.talker, "line", None) is None:
-            return
-        for text in (*THINKING.values(), *farewells(NATURAL).values()):
-            await self._line_pcm(p, text)
+        # Pre-render thinking lines and farewells when the talker supports line().
+        if self.config.expressiveness == NATURAL and getattr(p.talker, "line", None) is not None:
+            for text in (*THINKING.values(), *farewells(NATURAL).values()):
+                await self._line_pcm(p, text)
+
+        # Pre-render known fixed phrases through the talker's fixed() when the Caramel engine
+        # is ready, so refusals and control cues cost nothing to start. For Kokoro, app.py
+        # handles pre-rendering via warm_phrase_cache / tts_engine.prerender_phrase.
+        if own_voice:
+            from app.local.gate import (  # lazy
+                ACTION_CLAIM_PHRASE,
+                CLASSROOM_REFUSAL_PHRASE,
+                DEFAULT_REFUSAL_PHRASE,
+                SENIORCARE_ESCALATION_PHRASE,
+            )
+            from app.local.voice.controls import ACK_CUE, ALT_CUE  # lazy
+
+            for phrase in (DEFAULT_REFUSAL_PHRASE, CLASSROOM_REFUSAL_PHRASE,
+                           SENIORCARE_ESCALATION_PHRASE, ACTION_CLAIM_PHRASE,
+                           ACK_CUE, ALT_CUE):
+                if phrase:
+                    try:
+                        await p.talker.fixed(phrase)
+                    except Exception:  # noqa: BLE001
+                        log.exception("voice host: a fixed phrase could not be pre-rendered")
 
     @staticmethod
     async def _flush_gate_records(p: VoicePorts, turn, verdict: tuple[str, str] | None,

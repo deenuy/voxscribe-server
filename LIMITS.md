@@ -40,29 +40,6 @@ in the current build, with the measured number and the reason.
 **Resolution path:** migrate wake loop capture to AudioEngine.subscribe() in R7 barge-in round.
 **Round added:** R6
 
-## Caramel voice: the speed setting has no effect
-
-**Check blocked:** VOX-SPK-007 item 4 (voice and speed from the stored settings)
-**Bar:** the stored speaking speed applies to every voice
-**Current:** with `VOXSCRIBE_VOICE_PROVIDER=caramel` the stored speed is ignored; the Caramel-2
-  streaming call has one pace. The person is not yet told that the setting does nothing.
-**Reason:** the upstream streaming call takes no speed. Kokoro still honours the setting.
-**Resolution path:** report the voice's single pace in the voice list and settings, so the speed
-  control is not offered for it.
-**Round added:** Caramel-2 voice provider (Unreleased)
-
-## Caramel voice: lines and fixed phrases are still spoken by Kokoro
-
-**Check blocked:** one voice per session
-**Bar:** every line in a session is in the selected voice
-**Current:** with Caramel selected, replies are spoken by Caramel, but thinking lines, farewells,
-  cues and other fixed phrases are still rendered by Kokoro, so two voices can be heard in one
-  session.
-**Reason:** those lines come from a phrase cache rendered with Kokoro; it is not yet keyed by
-  provider.
-**Resolution path:** render the fixed lines in the selected voice, into a cache keyed by provider.
-**Round added:** Caramel-2 voice provider (Unreleased)
-
 ## Caramel voice: some numbers and times are not said as given
 
 **Check blocked:** VOX-SPK-009 item 5 (a voice in use changes or drops no number, date, time or
@@ -111,6 +88,20 @@ in the current build, with the measured number and the reason.
 **Reason:** these forms are ambiguous or rare in replies; guessing would risk changing a value.
 **Resolution path:** add a form when it is seen in real replies, with its test rows.
 **Round added:** spoken fidelity (Unreleased)
+
+## Caramel voice: a clause Caramel cannot produce is not said
+
+**Check blocked:** VOX-SPK-008 item 3 (the assistant is never silent because a voice is)
+**Bar:** a clause the selected voice fails on is still spoken
+**Current:** with the Caramel voice, a reply clause that fails, stalls before its first audio or
+  runs past its time limit is tried once more on Caramel. If that also fails the clause is not
+  said; its text is still shown. A fixed line Caramel cannot render in time is not said either.
+  Kokoro speaks only when Caramel cannot load at all.
+**Reason:** owner decision of 2026-12-26: once Caramel is the voice, no other voice is heard in
+  the conversation. Handing a failed clause to Kokoro was the second voice people heard.
+**Resolution path:** keep the voice in memory so the failure is rare (done), then decide whether
+  an unsaid clause should be marked by a sound or on screen.
+**Round added:** CA07 one voice (Unreleased)
 
 ## Caramel voice: the flow step count is not a setting
 

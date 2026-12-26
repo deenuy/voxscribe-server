@@ -53,6 +53,16 @@ def build_context_header(now: datetime, cfg) -> str:
     return " ".join(parts)
 
 
+def build_date_line(now: datetime) -> str:
+    """The day and date alone, with no clock time: text that stays the same all day."""
+    return f"Today is {now.strftime('%A')} {now.strftime('%-d %B %Y')}."
+
+
+def current_date_line(cfg) -> str:
+    """The date line from the current OS clock in cfg.vox_timezone (UTC without a config)."""
+    return build_date_line(_local_now(getattr(cfg, "vox_timezone", "UTC") or "UTC"))
+
+
 def current_context_header(cfg) -> str:
     """Convenience: build the header using the current OS clock in cfg.vox_timezone."""
     tz_name = getattr(cfg, "vox_timezone", "UTC") or "UTC"

@@ -756,6 +756,7 @@ class AssistantConfigView(BaseModel):
     end_phrases: list[str]
     voice_id: str
     speed: float
+    speed_fixed: bool = False   # True when the active voice has one pace and the speed setting is ignored
     system_prompt: str
     persona_label: str
 
@@ -816,6 +817,7 @@ class AssistantProfilePatchResponse(AssistantProfileResponse):
 
 class AssistantVoicesResponse(BaseModel):
     voices: list[str]
+    speed_fixed: bool = False   # True when the listed voices have no speed control
 
 
 # ============================================================================

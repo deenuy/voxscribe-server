@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-Uses voxscribe-core 0.9.0. No database migration.
+Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`.
 
 ### New Features
+- The voice list and the speed setting now follow the voice that is speaking (VOX-SPK-007). `GET /v1/assistant/voices` lists that provider's voices and reports `speed_fixed`; the profile reports the voice in use and `speed_fixed`. With the Caramel voice a different speed is refused (a save that repeats the stored speed is accepted), an unknown voice is refused by name, and asking aloud for faster or slower is answered with a short notice. Each provider keeps its own voice choice (migration 027 adds `caramel_voice_id`).
 - Added a choice of voice: `VOXSCRIBE_VOICE_PROVIDER=caramel` speaks with the Caramel-2 voice on Apple Silicon, and `kokoro` (the default) keeps the voice the assistant has today. The Caramel voice is loaded and warmed when the engine starts, never during a conversation, and its audio starts playing with its first piece.
 - Added the Caramel voice settings: `VOXSCRIBE_CARAMEL_WEIGHTS_DIR` (where its provisioned weights are; unset means the standard folder), `VOXSCRIBE_CARAMEL_VOICE` (`caramel-2-female` or `caramel-2-male`, used when the stored voice is not a Caramel voice) and `VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB` (the memory it may use, 6 by default). An unknown value stops the engine at startup with the setting named.
 - Health now reports the voice under `providers.tts`: the voice asked for, the one speaking, and the reason when they differ.
@@ -12,7 +13,10 @@ Uses voxscribe-core 0.9.0. No database migration.
 - Added a check of whether a voice says what it was given: `python -m app.local.voice.fidelity --provider kokoro --provider caramel`. It speaks a list of test clauses for each product through the real voice, listens with the engine's own recognizer, and reports every clause where a number, date, time or dose word came back changed, dropped or added. `--clips <folder>` saves those clauses as audio so a person can listen. A flagged clause is heard a second time with digits allowed, and both hearings are shown. The first measured result is in `LIMITS.md`: Kokoro comes back clean apart from one recognizer artifact, and Caramel does not yet meet the bar.
 
 ### Changed
-- When the Caramel voice cannot run (not Apple Silicon, MLX not installed, weights missing or not matching their checksums, or a failed load), the engine still starts and speaks with Kokoro, and health says why. When a single Caramel clause fails before any of it was played, Kokoro says that clause instead, so the assistant is never silent.
+- With the Caramel voice selected, everything the assistant says is now in that voice: replies, thinking lines, farewells, cues and refusals. The old voice could be heard at the start of a reply and whenever Caramel was slow (CA07, PL71, VOX-SPK-008). Fixed lines are rendered once after the voice has loaded and kept in memory for that voice.
+- Kokoro now speaks only when the Caramel voice cannot load at all, and then for everything. A clause Caramel cannot produce is tried once more on Caramel and then left unsaid; its text is still shown. See LIMITS.md.
+- The Caramel voice is kept in memory between conversations with a short discarded clause, on the same interval as the other models (`VOXSCRIBE_VOICE_KEEP_WARM_S`).
+- When the Caramel voice cannot run (not Apple Silicon, MLX not installed, weights missing or not matching their checksums, or a failed load), the engine still starts and speaks with Kokoro, and health says why.
 - The pronunciation table is now kept per voice: a respelling is applied only to the voices it was measured on. Kokoro's entries are unchanged. Caramel gets the three of them that help it, and one of its own: metres, litres and their multiples are given to it in the US spelling, which it reads correctly.
 - Each Caramel clause is converted to the playback rate and brought to one loudness as it streams, so quiet and loud clauses sound alike.
 - A Caramel clause that runs far past the length its words need, or stops arriving, is cut off and recorded as not heard.
@@ -22,6 +26,7 @@ Uses voxscribe-core 0.9.0. No database migration.
 - Stopping playback in the middle of a clause drops the rest of that clause's audio, including pieces not made yet.
 
 ### Bug Fixes
+- Fixed replies starting late whenever the minute had changed since the last one. The clock time stood at the top of the reply model's instructions, so the model read all of them again; the date stays there and the time is now said just before the person's words. The model also reads the session's instructions when the session opens, while the first request is still being spoken (PL75, VOX-RPL-007).
 - Fixed a person's words being thrown away when the recognizer was slow. A turn whose transcript had not arrived within the limit, and which had no partial text yet, was treated as holding no words; the transcript landed moments later and was stored unanswered. The engine now waits for it. The models are also no longer touched at the wake phrase when they were touched a moment before, which competed with recognising the first request (PL70, VOX-WAK-008).
 - Fixed the assistant, in its natural speaking style, sometimes telling a person they had said something they never said ("You said you got a new puppy today"). The style examples in its instructions were written as a conversation and a small reply model answered them. They now state no fact about anyone, the instructions say that only this conversation is known, and an unclear or cut-off sentence gets "say that again?" instead of a guess.
 - The reply request is smaller in the natural style: the date and time are said again before the person's words, not the whole set of instructions.

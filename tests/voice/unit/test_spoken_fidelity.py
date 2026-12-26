@@ -134,7 +134,13 @@ async def _all(stream) -> list[np.ndarray]:
 
 
 def _engine_texts(fake: FakeEngine) -> list[str]:
-    return [t for t in fake.texts if t not in WARM_UP]
+    from voxscribe.tts.spoken_form import spoken_form
+
+    from app.local.voice.expression import THINKING
+    # Exclude the two WARM_UP texts AND the first thinking line that warm() pre-renders into
+    # the cache (via _prerender_first_thinking_line, called once from _load()).
+    _warm_set = set(WARM_UP) | {spoken_form(next(iter(THINKING.values())))}
+    return [t for t in fake.texts if t not in _warm_set]
 
 
 # ── 1: what reaches the synthesis engine is the gold spoken form ─────────────
@@ -164,13 +170,19 @@ async def test_x31_every_talker_gives_its_engine_the_gold_spoken_form(talkers, m
         for method in ("stream", "synthesize", "line", "fixed"):
             kokoro.calls.clear()
             fake.texts.clear()
+            # Clear Caramel's line and fixed caches so each iteration exercises a fresh
+            # synthesis call (the cache is a performance optimisation, not a fidelity
+            # property; tested separately in test_one_voice.py).
+            if hasattr(talker, "_line_cache"):
+                talker._line_cache.clear()
+                talker._fixed_cache.clear()
             if method == "stream":
                 await _all(talker.stream(clause.text))
             else:
                 await getattr(talker, method)(clause.text)
-            on_caramel = caramel_speaks and method in ("stream", "synthesize")
+            on_caramel = caramel_speaks and method in ("stream", "synthesize", "line", "fixed")
             expected = _gold_for(clause, CARAMEL if on_caramel else KOKORO, natural)
-            if method == "fixed":        # the system voice's phrase cache: no table at all
+            if method == "fixed":        # spoken_form only: no pronunciation table for cues
                 expected = clause.spoken
             reached = _engine_texts(fake) + kokoro.texts()
             assert reached == [expected], (case, method, clause.id)
@@ -187,7 +199,10 @@ async def test_x31_without_a_hook_numbers_are_still_written_out(talkers, monkeyp
         await _all(talker.stream(clause.text))
         await talker.line(clause.text)
         first = _gold_for(clause, CARAMEL if case == "caramel" else KOKORO, False)
-        assert _engine_texts(fake) + kokoro.texts() == [first, clause.spoken], clause.id
+        # With Caramel active, line() also uses the Caramel engine (with Caramel gold).
+        # With Kokoro, line() goes to Kokoro (spoken_form only: clause.spoken).
+        line_gold = first if case == "caramel" else clause.spoken
+        assert _engine_texts(fake) + kokoro.texts() == [first, line_gold], clause.id
 
 
 async def test_x31_talkers_built_directly_write_numbers_out(monkeypatch):
@@ -532,8 +547,10 @@ async def test_x31_each_talker_gets_its_own_providers_entries(talkers, monkeypat
     fake.texts.clear()
     await _all(talker.stream("In a fortnight, at 2 pm."))
     await talker.line("In a fortnight, at 2 pm.")
-    assert _engine_texts(fake) == ["In a CARAMEL-WORD, at two PM."]
-    assert kokoro.texts() == ["In a KOKORO-WORD, at two PM."]
+    # With Caramel active, both stream() and line() use the Caramel engine and its entries.
+    assert _engine_texts(fake) == ["In a CARAMEL-WORD, at two PM.",
+                                   "In a CARAMEL-WORD, at two PM."]
+    assert kokoro.texts() == []
 
 
 @pytest.mark.parametrize("style", ["other_name", "positional_only"])
@@ -552,11 +569,14 @@ async def test_x31_build_talker_hands_the_provider_by_position(talkers, monkeypa
     talker, fake = await talkers("caramel", voice_text=hook)
     kokoro.calls.clear()
     fake.texts.clear()
+    seen.clear()           # discard the warm-up pre-render call (_prerender_first_thinking_line)
     clause = WITH_DIGITS[0]
     await _all(talker.stream(clause.text))
     await talker.line(clause.text)
-    assert seen == [CARAMEL, KOKORO]
-    assert _engine_texts(fake) == [clause.spoken] and kokoro.texts() == [clause.spoken]
+    # With Caramel active, both stream() and line() call the hook with CARAMEL.
+    assert seen == [CARAMEL, CARAMEL]
+    # Both Caramel engine calls receive the same spoken text; Kokoro is not involved.
+    assert _engine_texts(fake) == [clause.spoken, clause.spoken] and kokoro.texts() == []
 
 
 # ── 5: Caramel hands a clause to Kokoro: written out once, Kokoro's entries ──
@@ -573,9 +593,11 @@ _ENTRIES = (
 )
 
 
-@pytest.mark.parametrize("how", ["not_ready", "failed_before_audio", "busy"])
-async def test_x31_a_clause_caramel_hands_to_kokoro_is_written_out_once_with_kokoros_entries(
+@pytest.mark.parametrize("how", ["not_ready", "failed_before_audio"])
+async def test_x31_a_clause_caramel_routes_to_kokoro_only_on_load_failure(
         talkers, monkeypatch, how):
+    """When Caramel cannot load, the fallback Kokoro speaks with Kokoro's pronunciation entries.
+    When Caramel fails at synthesis (failed_before_audio) the clause is dropped -- never Kokoro."""
     kokoro = KokoroEngine().install(monkeypatch)
     monkeypatch.setattr(expression, "PRONUNCIATIONS", _ENTRIES)
     calls: list[str] = []
@@ -584,42 +606,44 @@ async def test_x31_a_clause_caramel_hands_to_kokoro_is_written_out_once_with_kok
         calls.append(provider)
         return expression.voice_text(text, provider, natural=False)
 
-    fake = FakeEngine(raise_at=0) if how == "failed_before_audio" else \
-        FakeEngine(chunks=2, stall_at=0) if how == "busy" else FakeEngine()
+    fake = FakeEngine(raise_at=0) if how == "failed_before_audio" else FakeEngine()
     case = "caramel_failed" if how == "not_ready" else "caramel"
     talker, fake = await talkers(case, voice_text=hook, fake=fake)
-    if how == "busy":
-        talker._busy_wait_s = 0.05
-        talker._chunk_timeout_s = 0.1
-        await _all(talker.stream("A clause that stalls the worker."))
     kokoro.calls.clear()
     fake.texts.clear()
     calls.clear()
 
     text = "Back in a fortnight, at 2 pm."
     chunks = await _all(talker.stream(text))
-    assert sum(len(c) for c in chunks) > 0
-    assert kokoro.texts() == ["Back in a KOKORO-WORD, at TWO-AGAIN PM."]
-    assert calls.count(KOKORO) == 1
-    if how == "failed_before_audio":
-        assert _engine_texts(fake) == ["Back in a CARAMEL-WORD, at two PM."]
-        assert calls == [CARAMEL, KOKORO]
+
+    if how == "not_ready":
+        # Load failure: Kokoro speaks it with Kokoro's pronunciation entries.
+        assert sum(len(c) for c in chunks) > 0
+        assert kokoro.texts() == ["Back in a KOKORO-WORD, at TWO-AGAIN PM."]
+        assert calls == [KOKORO]
+        assert _engine_texts(fake) == []
     else:
-        assert _engine_texts(fake) == [] and calls == [KOKORO]
-    fake.release.set()
+        # failed_before_audio: retried twice (same spoken text), then dropped.
+        # _pronounce is called once before the retry loop, so the hook fires once.
+        assert chunks == []
+        assert kokoro.texts() == []
+        assert _engine_texts(fake) == ["Back in a CARAMEL-WORD, at two PM.",
+                                       "Back in a CARAMEL-WORD, at two PM."]
+        assert calls == [CARAMEL]   # hook fires once; retry reuses the same spoken text
 
 
-async def test_x31_synthesize_after_a_cut_off_gives_kokoro_the_written_clause(talkers,
-                                                                              monkeypatch):
+async def test_x31_synthesize_after_a_cut_off_writes_the_clause_once_and_kokoro_is_not_asked(
+        talkers, monkeypatch):
     kokoro = KokoroEngine().install(monkeypatch)
     talker, fake = await talkers("caramel", voice_text=_hook(False),
                                  fake=FakeEngine(raise_at=1))
     clause = WITH_DIGITS[0]
     kokoro.calls.clear()
     fake.texts.clear()
-    await talker.synthesize(clause.text)
+    pcm = await talker.synthesize(clause.text)
     assert _engine_texts(fake) == [clause.spoken]
-    assert kokoro.texts() == [clause.spoken]
+    # One voice (owner decision 2026-12-26): the cut-off line is not said by anyone else.
+    assert kokoro.texts() == [] and len(pcm) == 0
 
 
 # ── 6: no log record from the speech path holds clause text ──────────────────
