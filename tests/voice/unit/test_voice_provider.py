@@ -41,7 +41,7 @@ def _settings(provider: str = "caramel", weights_dir: Path | str = "", **kw):
 
 
 def _build(settings):
-    talker = voice_provider.build_talker(settings, get_voice_speed=None, pronounce=None)
+    talker = voice_provider.build_talker(settings, get_voice_speed=None, voice_text=None)
     if isinstance(talker, CaramelTalker):
         talker.close()
     return talker

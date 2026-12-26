@@ -426,8 +426,9 @@ for line in sys.stdin.read().splitlines():
 def test_each_replacement_reads_as_measured_on_the_phonemizer():
     """Runs Kokoro's phonemizer (no model load) in a child process; skipped where it cannot run
     (espeak-ng's data path must be short; PHONEMIZER_ESPEAK_DATA_PATH can point at a copy)."""
+    measured = [p for p in PRONUNCIATIONS if p.after]     # the entries measured on Kokoro
     words = [p.replacement.replace("\\1", "h" if p.name == "hm" else
-                                   "a" if p.name == "aww" else "w") for p in PRONUNCIATIONS]
+                                   "a" if p.name == "aww" else "w") for p in measured]
     try:
         out = subprocess.run([sys.executable, "-c", _PHONEMIZE], input="\n".join(words),
                              capture_output=True, text=True, timeout=60, env=dict(os.environ))
@@ -436,7 +437,7 @@ def test_each_replacement_reads_as_measured_on_the_phonemizer():
     lines = out.stdout.splitlines()
     if out.returncode != 0 or len(lines) != len(words):
         pytest.skip("phonemizer not runnable here")
-    for entry, phonemes in zip(PRONUNCIATIONS, lines, strict=True):
+    for entry, phonemes in zip(measured, lines, strict=True):
         assert phonemes == entry.after, entry.name
 
 

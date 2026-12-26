@@ -91,9 +91,20 @@ def _spoken_by_kokoro(requested: str, reason: str) -> VoiceStatus:
     return VoiceStatus(requested, SYSTEM, tts_engine.SAY_VOICE, f"{reason}; {why}" if reason else why)
 
 
-def build_talker(settings, *, get_voice_speed, pronounce):
-    """The talker the setting names, with Kokoro behind it."""
-    kokoro = KokoroTalker(get_voice_speed=get_voice_speed, pronounce=pronounce)
+def build_talker(settings, *, get_voice_speed, voice_text=None):
+    """The talker the setting names, with Kokoro behind it. `voice_text(text, provider)` is the
+    text a provider's voice is given for an approved clause; each talker gets it bound to its own
+    provider, because the pronunciation entries differ by voice. Without one, numbers are still
+    written out as words."""
+    from functools import partial
+
+    from app.local.voice import expression
+
+    if voice_text is None:
+        voice_text = partial(expression.voice_text, natural=False)
+    hook = voice_text
+    kokoro = KokoroTalker(get_voice_speed=get_voice_speed,
+                          pronounce=lambda text: hook(text, KOKORO))
     requested = _requested(settings)
     if requested != CARAMEL:
         _record(requested, KOKORO, tts_engine.KOKORO_VOICE, "")
@@ -110,7 +121,7 @@ def build_talker(settings, *, get_voice_speed, pronounce):
         weights_dir=weights_dir(settings), fallback=kokoro,
         voice=getattr(settings, "caramel_voice", "caramel-2-female"),
         memory_limit_gb=float(getattr(settings, "caramel_memory_limit_gb", 6.0)),
-        get_voice_speed=get_voice_speed, pronounce=pronounce,
+        get_voice_speed=get_voice_speed, pronounce=lambda text: hook(text, CARAMEL),
         on_status=lambda active, voice, why: _record(requested, active, voice, why))
     now = talker.status
     _record(requested, now.active, now.voice, now.reason)

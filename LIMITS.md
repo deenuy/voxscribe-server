@@ -63,17 +63,54 @@ in the current build, with the measured number and the reason.
 **Resolution path:** render the fixed lines in the selected voice, into a cache keyed by provider.
 **Round added:** Caramel-2 voice provider (Unreleased)
 
-## Caramel voice: figures are not written out as words before synthesis
+## Caramel voice: some numbers and times are not said as given
 
-**Check blocked:** correct reading of numbers, prices and dates
-**Bar:** every figure is read as the words it stands for
-**Current:** text reaches the Caramel voice with figures, prices and dates as written. How the
-  model reads them has not been checked, so this voice is not to be used where a wrong number
-  matters (medication, money, appointments).
-**Reason:** no text normalisation step runs before synthesis yet.
-**Resolution path:** write figures, prices and dates out as words before the clause is handed to
-  the voice, and check the readings against a reference list.
-**Round added:** Caramel-2 voice provider (Unreleased)
+**Check blocked:** VOX-SPK-009 item 5 (a voice in use changes or drops no number, date, time or
+  dose word on the fidelity battery)
+**Bar:** no clause of the battery comes back with a number, date, time or dose word changed,
+  dropped or added
+**Current:** measured 2026-12-25 with `python -m app.local.voice.fidelity`, 120 clauses, numbers
+  written out as words before synthesis. Caramel-2: 5 clauses critical, each in both hearings of
+  the recognizer (a digit dropped from a phone number, "nineteen minutes" heard as "ninety
+  minutes", "nineteen ninety-nine" without its "nineteen", "three forty-five" heard as "three four
+  to five", "ten fifteen" with the "ten" said twice). Kokoro on the same clauses: 1 clause flagged,
+  where the recognizer wrote "3.2" as Roman numerals in the first hearing and as "3.2" in the
+  second. Given the text as written, without the step, 86 Caramel clauses and 39 Kokoro clauses
+  were critical.
+**Reason:** writing numbers out removes most misreadings for both voices; what is left for Caramel
+  comes from the voice model. The check cannot tell a voice's error from the recognizer's, and no
+  person has listened to the flagged clips yet.
+**Resolution path:** a person listens to the flagged clips. Until this bar is met the Caramel voice
+  is not to be used where a wrong number matters (medication, money, appointments), and a new
+  weights revision is run through the check before it is used.
+**Round added:** spoken fidelity (Unreleased)
+
+## Caramel voice: words are added that are not in the text
+
+**Check blocked:** VOX-SPK-009 item 7 (in senior care and classroom, the audio adds no word or
+  sound that is not in the approved text)
+**Bar:** no clause comes back with an added word
+**Current:** measured 2026-12-25 on the same 120 clauses: 17 Caramel clauses came back with one or
+  more added words, most of them at the start of the clause ("Uh, sure." for "Sure."). Kokoro: 1.
+**Reason:** the voice model produces openers and hesitations of its own; nothing in its input
+  controls them.
+**Resolution path:** none in this engine. It is one of the conditions on which senior care and
+  classroom may use this voice.
+**Round added:** spoken fidelity (Unreleased)
+
+## Fidelity check: forms the spoken-form step does not cover
+
+**Check blocked:** VOX-SPK-009 item 1 (numbers, currency, percentages, dates, times and phone
+  numbers written out as words)
+**Bar:** every such form is written out as a person would say it
+**Current:** covered forms are listed with voxscribe-core's `spoken_form`. Not covered, and read
+  part by part instead: a date with a two digit year, an international phone number, a decimal
+  comma, a time with seconds, a power ("10²" is given as "ten two"). Abbreviations without a number
+  ("Dr.", "Thurs.") are left as written. Every digit is still written out as a word; none reaches
+  a voice.
+**Reason:** these forms are ambiguous or rare in replies; guessing would risk changing a value.
+**Resolution path:** add a form when it is seen in real replies, with its test rows.
+**Round added:** spoken fidelity (Unreleased)
 
 ## Caramel voice: the flow step count is not a setting
 

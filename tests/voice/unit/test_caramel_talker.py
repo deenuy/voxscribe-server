@@ -185,7 +185,7 @@ async def test_with_caramel_selected_audio_reaches_playback_at_24khz(made, engin
     voice_provider.reset()
     settings = SimpleNamespace(voice_provider="caramel", caramel_weights_dir=str(WEIGHTS),
                                caramel_voice="caramel-2-female", caramel_memory_limit_gb=4.0)
-    talker = voice_provider.build_talker(settings, get_voice_speed=None, pronounce=None)
+    talker = voice_provider.build_talker(settings, get_voice_speed=None, voice_text=None)
     made.talkers.append(talker)
     assert isinstance(talker, CaramelTalker) and isinstance(talker, Talker)
     assert talker.sample_rate == 24_000

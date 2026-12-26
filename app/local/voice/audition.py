@@ -7,7 +7,8 @@ configured voice (Kokoro, as replies are; the voice is KOKORO_VOICE unless --voi
 writes each as a WAV file named after its list and its name, prints the list, and with --play
 plays them in turn through the default output with a pause between. Each line is first put to
 the gate of the chosen product mode; one the gate refuses is listed and neither written nor
-played. The text synthesised is what the voice is given (the pronunciation table applied).
+played. The text synthesised is what the voice is given (numbers written out, the pronunciation
+table applied).
 
 Strike a line by deleting its name from its list in expression.py: it is then gone from the
 assistant and from this audition alike. Loads Kokoro, so it is for the owner to run, not for
@@ -81,7 +82,7 @@ async def audition(lines: Iterable[Entry], synthesise: Synthesise, out_dir: Path
             echo(f"  {entry.list_name:<15}{entry.name:<15}{entry.text:<18}refused by the gate")
             done.append((entry, None))
             continue
-        pcm = await synthesise(expression.pronounce(entry.text))
+        pcm = await synthesise(expression.voice_text(entry.text, expression.KOKORO, natural=True))
         if pcm is None or not len(pcm):
             echo(f"  {entry.list_name:<15}{entry.name:<15}{entry.text:<18}not rendered")
             done.append((entry, None))

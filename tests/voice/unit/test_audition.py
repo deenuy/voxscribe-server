@@ -38,9 +38,9 @@ async def test_each_line_is_written_listed_and_played_in_turn(tmp_path):
     for entry, path in done:
         with wave.open(str(path), "rb") as w:
             assert w.getframerate() == RATE and w.getnchannels() == 1
-            assert w.getnframes() == len(expression.pronounce(entry.text)) * 100
+            assert w.getnframes() == len(expression.voice_text(entry.text, expression.KOKORO, natural=True)) * 100
         assert any(entry.name in row and path.name in row for row in printed)
-    assert played == [len(expression.pronounce(e.text)) * 100 for e in entries()]
+    assert played == [len(expression.voice_text(e.text, expression.KOKORO, natural=True)) * 100 for e in entries()]
 
 
 async def test_the_audition_says_what_the_voice_is_given(tmp_path):

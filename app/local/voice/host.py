@@ -702,13 +702,14 @@ def build_ports(app) -> VoicePorts:
     engine = getattr(app.state, "audio_engine", None)
     profile_store = getattr(getattr(app, "state", None), "profile_store", None)
 
-    def _pronounce(text: str) -> str:
-        # The pronunciation table belongs to the spoken register (PL66): plain keeps the text.
-        from app.local.voice.expression import NATURAL, pronounce
+    def _voice_text(text: str, provider: str) -> str:
+        # What the voice is given: numbers written out as words in every product and style;
+        # the pronunciation entries of the spoken register only in natural (PL66).
+        from app.local.voice.expression import NATURAL, voice_text
 
         session = current_session()
-        return pronounce(text) if session is not None and session.expressiveness == NATURAL \
-            else text
+        return voice_text(text, provider,
+                          natural=session is not None and session.expressiveness == NATURAL)
 
     def _get_voice_speed():
         # Prefer the session's row (read once at session open); fall back to store defaults.
@@ -728,7 +729,7 @@ def build_ports(app) -> VoicePorts:
         wake=make_detector(phrase=ASR_CONFIRM_PHRASE,
                            transcribe=getattr(recognizer, "confirm_words", None)),
         recognizer=recognizer,
-        talker=build_talker(settings, get_voice_speed=_get_voice_speed, pronounce=_pronounce),
+        talker=build_talker(settings, get_voice_speed=_get_voice_speed, voice_text=_voice_text),
         delegate=OllamaDelegate(app),
         speech=HeuristicSpeech(),
         gate=CorePolicyGate(session_policy(app)),
