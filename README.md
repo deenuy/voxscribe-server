@@ -178,8 +178,10 @@ Each clause is spoken by the real voice and heard back by the engine's recognize
 every clause where a number, date, time or dose word came back changed, dropped or added, and the
 command exits with status 1 when there is one. A count cannot tell a voice's mistake from the
 recognizer's, so `--clips` saves those clauses as audio, with a `listen.txt` of what was given and
-what was heard. `--step off` gives the voice the text as written, to see what writing numbers out
-changes. This loads the speech models and takes a few minutes for each voice.
+what was heard. A flagged clause is heard a second time with digits allowed and both hearings are
+shown; the second never clears a clause. `--step off` gives the voice the text as written, to see
+what writing numbers out changes. This loads the speech models and takes a few minutes for each
+voice.
 
 ### Hear the assistant's lines
 
