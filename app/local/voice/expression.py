@@ -33,14 +33,20 @@ any other scripted line:
 Replies arrive sentence by sentence; the rules work on that stream and hold nothing but a stock
 sentence they are about to remove.
 
-Pronunciation (`pronounce`) runs after the gate, immediately before synthesis: what the gate
-passed, the captions and the stored transcript keep the original spelling.
+The text the voice is given (`voice_text`) is made after the gate, immediately before
+synthesis: what the gate passed, the captions and the stored transcript keep the original
+spelling. It has two steps. The spoken-form step (voxscribe-core) writes numbers, prices, dates,
+times and phone numbers out as words, for every voice and every product, because a voice given
+digits does not always say them. The pronunciation table then rewrites the spellings one voice
+misreads; each entry names the voices it was measured on and is applied to no other.
 """
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
+
+from voxscribe.tts.spoken_form import spoken_form
 
 PLAIN = "plain"
 NATURAL = "natural"
@@ -120,44 +126,99 @@ def pick(options: dict[str, str], last: str | None) -> str | None:
 
 # ── Pronunciation: after the gate, before synthesis ─────────────────────────
 
+# The voice providers, by the names app/local/voice/voice_provider.py gives them.
+KOKORO = "kokoro"
+CARAMEL = "caramel"
+
+
 @dataclass(frozen=True)
 class Pronunciation:
-    """A spelling the voice misreads, and one it reads acceptably. Phonemes measured on
-    Kokoro's phonemizer (en-us), 2026-11-19."""
+    """A spelling a voice misreads, and one it reads acceptably. An entry applies only to the
+    voices in `providers`, the ones it was measured on and helps.
+
+    Kokoro was measured on its phonemizer (en-us), 2026-11-19: `before` and `after` are its
+    phonemes. Caramel-2 has no phonemizer to read, so it was measured by the round trip
+    (python -m app.local.voice.fidelity: synthesize, then decode with the engine's recognizer),
+    2026-12-25: `caramel` is what came back for the misread spelling and for the replacement. A
+    round trip cannot tell a voice's error from the recognizer's, so a person's ear has the last
+    word on those.
+
+    The interjection entries belong to the spoken register: they are applied in natural and not
+    in plain. An entry with `fidelity` protects a number, a date or a measure and is applied in
+    every register."""
 
     name: str
     pattern: re.Pattern
-    replacement: str
-    before: str            # what the phonemizer makes of the misread spelling
-    after: str             # and of the replacement
+    replacement: str | Callable[[re.Match], str]
+    before: str = ""       # Kokoro's phonemes for the misread spelling
+    after: str = ""        # and for the replacement
+    providers: frozenset[str] = frozenset({KOKORO})
+    fidelity: bool = False
+    caramel: str = ""      # Caramel-2 by round trip: misread spelling, then the replacement
+
+
+_BOTH = frozenset({KOKORO, CARAMEL})
+
+
+def _us_measure(match: re.Match) -> str:
+    """metres to meters, LITRE to LITER: the ending respelled, the case kept."""
+    word = f"{match.group(1)}er{match.group(2)}"
+    return word.upper() if match.group(0).isupper() else word
 
 
 PRONUNCIATIONS: tuple[Pronunciation, ...] = (
     # Mm-hmm, Mhm, Mmhmm, Mhmm, Mm-hm, Mmm-hmm, Mm hmm: an "um hum", the agreeing hum.
+    # Kokoro only: Caramel says neither spelling as a hum ("Mm-hmm." came back as "Um...",
+    # "Um-hum." as "Um, right, man."), so the rewrite does not help it.
     Pronunciation("mm_hmm", re.compile(r"\b[Mm]+(?:[- ]?[Hh]+[Mm]+)\b"), "Um-hum",
                   before="ˌɛmˈɛmhəm (em em hum); ˌɛmˌeɪtʃˈɛm (em aitch em)",
                   after="ˈʌmhˈʌm"),
-    # Mm, Mmm: the neighbour Hmm. Capitalised only, so the unit "mm" is never touched.
-    Pronunciation("mm", re.compile(r"\bMm+\b"), "Hmm",
-                  before="ˌɛmˈɛm (em em)", after="həm"),
+    # Mm, Mmm: the neighbour Hmm. Capitalised only, so the unit "mm" is never touched. Never
+    # the first half of an agreeing hum ("Mm-hmm"): that is the entry above, for its voices.
+    Pronunciation("mm", re.compile(r"\bMm+\b(?![- ]?[Hh]+[Mm]+)"), "Hmm",
+                  before="ˌɛmˈɛm (em em)", after="həm", providers=_BOTH,
+                  caramel='"Mm, that sounds good." came back "M, that ..."; with Hmm, "Um, that ..."'),
     # Hm and Hmmm...: spelled out as letters when the m is not doubled exactly.
-    Pronunciation("hm", re.compile(r"\b([Hh])m(?:m{2,})?\b"), r"\1mm",
-                  before="ˌeɪtʃˈɛm (aitch em)", after="həm"),
+    # Never the second half of an agreeing hum ("Mm-hm"), as for the entry above.
+    Pronunciation("hm", re.compile(r"(?<![Mm]-)(?<![Mm] )\b([Hh])m(?:m{2,})?\b"), r"\1mm",
+                  before="ˌeɪtʃˈɛm (aitch em)", after="həm", providers=_BOTH,
+                  caramel='"Hm, let me think." came back "You don\'t let me think.", "Hmmm, ..." '
+                          'as "Heebam, ..."; with Hmm, "Um, let me think."'),
     # Aww: "aw-uh".
     Pronunciation("aww", re.compile(r"\b([Aa])w{2,}\b"), r"\1w",
-                  before="ˈɔːwə (aw-uh)", after="ˈɔː"),
-    # Wowww: "wow-wuh".
+                  before="ˈɔːwə (aw-uh)", after="ˈɔː", providers=_BOTH,
+                  caramel='"Aww, that is sweet." came back "Oh, ah, ah, that ..." and ran 4.0 s; '
+                          'with Aw, "Ah, that ..." in 1.8 s'),
+    # Wowww: "wow-wuh". Kokoro only: Caramel says the word either way, drawn out longer.
     Pronunciation("wowww", re.compile(r"\b([Ww])ow{2,}\b"), r"\1ow",
                   before="wˈaʊʊwə", after="wˈaʊ"),
+    # Metres, litres and their multiples in the British spelling: Caramel reads the ending as
+    # another word. A measure, so it applies in every register. Kokoro reads both spellings.
+    Pronunciation("tre_measures",
+                  re.compile(r"\b((?:kilo|centi|milli)?(?:met|lit))re(s?)\b", re.IGNORECASE),
+                  _us_measure, providers=frozenset({CARAMEL}), fidelity=True,
+                  caramel='"metres" came back "beats", "centimetres" "tencenteres", '
+                          '"millilitres" "militaries"; meters, centimeters, milliliters, liters '
+                          'and kilometers came back as written'),
 )
 
 
-def pronounce(text: str) -> str:
-    """The text the voice is given: each entry of PRONUNCIATIONS rewritten. Never shown or
-    stored."""
+def pronounce(text: str, provider: str = KOKORO, *, register: bool = True) -> str:
+    """`text` with the entries of PRONUNCIATIONS measured on `provider` rewritten. With
+    `register` off (the plain style) only the entries that protect a number, a date or a measure
+    apply.
+    Never shown or stored."""
     for entry in PRONUNCIATIONS:
-        text = entry.pattern.sub(entry.replacement, text)
+        if provider in entry.providers and (register or entry.fidelity):
+            text = entry.pattern.sub(entry.replacement, text)
     return text
+
+
+def voice_text(text: str, provider: str, *, natural: bool) -> str:
+    """The text `provider`'s voice is given for `text`: numbers and symbols written out as
+    words (every voice, every product), then that voice's pronunciation entries. Never shown or
+    stored. `natural` is whether the session speaks in the spoken register."""
+    return pronounce(spoken_form(text), provider, register=natural)
 
 
 # ── Reading the reply model's sentences ─────────────────────────────────────

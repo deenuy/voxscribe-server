@@ -121,6 +121,12 @@ async def _kokoro_synthesize(text: str, voice: str, speed: float = 1.0):
         return None
 
 
+async def synthesize_kokoro(text: str, *, voice: str = _KOKORO_VOICE, speed: float = 1.0):
+    """Kokoro's own audio for `text`, or None when Kokoro cannot make it. Never the system
+    voice: for a caller that must know which voice it heard (the fidelity check)."""
+    return await _kokoro_synthesize(text, voice, speed)
+
+
 async def synthesize(text: str, *, voice: str = _KOKORO_VOICE, speed: float = 1.0):
     """Synthesize text to float32 mono at _PLAYBACK_RATE_HZ: Kokoro, else macOS say.
 

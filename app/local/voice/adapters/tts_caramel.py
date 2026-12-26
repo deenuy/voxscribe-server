@@ -22,6 +22,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+from voxscribe.tts.spoken_form import spoken_form
 
 from app.local import tts_engine
 from app.local.voice.speech_dsp import ClauseLeveller, Decimator
@@ -88,7 +89,7 @@ class CaramelTalker:
         self._voice = voice
         self._memory_limit_gb = memory_limit_gb
         self._get_voice_speed = get_voice_speed or (lambda: ("", 1.0))
-        self._pronounce = pronounce or (lambda text: text)
+        self._pronounce = pronounce or spoken_form
         self._on_status = on_status
         # Test seams; None is the real engine and the manifest check.
         self._load_engine = load_engine or _load_caramel

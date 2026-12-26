@@ -165,6 +165,22 @@ extra or the weights, or when they do not match, the engine speaks with Kokoro, 
 `GET /v1/health` says so under `providers.tts`: `name` is the voice speaking, `requested` the one
 asked for, and `reason` why they differ.
 
+### Check that a voice says what it was given
+
+Numbers, prices, dates, times and phone numbers are written out as words before a voice speaks
+them. To check a voice against the test clauses for each product:
+
+```bash
+uv run python -m app.local.voice.fidelity --provider kokoro --provider caramel --clips ./fidelity-clips
+```
+
+Each clause is spoken by the real voice and heard back by the engine's recognizer. The report lists
+every clause where a number, date, time or dose word came back changed, dropped or added, and the
+command exits with status 1 when there is one. A count cannot tell a voice's mistake from the
+recognizer's, so `--clips` saves those clauses as audio, with a `listen.txt` of what was given and
+what was heard. `--step off` gives the voice the text as written, to see what writing numbers out
+changes. This loads the speech models and takes a few minutes for each voice.
+
 ### Hear the assistant's lines
 
 ```bash

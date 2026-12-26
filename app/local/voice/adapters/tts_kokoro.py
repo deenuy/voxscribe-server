@@ -5,6 +5,7 @@ from collections.abc import Callable
 
 import numpy as np
 from voxscribe.session.clause_audio import whole_clause
+from voxscribe.tts.spoken_form import spoken_form
 
 from app.local import tts_engine
 
@@ -25,9 +26,9 @@ class KokoroTalker:
         # get_voice_speed() returns (voice_id, speed); empty voice_id uses the engine default.
         # pronounce(text) is the text the voice is given (voice/expression.py): it runs here,
         # after the gate and immediately before synthesis, so what was shown and stored keeps
-        # the original spelling.
+        # the original spelling. With none given, numbers are still written out as words.
         self._get_voice_speed = get_voice_speed or (lambda: ("", 1.0))
-        self._pronounce = pronounce or (lambda text: text)
+        self._pronounce = pronounce or spoken_form
 
     def stream(self, text: str):
         # One chunk per clause. Kokoro's own streaming call splits only past 510 phonemes, far
@@ -51,6 +52,9 @@ class KokoroTalker:
 
     async def fixed(self, phrase: str) -> np.ndarray:
         # Pre-rendered with say; when the cache cannot render it, synthesise it live instead.
+        # Numbers are written out first, as for every voice; the pronunciation table is not
+        # applied, because its entries were measured on Kokoro and this is the system voice.
+        phrase = spoken_form(phrase)
         samples = await tts_engine.load_phrase(phrase)
         if samples is None:
             samples = await tts_engine.synthesize(phrase)

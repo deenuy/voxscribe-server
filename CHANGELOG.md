@@ -2,15 +2,18 @@
 
 ## Unreleased
 
-Uses voxscribe-core 0.8.0. No database migration.
+Uses voxscribe-core 0.9.0. No database migration.
 
 ### New Features
 - Added a choice of voice: `VOXSCRIBE_VOICE_PROVIDER=caramel` speaks with the Caramel-2 voice on Apple Silicon, and `kokoro` (the default) keeps the voice the assistant has today. The Caramel voice is loaded and warmed when the engine starts, never during a conversation, and its audio starts playing with its first piece.
 - Added the Caramel voice settings: `VOXSCRIBE_CARAMEL_WEIGHTS_DIR` (where its provisioned weights are; unset means the standard folder), `VOXSCRIBE_CARAMEL_VOICE` (`caramel-2-female` or `caramel-2-male`, used when the stored voice is not a Caramel voice) and `VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB` (the memory it may use, 6 by default). An unknown value stops the engine at startup with the setting named.
 - Health now reports the voice under `providers.tts`: the voice asked for, the one speaking, and the reason when they differ.
+- Numbers, prices, percentages, dates, times, phone numbers and measures are now written out as words before any voice speaks them ("$24.50" is given to the voice as "twenty-four dollars and fifty cents", "3 pm" as "three PM"). This happens after the safety gate, for every voice, in every product and speaking style. What is shown, captioned and stored keeps the text as it was written.
+- Added a check of whether a voice says what it was given: `python -m app.local.voice.fidelity --provider kokoro --provider caramel`. It speaks a list of test clauses for each product through the real voice, listens with the engine's own recognizer, and reports every clause where a number, date, time or dose word came back changed, dropped or added. `--clips <folder>` saves those clauses as audio so a person can listen.
 
 ### Changed
 - When the Caramel voice cannot run (not Apple Silicon, MLX not installed, weights missing or not matching their checksums, or a failed load), the engine still starts and speaks with Kokoro, and health says why. When a single Caramel clause fails before any of it was played, Kokoro says that clause instead, so the assistant is never silent.
+- The pronunciation table is now kept per voice: a respelling is applied only to the voices it was measured on. Kokoro's entries are unchanged. Caramel gets the three of them that help it, and one of its own: metres, litres and their multiples are given to it in the US spelling, which it reads correctly.
 - Each Caramel clause is converted to the playback rate and brought to one loudness as it streams, so quiet and loud clauses sound alike.
 - A Caramel clause that runs far past the length its words need, or stops arriving, is cut off and recorded as not heard.
 - Speech now reaches the speaker a clause at a time as its audio is made, through the streamed speech ports of voxscribe-core 0.7.0. A voice that produces audio in pieces starts playing with its first piece. Kokoro still delivers a clause as one piece, so how the assistant sounds and when it starts are unchanged.
