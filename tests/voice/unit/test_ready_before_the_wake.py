@@ -283,3 +283,19 @@ async def test_x36_a_session_in_which_nothing_was_said_plays_it_too():
     await asyncio.wait_for(VoiceHost(VoiceConfig(), ports=ports).run_session(
         EndlessQueue(), score=1.0), timeout=30)
     assert out.files.count(CHIME_CLOSED) == 1
+
+
+def test_x38_a_touch_at_the_wake_phrase_is_skipped_when_the_models_were_just_touched():
+    import time
+
+    from app.local.voice.host import VoiceConfig, VoiceHost
+
+    host = VoiceHost(VoiceConfig(keep_warm_s=60.0), ports=fake_ports())
+    assert host._touch_is_stale()                   # never touched
+    host._touched_at = time.monotonic()
+    assert not host._touch_is_stale()               # a moment ago: leave the recognizer alone
+    host._touched_at = time.monotonic() - 61
+    assert host._touch_is_stale()
+    off = VoiceHost(VoiceConfig(keep_warm_s=0.0), ports=fake_ports())
+    off._touched_at = time.monotonic()
+    assert off._touch_is_stale()                    # keeping warm is off: touch at every wake
