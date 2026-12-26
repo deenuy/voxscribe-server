@@ -556,7 +556,7 @@ async def test_x32_caramel_talker_receives_stored_voice_per_clause():
 
         def stream(self, text: str, voice: str):
             voices_seen.append(voice)
-            return iter([])  # no audio; enough for our check
+            return iter([np.full(4800, 0.05, np.float32)])   # a clause with audio
 
     # Build a minimal CaramelTalker with the fake engine.
     from app.local import tts_engine
@@ -593,29 +593,15 @@ async def test_x32_caramel_talker_receives_stored_voice_per_clause():
     )
 
     await talker.warm()
+    warm_voices = list(voices_seen)     # whatever the voice renders while it loads
     # synthesize calls stream(), which calls get_voice_speed() and engine.stream(text, voice).
     await talker.synthesize("Hello.")
     await talker.synthesize("How are you?")
     talker.close()
 
-    # warm() runs WARM_UP phrases using self._voice (the construction-time default);
-    # the two synthesize() calls should use the session's voice (CARAMEL_MALE).
-    # Warm-up calls come first; synthesis calls are the last two entries.
-    from app.local.voice.adapters.tts_caramel import WARM_UP
-    n_warmup = len(WARM_UP)
-    assert len(voices_seen) == n_warmup + 2, (
-        f"expected {n_warmup + 2} engine calls, got {voices_seen}"
-    )
-    warm_voices = voices_seen[:n_warmup]
-    synth_voices = voices_seen[n_warmup:]
-    # Warm-up used the construction default (CARAMEL_FEMALE).
-    assert all(v == CARAMEL_FEMALE for v in warm_voices), (
-        f"warm-up should use default voice {CARAMEL_FEMALE!r}, got {warm_voices}"
-    )
-    # Synthesis calls used the session's stored voice.
-    assert all(v == CARAMEL_MALE for v in synth_voices), (
-        f"synthesis calls should use stored voice {CARAMEL_MALE!r}, got {synth_voices}"
-    )
+    # Loading uses the construction-time default; the two clauses use the session's voice.
+    assert warm_voices and all(v == CARAMEL_FEMALE for v in warm_voices), warm_voices
+    assert voices_seen[len(warm_voices):] == [CARAMEL_MALE, CARAMEL_MALE], voices_seen
 
 
 def test_x32_a_save_that_repeats_the_stored_speed_is_accepted_under_caramel(monkeypatch):
