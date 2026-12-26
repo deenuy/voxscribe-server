@@ -159,7 +159,8 @@ class OllamaDelegate:
         return _Speculation(stream_reply(
             partial_text, model=self.model, history=list(history) if history else None,
             system_prompt=reply_chain.talker_system_prompt(self._settings, _persona(),
-                                                           _expressiveness())))
+                                                           _expressiveness()),
+            recency_note=reply_chain.recency_note(self._settings, _expressiveness())))
 
     async def reply(self, turn_text: str, session_id: str, *, turn_id: str | None = None,
                     history: Sequence[dict] | None = None, speculation=None,

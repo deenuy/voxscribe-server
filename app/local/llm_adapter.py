@@ -48,12 +48,33 @@ def _build_system_prompt() -> str:
     )
 
 
+def chat_messages(user_text: str, system_prompt: str | None = None,
+                  history: list[dict] | None = None,
+                  recency_note: str | None = None) -> list[dict]:
+    """The messages of one reply request: the system prompt, the last turns, what is said again
+    just before the person's words, then their words.
+
+    Small models weight early and late tokens most strongly, so what must be fresh is said again
+    last. `recency_note` is that text (the date and time, a note about this turn); "" repeats
+    nothing. None repeats the whole system prompt, which is what a caller that passes no note
+    has always had."""
+    messages: list[dict] = [{"role": "system", "content": system_prompt or _build_system_prompt()}]
+    if history:
+        messages.extend(history[-(2 * _HISTORY_TURNS):])    # user and assistant for each turn
+    late = system_prompt if recency_note is None else recency_note
+    if system_prompt and late:
+        messages.append({"role": "system", "content": late})
+    messages.append({"role": "user", "content": user_text})
+    return messages
+
+
 async def stream_reply(
     user_text: str,
     *,
     model: str = _DEFAULT_REPLY_MODEL,
     system_prompt: str | None = None,
     history: list[dict] | None = None,
+    recency_note: str | None = None,
 ) -> AsyncIterator[str]:
     """Stream reply tokens from Ollama using the chat endpoint.
 
@@ -65,16 +86,7 @@ async def stream_reply(
 
     Raises RuntimeError if Ollama is not available.
     """
-    effective_prompt = system_prompt or _build_system_prompt()
-    messages: list[dict] = [{"role": "system", "content": effective_prompt}]
-    if history:
-        # Keep last _HISTORY_TURNS * 2 messages (user + assistant per turn)
-        messages.extend(history[-(2 * _HISTORY_TURNS):])
-    # Repeat the context header just before the user turn so small models see it
-    # at maximum recency (they weight early and late tokens most strongly).
-    if system_prompt:
-        messages.append({"role": "system", "content": system_prompt})
-    messages.append({"role": "user", "content": user_text})
+    messages = chat_messages(user_text, system_prompt, history, recency_note)
 
     payload = {
         "model": model,

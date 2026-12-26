@@ -165,7 +165,7 @@ def talker_calls(monkeypatch, clock) -> list[str]:
     """The reply model, scripted. Each call is recorded and costs MODEL_FIRST_TOKEN_MS."""
     calls: list[str] = []
 
-    async def stream_reply(user_text, *, model=None, system_prompt=None, history=None):
+    async def stream_reply(user_text, *, model=None, system_prompt=None, history=None, recency_note=None):
         calls.append(user_text)
         clock.ms += MODEL_FIRST_TOKEN_MS
         yield TALKER_ANSWER

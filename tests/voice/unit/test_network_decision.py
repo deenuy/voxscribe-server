@@ -44,7 +44,7 @@ def model(monkeypatch) -> list[str]:
     """The reply model, scripted: it only summarises search results here."""
     calls: list[str] = []
 
-    async def stream_reply(user_text, *, model=None, system_prompt=None, history=None):
+    async def stream_reply(user_text, *, model=None, system_prompt=None, history=None, recency_note=None):
         calls.append(user_text)
         yield SUMMARY
 

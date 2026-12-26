@@ -21,6 +21,10 @@ Uses voxscribe-core 0.9.0. No database migration.
 - While a clause's audio is still arriving the speaker counts as playing, so a late piece is a short silence inside the clause and is not taken for the start of a new reply by the interruption detector.
 - Stopping playback in the middle of a clause drops the rest of that clause's audio, including pieces not made yet.
 
+### Bug Fixes
+- Fixed the assistant, in its natural speaking style, sometimes telling a person they had said something they never said ("You said you got a new puppy today"). The style examples in its instructions were written as a conversation and a small reply model answered them. They now state no fact about anyone, the instructions say that only this conversation is known, and an unclear or cut-off sentence gets "say that again?" instead of a guess.
+- The reply request is smaller in the natural style: the date and time are said again before the person's words, not the whole set of instructions.
+
 ## What's New in VoxScribe Server 0.12.0
 
 Release of 2026-11-20. Uses voxscribe-core 0.6.0. No database migration.
