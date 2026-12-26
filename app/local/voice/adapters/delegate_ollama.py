@@ -128,6 +128,7 @@ class OllamaDelegate:
         self._contexts: dict[str, list[dict]] = {}      # task id -> history when submitted
         self._offered: DelegateTask | None = None       # stale result offered last turn
         self._writes: set[asyncio.Task] = set()
+        self._warm_as: tuple[str, str, str] | None = None   # name, label, register last used
         self._reminder_store = (reminder_store if reminder_store is not None
                                 else rs.ReminderStore.for_voice(app))
         self.reminders = ReminderDialog(app, self._reminder_store, clock=clock,
@@ -142,14 +143,36 @@ class OllamaDelegate:
         return reply_chain.reply_settings(self._settings)[0]
 
     async def warm(self) -> None:
-        """One-token request so Ollama loads the reply model and caches the prompt prefix."""
+        """One-token request that carries the instructions a reply will carry, so the server has
+        the reply model loaded and those instructions already read: the first reply then reads
+        only the person's words. The request used to carry no instructions at all.
+
+        Inside a session the instructions are that session's (its assistant name and register),
+        and they are remembered for the requests made between sessions. Only the name, the
+        persona label and the register are kept (validated labels): the owner's own text comes last in the instructions and is read with
+        the first reply, so nothing of one tenant's is sent on behalf of the next."""
+        from types import SimpleNamespace
+
         from app.local.llm_adapter import stream_reply
+        from app.local.voice.adapters.gate_policy import resolve_mode
 
         try:
-            log.info("voice delegate: pre-warming reply model=%s", self.model)
-            async for _ in stream_reply("hi", model=self.model):
+            log.debug("voice delegate: warming reply model=%s", self.model)
+            if current_session() is not None:
+                self._warm_as = (getattr(_persona(), "assistant_name", "") or "",
+                                 getattr(_persona(), "persona_label", "") or "",
+                                 _expressiveness())
+            name, label, register = self._warm_as or ("", "", expression.resolve_expressiveness(
+                getattr(self._settings, "voice_expressiveness", None),
+                resolve_mode(None, self._settings)))
+            persona = SimpleNamespace(assistant_name=name, persona_label=label,
+                                      system_prompt="")
+            async for _ in stream_reply(
+                    "hi", model=self.model, recency_note="",
+                    system_prompt=reply_chain.talker_system_prompt(self._settings, persona,
+                                                                   register)):
                 break
-            log.info("voice delegate: reply model warmed model=%s", self.model)
+            log.debug("voice delegate: reply model warmed model=%s", self.model)
         except Exception:
             log.debug("voice delegate: prewarm failed (non-critical) model=%s", self.model)
 

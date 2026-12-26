@@ -1575,6 +1575,11 @@ class VoiceHost:
                 if self._stop_pending:
                     session.request_stop()
                 self._session_opened(session)
+                # The reply model reads this session's instructions while the person is still
+                # saying their first request, so the first reply reads only their words.
+                if self.ports is not None:
+                    warm = asyncio.create_task(self.ports.delegate.warm(), name="voice-warm")
+                    warm.add_done_callback(lambda t: t.cancelled() or t.exception())
                 try:
                     await self._conversation(audio_q, session, score=score, detector=detector,
                                              speech_ratio=speech_ratio)

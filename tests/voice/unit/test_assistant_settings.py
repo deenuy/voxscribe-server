@@ -136,12 +136,20 @@ class RecordingPolicyGate(CorePolicyGate):
         return super().check(sentence, session_tools, user_text=user_text)
 
 
+def _warming(user_text, recency_note) -> bool:
+    """The request a session makes when it opens so the model has read its instructions
+    (PL75): not a reply, so the fakes below do not count it."""
+    return user_text == "hi" and recency_note == ""
+
+
 @pytest.fixture
 def prompts(monkeypatch) -> list[str]:
     """The reply model, scripted: answers ANSWER and keeps the system prompt of every call."""
     seen: list[str] = []
 
     async def stream_reply(user_text, *, model=None, system_prompt=None, history=None, recency_note=None):
+        if _warming(user_text, recency_note):
+            return
         seen.append(system_prompt or "")
         yield ANSWER
 
@@ -291,6 +299,8 @@ async def test_a_change_saved_during_a_session_applies_to_the_next_one(monkeypat
     seen: list[str] = []
 
     async def stream_reply(user_text, *, model=None, system_prompt=None, history=None, recency_note=None):
+        if _warming(user_text, recency_note):
+            return
         seen.append(system_prompt or "")
         if len(seen) == 1:                   # Alice renames the assistant while it answers
             await _save(app, "t_alice", name="Nova")
