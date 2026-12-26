@@ -227,6 +227,25 @@ async def test_with_caramel_selected_audio_reaches_playback_at_24khz(made, engin
     voice_provider.reset()
 
 
+async def test_warm_returns_with_the_worker_idle(made, monkeypatch):
+    """warm() returned as the last warm-up line arrived, just before the worker closed that
+    line's stream. A keep-warm touch made in that gap found the worker busy and did nothing."""
+    close = _Chunks.close
+
+    def slow_close(self) -> None:
+        time.sleep(0.05)                 # a loaded machine: the worker is slow to let go
+        close(self)
+
+    monkeypatch.setattr(_Chunks, "close", slow_close)
+    talker, fake, _, _ = _talker(made)
+    await talker.warm()
+    assert talker._job is None or talker._job.done()
+    assert fake.closed == len(WARM_UP) + 1          # the warm-up texts and the first thinking line
+    before = len(fake.texts)
+    await talker.touch()
+    assert len(fake.texts) == before + 1            # the touch ran: the worker was free
+
+
 # ── 2: a clause that never stops is cut off at its length limit ──────────────
 
 
