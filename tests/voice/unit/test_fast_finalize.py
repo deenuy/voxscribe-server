@@ -323,3 +323,30 @@ def test_whisper_provider_reports_no_speech_prob_for_the_measured_decode_only():
     model.probs = []
     assert provider.measure_no_speech(decode) == ([], None)
     assert len(decode()) == 0               # outside a measurement nothing is recorded
+
+
+# ── a slow decode with nothing recognised yet: the words are waited for (PL70) ──
+
+
+async def test_x38_a_slow_decode_with_no_partial_is_waited_for_and_answered(monkeypatch):
+    monkeypatch.setattr(host_mod, "FINALIZE_TIMEOUT_MS", SHORT_FINALIZE_MS)
+    stream = _SlowFinalStream([], final="What is the weather today?")      # no partial at all
+    ports = fake_ports(recognizer=_OneSlowTurn(stream))
+    asyncio.get_running_loop().call_later(SLOW_FLUSH_S, stream.release.set)
+    await _session(ports)
+
+    # The turn used to be taken as empty at the limit, and the words were stored unanswered.
+    assert ports.delegate.calls == ["What is the weather today?"]
+    assert ("s1", "What is the weather today?") in ports.store.segments
+    assert ports.store.closed == ["s1"]
+
+
+async def test_x38_a_decode_that_never_lands_still_ends_as_a_turn_with_no_words(monkeypatch):
+    monkeypatch.setattr(host_mod, "FINALIZE_TIMEOUT_MS", SHORT_FINALIZE_MS)
+    monkeypatch.setattr(host_mod, "FINALIZE_NO_PARTIAL_MS", SHORT_FINALIZE_MS)
+    stream = _SlowFinalStream([], final="What is the weather today?")
+    ports = fake_ports(recognizer=_OneSlowTurn(stream))
+    asyncio.get_running_loop().call_later(4 * SLOW_FLUSH_S, stream.release.set)
+    await _session(ports)
+
+    assert ports.delegate.calls == []               # bounded: the session is not held forever

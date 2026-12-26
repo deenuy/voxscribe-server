@@ -159,6 +159,11 @@ CHIME_CLOSED = "/System/Library/Sounds/Bottle.aiff"
 # this long after turn close; past it the turn's stable partial is used and the final decode is
 # stored when it lands.
 FINALIZE_TIMEOUT_MS = 2000
+# With nothing recognised yet there is nothing to answer in the decode's place, so the decode
+# is waited for this much longer before the turn is taken to hold no words. A slow answer is
+# a fault; a person's words thrown away is a worse one (room session of 2026-12-26: two turns
+# were dropped as empty and their transcripts landed moments later).
+FINALIZE_NO_PARTIAL_MS = 8000
 # A partial is stable when it revises at most this share of the words the previous partial had
 # (words appended after them are new speech, not drift).
 DRIFT_GATE_THRESHOLD = 0.15
@@ -1303,6 +1308,7 @@ class VoiceHost:
         pushes idle memory out when other programs want it. Either turns the next reply into
         seconds of waiting, and those seconds used to end in a time limit: words not recognised,
         or a clause the voice gave up on."""
+        self._touched_at = time.monotonic()
         jobs = [p.delegate.warm()]
         touch = getattr(p.recognizer, "touch", None)
         if recognizer and touch is not None:
@@ -1314,6 +1320,13 @@ class VoiceHost:
             if isinstance(result, Exception):
                 log.debug("voice host: a model could not be kept warm: %s",
                           type(result).__name__)
+
+    def _touch_is_stale(self) -> bool:
+        """True when the models were last touched longer ago than the keep-warm interval (or
+        never, or keeping warm is off): only then is a touch at the wake phrase worth its cost."""
+        touched = getattr(self, "_touched_at", None)
+        every = self.config.keep_warm_s
+        return touched is None or every <= 0 or time.monotonic() - touched > every
 
     async def _stay_warm(self, p: VoicePorts) -> None:
         """While armed, touch the models every keep_warm_s. A session keeps its own busy."""
@@ -1521,8 +1534,11 @@ class VoiceHost:
                 self._play_cue(CHIME_ACK)
                 # The person now talks for a second or two: the reply model and the voice use
                 # it to come back if they were unloaded. The recognizer is about to be used.
-                self._wake_warm = asyncio.create_task(
-                    self._touch_models(p, recognizer=False), name="wake-warm")
+                # Not when they were touched a moment ago: that work would only compete with
+                # recognising the first request (it did, in the room session of 2026-12-26).
+                if self._touch_is_stale():
+                    self._wake_warm = asyncio.create_task(
+                        self._touch_models(p, recognizer=False), name="wake-warm")
 
                 self._publish_state(WakeState.LISTENING)
                 try:
@@ -1745,10 +1761,20 @@ class VoiceHost:
             turn_text = " ".join(texts).strip()
             source = "final"
         except asyncio.TimeoutError:
-            session.late_finals.append(final)
             no_speech_prob = None
             turn_text = " ".join([*texts, partial.text]).strip()
             source = "partial"
+            if not turn_text:
+                # No partial stands in: the words are still being recognised. Wait for them.
+                try:
+                    no_speech_prob = await asyncio.wait_for(
+                        asyncio.shield(final), timeout=FINALIZE_NO_PARTIAL_MS / 1000)
+                    turn_text = " ".join(texts).strip()
+                    source = "final-late"
+                except asyncio.TimeoutError:
+                    source = "none"
+            if source != "final-late":
+                session.late_finals.append(final)
         asr_final_ms = p.clock.mono_ms()
         log.info("voice host: asr final +%d ms from turn end source=%s turn=%d",
                  asr_final_ms - turn_end_ms, source, turn_n)
