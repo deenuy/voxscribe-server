@@ -204,6 +204,10 @@ class CaramelTalker:
                 self._line_cache[(voice, spoken)] = pcm
         except Exception:  # noqa: BLE001 - failure here does not affect readiness
             pass
+        # The line arrives a moment before the worker lets go of it. Return only once it has, so
+        # the first touch or clause after warm-up does not find the worker busy.
+        with contextlib.suppress(Exception):
+            await self._worker_free()
 
     # ---------------------------------------------------------------- speaking
 
