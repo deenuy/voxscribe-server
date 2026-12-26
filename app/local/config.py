@@ -194,6 +194,10 @@ class Config:
     # In natural, a reply whose speech has not started this long after the turn closed is
     # preceded by one short thinking line (VOXSCRIBE_VOICE_THINKING_AFTER_S, PL67).
     voice_thinking_after_s: float = 1.5
+    # While the device waits for the wake phrase, the recognizer, the reply model and the voice
+    # each do a moment of work this often, so none of them has been unloaded or pushed out of
+    # memory when a person speaks (VOXSCRIBE_VOICE_KEEP_WARM_S; 0 turns it off).
+    voice_keep_warm_s: float = 60.0
     # A voice session ends after this long listening with no usable speech, however loud the
     # room (VOXSCRIBE_VOICE_NO_SPEECH_LIMIT_S, PL61). Only recognised speech extends a wait.
     voice_no_speech_limit_s: float = 120.0
@@ -482,6 +486,18 @@ class Config:
                 _fail("VOXSCRIBE_VOICE_THINKING_AFTER_S",
                       f"must be between 0.5 and 10, got {thinking_raw!r}")
             config_dict["voice_thinking_after_s"] = thinking_after
+
+        warm_raw = env_vars.get("VOXSCRIBE_VOICE_KEEP_WARM_S", "").strip()
+        if warm_raw:
+            try:
+                keep_warm = float(warm_raw)
+            except ValueError:
+                _fail("VOXSCRIBE_VOICE_KEEP_WARM_S",
+                      f"must be a number of seconds, got {warm_raw!r}")
+            if keep_warm != 0 and not 15.0 <= keep_warm <= 600.0:
+                _fail("VOXSCRIBE_VOICE_KEEP_WARM_S",
+                      f"must be 0 (off) or between 15 and 600, got {warm_raw!r}")
+            config_dict["voice_keep_warm_s"] = keep_warm
 
         limit_raw = env_vars.get("VOXSCRIBE_VOICE_NO_SPEECH_LIMIT_S", "").strip()
         if limit_raw:
