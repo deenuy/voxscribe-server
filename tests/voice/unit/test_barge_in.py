@@ -380,7 +380,8 @@ async def test_reply_chain_appends_the_note_to_the_system_prompt(monkeypatch):
 
     seen: dict = {}
 
-    async def fake_stream(user_text, *, model, history=None, system_prompt=None):
+    async def fake_stream(user_text, *, model, history=None, system_prompt=None,
+                          recency_note=None):
         seen["system_prompt"] = system_prompt
         seen["history"] = history
         yield "Tomorrow it opens at nine. "

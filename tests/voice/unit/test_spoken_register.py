@@ -166,7 +166,7 @@ def test_natural_writes_a_lowercase_profile_name_as_a_name():
 async def test_natural_reaches_the_model_with_the_barge_in_note(monkeypatch):
     seen: list[str] = []
 
-    async def stream(user_text, model, timeout_s, history=None, system_prompt=None):
+    async def stream(user_text, model, timeout_s, history=None, system_prompt=None, recency_note=None):
         seen.append(system_prompt)
         yield "Sure."
 
@@ -293,9 +293,12 @@ class Conversation:
         self.app = make_app(self.pool, profile=load_profile(mode), vox_timezone=ZONE)
         self.model: list[str] = []
         self.prompts: list[str] = []
+        self.notes: list[str | None] = []
 
-        async def stream_reply(user_text, *, model=None, system_prompt=None, history=None):
+        async def stream_reply(user_text, *, model=None, system_prompt=None, history=None,
+                               recency_note=None):
             self.prompts.append(system_prompt)
+            self.notes.append(recency_note)
             for token in (self.model.pop(0) if self.model else "Okay.").split(" "):
                 yield token + " "
 
@@ -445,3 +448,54 @@ def test_reactions_are_only_words_the_voice_pronounces():
     measured = {"hmm", "ah", "aha", "oh", "ooh", "huh", "ha", "haha", "whoa", "wow", "oops",
                 "phew", "yeah", "yep", "uh_huh", "um", "uh"}
     assert set(REACTIONS) <= measured
+
+
+# ── Replies stay on what the person said (VOX-RPL-002, scenario X35) ────────
+# Measured 2026-12-26 on llama3.2: example exchanges in the prompt came back as things the
+# person was said to have told the assistant ("You said you got a new puppy today").
+
+
+def test_x35_the_natural_prompt_states_no_fact_about_a_person():
+    prompt = reply_chain.talker_system_prompt(_settings(), _persona(), NATURAL)
+    rules, style = prompt.split("How you sound")
+    assert "Person:" not in prompt                          # not written as a conversation
+    assert "nobody has said these things to you" in style
+    for said in ("puppy", "driving test", "I got ", "I failed", "sleep"):
+        assert said not in prompt
+    assert "You know only what the person has said in this conversation." in rules
+    assert "Never say they told you something they did not" in rules
+    assert "say you didn't catch it and ask them to say it again" in rules
+
+
+def test_x35_natural_says_again_the_date_and_the_turn_note_never_the_prompt():
+    from app.local.context import current_context_header
+
+    header = current_context_header(_settings())
+    assert header                                           # the date and time are in it
+    assert reply_chain.recency_note(_settings(), NATURAL) == header
+    assert reply_chain.recency_note(_settings(), NATURAL, "They cut in.") == \
+        f"{header} They cut in."
+    assert reply_chain.recency_note(None, NATURAL) == ""
+    assert reply_chain.recency_note(_settings(), PLAIN) is None    # plain repeats its prompt
+
+
+def test_x35_the_note_is_the_last_thing_before_the_persons_words():
+    history = [{"role": "user", "content": "hello"}, {"role": "assistant", "content": "Hi."}]
+    said = llm_adapter.chat_messages("how are you", "PROMPT", history, "NOTE")
+    assert said == [{"role": "system", "content": "PROMPT"}, *history,
+                    {"role": "system", "content": "NOTE"},
+                    {"role": "user", "content": "how are you"}]
+    # "" says nothing again; no note repeats the prompt, as every other caller has always had.
+    assert [m["content"] for m in llm_adapter.chat_messages("hi", "PROMPT", None, "")] == \
+        ["PROMPT", "hi"]
+    assert [m["content"] for m in llm_adapter.chat_messages("hi", "PROMPT")] == \
+        ["PROMPT", "PROMPT", "hi"]
+
+
+async def test_x35_a_natural_reply_request_carries_the_note_and_plain_does_not(monkeypatch):
+    with Conversation(monkeypatch, NATURAL) as c:
+        await c.say(OWNER_QUESTION, OWNER_BOT_REPLY)
+    assert c.notes and all(n is not None and "How you sound" not in n for n in c.notes)
+    with Conversation(monkeypatch, PLAIN) as c:
+        await c.say(OWNER_QUESTION, OWNER_BOT_REPLY)
+    assert c.notes and all(n is None for n in c.notes)

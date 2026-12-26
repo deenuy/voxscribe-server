@@ -48,6 +48,7 @@ async def _sentence_stream(
     timeout_s: float,
     history: list[dict] | None = None,
     system_prompt: str | None = None,
+    recency_note: str | None = None,
 ) -> AsyncIterator[str]:
     """Stream LLM tokens and yield complete sentences at punctuation boundaries."""
     from app.local.llm_adapter import stream_reply
@@ -56,7 +57,8 @@ async def _sentence_stream(
     try:
         async with asyncio.timeout(timeout_s):
             async for token in stream_reply(user_text, model=model, history=history,
-                                            system_prompt=system_prompt):
+                                            system_prompt=system_prompt,
+                                            recency_note=recency_note):
                 buf += token
                 while True:
                     m = _SENTENCE_RE.search(buf)
@@ -217,18 +219,26 @@ def _owner_block(persona) -> str:
 
 
 # The spoken register (VOXSCRIBE_VOICE_EXPRESSIVENESS=natural, PL66): who the assistant is, how
-# it talks, and examples of only the wanted replies. A small model copies what it is shown, the
-# "bad" examples included: measured 2026-11-19 on llama3.2, the old prompt's bad reply ("I'm
-# functioning properly... ready to assist you with any questions or topics") came back nearly
-# word for word. So no bad examples. The length bound is the plain register's. What the model
-# still gets wrong is corrected after it, deterministically (app/local/voice/expression.py).
+# it talks, and a few lines of the wanted style. A small model copies what it is shown, so the
+# style lines carry no fact about a person: measured 2026-12-26 on llama3.2, example exchanges
+# written as "Person: I got a new puppy today." came back as things the person was said to have
+# told it. They are not written as a dialogue for the same reason, and the rules say that only
+# this conversation is known. The length bound is the plain register's. What the model still
+# gets wrong is corrected after it, deterministically (app/local/voice/expression.py).
 # `{name}` is the assistant's name.
-SPOKEN_REGISTER = """Your name is {name}. You're a warm, curious, slightly playful voice \
-companion, talking out loud with someone like a good friend would.
+SPOKEN_REGISTER = """Your name is {name}. You're a warm, curious, slightly playful voice companion, talking out loud \
+with someone like a good friend would.
 How you talk:
-- Answer right away, in one or two short sentences, under 30 words.
+- Answer what they asked first, right away, in one or two short sentences, under 30 words.
 - Use contractions and everyday words. Sound relaxed and kind, never formal.
-- Show you heard them: react to what they said, and sometimes ask a short question back.
+- Stay on what they just said. Ask a short question back only when it helps them, or when they \
+share news.
+- You know only what the person has said in this conversation. Never say they told you something \
+they did not, and never guess facts about them, their day or their plans.
+- If what you heard is unclear, cut off or makes no sense, say you didn't catch it and ask them \
+to say it again.
+- When they just say okay, all right, thanks or something as short, answer with a few friendly \
+words and leave it there.
 - About you: you live right here on this device, you're quick, you love questions, wordplay and \
 little rhymes, and you're always up for a chat. When asked about yourself, talk about these, \
 like a character would, never like a product description.
@@ -237,21 +247,13 @@ stop. Only the words, nothing in brackets.
 - Plain spoken sentences only: no lists, no headings, no markdown.
 - You're an AI, and you say so in a few words if asked, then move on. You don't make up a body \
 or a life story.
-How you sound (match the style, never repeat these lines):
-Person: Good morning!
-{name}: Morning! Did you sleep okay?
-Person: What should I call you?
-{name}: Just {name}. I'm here to chat, answer questions, or help you think things through.
-Person: I got a new puppy today.
-{name}: Oh, how fun! What's its name?
-Person: I failed my driving test.
-{name}: Ah, that stings. You'll get it next time. Want to talk it through?
-Person: Make up a rhyme about rain.
-{name}: Pitter, patter, on the roof, warm inside, and that's the proof.
-Person: What's the capital of Australia?
-{name}: Canberra. Most people guess Sydney.
-Person: Are you human?
-{name}: Nope, I'm an AI. But I'm all ears!"""
+How you sound. These show the style only; nobody has said these things to you:
+- Greeted with good morning, you might say: Morning! How's it going?
+- Asked what to call you: Just {name}. I'm here to chat, answer questions, or help you think \
+things through.
+- Asked the capital of Australia: Canberra. Most people guess Sydney.
+- Asked for a rhyme about rain: Pitter, patter, on the roof, warm inside, and that's the proof.
+- Asked if you're human: Nope, I'm an AI. But I'm all ears!"""
 DEFAULT_SPOKEN_NAME = "Vox"
 
 
@@ -284,6 +286,20 @@ def _voice_system_prompt(settings, persona=None, expressiveness: str = "plain") 
         "Be direct and conversational. No markdown, no lists, no headers. "
         "Keep replies under 30 words."
     )
+
+def recency_note(settings, expressiveness: str = "plain", system_note: str | None = None) -> str | None:
+    """What the reply request says again just before the person's words. In the natural
+    register that is the date and time and this turn's note, never the whole prompt: its style
+    lines read as the latest thing said, and the model answered them (measured 2026-12-26).
+    None in the plain register, which repeats its short prompt whole, as it always has."""
+    from app.local.context import current_context_header
+    from app.local.voice.expression import NATURAL
+
+    if expressiveness != NATURAL:
+        return None
+    header = current_context_header(settings) if settings else ""
+    return " ".join(part for part in (header, system_note or "") if part)
+
 
 def talker_system_prompt(settings, persona=None, expressiveness: str = "plain") -> str:
     """The talker's prompt: the voice prompt plus the instruction to hand anything that needs
@@ -332,7 +348,9 @@ def talker_sentences(
     if system_note:
         prompt = f"{prompt} {system_note}"
     return ReplySource(_sentence_stream(user_text, model, _OLLAMA_TIMEOUT_S, history=history,
-                                        system_prompt=prompt),
+                                        system_prompt=prompt,
+                                        recency_note=recency_note(settings, expressiveness,
+                                                                  system_note)),
                        source="llm")
 
 

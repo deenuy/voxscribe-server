@@ -141,7 +141,7 @@ def prompts(monkeypatch) -> list[str]:
     """The reply model, scripted: answers ANSWER and keeps the system prompt of every call."""
     seen: list[str] = []
 
-    async def stream_reply(user_text, *, model=None, system_prompt=None, history=None):
+    async def stream_reply(user_text, *, model=None, system_prompt=None, history=None, recency_note=None):
         seen.append(system_prompt or "")
         yield ANSWER
 
@@ -290,7 +290,7 @@ async def test_a_change_saved_during_a_session_applies_to_the_next_one(monkeypat
     await _save(app, "t_alice", name="Aria")
     seen: list[str] = []
 
-    async def stream_reply(user_text, *, model=None, system_prompt=None, history=None):
+    async def stream_reply(user_text, *, model=None, system_prompt=None, history=None, recency_note=None):
         seen.append(system_prompt or "")
         if len(seen) == 1:                   # Alice renames the assistant while it answers
             await _save(app, "t_alice", name="Nova")

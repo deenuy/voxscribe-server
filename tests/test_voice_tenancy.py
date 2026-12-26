@@ -231,7 +231,7 @@ async def test_every_connection_a_session_and_its_tasks_borrow_is_inside_the_ten
     async def search(_query: str) -> str:
         return "[SEARCH RESULTS]\n1. Tides: a table (http://example.test)\n[END SEARCH RESULTS]"
 
-    async def stream_reply(_user_text, *, model=None, system_prompt=None, history=None):
+    async def stream_reply(_user_text, *, model=None, system_prompt=None, history=None, recency_note=None):
         yield "High tide is at noon."
 
     monkeypatch.setattr(web_search, "search", search)
