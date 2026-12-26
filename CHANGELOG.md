@@ -24,6 +24,10 @@ Uses voxscribe-core 0.9.0. No database migration.
 ### Bug Fixes
 - Fixed the assistant, in its natural speaking style, sometimes telling a person they had said something they never said ("You said you got a new puppy today"). The style examples in its instructions were written as a conversation and a small reply model answered them. They now state no fact about anyone, the instructions say that only this conversation is known, and an unclear or cut-off sentence gets "say that again?" instead of a guess.
 - The reply request is smaller in the natural style: the date and time are said again before the person's words, not the whole set of instructions.
+- Fixed the first request after starting, or after a few idle minutes, being slow or lost. The recognizer for a conversation's words is now loaded before the first wake phrase (only the small wake-check model was), and while the assistant waits, the recognizer, the reply model and the voice each do a moment of work every minute so none has been unloaded when a person speaks. The reply model and the voice are also woken the instant the wake phrase is heard. `VOXSCRIBE_VOICE_KEEP_WARM_S` sets the interval; 0 turns it off.
+- Fixed words being lost when said just after the acknowledgement sound or the end-of-turn sound. The microphone was muted for the whole length of the sound file, about two seconds, most of which is silence; it is now muted only while the sound can be heard, plus the room's decay.
+- Fixed the thinking line ("let me see") playing in front of an answer that was already worded, which made the answer later. The line is now said only when the reply model has produced no words by the time it is due.
+- A conversation that ends on its own, because nobody spoke, now plays a closing sound, so a person can tell the assistant has stopped listening and needs the wake phrase again.
 
 ## What's New in VoxScribe Server 0.12.0
 

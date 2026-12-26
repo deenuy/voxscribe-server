@@ -6,12 +6,17 @@ voxscribe-core LiveTranscriber over the configured ASR provider, one per turn.
 """
 from __future__ import annotations
 
+import logging
+
 import numpy as np
 from voxscribe.session.ports import TranscriptionResult, TranscriptSegment
 
 from app.local.voice.adapters.wake_confirm import WhisperConfirm
 
+log = logging.getLogger("asr")
+
 MIC_SOURCE_TAG = 0
+TOUCH_SAMPLES = 16000           # one second, for the decode that keeps a model in memory
 INT16_SCALE = 32767
 PARTIAL_UPDATE_INTERVAL_MS = 500
 DEFAULT_MAX_SEGMENT_MS = 15_000
@@ -24,7 +29,22 @@ class WhisperRecognizer:
         self._confirm = confirm or WhisperConfirm()
 
     def warm(self) -> None:
+        """Load both models and run each once, before the first wake. They are two models: the
+        small one that checks the wake phrase and the one that hears a session's words. Loading
+        only the first left the second to load after the wake word, during the first words."""
         self._confirm.warm()
+        self.touch()
+
+    def touch(self) -> None:
+        """One short decode on each model, so neither has been pushed out of memory when it is
+        next needed. Never raises: a decode that fails here fails again, loudly, in a turn."""
+        try:
+            self._confirm(np.zeros(TOUCH_SAMPLES, dtype=np.float32))
+            touch = getattr(self._asr, "touch", None)
+            if touch is not None:
+                touch()
+        except Exception as exc:  # noqa: BLE001
+            log.warning("asr: the recognizer could not be kept warm: %s", type(exc).__name__)
 
     def transcribe(self, pcm_float32_mono: np.ndarray) -> TranscriptionResult:
         words = tuple(self._confirm(pcm_float32_mono))

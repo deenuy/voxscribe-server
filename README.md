@@ -125,6 +125,7 @@ VOX_TIMEZONE=America/Toronto               # the device's zone for spoken times;
 VOXSCRIBE_VOICE_EXPRESSIVENESS=natural    # plain | natural; unset: natural for personal and
                                           # IdeaScribe, plain for senior care and classroom
 VOXSCRIBE_VOICE_THINKING_AFTER_S=1.5      # natural: one thinking line if a reply is this late
+VOXSCRIBE_VOICE_KEEP_WARM_S=60            # while waiting: keep the models loaded this often (0 = off)
 VOXSCRIBE_VOICE_NO_SPEECH_LIMIT_S=120     # a session with no recognised speech ends after this
 
 # Voice (see "Choose the voice" below)

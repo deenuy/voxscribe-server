@@ -151,6 +151,9 @@ CHIME_ACK = "/System/Library/Sounds/Glass.aiff"
 CHIME_DUE = "/System/Library/Sounds/Ping.aiff"     # before a reminder or timer that came due
 CHIME_END = "/System/Library/Sounds/Pop.aiff"
 CHIME_ERR = "/System/Library/Sounds/Basso.aiff"
+# A session that ended on its own, because a wait ran out: the person hears that the assistant
+# has stopped listening, and that the next thing they say needs the wake phrase again.
+CHIME_CLOSED = "/System/Library/Sounds/Bottle.aiff"
 
 # Fast finalize (T10): the end cue never blocks the final decode, and the final decode is given
 # this long after turn close; past it the turn's stable partial is used and the final decode is
@@ -183,6 +186,9 @@ REPLY_FAILED = "failed"
 # reply the model writes; a scripted route (a lookup's announcement, a read-back, the clock)
 # needs no model and says its own first line. Config: VOXSCRIBE_VOICE_THINKING_AFTER_S.
 THINKING_AFTER_S = 1.5
+# While armed, each model does a moment of work this often so that none has been unloaded or
+# pushed out of memory when a person speaks. Config: VOXSCRIBE_VOICE_KEEP_WARM_S (0 = off).
+KEEP_WARM_S = 60.0
 THINKING_SOURCES = frozenset({"llm", "pre_stream"})
 
 # Clause-streaming constants (T11) -- keep in sync with clause_splitter.CLAUSE_GAP_MAX_MS
@@ -420,6 +426,7 @@ class VoiceConfig:
     expressiveness: str = "plain"
     thinking_after_s: float = THINKING_AFTER_S
     no_speech_limit_s: float = NO_SPEECH_LIMIT_S
+    keep_warm_s: float = KEEP_WARM_S
 
     @classmethod
     def from_settings(cls, settings) -> VoiceConfig:
@@ -434,6 +441,7 @@ class VoiceConfig:
             expressiveness=resolve_expressiveness(getattr(settings, "voice_expressiveness", None),
                                                   resolve_mode(None, settings)),
             thinking_after_s=float(getattr(settings, "voice_thinking_after_s", THINKING_AFTER_S)),
+            keep_warm_s=float(getattr(settings, "voice_keep_warm_s", KEEP_WARM_S)),
             no_speech_limit_s=float(getattr(settings, "voice_no_speech_limit_s",
                                             NO_SPEECH_LIMIT_S)),
         )
@@ -510,6 +518,7 @@ class VoiceConfig:
             expressiveness=resolve_expressiveness(getattr(settings, "voice_expressiveness", None),
                                                   resolve_mode(profile, settings)),
             thinking_after_s=float(getattr(settings, "voice_thinking_after_s", THINKING_AFTER_S)),
+            keep_warm_s=float(getattr(settings, "voice_keep_warm_s", KEEP_WARM_S)),
             no_speech_limit_s=float(getattr(settings, "voice_no_speech_limit_s",
                                             NO_SPEECH_LIMIT_S)),
         )
@@ -612,6 +621,10 @@ class _FirstAudio:
     def __init__(self, inner) -> None:
         self._inner = inner
         self.started = asyncio.Event()
+        # The reply has its first clause of words. Its speech follows within the time one clause
+        # takes to synthesize, so a thinking line is no longer wanted: it would play in front of
+        # words that are ready and make the answer later.
+        self.worded = asyncio.Event()
         self.lock = asyncio.Lock()
 
     @property
@@ -653,6 +666,13 @@ async def _then(first, rest):
     yield first
     async for chunk in rest:
         yield chunk
+
+
+async def _marking(sentences, event: asyncio.Event):
+    """`sentences`, setting `event` when the first one arrives."""
+    async for sentence in sentences:
+        event.set()
+        yield sentence
 
 
 async def _only(sentence: str):
@@ -1268,6 +1288,43 @@ class VoiceHost:
         finally:
             _session.reset(token)
 
+    @staticmethod
+    async def _closing_cue(p: VoicePorts) -> None:
+        """The sound of a session ending on its own. Never raises."""
+        try:
+            await p.audio_out.play_file(CHIME_CLOSED)
+        except Exception:
+            log.debug("voice host: closing cue failed (non-critical)")
+
+    async def _touch_models(self, p: VoicePorts, *, recognizer: bool = True) -> None:
+        """A moment of work for each model, so it is loaded and in memory. Never raises.
+
+        The reply model's server unloads a model it has not used for a while, and the system
+        pushes idle memory out when other programs want it. Either turns the next reply into
+        seconds of waiting, and those seconds used to end in a time limit: words not recognised,
+        or a clause the voice gave up on."""
+        jobs = [p.delegate.warm()]
+        touch = getattr(p.recognizer, "touch", None)
+        if recognizer and touch is not None:
+            jobs.append(asyncio.get_running_loop().run_in_executor(None, touch))
+        voice = getattr(p.talker, "touch", None)
+        if voice is not None:
+            jobs.append(voice())
+        for result in await asyncio.gather(*jobs, return_exceptions=True):
+            if isinstance(result, Exception):
+                log.debug("voice host: a model could not be kept warm: %s",
+                          type(result).__name__)
+
+    async def _stay_warm(self, p: VoicePorts) -> None:
+        """While armed, touch the models every keep_warm_s. A session keeps its own busy."""
+        every = self.config.keep_warm_s
+        if every <= 0:
+            return
+        while True:
+            await asyncio.sleep(every)
+            if self.state == WakeState.ARMED:
+                await self._touch_models(p)
+
     def _play_cue(self, path: str) -> asyncio.Task:
         """Play a cue as a background task. The AudioOut adapter mutes capture for the cue and
         its decay (EchoGuard.notify_chime), so nothing waits for it to finish."""
@@ -1357,9 +1414,11 @@ class VoiceHost:
 
             await p.audio_in.start()
             audio_q = p.audio_in.subscribe()
+            warmer = asyncio.create_task(self._stay_warm(p), name="stay-warm")
             try:
                 await self._armed(p, gate, audio_q)
             finally:
+                warmer.cancel()
                 p.audio_in.unsubscribe(audio_q)
                 await p.audio_in.stop()
 
@@ -1460,6 +1519,10 @@ class VoiceHost:
                                            *_take_queued(audio_q)])
                 frame_buf = np.zeros(0, dtype=np.float32)
                 self._play_cue(CHIME_ACK)
+                # The person now talks for a second or two: the reply model and the voice use
+                # it to come back if they were unloaded. The recognizer is about to be used.
+                self._wake_warm = asyncio.create_task(
+                    self._touch_models(p, recognizer=False), name="wake-warm")
 
                 self._publish_state(WakeState.LISTENING)
                 try:
@@ -1637,6 +1700,7 @@ class VoiceHost:
                          self.config.no_speech_limit_s, turn_n)
                 ring.close()
                 recognize.cancel()
+                await self._closing_cue(p)
                 return False
             if heard:
                 # The wait ran out after the person said something (by then it is the
@@ -1651,6 +1715,7 @@ class VoiceHost:
                     log.info("[Vox Stopped] first-turn audio timeout")
                 ring.close()
                 recognize.cancel()
+                await self._closing_cue(p)
                 return False
 
         turn_end_ms = p.clock.mono_ms()
@@ -2251,11 +2316,13 @@ class VoiceHost:
                                              "text": spoken})
 
             heard = HeardReply(p.clock, on_speaking=speaking)
+            speaker = _FirstAudio(p.audio_out) if p.audio_out is not None else None
+            if speaker is not None:
+                clause_stream.sentences = _marking(clause_stream.sentences, speaker.worded)
             sentences = heard.sentences(clause_stream.sentences)
             clause_stream.sentences = sentences
             # The record is outermost: a clause is released the moment the stage hands it
             # over, and announced when its first audio is pulled towards the speaker.
-            speaker = _FirstAudio(p.audio_out) if p.audio_out is not None else None
             speak = asyncio.create_task(speak_reply(
                 clause_stream, gate=heard.gate(turn_gate), talker=clause_talker,
                 audio_out=heard.audio_out(speaker), clock=p.clock, user_text=text,
@@ -2347,8 +2414,8 @@ class VoiceHost:
 
         due_s = self.config.thinking_after_s - (p.clock.mono_ms() - turn_end_ms) / 1000
         try:
-            await asyncio.wait_for(speaker.started.wait(), timeout=max(0.0, due_s))
-            return                                   # the reply started in time: nothing
+            await asyncio.wait_for(speaker.worded.wait(), timeout=max(0.0, due_s))
+            return                       # the reply has its words in time: nothing to say
         except asyncio.TimeoutError:
             pass
         name = pick(THINKING, session.last_thinking)
@@ -2358,7 +2425,7 @@ class VoiceHost:
         if pcm is None or not getattr(pcm, "size", len(pcm)):
             return
         async with speaker.lock:
-            if speaker.started.is_set():
+            if speaker.started.is_set() or speaker.worded.is_set():
                 return                               # the reply got there while it loaded
             if turn_gate.scripted(THINKING[name]) is None:
                 log.info("voice host: thinking=%s refused by the gate turn=%d", name, turn_n)

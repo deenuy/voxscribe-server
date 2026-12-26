@@ -1,7 +1,6 @@
 """Provider selection and initialization."""
 
 import logging
-import os
 import threading
 from typing import Literal
 
@@ -153,6 +152,22 @@ class LocalASRProvider:
             log.info("load-aware ASR: beam_size %d→%d (load=%.1f)", provider.beam_size, target_beam, load)
             provider.beam_size = target_beam
         return provider.transcribe(samples, sample_rate, session_id, initial_prompt)
+
+    def touch(self) -> None:
+        """Load the model and run one short decode on it, so its weights are in memory.
+
+        The normal path filters silence out before the model runs, so it cannot be used for
+        this: the decode here goes to the model directly, on a second of faint noise, and its
+        output is thrown away. Called before the first wake and while the device waits armed.
+        """
+        import numpy as np
+
+        model = self._load_provider()._load()
+        audio = (np.random.default_rng(0).standard_normal(16000) * 1e-3).astype(np.float32)
+        segments, _info = model.transcribe(audio, beam_size=1, language="en", vad_filter=False,
+                                           condition_on_previous_text=False)
+        for _ in segments:      # a generator: the decode runs only when it is read
+            pass
 
     def measure_no_speech(self, fn):
         """Run fn on this thread and return (its result, Whisper's no_speech_prob for it).
