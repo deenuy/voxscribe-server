@@ -22,6 +22,11 @@
             "title": "Speed",
             "type": "number"
           },
+          "speed_fixed": {
+            "default": false,
+            "title": "Speed Fixed",
+            "type": "boolean"
+          },
           "system_prompt": {
             "title": "System Prompt",
             "type": "string"
@@ -246,6 +251,11 @@
       },
       "AssistantVoicesResponse": {
         "properties": {
+          "speed_fixed": {
+            "default": false,
+            "title": "Speed Fixed",
+            "type": "boolean"
+          },
           "voices": {
             "items": {
               "type": "string"
@@ -2059,7 +2069,7 @@
     },
     "/v1/assistant/voices": {
       "get": {
-        "description": "Return the list of available Kokoro voice IDs.\n\nThe list is static: it reflects the voices bundled with the kokoro-onnx model.\nThe first entry is the default voice used when no voice_id is set in the profile.",
+        "description": "Return the available voice IDs for the active provider.\n\nWith Caramel active the list contains the two Caramel voices and speed_fixed is True.\nWith Kokoro active (or when Caramel was requested but cannot run here, so Kokoro is the\nfallback) the list contains the standard Kokoro voices and speed_fixed is False.",
         "operationId": "list_voices_v1_assistant_voices_get",
         "responses": {
           "200": {

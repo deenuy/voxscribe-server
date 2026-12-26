@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-Uses voxscribe-core 0.9.0. No database migration.
+Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`.
 
 ### New Features
+- The voice list and the speed setting now follow the voice that is speaking (VOX-SPK-007). `GET /v1/assistant/voices` lists that provider's voices and reports `speed_fixed`; the profile reports the voice in use and `speed_fixed`. With the Caramel voice a different speed is refused (a save that repeats the stored speed is accepted), an unknown voice is refused by name, and asking aloud for faster or slower is answered with a short notice. Each provider keeps its own voice choice (migration 027 adds `caramel_voice_id`).
 - Added a choice of voice: `VOXSCRIBE_VOICE_PROVIDER=caramel` speaks with the Caramel-2 voice on Apple Silicon, and `kokoro` (the default) keeps the voice the assistant has today. The Caramel voice is loaded and warmed when the engine starts, never during a conversation, and its audio starts playing with its first piece.
 - Added the Caramel voice settings: `VOXSCRIBE_CARAMEL_WEIGHTS_DIR` (where its provisioned weights are; unset means the standard folder), `VOXSCRIBE_CARAMEL_VOICE` (`caramel-2-female` or `caramel-2-male`, used when the stored voice is not a Caramel voice) and `VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB` (the memory it may use, 6 by default). An unknown value stops the engine at startup with the setting named.
 - Health now reports the voice under `providers.tts`: the voice asked for, the one speaking, and the reason when they differ.

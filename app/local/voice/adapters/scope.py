@@ -109,7 +109,7 @@ async def _load_profile_row(conn):
     """Read the singleton row from assistant_profiles. Returns the row tuple or None."""
     cur = await conn.execute(
         "SELECT name, wake_phrase, end_phrases, voice_id, speed, "
-        "system_prompt, persona_label, revision "
+        "system_prompt, persona_label, revision, caramel_voice_id "
         "FROM assistant_profiles LIMIT 1"
     )
     return await cur.fetchone()
@@ -120,13 +120,14 @@ async def _upsert_profile_row(conn, cfg, revision: int) -> None:
     await conn.execute(
         "INSERT INTO assistant_profiles "
         "(singleton, name, wake_phrase, end_phrases, voice_id, speed, "
-        " system_prompt, persona_label, revision, updated_at) "
-        "VALUES (TRUE, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+        " system_prompt, persona_label, revision, caramel_voice_id, updated_at) "
+        "VALUES (TRUE, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
         "ON CONFLICT (singleton) DO UPDATE SET "
         "  name = EXCLUDED.name, "
         "  wake_phrase = EXCLUDED.wake_phrase, "
         "  end_phrases = EXCLUDED.end_phrases, "
         "  voice_id = EXCLUDED.voice_id, "
+        "  caramel_voice_id = EXCLUDED.caramel_voice_id, "
         "  speed = EXCLUDED.speed, "
         "  system_prompt = EXCLUDED.system_prompt, "
         "  persona_label = EXCLUDED.persona_label, "
@@ -134,11 +135,11 @@ async def _upsert_profile_row(conn, cfg, revision: int) -> None:
         "  updated_at = EXCLUDED.updated_at",
         (cfg.name, cfg.wake_phrase, _end_phrases_to_db(cfg.end_phrases),
          cfg.voice_id, cfg.speed, cfg.system_prompt, cfg.persona_label,
-         revision, datetime.now(UTC)),
+         revision, cfg.caramel_voice_id, datetime.now(UTC)),
     )
 
 
-def _row_to_config(row, startup, product_profile=None) -> "tuple[AssistantConfig, int]":
+def _row_to_config(row, startup, product_profile=None) -> tuple[AssistantConfig, int]:
     """Convert a DB row to (AssistantConfig, revision). Falls back to startup defaults.
 
     This is where a stored row becomes a config, so the product clamp and the speed range run
@@ -149,7 +150,11 @@ def _row_to_config(row, startup, product_profile=None) -> "tuple[AssistantConfig
     if row is None:
         return (apply_product_clamp(copy.deepcopy(startup), product_profile), 0)
 
-    name, wake_phrase, end_phrases_str, voice_id, speed, system_prompt, persona_label, revision = row
+    # The Caramel voice is the last column, added by migration 027; a row read without it has
+    # none chosen.
+    name, wake_phrase, end_phrases_str, voice_id, speed, system_prompt, persona_label, \
+        revision = row[:8]
+    caramel_voice_id = row[8] if len(row) > 8 else ""
     cfg = AssistantConfig(
         name=name,
         wake_phrase=wake_phrase,
@@ -157,6 +162,7 @@ def _row_to_config(row, startup, product_profile=None) -> "tuple[AssistantConfig
         end_phrases=_end_phrases_from_db(
             _DEFAULT_END_PHRASES if end_phrases_str is None else end_phrases_str),
         voice_id=voice_id or "",
+        caramel_voice_id=caramel_voice_id or "",
         speed=float(speed),
         system_prompt=system_prompt or "",
         persona_label=persona_label or "assistant",
@@ -278,9 +284,27 @@ def drop_cached_profile(app, tenant: str | None) -> None:
 # ---- tenant session scope ----------------------------------------------------
 
 
-def _session_settings(cfg: "AssistantConfig", revision: int) -> SessionSettings:
-    """What a session takes from a clamped config (scope._row_to_config or the store)."""
-    return SessionSettings(voice_id=cfg.voice_id, speed=cfg.speed, revision=revision,
+def _session_settings(cfg: AssistantConfig, revision: int, app=None) -> SessionSettings:
+    """What a session takes from a clamped config (scope._row_to_config or the store).
+
+    With app given, the voice handed to the session is the one the ACTIVE provider speaks.
+    active_provider(settings) in voice_provider.py is the single authority: it returns
+    'caramel' only when Caramel is confirmed running, never when it fell back to Kokoro.
+    - Kokoro active (or Caramel requested but Kokoro is speaking): cfg.voice_id.
+    - Caramel active: cfg.caramel_voice_id when set, else the config default for Caramel.
+    The speed is always cfg.speed regardless of provider; Caramel ignores it at synthesis time.
+    """
+    voice_id = cfg.voice_id
+    if app is not None:
+        settings = getattr(getattr(app, "state", None), "settings", None)
+        if settings is not None:
+            from app.local.voice.voice_provider import active_provider as _active
+            if _active(settings) == "caramel":
+                # Use the tenant's stored Caramel choice, or the config default.
+                caramel_default = (getattr(settings, "caramel_voice", "caramel-2-female")
+                                   or "caramel-2-female")
+                voice_id = cfg.caramel_voice_id or caramel_default
+    return SessionSettings(voice_id=voice_id, speed=cfg.speed, revision=revision,
                            assistant_name=cfg.name, persona_label=cfg.persona_label,
                            system_prompt=cfg.system_prompt,
                            end_phrases=tuple(cfg.end_phrases))
@@ -323,7 +347,8 @@ class TenantSessionScope(SessionScope):
         tenant = binding.tenant
 
         if pool is None:
-            return _session_settings(store.get(tenant).assistant, store.revision(tenant))
+            return _session_settings(store.get(tenant).assistant, store.revision(tenant),
+                                     self._app)
 
         if tenant is not None:
             with tenancy.tenant_scope(tenant):
@@ -336,7 +361,7 @@ class TenantSessionScope(SessionScope):
         cfg, revision = _row_to_config(row, store.startup,
                                        getattr(self._app.state, "profile", None))
         store.set_config(tenant, cfg, revision)
-        return _session_settings(cfg, revision)
+        return _session_settings(cfg, revision, self._app)
 
     def device_binding(self, tenant: str | None = None) -> SessionBinding:
         """The binding for the engine's own audio devices."""

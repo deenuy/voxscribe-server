@@ -460,7 +460,9 @@ def test_get_reports_every_field_and_the_bounds():
     assert in_effect == set(ps.ASSISTANT_FIELDS) - {"wake_phrase"}
     assert all(shown["fields"][f]["applies"] == "next_session" for f in in_effect)
     assert shown["limits"]["system_prompt_max_chars"] == ps.SYSTEM_PROMPT_MAX_CHARS
-    assert set(shown["assistant"]) == set(ps.ASSISTANT_FIELDS)        # the old shape is kept
+    # speed_fixed is a computed display field added in VOX-SPK-007; caramel_voice_id is internal.
+    # The API surface is exactly ASSISTANT_FIELDS plus speed_fixed -- no internal field leaks.
+    assert set(shown["assistant"]) == set(ps.ASSISTANT_FIELDS) | {"speed_fixed"}
 
 
 @pytest.mark.parametrize("mode", ALL_MODES)
