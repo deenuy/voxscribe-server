@@ -264,19 +264,24 @@ def _spoken_name(persona) -> str:
 
 
 def _voice_system_prompt(settings, persona=None, expressiveness: str = "plain") -> str:
-    """The context header from the OS clock at turn start (not session start), then the voice
-    rules. `persona` names the assistant (the session's settings; None: the engine's wording).
-    `expressiveness` natural gives the spoken register in place of the plain rules."""
-    from app.local.context import current_context_header
+    """The voice rules. `persona` names the assistant (the session's settings; None: the
+    engine's wording). `expressiveness` natural gives the spoken register in place of the plain
+    rules.
+
+    Plain: the context header from the OS clock at turn start, then the rules. Natural: the
+    day and date, then the register. The clock time is said just before the person's words
+    (recency_note), not here: at the top of the prompt it changed every minute, and the reply
+    model's server reuses what it has already read only up to the first change, so every reply
+    in a new minute read the whole register again (measured 2026-12-26: about 750 ms to the
+    first word against 60 ms when the text is reused; PL75). The date stays at the top because
+    without it the model named the wrong day in 15 of 40 answers (same measurement)."""
+    from app.local.context import current_context_header, current_date_line
     from app.local.llm_adapter import _build_system_prompt
     from app.local.voice.expression import NATURAL
 
-    ctx_header = current_context_header(settings) if settings else ""
     if expressiveness == NATURAL:
-        if not ctx_header:
-            # The plain prompt's own date line stands in for the header, as it does in plain.
-            ctx_header = _build_system_prompt().split(". ", 2)[1].strip() + "."
-        return f"{ctx_header}\n{SPOKEN_REGISTER.format(name=_spoken_name(persona))}"
+        return f"{current_date_line(settings)}\n{SPOKEN_REGISTER.format(name=_spoken_name(persona))}"
+    ctx_header = current_context_header(settings) if settings else ""
     if not ctx_header:
         return _build_system_prompt().replace(_ENGINE_IDENTITY, _identity(persona), 1)
     return (
@@ -344,7 +349,10 @@ def talker_sentences(
                            source="pre_stream")
     prompt = talker_system_prompt(settings, persona, expressiveness)
     if system_prefix:
-        prompt = f"{system_prefix}\n\n{prompt}"
+        # In natural, after the register: what changes during a session (remembered facts, a
+        # length or speed request) must not stand in front of text that never changes (PL75).
+        prompt = f"{prompt}\n\n{system_prefix}" if expressiveness == "natural" \
+            else f"{system_prefix}\n\n{prompt}"
     if system_note:
         prompt = f"{prompt} {system_note}"
     return ReplySource(_sentence_stream(user_text, model, _OLLAMA_TIMEOUT_S, history=history,
