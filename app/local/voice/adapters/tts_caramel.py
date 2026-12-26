@@ -1,20 +1,29 @@
-"""Talker over Caramel-2 (voxscribe.tts.caramel, MLX on Apple Silicon), with Kokoro behind it.
+"""Talker over Caramel-2 (voxscribe.tts.caramel, MLX on Apple Silicon).
 
 One engine and one worker thread per talker. The engine is loaded by warm() and never in a turn;
 every call into it, and the rate conversion and levelling of each chunk (speech_dsp), runs on the
 worker, so the event loop only moves finished chunks. Audio leaves at the playback rate (24 kHz).
 
-A clause is spoken by the fallback (Kokoro) when this voice is not ready, when the worker is still
-busy with an earlier clause, or when the clause fails before any of its audio was handed over: the
-assistant is never silent because this voice is. A clause that fails after audio was handed over
-(it ran past its length limit, a chunk was late, the engine raised) raises ClauseCutOff, so the
-speaker never reports it played and it is recorded as not heard.
+Failure policy: once a CaramelTalker is built, Kokoro may speak only if Caramel's model load
+fails outright (checked via _load_failed). After that one failure everything is delegated to
+the fallback for the life of the talker.
+
+In every other case there is no Kokoro audio:
+
+  - While still loading: a reply clause waits for readiness up to LOAD_WAIT_S then is dropped;
+    line() and fixed() return empty audio immediately.
+  - Worker busy when a line or phrase is asked: returns empty audio immediately (not queued).
+  - Reply clause that Caramel fails on, stalls, or runs past its limit before any audio: retried
+    once on Caramel; if the retry also fails, the clause is dropped (not spoken), logged at
+    WARNING. For line() and fixed(): return empty audio, log WARNING, do not cache.
+  - A reply clause that fails after some audio was already handed over: ClauseCutOff is raised.
 
 Only the engine's streaming call is used: its file-writing generation path is never called.
 """
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import threading
 from collections.abc import Callable
@@ -32,10 +41,12 @@ log = logging.getLogger("app.local.tts")
 
 CHUNK_TIMEOUT_S = 4.0       # longest wait for the next chunk (or the first)
 CLAUSE_MIN_S = 8.0          # a clause may take max(this, twice its length limit) in all
-BUSY_WAIT_S = 1.0           # how long a clause waits for the worker to finish an earlier one
+BUSY_WAIT_S = 1.0           # how long line()/fixed() wait for the worker before returning empty
+LOAD_WAIT_S = 20.0          # how long a reply clause waits for the engine to finish loading
 LIMIT_BASE_S = 3.0          # length limit of a clause: base plus this much per word
 LIMIT_PER_WORD_S = 0.8
 # Warm-up clauses, one short and one long, synthesized at load and discarded.
+TOUCH_TEXT = "Okay."        # what touch() renders and discards to keep the model in memory
 WARM_UP = ("Okay.", "Thanks for waiting, I looked into it and here is what I found for you.")
 
 _AUDIO, _END, _FAILED = "audio", "end", "failed"
@@ -101,9 +112,19 @@ class CaramelTalker:
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="caramel")
         self._loading: asyncio.Future | None = None
         self._ready = False
+        self._load_failed = False
         self._engine = None
         self._native_rate = 0
         self._voices: frozenset[str] = frozenset()
+        # In-memory caches for fixed lines (thinking lines, farewells) and fixed phrases (cues,
+        # refusals). Each is keyed by (voice_id, spoken_text) and owned by this talker instance.
+        # A new provider, voice or weights revision means a new talker instance (or a different
+        # key), so an old clip from a previous revision is never served.
+        # The host's warm-lines task fills these caches before the first turn, so a cache hit
+        # during a turn costs nothing. A miss synthesizes via _synth_line_via_stream, which
+        # applies the same per-chunk and per-clause time limits as stream() does.
+        self._line_cache: dict[tuple[str, str], np.ndarray] = {}
+        self._fixed_cache: dict[tuple[str, str], np.ndarray] = {}
         self._job: Future | None = None
         self._status = VoiceStatus(CARAMEL, KOKORO, tts_engine.KOKORO_VOICE,
                                    "the Caramel voice is still loading")
@@ -141,8 +162,13 @@ class CaramelTalker:
             self._ready = True
             log.info("tts: the Caramel voice is ready voice=%s", self._voice)
             self._set_status(CARAMEL, self._voice, "")
+            # Absorb the cold-start penalty here so the first reply clause is not the model's
+            # first ever generation. The result fills the cache; failures are silently ignored.
+            await self._prerender_first_thinking_line()
             return
-        log.warning("tts: Kokoro speaks instead of Caramel: %s", reason)
+        self._load_failed = True
+        log.warning("tts: Caramel failed to load, Kokoro speaks for the life of this talker: %s",
+                    reason)
         self._set_status(KOKORO, tts_engine.KOKORO_VOICE, reason)
 
     def _load_on_worker(self) -> None:
@@ -161,17 +187,29 @@ class CaramelTalker:
                 getattr(chunks, "close", lambda: None)()
         self._engine, self._native_rate, self._voices = engine, rate, frozenset(engine.voices)
 
+    async def _prerender_first_thinking_line(self) -> None:
+        """Synthesize the first thinking line using the engine, caching the result.
+
+        This runs on the worker via the same streaming machinery as line() with the same time
+        limits, so a stall or failure is handled gracefully. Called once at the end of _load()
+        after _ready is True.
+        """
+        try:
+            from app.local.voice.expression import THINKING  # lazy: not at module level
+            first_text = next(iter(THINKING.values()))
+            voice = self._voice
+            spoken = self._pronounce(first_text)
+            pcm = await self._synth_line_via_stream(spoken, voice)
+            if pcm is not None:
+                self._line_cache[(voice, spoken)] = pcm
+        except Exception:  # noqa: BLE001 - failure here does not affect readiness
+            pass
+
     # ---------------------------------------------------------------- speaking
 
     async def stream(self, text: str):
-        # if not ready, or the worker is still busy after BUSY_WAIT_S: the fallback speaks it
-        # submit one job: the worker streams the engine and hands each chunk to `queue`
-        # loop: wait for the next item, at most the chunk timeout and what is left of the
-        #   clause's time; audio is yielded, the end returns, a failure (or a timeout) sets the
-        #   stop flag and is spoken by the fallback when nothing was yielded yet, else raises
-        #   ClauseCutOff
-        # finally: the stop flag, so a close or a cancel stops the worker at its next chunk
-        if not self._ready or not await self._worker_free():
+        # Load-failure exception: Kokoro speaks for the life of this talker.
+        if self._load_failed:
             source = self._fallback.stream(text)
             try:
                 async for chunk in source:
@@ -179,46 +217,88 @@ class CaramelTalker:
             finally:
                 await _close(source)
             return
+
+        # Still loading: wait up to LOAD_WAIT_S then drop the clause.
+        if not self._ready:
+            if self._loading is None:
+                return  # warm() was never called: drop the clause
+            try:
+                await asyncio.wait_for(asyncio.shield(self._loading), LOAD_WAIT_S)
+            except (TimeoutError, asyncio.TimeoutError):
+                log.warning("tts: Caramel still loading after %g s, clause dropped", LOAD_WAIT_S)
+                return
+            except Exception:  # noqa: BLE001 - _load() finished (possibly with failure)
+                pass
+            if self._load_failed:
+                source = self._fallback.stream(text)
+                try:
+                    async for chunk in source:
+                        yield chunk
+                finally:
+                    await _close(source)
+                return
+            if not self._ready:
+                return  # load ended but not ready: drop
+
+        # submit one job per attempt: the worker streams the engine and hands each chunk to
+        # `queue`; loop: wait for the next item at most the chunk timeout and what is left of
+        # the clause's time; audio is yielded, the end returns, a failure (or a timeout) sets
+        # the stop flag; if no audio was yielded yet, retry once; if the retry also fails, drop
+        # the clause; if audio was already yielded, raise ClauseCutOff
+        # finally: the stop flag so a close or a cancel stops the worker at its next chunk
         spoken = self._pronounce(text)
         voice_id, _speed = self._get_voice_speed()   # speed is ignored: this voice has one pace
         voice = voice_id if voice_id in self._voices else self._voice
         limit_s = clause_limit_s(spoken)
         loop = asyncio.get_running_loop()
-        queue: asyncio.Queue = asyncio.Queue()
-        stop = threading.Event()
-        self._job = self._worker.submit(self._synthesize_on_worker, spoken, voice, limit_s,
-                                        stop, loop, queue)
-        deadline = loop.time() + max(self._clause_min_s, 2 * limit_s)
-        yielded, source = False, None
-        try:
-            while True:
-                left = deadline - loop.time()
-                try:
-                    kind, item = await asyncio.wait_for(
-                        queue.get(), max(0.0, min(self._chunk_timeout_s, left)))
-                except TimeoutError:
-                    kind = _FAILED
-                    item = "the clause ran past its time limit" if left <= self._chunk_timeout_s \
-                        else f"no audio for {self._chunk_timeout_s:g} s"
-                if kind == _AUDIO:
-                    yielded = True
-                    yield item
-                    continue
-                if kind == _END and yielded:
-                    return
+
+        attempt = 0
+        while attempt < 2:
+            queue: asyncio.Queue = asyncio.Queue()
+            stop = threading.Event()
+            self._job = self._worker.submit(self._synthesize_on_worker, spoken, voice, limit_s,
+                                            stop, loop, queue)
+            deadline = loop.time() + max(self._clause_min_s, 2 * limit_s)
+            yielded = False
+            failure_reason: str | None = None
+            try:
+                while True:
+                    left = deadline - loop.time()
+                    try:
+                        kind, item = await asyncio.wait_for(
+                            queue.get(), max(0.0, min(self._chunk_timeout_s, left)))
+                    except (TimeoutError, asyncio.TimeoutError):
+                        stop.set()
+                        reason = "the clause ran past its time limit" \
+                            if left <= self._chunk_timeout_s \
+                            else f"no audio for {self._chunk_timeout_s:g} s"
+                        if yielded:
+                            log.warning("tts: a Caramel clause was cut off: %s", reason)
+                            raise ClauseCutOff(reason) from None
+                        failure_reason = reason
+                        break
+                    if kind == _AUDIO:
+                        yielded = True
+                        yield item
+                        continue
+                    if kind == _END and yielded:
+                        return
+                    stop.set()
+                    reason = item or "the engine made no audio"
+                    if yielded:
+                        log.warning("tts: a Caramel clause was cut off: %s", reason)
+                        raise ClauseCutOff(reason)
+                    failure_reason = reason
+                    break
+            finally:
                 stop.set()
-                reason = item or "the engine made no audio"
-                if yielded:
-                    log.warning("tts: a Caramel clause was cut off: %s", reason)
-                    raise ClauseCutOff(reason)
-                log.warning("tts: Caramel made no audio for a clause, Kokoro speaks it: %s", reason)
-                source = self._fallback.stream(text)
-                async for chunk in source:
-                    yield chunk
-                return
-        finally:
-            stop.set()
-            await _close(source)
+
+            attempt += 1
+            if attempt < 2:
+                log.warning("tts: Caramel failed on clause (attempt 1), retrying: %s",
+                            failure_reason)
+            else:
+                log.warning("tts: Caramel could not speak a clause, nothing was played for it")
 
     async def _worker_free(self) -> bool:
         loop = asyncio.get_running_loop()
@@ -227,7 +307,7 @@ class CaramelTalker:
             await asyncio.sleep(0.01)
         free = self._job is None or self._job.done()
         if not free:
-            log.warning("tts: the Caramel worker is still busy, Kokoro speaks this clause")
+            log.warning("tts: the Caramel worker is still busy, line/fixed returns empty")
         return free
 
     def _synthesize_on_worker(self, spoken: str, voice: str, limit_s: float,
@@ -265,22 +345,138 @@ class CaramelTalker:
             getattr(chunks, "close", lambda: None)()
 
     async def synthesize(self, text: str) -> np.ndarray:
+        # One voice: a line Caramel cannot finish is not said, it is never handed to the
+        # fallback. (When Caramel could not load at all, stream() is already the fallback's.)
         try:
             chunks = [chunk async for chunk in self.stream(text)]
-        except Exception:  # noqa: BLE001 - a line outside a reply is spoken whole by the fallback
-            return await self._fallback.synthesize(text)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - named by type only
+            log.warning("tts: Caramel could not finish a line, nothing was played for it: %s",
+                        type(exc).__name__)
+            return np.zeros(0, dtype=np.float32)
         if not chunks:
             return np.zeros(0, dtype=np.float32)
         return np.concatenate(chunks).astype(np.float32, copy=False)
 
-    # Thinking lines, farewells and fixed phrases stay with the fallback for now: rendering them
-    # in this voice needs a phrase cache keyed by provider (CA07).
+    def _caramel_voice(self) -> str:
+        """The voice to use for a fixed line: the session's voice when it is a Caramel voice,
+        else the configured default."""
+        voice_id, _ = self._get_voice_speed()
+        return voice_id if voice_id in self._voices else self._voice
+
+    async def _synth_line_via_stream(self, spoken: str, voice: str) -> np.ndarray | None:
+        """Synthesize a fixed line using the same machinery as stream(), so the same per-chunk
+        and per-clause time limits and the busy-worker check all apply.
+
+        Returns the full PCM array when Caramel fully produced it; returns None when the worker
+        is busy past the busy-wait, the engine stalls, the clause runs past its limit, the engine
+        raises, or the engine makes no audio. None is never cached; the caller returns empty audio.
+        """
+        if not await self._worker_free():
+            return None
+        limit_s = clause_limit_s(spoken)
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue = asyncio.Queue()
+        stop = threading.Event()
+        self._job = self._worker.submit(
+            self._synthesize_on_worker, spoken, voice, limit_s, stop, loop, queue)
+        deadline = loop.time() + max(self._clause_min_s, 2 * limit_s)
+        chunks: list[np.ndarray] = []
+        try:
+            while True:
+                left = deadline - loop.time()
+                try:
+                    kind, item = await asyncio.wait_for(
+                        queue.get(), max(0.0, min(self._chunk_timeout_s, left)))
+                except TimeoutError:
+                    return None
+                if kind == _AUDIO:
+                    chunks.append(item)
+                elif kind == _END:
+                    # Empty audio (engine yielded nothing) is a failure: the fallback speaks it.
+                    return np.concatenate(chunks).astype(np.float32, copy=False) if chunks \
+                        else None
+                else:   # _FAILED
+                    return None
+        finally:
+            stop.set()
+
     async def line(self, text: str) -> np.ndarray:
-        line = getattr(self._fallback, "line", None)
-        return await (line(text) if line is not None else self._fallback.fixed(text))
+        """A fixed line the assistant says on its own (a thinking line, a farewell), in the
+        Caramel voice. The pronunciation table applies, as it does to replies.
+
+        Cache: in memory, owned by this talker instance, keyed by (voice, spoken_text). A new
+        provider, voice or weights revision means a new talker or a new key, so an old clip is
+        never served. The cache is filled at warm-up by the host's warm-lines task, so a cache
+        hit costs nothing during a turn.
+
+        Load failure (exception): the fallback (Kokoro) speaks it.
+        Still loading or any other failure: returns empty audio immediately without Kokoro.
+        """
+        spoken = self._pronounce(text)
+        voice = self._caramel_voice()
+        cached = self._line_cache.get((voice, spoken))
+        if cached is not None:
+            return cached
+        if self._load_failed:
+            line_fn = getattr(self._fallback, "line", None)
+            return await (line_fn(text) if line_fn is not None else self._fallback.fixed(text))
+        if not self._ready:
+            return np.zeros(0, dtype=np.float32)   # still loading: empty, not Kokoro
+        pcm = await self._synth_line_via_stream(spoken, voice)
+        if pcm is not None:
+            self._line_cache[(voice, spoken)] = pcm
+            return pcm
+        log.warning("tts: Caramel could not render a fixed line, returning empty audio")
+        return np.zeros(0, dtype=np.float32)
 
     async def fixed(self, phrase: str) -> np.ndarray:
-        return await self._fallback.fixed(phrase)
+        """A fixed phrase (cue, refusal), in the Caramel voice. spoken_form is applied only
+        (no pronunciation table), matching Kokoro's fixed() behavior: its entries were measured
+        on Kokoro and the system voice, not on Caramel for cues.
+
+        Cache: in memory, owned by this talker instance, keyed by (voice, spoken_text). A new
+        provider, voice or weights revision means a new talker or a new key, so an old clip is
+        never served. The cache is filled at warm-up by the host's warm-lines task.
+
+        Load failure (exception): the fallback (Kokoro) speaks it.
+        Still loading or any other failure: returns empty audio immediately without Kokoro.
+        """
+        spoken = spoken_form(phrase)
+        voice = self._caramel_voice()
+        cached = self._fixed_cache.get((voice, spoken))
+        if cached is not None:
+            return cached
+        if self._load_failed:
+            return await self._fallback.fixed(phrase)
+        if not self._ready:
+            return np.zeros(0, dtype=np.float32)   # still loading: empty, not Kokoro
+        pcm = await self._synth_line_via_stream(spoken, voice)
+        if pcm is not None:
+            self._fixed_cache[(voice, spoken)] = pcm
+            return pcm
+        log.warning("tts: Caramel could not render a fixed phrase, returning empty audio")
+        return np.zeros(0, dtype=np.float32)
+
+    async def wait_ready(self) -> bool:
+        """Wait for the load to end. True when Caramel is the voice, False when it could not
+        load (the fallback speaks) or was never asked to."""
+        if self._loading is not None:
+            with contextlib.suppress(Exception):
+                await asyncio.shield(self._loading)
+        return self._ready
+
+    async def touch(self) -> None:
+        """A moment of real work so the model stays in memory between conversations: one short
+        clause on the worker, its audio discarded. Skipped while loading and while the worker
+        is speaking. Never raises."""
+        if not self._ready or (self._job is not None and not self._job.done()):
+            return
+        try:
+            await self._synth_line_via_stream(TOUCH_TEXT, self._voice)
+        except Exception as exc:  # noqa: BLE001 - keeping warm must never break a session
+            log.debug("tts: the Caramel voice could not be touched: %s", type(exc).__name__)
 
     def close(self) -> None:
         self._worker.shutdown(wait=False, cancel_futures=True)

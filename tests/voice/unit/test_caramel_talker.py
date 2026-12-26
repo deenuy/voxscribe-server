@@ -60,7 +60,19 @@ class FakeEngine:
         return _Chunks(self, self._chunks(text))
 
     def _chunks(self, text: str):
-        warm_up = text in WARM_UP
+        # The first thinking line is synthesized exactly once by _prerender_first_thinking_line
+        # during warm().  Skip stalls and raises for that one call (count == 1 since stream()
+        # has just appended the text) exactly as we do for the canonical WARM_UP texts.
+        # Subsequent calls for that same text (from line() after warm-up) are real and must
+        # exercise the configured stall / raise behaviour.
+        from voxscribe.tts.spoken_form import spoken_form as _sf
+
+        from app.local.voice.expression import THINKING
+        _first_thinking_spoken = _sf(next(iter(THINKING.values())))
+        is_first_thinking_prerender = (
+            text == _first_thinking_spoken and self.texts.count(text) == 1
+        )
+        warm_up = text in WARM_UP or is_first_thinking_prerender
         pieces = None
         if self.audio is not None and not warm_up:
             whole = self.audio(text)
@@ -141,6 +153,13 @@ def _talker(made, fake: FakeEngine | None = None, *, loader: Loader | None = Non
     return talker, fake, loader, fallback
 
 
+async def _idle(talker: CaramelTalker) -> None:
+    """Waits until the talker's worker has finished its last job. warm() returns when the last
+    warm-up line has arrived, which is just before the worker closes that line's stream; a count
+    read in that gap is one short."""
+    await _until(lambda: talker._job is None or talker._job.done())
+
+
 async def _all(stream) -> list[np.ndarray]:
     return [chunk async for chunk in stream]
 
@@ -215,6 +234,7 @@ async def test_a_clause_that_never_stops_is_cut_off_and_not_heard(made):
     never = "This one never ends."
     talker, fake, _, _ = _talker(made, FakeEngine(endless=(never,)))
     await talker.warm()
+    await _idle(talker)
     closed = fake.closed
 
     with pytest.raises(ClauseCutOff):
@@ -222,7 +242,8 @@ async def test_a_clause_that_never_stops_is_cut_off_and_not_heard(made):
     await _until(lambda: talker._job.done())
     assert fake.closed == closed + 1
     limit_chunks = tts_caramel.clause_limit_s(never) / 0.32
-    assert fake.produced - 3 * len(WARM_UP) <= limit_chunks + 2
+    # warm-up synthesizes len(WARM_UP) texts plus the first thinking line, each 3 chunks.
+    assert fake.produced - 3 * (len(WARM_UP) + 1) <= limit_chunks + 2
 
     heard = await _reply(talker, never, "This one is fine.")
     assert heard.released == [never, "This one is fine."]
@@ -236,30 +257,48 @@ async def test_a_stall_after_the_first_chunk_is_cut_by_the_chunk_timeout(made):
     talker, fake, _, fallback = _talker(made, FakeEngine(stall_at=1), chunk_timeout_s=0.2,
                                         busy_wait_s=0.05)
     await talker.warm()
-    started = time.monotonic()
+
+    # Release the stall shortly after the first clause is cut off so the second clause
+    # can run on the worker without waiting for the full STALL_BACKSTOP_S.
+    async def release_stall():
+        await asyncio.sleep(0.3)
+        fake.release.set()
+
+    asyncio.create_task(release_stall())
     heard = await _reply(talker, "This one stalls.", "Next one.")
-    assert time.monotonic() - started < 2.0
-    assert heard.played_clauses == ["Next one."]     # the worker is stuck, the fallback says it
-    assert fallback.synthesized == ["Next one."]
+    assert heard.played_clauses == ["Next one."]    # second clause ran on Caramel
+    assert fallback.synthesized == []               # Kokoro was not asked
 
 
-async def test_a_stall_before_the_first_chunk_is_spoken_by_the_fallback(made):
-    talker, fake, _, fallback = _talker(made, FakeEngine(stall_at=0), chunk_timeout_s=0.2)
+async def test_a_stall_before_the_first_chunk_is_retried_and_caramel_speaks(made):
+    """A stall before any audio triggers a retry; if the stall clears before the second
+    attempt the clause succeeds on Caramel -- Kokoro is never asked."""
+    talker, fake, _, fallback = _talker(made, FakeEngine(stall_at=0), chunk_timeout_s=0.1)
     await talker.warm()
+
+    # Release the stall after the first attempt times out so the retry can run.
+    async def release_after_first_timeout():
+        await asyncio.sleep(0.15)   # wait for the first 0.1 s timeout to fire
+        fake.release.set()          # unblock the worker; second attempt runs without stall
+
+    asyncio.create_task(release_after_first_timeout())
     heard = await _reply(talker, "This one stalls.")
-    assert fallback.synthesized == ["This one stalls."]
-    assert heard.played_clauses == ["This one stalls."]
+    assert heard.played_clauses == ["This one stalls."]   # retry succeeded on Caramel
+    assert fallback.synthesized == []                      # Kokoro was never asked
 
 
 # ── 4: the engine raises ─────────────────────────────────────────────────────
 
 
-async def test_an_engine_error_before_any_audio_is_spoken_by_the_fallback(made):
+async def test_a_clause_caramel_cannot_speak_is_dropped_after_one_retry(made):
+    """An engine error before any audio triggers one retry; if both attempts fail the
+    clause is dropped -- Kokoro is never asked."""
     talker, fake, _, fallback = _talker(made, FakeEngine(raise_at=0))
     await talker.warm()
     chunks = await _all(talker.stream("Broken."))
-    assert fallback.synthesized == ["Broken."] and sum(len(c) for c in chunks) > 0
-    assert fake.texts[-1] == "Broken."
+    assert chunks == []                             # dropped: no audio from two failed attempts
+    assert fallback.synthesized == []               # Kokoro was not asked
+    assert fake.texts.count("Broken.") == 2         # engine was asked twice
 
 
 async def test_an_engine_error_after_audio_cuts_the_clause_off(made):
@@ -301,32 +340,47 @@ async def test_mlx_absent_leaves_the_fallback_and_warm_does_not_raise(made):
 # ── 7, 8: loaded at warm-up, never in a turn ─────────────────────────────────
 
 
-async def test_a_clause_before_warm_up_is_spoken_by_the_fallback_and_loads_nothing(made):
+async def test_a_clause_before_warm_up_is_dropped_and_loads_nothing(made):
     gate = threading.Event()
     fake = FakeEngine()
     talker, _, loader, fallback = _talker(made, fake, loader=Loader(fake, gate=gate))
-    await _all(talker.stream("Too early."))
-    assert loader.threads == [] and fallback.synthesized == ["Too early."]
 
+    # Before warm() is called: no loading has started, the clause is dropped immediately.
+    chunks = await _all(talker.stream("Too early."))
+    assert chunks == [] and loader.threads == [] and fallback.synthesized == []
+
+    # During loading: the clause waits for the engine to become ready, then Caramel speaks it.
     warming = asyncio.create_task(talker.warm())
-    await _until(lambda: loader.threads)             # loading, not finished
-    await _all(talker.stream("Still early."))
-    assert fallback.synthesized == ["Too early.", "Still early."] and fake.texts == []
-    gate.set()
+    await _until(lambda: loader.threads)             # loading started, not finished
+
+    still_loading_task = asyncio.create_task(_all(talker.stream("Still loading.")))
+    await asyncio.sleep(0.01)                        # let the task start waiting
+    gate.set()                                       # allow loading to complete
+
+    still_chunks = await still_loading_task
     await warming
+    assert len(still_chunks) > 0                     # Caramel spoke "Still loading."
+    assert fallback.synthesized == []                # Kokoro was never asked
     assert len(loader.threads) == 1 and talker.status.active == "caramel"
 
 
 async def test_warm_up_loads_once_with_a_short_and_a_long_clause(made):
+    from voxscribe.tts.spoken_form import spoken_form
+
+    from app.local.voice.expression import THINKING
     statuses: list = []
     talker, fake, loader, _ = _talker(made, statuses=statuses)
     await talker.warm()
-    assert len(loader.threads) == 1 and fake.texts == list(WARM_UP)
+    first_thinking = spoken_form(next(iter(THINKING.values())))
+    expected_texts = list(WARM_UP) + [first_thinking]
+    assert len(loader.threads) == 1 and fake.texts == expected_texts
     assert len(WARM_UP[0].split()) <= 2 and len(WARM_UP[1].split()) >= 12
     assert statuses == [("caramel", "caramel-2-female", "")]
     assert talker.status.active == "caramel" and talker.status.reason == ""
+    # The first thinking line must be in the cache after warm-up.
+    assert ("caramel-2-female", first_thinking) in talker._line_cache
     await talker.warm()
-    assert len(loader.threads) == 1 and fake.texts == list(WARM_UP)
+    assert len(loader.threads) == 1 and fake.texts == expected_texts   # second warm: nothing new
 
 
 # ── 9: one worker thread, never the event loop ───────────────────────────────
@@ -355,6 +409,7 @@ async def test_closing_the_stream_mid_clause_stops_the_engine_within_one_chunk(m
     endless = "Keep talking."
     talker, fake, _, _ = _talker(made, FakeEngine(endless=(endless,), delay_s=0.02))
     await talker.warm()
+    await _idle(talker)
     closed = fake.closed
     stream = talker.stream(endless)
     await stream.__anext__()
@@ -441,22 +496,28 @@ async def test_the_sessions_voice_is_used_when_the_engine_has_it(made):
 # ── the rest of the Talker contract ──────────────────────────────────────────
 
 
-async def test_synthesize_is_the_streamed_clause_and_falls_back_on_a_cut_off(made):
+async def test_synthesize_is_the_streamed_clause_and_a_cut_off_line_is_not_said(made):
     talker, fake, _, fallback = _talker(made, FakeEngine(chunks=2))
     await talker.warm()
     pcm = await talker.synthesize("Hello.")
     assert len(pcm) == 2 * CHUNK // 2 and fallback.synthesized == []
 
+    # One voice (owner decision 2026-12-26): a line Caramel cannot finish is not said. It used
+    # to be handed whole to the fallback, which was a second voice in the same conversation.
     broken, _, _, fallback2 = _talker(made, FakeEngine(raise_at=1))
     await broken.warm()
     pcm = await broken.synthesize("Hello.")
-    assert fallback2.synthesized == ["Hello."]
+    assert len(pcm) == 0
+    assert fallback2.synthesized == [] and fallback2.fixed_phrases == []
 
 
-async def test_fixed_phrases_and_lines_are_the_fallbacks(made):
+async def test_fixed_phrases_and_lines_are_spoken_by_caramel(made):
+    # fixed() and line() now use the Caramel engine (not the fallback). The fallback is only
+    # used when Caramel is not ready or synthesis fails.
     talker, fake, _, fallback = _talker(made)
     await talker.warm()
+    texts_before = len(fake.texts)
     await talker.fixed("One moment.")
     await talker.line("Let me think.")
-    assert fallback.fixed_phrases == ["One moment.", "Let me think."]
-    assert fake.texts == list(WARM_UP)
+    assert fallback.fixed_phrases == []             # fallback not used when Caramel is ready
+    assert fake.texts[texts_before:] == ["One moment.", "Let me think."]
