@@ -26,6 +26,7 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
 - Stopping playback in the middle of a clause drops the rest of that clause's audio, including pieces not made yet.
 
 ### Bug Fixes
+- Fixed the Caramel voice reporting ready a moment before its worker was free. A keep-warm touch made in that moment was skipped.
 - Fixed replies starting late whenever the minute had changed since the last one. The clock time stood at the top of the reply model's instructions, so the model read all of them again; the date stays there and the time is now said just before the person's words. The model also reads the session's instructions when the session opens, while the first request is still being spoken (PL75, VOX-RPL-007).
 - Fixed the assistant, in its natural speaking style, sometimes telling a person they had said something they never said ("You said you got a new puppy today"). The style examples in its instructions were written as a conversation and a small reply model answered them. They now state no fact about anyone, the instructions say that only this conversation is known, and an unclear or cut-off sentence gets "say that again?" instead of a guess.
 - The reply request is smaller in the natural style: the date and time are said again before the person's words, not the whole set of instructions.
