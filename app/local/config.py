@@ -208,6 +208,9 @@ class Config:
     # The Caramel weights folder (VOXSCRIBE_CARAMEL_WEIGHTS_DIR). Empty: core's default folder for
     # the pinned revision, ~/.voxscribe/caramel/<revision>/.
     caramel_weights_dir: str = ""
+    # A folder of added Caramel voice profiles with their voices.json (VOXSCRIBE_CARAMEL_VOICES_DIR).
+    # Empty: only the pinned release's voices (app/local/voice/caramel_voices.py).
+    caramel_voices_dir: str = ""
     # The Caramel voice when the session's stored voice is not one of its own (VOXSCRIBE_CARAMEL_VOICE).
     caramel_voice: str = "caramel-2-female"
     # The GPU memory limit the Caramel engine runs under, in GB (VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB).
@@ -526,11 +529,21 @@ class Config:
         if caramel_weights_dir:
             config_dict["caramel_weights_dir"] = caramel_weights_dir
 
+        caramel_voices_dir = env_vars.get("VOXSCRIBE_CARAMEL_VOICES_DIR", "").strip()
+        if caramel_voices_dir:
+            config_dict["caramel_voices_dir"] = caramel_voices_dir
+
         caramel_voice = env_vars.get("VOXSCRIBE_CARAMEL_VOICE", "").strip().lower()
         if caramel_voice:
             if caramel_voice not in CARAMEL_VOICES:
-                _fail("VOXSCRIBE_CARAMEL_VOICE",
-                      f"must be {'|'.join(CARAMEL_VOICES)}, got {caramel_voice!r}")
+                from app.local.voice import caramel_voices
+
+                added = caramel_voices.read(caramel_voices_dir)
+                if caramel_voice not in added.usable:
+                    known = "|".join(CARAMEL_VOICES + tuple(added.usable))
+                    why = caramel_voices.refusal(caramel_voices_dir, caramel_voice)
+                    _fail("VOXSCRIBE_CARAMEL_VOICE",
+                          f"must be {known}, got {caramel_voice!r}" + (f" ({why})" if why else ""))
             config_dict["caramel_voice"] = caramel_voice
 
         memory_raw = env_vars.get("VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB", "").strip()

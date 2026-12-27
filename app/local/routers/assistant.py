@@ -92,11 +92,11 @@ def _active_provider(request: Request) -> str:
     return _vp_active(settings)
 
 
-def _valid_voice_ids(active_provider: str) -> frozenset[str]:
+def _valid_voice_ids(active_provider: str, settings=None) -> frozenset[str]:
     """The voices the active provider can speak, plus empty string (use the engine default)."""
     if active_provider == _CARAMEL:
-        from app.local.config import CARAMEL_VOICES
-        return frozenset(CARAMEL_VOICES) | {""}
+        from app.local.voice import caramel_voices
+        return frozenset(caramel_voices.names(settings)) | {""}
     return frozenset(KNOWN_KOKORO_VOICE_IDS) | {""}
 
 
@@ -234,7 +234,7 @@ async def patch_profile(request: Request):
 
     try:
         active = _active_provider(request)
-        valid_voices = _valid_voice_ids(active)
+        valid_voices = _valid_voice_ids(active, getattr(request.app.state, "settings", None))
         speed_fixed = (active == _CARAMEL)
 
         if _has_pool(request):
@@ -291,12 +291,14 @@ async def reset_profile(request: Request):
 async def list_voices(request: Request):
     """Return the available voice IDs for the active provider.
 
-    With Caramel active the list contains the two Caramel voices and speed_fixed is True.
+    With Caramel active the list contains the release's two Caramel voices, then any added
+    voice that passed its checks (caramel_voices.py), and speed_fixed is True.
     With Kokoro active (or when Caramel was requested but cannot run here, so Kokoro is the
     fallback) the list contains the standard Kokoro voices and speed_fixed is False.
     """
     active = _active_provider(request)
     if active == _CARAMEL:
-        from app.local.config import CARAMEL_VOICES
-        return JSONResponse({"voices": list(CARAMEL_VOICES), "speed_fixed": True})
+        from app.local.voice import caramel_voices
+        settings = getattr(request.app.state, "settings", None)
+        return JSONResponse({"voices": list(caramel_voices.names(settings)), "speed_fixed": True})
     return JSONResponse({"voices": list(KNOWN_KOKORO_VOICE_IDS), "speed_fixed": False})

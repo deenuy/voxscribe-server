@@ -309,6 +309,7 @@ async def caramel_voice(settings) -> tuple[Synthesise | None, str]:
     other = _NotThisVoice(tts_engine.PLAYBACK_RATE_HZ)
     talker = CaramelTalker(weights_dir=voice_provider.weights_dir(settings), fallback=other,
                            voice=settings.caramel_voice,
+                           voices_dir=getattr(settings, "caramel_voices_dir", "") or None,
                            memory_limit_gb=float(settings.caramel_memory_limit_gb),
                            pronounce=lambda text: text)
     await talker.warm()

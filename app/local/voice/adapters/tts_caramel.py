@@ -34,6 +34,7 @@ import numpy as np
 from voxscribe.tts.spoken_form import spoken_form
 
 from app.local import tts_engine
+from app.local.voice import caramel_voices
 from app.local.voice.speech_dsp import ClauseLeveller, Decimator
 from app.local.voice.voice_provider import CARAMEL, KOKORO, VoiceStatus
 
@@ -84,6 +85,10 @@ def _check_weights(folder: Path) -> list[str]:
     return check(folder)
 
 
+def _install_voices(engine, folder: Path) -> list[str]:
+    return caramel_voices.install(engine, folder)
+
+
 class CaramelTalker:
     sample_rate = tts_engine.PLAYBACK_RATE_HZ
     speed_fixed: bool = True    # Caramel-2's streaming call has one pace
@@ -94,6 +99,8 @@ class CaramelTalker:
                  on_status: Callable[[str, str, str], None] | None = None,
                  load_engine: Callable[[Path, float], tuple[object, int]] | None = None,
                  check_weights: Callable[[Path], list[str]] | None = None,
+                 voices_dir: Path | str | None = None,
+                 install_voices: Callable[[object, Path], list[str]] | None = None,
                  chunk_timeout_s: float = CHUNK_TIMEOUT_S, clause_min_s: float = CLAUSE_MIN_S,
                  busy_wait_s: float = BUSY_WAIT_S) -> None:
         self._weights_dir = Path(weights_dir)
@@ -106,6 +113,10 @@ class CaramelTalker:
         # Test seams; None is the real engine and the manifest check.
         self._load_engine = load_engine or _load_caramel
         self._check_weights = check_weights or _check_weights
+        # Added voice profiles (caramel_voices.py); None means the release's voices only.
+        self._voices_dir = Path(voices_dir).expanduser() if voices_dir else None
+        self._install_voices = install_voices or _install_voices
+        self._voice_note = ""       # why the voice asked for is not the one speaking, if so
         self._chunk_timeout_s = chunk_timeout_s
         self._clause_min_s = clause_min_s
         self._busy_wait_s = busy_wait_s
@@ -161,7 +172,7 @@ class CaramelTalker:
         else:
             self._ready = True
             log.info("tts: the Caramel voice is ready voice=%s", self._voice)
-            self._set_status(CARAMEL, self._voice, "")
+            self._set_status(CARAMEL, self._voice, self._voice_note)
             # Absorb the cold-start penalty here so the first reply clause is not the model's
             # first ever generation. The result fills the cache; failures are silently ignored.
             await self._prerender_first_thinking_line()
@@ -178,6 +189,15 @@ class CaramelTalker:
                             f"manifest: {'; '.join(problems)}")
         engine, rate = self._load_engine(self._weights_dir, self._memory_limit_gb)
         Decimator(rate, self.sample_rate)           # a rate that cannot be converted fails here
+        refused = self._install_voices(engine, self._voices_dir) if self._voices_dir else []
+        for line in refused:
+            log.warning("tts: an added Caramel voice was refused: %s", line)
+        if self._voice not in engine.voices:
+            # The voice asked for is gone or refused: Caramel still speaks, in a release voice.
+            wanted, self._voice = self._voice, next(iter(engine.voices))
+            why = caramel_voices.why(refused, wanted) or f"{wanted}: not a voice of this engine"
+            self._voice_note = f"the voice asked for cannot be used ({why}), {self._voice} speaks"
+            log.warning("tts: %s", self._voice_note)
         for text in WARM_UP:
             chunks = engine.stream(text, self._voice)
             try:

@@ -131,7 +131,8 @@ VOXSCRIBE_VOICE_NO_SPEECH_LIMIT_S=120     # a session with no recognised speech 
 # Voice (see "Choose the voice" below)
 VOXSCRIBE_VOICE_PROVIDER=kokoro           # kokoro | caramel
 VOXSCRIBE_CARAMEL_WEIGHTS_DIR=            # unset: ~/.voxscribe/caramel/<revision>/
-VOXSCRIBE_CARAMEL_VOICE=caramel-2-female  # or caramel-2-male
+VOXSCRIBE_CARAMEL_VOICE=caramel-2-female  # or caramel-2-male, or an added voice's name
+VOXSCRIBE_CARAMEL_VOICES_DIR=             # a folder of added voice profiles; unset: none
 VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB=6       # GPU memory the Caramel engine may use
 
 # Clause streaming
@@ -165,6 +166,28 @@ points elsewhere. They are checked against their checksums when the engine start
 extra or the weights, or when they do not match, the engine speaks with Kokoro, and
 `GET /v1/health` says so under `providers.tts`: `name` is the voice speaking, `requested` the one
 asked for, and `reason` why they differ.
+
+### Add a Caramel voice
+
+A Caramel voice is a small data file, not a model. The release has two. To add one, put its
+profile in a folder with a `voices.json` that lists it, and name the folder:
+
+```json
+{"voices": {"my-voice": {"file": "my-voice.safetensors", "sha256": "<sha256 of the file>", "kind": "designed"}}}
+```
+
+```
+VOXSCRIBE_CARAMEL_VOICES_DIR=~/.voxscribe/caramel/voices
+VOXSCRIBE_CARAMEL_VOICE=my-voice          # optional: make it the default voice
+```
+
+An added voice appears in `GET /v1/assistant/voices` after the release's voices and can be stored
+like them. A profile is used only when it is listed, its checksum matches and its tensors have a
+voice profile's layout; any other is refused by name, the release's voices still speak, and when
+the refused voice was the default, health gives the reason. The only kind accepted is `designed`:
+a voice made from the model's own output with no recording of a person. A cloned voice, or one
+made to resemble a real person, is not accepted. The manifest is your statement of how the
+profile was made; the engine cannot tell this from the file.
 
 ### Check that a voice says what it was given
 
