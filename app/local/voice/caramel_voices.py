@@ -11,6 +11,11 @@ A profile is used only when it is listed, its checksum matches, its kind is "des
 tensors have a voice profile's layout. Every other profile is refused by name with the reason,
 and the provider's other voices still speak.
 
+An entry may also carry "gain_db", a number from 0 to 30: a fixed gain on that voice's audio,
+applied after the model and before the loudness step. A voice baked from a quiet reference
+speaks quietly, and a clause under the loudness step's floor is played as it came; the gain
+brings such a voice into the range the step works in. It changes no word the voice says.
+
 "designed" means made from the model's own output with no recording of a person. A cloned voice
 or one resembling a real person is not accepted. The manifest is the owner's statement of how a
 profile was made: a file cannot prove its own origin, so the kind is checked, not detected.
@@ -23,7 +28,7 @@ import hashlib
 import json
 import re
 import struct
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from app.local.config import CARAMEL_VOICES
@@ -40,6 +45,7 @@ _MAX_HEADER_BYTES = 1 << 20
 _MAX_MANIFEST_BYTES = 1 << 20
 _READ_BYTES = 1 << 20
 _MIN_POSITIONS = 3                # start token, one audio patch, end token
+MAX_GAIN_DB = 30.0                # a profile needing more than this is too quiet to use
 
 
 @dataclass(frozen=True)
@@ -48,6 +54,7 @@ class Added:
 
     usable: dict[str, Path]
     problems: tuple[str, ...] = ()
+    gains: dict[str, float] = field(default_factory=dict)    # name -> gain_db, where it is not 0
 
 
 _NONE = Added(usable={})
@@ -102,6 +109,14 @@ def _layout_problem(name: str, table: dict) -> str:
     return ""
 
 
+def _gain_db(entry: dict) -> float | None:
+    """The entry's gain in dB (0 when it names none), or None when it is not a usable number."""
+    value = entry.get("gain_db", 0)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value) if 0.0 <= float(value) <= MAX_GAIN_DB else None     # NaN fails both
+
+
 def _profile_problem(folder: Path, name: str, entry: object) -> tuple[Path | None, str]:
     if not _NAME_RE.match(name):
         return None, "the name must be lower-case letters, digits and hyphens"
@@ -114,6 +129,8 @@ def _profile_problem(folder: Path, name: str, entry: object) -> tuple[Path | Non
         return None, f"kind {kind}: a cloned voice or one resembling a real person is not accepted"
     if kind != DESIGNED:
         return None, f"kind must be {DESIGNED!r}, got {kind!r}"
+    if _gain_db(entry) is None:
+        return None, f"gain_db must be a number from 0 to {MAX_GAIN_DB:g}"
     file_name = str(entry.get("file", "") or "")
     if not file_name or Path(file_name).name != file_name or not file_name.endswith(".safetensors"):
         return None, "file must be a .safetensors file name inside the folder"
@@ -154,6 +171,7 @@ def read(folder: str | Path | None) -> Added:
     if not isinstance(listed, dict):
         return Added({}, (f"{MANIFEST} in {root} has no \"voices\" object",))
     usable: dict[str, Path] = {}
+    gains: dict[str, float] = {}
     problems: list[str] = []
     for name in sorted(listed):
         try:
@@ -164,12 +182,19 @@ def read(folder: str | Path | None) -> Added:
             problems.append(f"{name}: {problem}")
         else:
             usable[str(name)] = path
-    return Added(usable, tuple(problems))
+            if gain := _gain_db(listed[name]):
+                gains[str(name)] = gain
+    return Added(usable, tuple(problems), gains)
 
 
 def names(settings) -> tuple[str, ...]:
     """Every Caramel voice this engine can be asked for: the release's, then the usable added."""
     return CARAMEL_VOICES + tuple(read(getattr(settings, "caramel_voices_dir", "")).usable)
+
+
+def gains(folder: str | Path | None) -> dict[str, float]:
+    """name -> gain in dB for each usable added voice that asks for one."""
+    return dict(read(folder).gains)
 
 
 def why(problems, name: str) -> str:

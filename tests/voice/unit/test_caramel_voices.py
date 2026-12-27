@@ -46,14 +46,16 @@ def _profile_bytes(name: str = NAME, shapes: dict | None = None, dtype: str = "F
 
 
 def _folder(tmp_path: Path, *, name: str = NAME, data: bytes | None = None, kind: str = "designed",
-            sha256: str | None = None, file: str | None = None, write: bool = True) -> Path:
+            sha256: str | None = None, file: str | None = None, write: bool = True,
+            **more) -> Path:
     folder = tmp_path / "voices"
     folder.mkdir(parents=True, exist_ok=True)
     data = _profile_bytes(name) if data is None else data
     file_name = file or f"{name}.safetensors"
     if write:
         (folder / Path(file_name).name).write_bytes(data)
-    entry = {"file": file_name, "sha256": sha256 or hashlib.sha256(data).hexdigest(), "kind": kind}
+    entry = {"file": file_name, "sha256": sha256 or hashlib.sha256(data).hexdigest(), "kind": kind,
+             **more}
     (folder / caramel_voices.MANIFEST).write_text(json.dumps({"voices": {name: entry}}))
     return folder
 
@@ -212,6 +214,23 @@ def test_an_added_voice_can_be_stored_and_a_refused_one_cannot(tmp_path):
     assert _valid_voice_ids(CARAMEL, None) == frozenset(CARAMEL_VOICES) | {""}
 
 
+# ── a fixed gain for a quiet voice ───────────────────────────────────────────
+
+
+def test_a_voice_has_no_gain_unless_its_entry_asks_for_one(tmp_path):
+    assert caramel_voices.read(_folder(tmp_path / "none")).gains == {}
+    assert caramel_voices.read(_folder(tmp_path / "zero", gain_db=0)).gains == {}
+    assert caramel_voices.gains(_folder(tmp_path / "some", gain_db=18)) == {NAME: 18.0}
+    assert caramel_voices.gains("") == {}
+
+
+@pytest.mark.parametrize("value", ["loud", -3, 31, True, float("nan"), None])
+def test_a_gain_that_is_not_a_number_in_range_refuses_the_profile(tmp_path, value):
+    found = caramel_voices.read(_folder(tmp_path, gain_db=value))
+    assert found.usable == {} and found.gains == {}
+    assert found.problems == (f"{NAME}: gain_db must be a number from 0 to 30",)
+
+
 # ── the talker ───────────────────────────────────────────────────────────────
 
 
@@ -230,8 +249,9 @@ def talkers():
         talker.close()
 
 
-def _talker(talkers, *, voice: str, voices_dir=None, install=None, get_voice_speed=None):
-    fake = _Engine()
+def _talker(talkers, *, voice: str, voices_dir=None, install=None, get_voice_speed=None,
+            audio=None):
+    fake = _Engine(audio=audio)
     seen: list = []
 
     def installer(engine, folder):
@@ -341,3 +361,49 @@ def test_install_refuses_a_profile_that_does_not_fit_the_engine(tmp_path, shapes
     folder = _save(mx, tmp_path, shapes, bad_value=bad_value)
     assert caramel_voices.install(engine, folder) == [f"{NAME}: {said}"]
     assert list(engine.voices) == [CARAMEL_VOICES[0]]
+
+
+# ── the gain reaches the audio ───────────────────────────────────────────────
+
+
+def _quiet_clause(text: str):
+    """One second of a steady tone at 48 kHz, about 53 dB under full scale: under the loudness
+    step's floor, so a talker with no gain plays it as it came."""
+    import numpy as np
+
+    t = np.arange(48_000) / 48_000
+    return (10 ** (-50 / 20) * np.sin(2 * np.pi * 200 * t)).astype(np.float32)
+
+
+async def _level_db(talker) -> float:
+    import numpy as np
+
+    await talker.warm()
+    parts = [np.asarray(chunk, dtype=np.float32) async for chunk in talker.stream("Hello.")]
+    pcm = np.concatenate(parts)
+    return float(10 * np.log10(np.mean(pcm.astype(np.float64) ** 2)))
+
+
+async def test_a_quiet_added_voice_is_raised_by_its_gain(talkers, tmp_path):
+    plain, _, _ = _talker(talkers, voice=NAME, voices_dir=_folder(tmp_path / "plain"),
+                          install=_adds(NAME), audio=_quiet_clause)
+    raised, _, _ = _talker(talkers, voice=NAME, voices_dir=_folder(tmp_path / "raised", gain_db=24),
+                           install=_adds(NAME), audio=_quiet_clause)
+    assert await _level_db(plain) < -45         # under the floor: played as it came
+    assert await _level_db(raised) > -30        # raised into the range the loudness step works in
+
+
+async def test_a_gain_is_for_its_own_voice_only(talkers, tmp_path):
+    folder = _folder(tmp_path, gain_db=24)
+    talker, _, _ = _talker(talkers, voice="caramel-2-male", voices_dir=folder,
+                           install=_adds(NAME), audio=_quiet_clause)
+    assert await _level_db(talker) < -45        # a release voice takes no gain from the folder
+
+
+async def test_a_refused_voice_gets_no_gain(talkers, tmp_path):
+    folder = _folder(tmp_path, gain_db=24)
+    refuse = lambda engine, where: [f"{NAME}: tensor bk does not fit this engine"]    # noqa: E731
+    talker, _, _ = _talker(talkers, voice=NAME, voices_dir=folder, install=refuse,
+                           audio=_quiet_clause)
+    assert await _level_db(talker) < -45        # a release voice speaks, at no gain
+    assert talker.status.voice == CARAMEL_VOICES[0]

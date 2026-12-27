@@ -116,6 +116,7 @@ class CaramelTalker:
         # Added voice profiles (caramel_voices.py); None means the release's voices only.
         self._voices_dir = Path(voices_dir).expanduser() if voices_dir else None
         self._install_voices = install_voices or _install_voices
+        self._gains: dict[str, float] = {}      # added voice -> linear gain on its audio
         self._voice_note = ""       # why the voice asked for is not the one speaking, if so
         self._chunk_timeout_s = chunk_timeout_s
         self._clause_min_s = clause_min_s
@@ -192,6 +193,10 @@ class CaramelTalker:
         refused = self._install_voices(engine, self._voices_dir) if self._voices_dir else []
         for line in refused:
             log.warning("tts: an added Caramel voice was refused: %s", line)
+        # A quiet added voice is raised by its manifest's fixed gain, before the loudness step.
+        self._gains = {name: 10 ** (db / 20)
+                       for name, db in caramel_voices.gains(self._voices_dir).items()
+                       if name in engine.voices}
         if self._voice not in engine.voices:
             # The voice asked for is gone or refused: Caramel still speaks, in a release voice.
             wanted, self._voice = self._voice, next(iter(engine.voices))
@@ -344,6 +349,7 @@ class CaramelTalker:
 
         decimator = Decimator(self._native_rate, self.sample_rate)
         leveller = ClauseLeveller(self.sample_rate)
+        gain = np.float32(self._gains.get(voice, 1.0))
         limit = int(limit_s * self.sample_rate)
         emitted, chunks = 0, None
         try:
@@ -351,7 +357,7 @@ class CaramelTalker:
             for raw in chunks:
                 if stop.is_set():
                     return
-                pcm = leveller.process(decimator.process(raw))
+                pcm = leveller.process(decimator.process(raw) * gain)
                 emitted += len(pcm)
                 if emitted > limit:
                     emit(_FAILED, f"the clause ran past its length limit of {limit_s:.1f} s")
@@ -359,7 +365,7 @@ class CaramelTalker:
                 if len(pcm):
                     emit(_AUDIO, pcm)
             if not stop.is_set():
-                tail = leveller.process(decimator.flush())
+                tail = leveller.process(decimator.flush() * gain)
                 if len(tail):
                     emit(_AUDIO, tail)
                 emit(_END)

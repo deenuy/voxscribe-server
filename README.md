@@ -189,6 +189,12 @@ a voice made from the model's own output with no recording of a person. A cloned
 made to resemble a real person, is not accepted. The manifest is your statement of how the
 profile was made; the engine cannot tell this from the file.
 
+A voice made from a quiet reference speaks quietly, and a clause that falls under the loudness
+step's floor is played as it came, which can be too low to hear. Give such a voice a fixed gain in
+its entry: `"gain_db": 18` (a number from 0 to 30). The gain is applied to that voice's audio
+after the model and before the loudness step, so it changes no word the voice says. Pick the
+figure that brings the voice's speech level to that of the release's voices.
+
 ### Check that a voice says what it was given
 
 Numbers, prices, dates, times and phone numbers are written out as words before a voice speaks
