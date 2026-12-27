@@ -2069,7 +2069,7 @@
     },
     "/v1/assistant/voices": {
       "get": {
-        "description": "Return the available voice IDs for the active provider.\n\nWith Caramel active the list contains the two Caramel voices and speed_fixed is True.\nWith Kokoro active (or when Caramel was requested but cannot run here, so Kokoro is the\nfallback) the list contains the standard Kokoro voices and speed_fixed is False.",
+        "description": "Return the available voice IDs for the active provider.\n\nWith Caramel active the list contains the release's two Caramel voices, then any added\nvoice that passed its checks (caramel_voices.py), and speed_fixed is True.\nWith Kokoro active (or when Caramel was requested but cannot run here, so Kokoro is the\nfallback) the list contains the standard Kokoro voices and speed_fixed is False.",
         "operationId": "list_voices_v1_assistant_voices_get",
         "responses": {
           "200": {

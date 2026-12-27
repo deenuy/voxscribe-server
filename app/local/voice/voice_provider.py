@@ -120,6 +120,7 @@ def build_talker(settings, *, get_voice_speed, voice_text=None):
     talker = CaramelTalker(
         weights_dir=weights_dir(settings), fallback=kokoro,
         voice=getattr(settings, "caramel_voice", "caramel-2-female"),
+        voices_dir=getattr(settings, "caramel_voices_dir", "") or None,
         memory_limit_gb=float(getattr(settings, "caramel_memory_limit_gb", 6.0)),
         get_voice_speed=get_voice_speed, pronounce=lambda text: hook(text, CARAMEL),
         on_status=lambda active, voice, why: _record(requested, active, voice, why))
