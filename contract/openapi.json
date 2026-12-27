@@ -1373,6 +1373,29 @@
         "title": "SendMessageRequest",
         "type": "object"
       },
+      "SpokenSentence": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "decision": {
+            "title": "Decision",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "decision",
+          "category"
+        ],
+        "title": "SpokenSentence",
+        "type": "object"
+      },
       "StartMeetingRequest": {
         "properties": {
           "consentAcknowledged": {
@@ -1729,6 +1752,42 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VoiceTurnRequest": {
+        "properties": {
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "VoiceTurnRequest",
+        "type": "object"
+      },
+      "VoiceTurnResponse": {
+        "properties": {
+          "policyVersion": {
+            "title": "Policyversion",
+            "type": "string"
+          },
+          "sentences": {
+            "items": {
+              "$ref": "#/components/schemas/SpokenSentence"
+            },
+            "title": "Sentences",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sentences",
+          "policyVersion"
+        ],
+        "title": "VoiceTurnResponse",
         "type": "object"
       },
       "WakeArmResponse": {
@@ -6136,6 +6195,48 @@
         "summary": "Issue Ticket",
         "tags": [
           "tickets"
+        ]
+      }
+    },
+    "/v1/voice/turns": {
+      "post": {
+        "description": "The reply to one heard turn, as gate-approved sentences ready to speak in order.",
+        "operationId": "voice_turn_v1_voice_turns_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoiceTurnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceTurnResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Voice Turn",
+        "tags": [
+          "voice"
         ]
       }
     },
