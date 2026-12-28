@@ -199,6 +199,13 @@ class NotificationChanged(_Payload):
     state: Literal["open", "taken", "told", "seen", "withdrawn", "missed"]
 
 
+class NotificationLine(_Payload):
+    """To the voice client: may you speak now? If so, POST /v1/notifications/{notificationId}/line gives the words, once.
+    If not, a receipt says why. An identifier only."""
+
+    notificationId: str
+
+
 class OccasionChanged(_Payload):
     """Something ahead in the calendar was found, moved, is gone, was told or answered. GET /v1/occasions has it."""
 
@@ -293,6 +300,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "reminder.due": ReminderDue,
     "reminder.line": ReminderLine,
     "notification.changed": NotificationChanged,
+    "notification.line": NotificationLine,
     "occasion.changed": OccasionChanged,
     "agent.state": AgentStateChanged,
     "run.state": RunStateChanged,

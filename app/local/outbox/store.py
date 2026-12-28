@@ -34,7 +34,7 @@ QUIET = "quiet_hours"                   # the reason of a banner that makes no s
 RECEIPT_WAIT = timedelta(minutes=2)     # a line that was given and not reported on: nobody knows any more
 TEXT_DAYS, ROW_DAYS = 30, 90
 
-_COLUMNS = "id::text, key, kind, ref, text, state, about_at, until_at, next_at, lease_until, attempts, told_at, seen_at"
+_COLUMNS = "id::text, key, kind, ref, text, state, about_at, until_at, next_at, lease_until, attempts, told_at, seen_at, created_at"
 _WAITS = "state IN ('open', 'taken')"
 
 
@@ -53,6 +53,7 @@ class Notice:
     attempts: int = 0
     told_at: datetime | None = None
     seen_at: datetime | None = None
+    created_at: datetime | None = None
 
     @property
     def waits(self) -> bool:
@@ -65,6 +66,7 @@ class Try:
     state: str
     reason: str | None
     began_at: datetime
+    ended_at: datetime | None = None
 
 
 def _notice(row) -> Notice:
@@ -106,14 +108,16 @@ class Outbox:
 
     async def put(self, *, key: str, kind: str, ref: str, now: datetime, about_at: datetime, until_at: datetime,
                   text: str | None = None, conn=None) -> tuple[Notice, bool]:
-        """(the row, whether it is new). With `conn`, inside the caller's own transaction."""
+        """(the row, whether it is new). One that was withdrawn is new again. With `conn`, inside the caller's own
+        transaction."""
         if conn is None:
             async with self._transaction() as own:
                 return await self.put(key=key, kind=kind, ref=ref, now=now, about_at=about_at, until_at=until_at,
                                       text=text, conn=own)
         made = await self._notices(
             conn, "INSERT INTO notifications (id, tenant, key, kind, ref, text, about_at, until_at, created_at)"
-                  f" VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (key) DO NOTHING RETURNING {_COLUMNS}",
+                  f" VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (key) DO UPDATE SET state = 'open', next_at = NULL,"
+                  f" until_at = EXCLUDED.until_at WHERE notifications.state = 'withdrawn' RETURNING {_COLUMNS}",
             (str(uuid.uuid4()), tenancy.current_tenant(), key, kind, ref, text, about_at, until_at, now))
         if made:
             log.info("outbox: new id=%s kind=%s", made[0].id, kind)
@@ -259,6 +263,11 @@ class Outbox:
             found = await self._notices(conn, f"SELECT {_COLUMNS} FROM notifications WHERE id = %s", (notice_id,))
         return found[0] if found else None
 
+    async def about_key(self, key: str) -> Notice | None:
+        async with self._transaction() as conn:
+            found = await self._notices(conn, f"SELECT {_COLUMNS} FROM notifications WHERE key = %s", (key,))
+        return found[0] if found else None
+
     async def about(self, kind: str, ref: str) -> Notice | None:
         """The newest about this record."""
         async with self._transaction() as conn:
@@ -269,7 +278,7 @@ class Outbox:
     async def tries(self, notice_id: str) -> list[Try]:
         async with self._transaction() as conn:
             rows = await (await conn.execute(
-                "SELECT channel, state, reason, began_at FROM notification_tries WHERE notification_id = %s"
+                "SELECT channel, state, reason, began_at, ended_at FROM notification_tries WHERE notification_id = %s"
                 " ORDER BY began_at", (notice_id,))).fetchall()
         return [Try(*row) for row in rows]
 

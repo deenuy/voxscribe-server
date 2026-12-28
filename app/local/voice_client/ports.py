@@ -131,6 +131,11 @@ class EngineDelegate:
         line = await self._link.due_line(reminder_id)
         return self._allow(line) if line else None
 
+    async def notice_line(self, notification_id: str) -> Line | None:
+        """The same for something in the calendar."""
+        line = await self._link.notice_line(notification_id)
+        return self._allow(line) if line else None
+
     def _allow(self, sentence: str) -> str:
         self._sayable.update((sentence, *split_into_clauses(sentence)))
         return sentence

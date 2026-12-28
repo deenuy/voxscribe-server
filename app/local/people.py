@@ -59,6 +59,11 @@ class Person:
         return "".join(w[0] for w in ([words[0], words[-1]] if len(words) > 1 else words[:1])).upper() or "?"
 
     @property
+    def called(self) -> str:
+        """What they are called when spoken to: the given name, else the first word of the name that is no title."""
+        return self.given_name or next((w for w in self.display_name.split() if not w.endswith(".")), self.display_name)
+
+    @property
     def lives_in(self) -> str | None:
         """The town as a weather question names it."""
         return ", ".join(p for p in (self.town, self.region or self.country) if p) if self.town else None

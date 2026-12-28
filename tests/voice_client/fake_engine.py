@@ -47,6 +47,8 @@ class FakeEngine:
         self.due: dict[str, str] = {}       # reminder id -> its line, given once
         self.receipts: list[tuple[str, dict]] = []      # (notification, what the client reported)
         self.receipt_status = 200
+        self.notices: dict[str, str] = {}   # notification -> its line about the calendar, given once
+        self.listen = False                 # what the person set about listening after such a line
         self._server: asyncio.Server | None = None
         self._open: set[asyncio.StreamWriter] = set()
         self.port = 0
@@ -102,6 +104,11 @@ class FakeEngine:
                         "sentences": [{"text": line, "decision": "pass", "category": "ok"}],
                         "notificationId": f"n-{path.split('/')[3]}",
                         "policyVersion": "v"} if line else {"error": "conflict"})
+                elif path.startswith("/v1/notifications/") and path.endswith("/line"):
+                    line = self.notices.pop(path.split("/")[3], None)
+                    self._reply(writer, 200 if line else 409, {
+                        "sentences": [{"text": line, "decision": "pass", "category": "ok"}], "listen": self.listen,
+                        "notificationId": path.split("/")[3]} if line else {"error": "conflict"})
                 elif path.endswith("/receipts"):
                     if self.receipt_status == 200:
                         self.receipts.append((path.split("/")[3], json.loads(body)))

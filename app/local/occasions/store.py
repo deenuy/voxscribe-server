@@ -58,7 +58,7 @@ class Occasion:
     def key(self) -> str:
         """Names the occasion in the outbox: the entry, its start, and how often the person asked for it again."""
         again = f":{self.again}" if self.again else ""
-        return f"{self.kind}:{self.entry}:{int(self.starts_at.timestamp())}{again}"
+        return f"calendar:{self.entry}:{int(self.starts_at.timestamp())}{again}"
 
 
 @dataclass(frozen=True)
@@ -195,6 +195,10 @@ class OccasionStore:
         async with self.transaction() as conn:
             return await self._read(conn, f"SELECT {_COLUMNS} FROM occasions WHERE starts_at > %s AND state <> 'withdrawn'"
                                           " ORDER BY starts_at", (now,))
+
+    async def in_state(self, state: str) -> list[Occasion]:
+        async with self.transaction() as conn:
+            return await self._read(conn, f"SELECT {_COLUMNS} FROM occasions WHERE state = %s", (state,))
 
     async def get(self, occasion_id: str) -> Occasion | None:
         async with self.transaction() as conn:

@@ -1,14 +1,16 @@
 """May Vox speak by itself now (VOX-JDG-003)? What the Mac says is the test's: nothing here asks this machine."""
 from __future__ import annotations
 
+import asyncio
 import logging
 
 import pytest
 
+from app.local.voice import host as base
 from app.local.voice.capture_watchdog import CaptureHealth
 from app.local.voice_client import around as mac
 from tests.voice_client.fake_engine import FakeEngine
-from tests.voice_client.test_client import App
+from tests.voice_client.test_client import App, Talker, _stopped
 from tests.voice_client.test_client_host import _until
 
 
@@ -87,3 +89,82 @@ async def test_a_log_holds_the_code_at_most(caplog):
     with caplog.at_level(logging.DEBUG):
         mac.why_not(Room(elsewhere=RuntimeError("Private Program")))
     assert "Private Program" not in caplog.text
+
+
+# ── a line about the calendar ────────────────────────────────────────────────
+
+LINE = "Robin, you have an interview in one hour. Are you prepared?"
+
+
+class Hears(App):
+    def __init__(self, engine, **kw) -> None:
+        self.talker = Talker()
+        super().__init__(engine, talker=self.talker, **kw)
+        self.client._around = self.room = Room()
+
+    async def ask(self, engine, notice: str = "n1") -> None:
+        engine.happened.append({"event": "notification.line", "data": {"notificationId": notice}})
+        assert await _until(lambda: engine.receipts)
+
+
+async def test_it_says_the_line_when_it_may_and_reports_its_end():
+    async with FakeEngine() as engine, Hears(engine) as app:
+        engine.notices = {"n1": LINE}
+        await app.client.command("arm", {})
+        await app.ask(engine)
+        assert app.talker.synthesized == [LINE] and base.CHIME_DUE in app.client.host.ports.audio_out.files
+        assert engine.receipts == [("n1", {"channel": "voice", "state": "said"})]
+
+
+@pytest.mark.parametrize("change, reason", [("locked", "locked"), ("elsewhere", "microphone_in_use")])
+async def test_it_fetches_no_line_when_it_may_not_and_says_why(change, reason):
+    async with FakeEngine() as engine, Hears(engine) as app:
+        engine.notices = {"n1": LINE}
+        await app.client.command("arm", {})
+        app.room.answers[change] = True
+        await app.ask(engine)
+        assert app.talker.synthesized == [] and "n1" in engine.notices
+        assert engine.receipts == [("n1", {"channel": "voice", "state": "refused", "reason": reason})]
+
+
+async def test_it_never_speaks_over_a_person():
+    async with FakeEngine() as engine, Hears(engine) as app:
+        engine.notices = {"n1": LINE}
+        await app.client.command("arm", {})
+        host = app.client.host
+        host._last_voice_mono = host.ports.clock.mono_ms() / 1000 + 3600        # somebody goes on talking
+        await app.ask(engine)
+        assert app.talker.synthesized == []
+        assert engine.receipts == [("n1", {"channel": "voice", "state": "refused", "reason": "person_speaking"})]
+
+
+async def test_what_changes_while_it_waits_for_a_quiet_room_counts():
+    async with FakeEngine() as engine, Hears(engine) as app:
+        engine.notices = {"n1": LINE}
+        await app.client.command("arm", {})
+        quiet = app.client.host._quiet_room
+
+        async def then_the_screen_is_locked(hold_s=None):
+            app.room.answers["locked"] = True
+            return await quiet(hold_s)
+
+        app.client.host._quiet_room = then_the_screen_is_locked
+        await app.ask(engine)
+        assert app.talker.synthesized == [] and engine.receipts[0][1]["reason"] == "locked"
+
+
+async def test_an_entry_that_is_gone_is_not_said_and_nothing_is_reported():
+    async with FakeEngine() as engine, Hears(engine) as app:
+        await app.client.command("arm", {})
+        engine.happened.append({"event": "notification.line", "data": {"notificationId": "n1"}})
+        await asyncio.sleep(0.4)
+        assert app.talker.synthesized == [] and engine.receipts == []
+
+
+async def test_a_line_without_an_end_is_not_called_said():
+    async with FakeEngine() as engine, Hears(engine) as app:
+        engine.notices = {"n1": LINE}
+        app.client.host.ports.audio_out.play_clause = _stopped
+        await app.client.command("arm", {})
+        await app.ask(engine)
+        assert engine.receipts == [("n1", {"channel": "voice", "state": "refused", "reason": "interrupted"})]
