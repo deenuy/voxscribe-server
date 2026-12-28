@@ -2702,12 +2702,12 @@ class VoiceHost:
                     self.ports, u, watch=self.state == WakeState.ARMED)
                 return result
 
-    async def _quiet_room(self) -> bool:
+    async def _quiet_room(self, hold_s: float | None = None) -> bool:
         """Wait until capture has held no voice for INITIATED_QUIET_S; False past the hold."""
         clock, waited = self.ports.clock, 0.0
         while (self._last_voice_mono is not None
                and clock.mono_ms() / 1000 - self._last_voice_mono < INITIATED_QUIET_S):
-            if waited >= self.initiated_hold_s:
+            if waited >= (self.initiated_hold_s if hold_s is None else hold_s):
                 return False
             await asyncio.sleep(INITIATED_POLL_S)
             waited += INITIATED_POLL_S

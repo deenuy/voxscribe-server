@@ -17,6 +17,9 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
   interview is recognised by rules: what the person said, a calendar they named, words in the title. Moved, cancelled and declined
   entries follow. `GET /v1/occasions` has what is ahead and when it is told, `POST /v1/occasions/{id}/answer` takes "not an
   interview" and "don't tell me", and `PUT /v1/occasions/settings` how long before. A title is never stored with it.
+- The voice client knows whether it may speak by itself (`may_speak`, VOX-JDG-003): the wake phrase is on, no conversation and no mute,
+  the screen is not locked, somebody used this Mac in the last five minutes, and no other program uses the microphone. It answers yes,
+  or no with a code. What macOS cannot say counts as no. No new permission is needed, and which program it is stays on that Mac.
 - While a conversation runs the voice client tells the app how loud the person and the assistant are (`wake.level`): two numbers, no sound.
 - What a spoken answer looks like goes to the app with its first words: `show` on `POST /v1/voice/turns`, and `look` in the voice
   client's `wake.reply`, with who answered and how long the first sentence took. An appointment that stands in two calendars with the same title and times is told, shown and counted once.
