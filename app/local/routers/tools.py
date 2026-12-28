@@ -12,17 +12,17 @@ None of them holds a secret. Only `now` holds entries of the person's, and it is
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, TypeAdapter
 
-from app.local.cards import Card
+from app.local.cards import AnyCard
 from app.local.connectors.approval import NotApproved
 from app.local.errors import ConflictError, NotFoundError
 from app.local.routers._control import may_change
 from app.local.tool_pages import page
-from app.local.tool_pages.contracts import Effect, Kind, PartState, Transport
+from app.local.tool_pages.contracts import Effect, Icon, Kind, PartState, Transport
 from app.local.tools import listing
 
 router = APIRouter(prefix="/v1", tags=["tools"])
@@ -121,6 +121,7 @@ class ToolExample(BaseModel):
     text: str
     effect: Effect                  # read: it only reads; ask: it asks before it does it; does: it does it at once
     available: bool
+    icon: Icon | None               # what kind of question it is, for a small mark beside it
 
 
 class ToolAbility(BaseModel):
@@ -136,6 +137,7 @@ class ToolGuide(BaseModel):
     setup: ToolSetup | None         # null: nothing to do, or `state` and `reasonCode` say it
     can: list[ToolAbility]
     examples: list[ToolExample]
+    placeholder: str                # what the empty field on the page says
     limits: str                     # what it never does
 
 
@@ -176,7 +178,7 @@ async def one_tool(request: Request, tool_id: str) -> ToolDetail:
 
 class ToolNow(BaseModel):
     label: str
-    card: Annotated[Card, Field(discriminator="kind")] | None       # null: reasonCode says why it could not be read
+    card: AnyCard | None      # null: reasonCode says why it could not be read
     empty: str                      # what to say when there is nothing
     reasonCode: str | None
 

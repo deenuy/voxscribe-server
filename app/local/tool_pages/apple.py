@@ -150,10 +150,11 @@ PROFILES = (
             {b.APPLE_EVENTS: "Read calendar events", b.APPLE_REMINDERS: "Read open reminders",
              b.APPLE_CREATE_EVENT: "Add an event", b.APPLE_CREATE_REMINDER: "Add a reminder"},
             "Vox can't edit or delete entries. Notes, locations and attendees stay inside the helper.",
-            (Example("What's on my calendar tomorrow?", uses=b.APPLE_EVENTS), Example("What's in my Apple Reminders?", uses=b.APPLE_REMINDERS),
+            (Example("What's on my calendar tomorrow?", uses=b.APPLE_EVENTS, icon="calendar"), Example("What's in my Apple Reminders?", uses=b.APPLE_REMINDERS, icon="list"),
              Example("Add lunch to my calendar tomorrow at noon", "ask", b.APPLE_CREATE_EVENT),
              Example("Add coffee to my Apple Reminders", "ask", b.APPLE_CREATE_REMINDER)),
             connection=lambda _app: Connection("helper", "socket", "VoxScribe Calendar Helper", None, "Apple Calendar and Reminders on that Mac",
                                                "somebody_else"),
-            health=_health, act=_open_window, now=_now, verify=_verify, asks="How many events you have in the next 24 hours, and how many open reminders"),
+            health=_health, act=_open_window, now=_now, verify=_verify, asks="How many events you have in the next 24 hours, and how many open reminders",
+            placeholder="Ask about your calendar or reminders..."),
 )

@@ -333,6 +333,9 @@ async def call(app, name: str, raw_args: Any, ctx: CallContext,
     return outcome
 
 
+_DID_NOT_ANSWER = (audit.FAILED, audit.TIMED_OUT, audit.REFUSED)
+
+
 async def _finish(app, pool, spec: ToolSpec | None, name: str, ctx: CallContext, *,
                   status: str, line: str, called_at: str, started: float,
                   error_code: str | None = None, args: Mapping | None = None,
@@ -372,6 +375,8 @@ async def _finish(app, pool, spec: ToolSpec | None, name: str, ctx: CallContext,
     if ctx.run is None and (trace := traces.current()) is not None:      # a run traces its own calls
         trace.add("tool_call", duration_ms=duration_ms, status=status, tool=name if spec else "unknown",
                   tool_row=row.id, error_code=error_code)
+    if ctx.run is None and status in _DID_NOT_ANSWER:
+        cards.show(cards.Trouble(reasonCode=error_code))
     return ToolOutcome(tool=name, status=status, line=line, result=result, items=items,
                        receipt=receipt, error_code=error_code, row_written=written,
                        call_id=row.id, spec=spec)

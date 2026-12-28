@@ -44,7 +44,7 @@ async def _weather_now(app) -> list[Now]:
     if not town:
         return [Now("Where you live", Note(text=""), "Set your town on the Account page to see its weather here.")]
     out = await executor.run(app, builtin.WEATHER, {"place": town, "period": "today"}, _NOBODY)
-    return [Now(town, Note(text=out.line) if out.executed else None, "There is no weather for it.", out.error_code)]
+    return [Now(town, weather_graph.card_of(out) or Note(text=out.line) if out.executed else None, "There is no weather for it.", out.error_code)]
 
 
 async def _ask_the_weather(app) -> list[Verified]:
@@ -77,11 +77,13 @@ async def _search(app) -> list[Verified]:
 
 PROFILES = (
     Profile("weather", {builtin.WEATHER: "Say the weather for a place"}, "Only the name of the place is sent.",
-            (Example("What's the weather in Toronto?"), Example("Will it rain in Halifax tomorrow?")),
+            (Example("What's the weather in Toronto?", icon="weather"), Example("Will it rain in Halifax tomorrow?", icon="weather")),
             connection=lambda _app: Connection("mcp", "stdio", "voxscribe-weather", None, "Open-Meteo", "engine"),
-            settings=_weather_settings, steps=lambda: weather_graph.GRAPH.edges, now=_weather_now, verify=_ask_the_weather, asks="The weather in Toronto today"),
+            settings=_weather_settings, steps=lambda: weather_graph.GRAPH.edges, now=_weather_now, verify=_ask_the_weather, asks="The weather in Toronto today",
+            placeholder="Ask about the weather..."),
     Profile("web_search", {builtin.WEB_SEARCH: "Look something up"},
             "Vox sends only the words to look up, and never signs in to a page for you.",
-            (Example("Search the web for the latest version of Python"), Example("Look up the height of the CN Tower")),
-            connection=_search_connection, settings=_search_settings, steps=lambda: search_graph.GRAPH.edges, verify=_search, asks=_TOWER),
+            (Example("Search the web for the latest version of Python", icon="web"), Example("Look up the height of the CN Tower", icon="web")),
+            connection=_search_connection, settings=_search_settings, steps=lambda: search_graph.GRAPH.edges, verify=_search, asks=_TOWER,
+            placeholder="Search the web..."),
 )

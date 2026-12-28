@@ -61,7 +61,7 @@ from datetime import timedelta
 
 from voxscribe.session.ports import ReplyStream
 
-from app.local import reply_chain
+from app.local import cards, reply_chain
 from app.local.agents import turns as runs
 from app.local.agents.approval_dialog import ApprovalDialog
 from app.local.memory_store import recall
@@ -158,6 +158,7 @@ class TurnRouter:
         self._task_store = PostgresDelegateTaskStore(app)
         self.lane = lane or DelegateLane(runner=self._think, on_change=self._task_changed)
         self._contexts: dict[str, list[dict]] = {}      # task id -> history when submitted
+        self._shown: dict[str, list[cards.Card]] = {}   # task id -> its result for a screen, until it is delivered
         self._offered: DelegateTask | None = None       # stale result offered last turn
         self._writes: set[asyncio.Task] = set()
         self.handed: background.Handover | None = None  # what the last turn handed over, if any
@@ -239,15 +240,7 @@ class TurnRouter:
             return ReplyStream(sentences=_each(known), source=recall.ROUTE, cue=_cue(text),
                                fallback=reply_chain.FALLBACK_PHRASE)
 
-        async def submit(request: str) -> str | None:
-            self.handed = handed = await background.hand_over(
-                self._app, self.lane, request, said=text, session_id=session_id, turn_id=turn_id)
-            if handed.refusal is not None:
-                log.info("voice delegate: background work refused session_id=%s", session_id)
-                return handed.refusal
-            if hist and handed.task is not None and handed.task.status in dl.ACTIVE_STATUSES:
-                self._contexts[handed.task.task_id] = hist
-            return None
+        submit = self._submitter(text, session_id, turn_id, hist)
 
         offered, self._offered = self._offered, None
         fixed, source, deliver = await self._route(
@@ -276,10 +269,22 @@ class TurnRouter:
             trace.routed(source, since_ms=started)
         log.info("voice delegate: route=%s session_id=%s", source, session_id)
         return ReplyStream(sentences=self._with_delivery(_prepend_then(prefix, own),
-                                                         deliver),
+                                                         deliver, screen=screen),
                            source=source,
                            cue=_cue(text),
                            fallback=reply_chain.FALLBACK_PHRASE)
+
+    def _submitter(self, said: str, session_id: str, turn_id: str | None, hist: list[dict] | None) -> Submit:
+        async def submit(request: str) -> str | None:
+            self.handed = handed = await background.hand_over(
+                self._app, self.lane, request, said=said, session_id=session_id, turn_id=turn_id)
+            if handed.refusal is not None:
+                log.info("voice delegate: background work refused session_id=%s", session_id)
+                return handed.refusal
+            if hist and handed.task is not None and handed.task.status in dl.ACTIVE_STATUSES:
+                self._contexts[handed.task.task_id] = hist
+            return None
+        return submit
 
     async def _talk(self, text: str, first: reply_chain.ReplySource,
                     again: Callable[[], reply_chain.ReplySource],
@@ -406,8 +411,9 @@ class TurnRouter:
             return True
         return await runs.cancel_newest(self._app)
 
-    async def _with_delivery(self, own: AsyncIterator[str], deliver: bool) -> AsyncIterator[str]:
-        """The turn's own sentences, then what the lane has waiting.
+    async def _with_delivery(self, own: AsyncIterator[str], deliver: bool, *, screen: bool = False) -> AsyncIterator[str]:
+        """The turn's own sentences, then what the lane has waiting. On a `screen` nobody listens to a silence, so what
+        this turn asked for is waited for until it ends.
 
         A task is marked delivered as its first sentence is pulled, so a reply the gate stops
         early leaves later results waiting for the next turn. At most one stale result is
@@ -418,18 +424,28 @@ class TurnRouter:
             return
         lane = self.lane
         asked = self.handed.task if self.handed is not None else None
-        if asked is not None and (wait_s := getattr(self._settings, "voice_lookup_wait_s", 0)) > 0:
+        wait_s = dl.THINKER_TIMEOUT_S if screen else getattr(self._settings, "voice_lookup_wait_s", 0)
+        if asked is not None and wait_s > 0:
             # What this turn asked for is said in this turn when it comes soon. After that, or when the person
             # speaks first, it waits like any other result.
-            with contextlib.suppress(TimeoutError):
+            try:
                 async with asyncio.timeout(wait_s):
                     await lane.wait(asked.task_id)
+            except TimeoutError:
+                pass
+            except asyncio.CancelledError:
+                if screen:                      # the person pressed stop, and nobody waits for it any more
+                    lane.cancel(asked.task_id)
+                raise
         stale: DelegateTask | None = None
         for task in lane.get_pending():
             if lane.is_stale(task):
                 stale = stale or task
                 continue
+            shown = self._shown.pop(task.task_id, ())
             lane.mark_delivered(task.task_id)
+            for card in shown:
+                cards.show(card)
             if task.error is None and task is not asked:
                 yield dl.DELIVERY_LEAD.format(topic=dl.request_topic(task.request))
             found = _each(reply_chain.split_sentences(task.result or ""))
@@ -448,6 +464,8 @@ class TurnRouter:
         """Lane hook: keep the task's row current and tell the app its status."""
         if task.status not in dl.ACTIVE_STATUSES:
             self._contexts.pop(task.task_id, None)
+        if task.status in dl.FINISHED_STATUSES:
+            self._shown.pop(task.task_id, None)
         publish_event(TASK_EVENT, {"taskId": task.task_id, "meetingId": task.session_id,
                                        "status": task.status.value})
         try:
@@ -468,6 +486,7 @@ class TurnRouter:
         for task in [*lane.active(), *lane.get_pending()]:
             lane.cancel(task.task_id)
         self._contexts.clear()
+        self._shown.clear()
         self._offered = None
         self.reminders.forget()
         self.apple.forget()

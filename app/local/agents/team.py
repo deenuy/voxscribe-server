@@ -25,7 +25,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from app.local import tenancy
+from app.local import cards, tenancy
 from app.local.agents import prompts, replies, review, rules, toolbox
 from app.local.agents import records as r
 from app.local.agents import state as s
@@ -50,7 +50,7 @@ from app.local.agents.saved import SavedStates
 from app.local.agents.store import AgentStore
 from app.local.connectors import supervisor as sv
 from app.local.reply_chain import split_sentences
-from app.local.tools import audit, builtin, labels, runtime
+from app.local.tools import audit, builtin, calc, labels, runtime, web_search
 from app.local.tools.registry import tool_registry
 from app.local.tools.runtime import CallContext, RunCall, ToolOutcome
 from app.local.tools.spec import ArgsError, ToolSpec, args_digest, canonical_json
@@ -336,7 +336,13 @@ class Team:
             return await self._ask(st, role, question, words, None, reading, alone=True)
 
         text = librarian.finish(step) if isinstance(step, steps.Done) else await librarian.write(step, ask)
+        self._show(st, librarian.card)
         self._give_back(st, role, text, outside=self._run.tainted)
+
+    @staticmethod
+    def _show(st: s.RunState, card: cards.Card | None) -> None:
+        """The answer for a screen. It is beside what the run read, and goes with it (app/local/agents/saved.py)."""
+        st.cards = [card.model_dump(mode="json")] if card is not None else []
 
     def _give_back(self, st: s.RunState, role: Role, text: str, *, outside: bool) -> None:
         st.results.append({"agent": role.name, "text": text, "outside": outside})
@@ -396,6 +402,7 @@ class Team:
             st.pending, st.next = {**_pending(call["tool"], call["args"], call["say"]), "retried": True}, s.TOOL
         elif st.plan is not None:
             st.calls, st.answer, st.next = [], outcome.line, REVIEWER
+            self._show(st, cards.Trouble(reasonCode=outcome.error_code))
         else:
             st.notes.append(_from_engine(f"{call['tool']} gave nothing: {outcome.error_code}."))
 
@@ -410,10 +417,14 @@ class Team:
     def _took(self, st: s.RunState, spec: ToolSpec, call: dict, outcome: ToolOutcome) -> None:
         if st.plan == rules.SUM:
             st.lines.append(call["say"].replace("{answer}", outcome.result["answer"]) or outcome.line)
+            self._show(st, calc.card(call["args"]["expression"], outcome.result))
         elif st.plan is not None and outcome.result.get("result_count") == 0:
             st.answer, st.next = NOTHING_ON_THE_WEB, REVIEWER
+            self._show(st, cards.Links(items=[]))
         else:
             st.notes.append({"source": spec.name, "text": toolbox.as_read(outcome), "outside": _outside(spec)})
+            if st.plan == rules.WEB and spec.name == builtin.WEB_SEARCH:
+                self._show(st, web_search.card(outcome.items))
 
     async def _journalled(self, call: dict) -> bool:
         return any(e.step.ref_id == call["id"] for e in await self._store.journal(self._run.id))
@@ -459,6 +470,9 @@ class Team:
         kept = review.tidy(sentences, self._run.request)
         outcome = "passed" if len(kept) == len(sentences) else "passed.shortened" if kept else "blocked.unsafe_text"
         st.answer, st.next = " ".join(kept) or None, s.END
+        # A card may hold what was just taken out of the answer. The pages behind an answer are not the answer.
+        st.cards = [c | {"answer": st.answer} if c["kind"] == "links" and c["items"] else c for c in st.cards
+                    if kept and (outcome == "passed" or c["kind"] == "links")]
         await self._record(r.Step(kind=r.REVIEW, agent=REVIEWER, ref_kind="run", ref_id=self._run.id, outcome=outcome),
                            working=working)
         self._trace("review", "review", 0, outcome, of="draft")

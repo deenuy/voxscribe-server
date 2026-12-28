@@ -21,6 +21,7 @@ Kind = Literal["mcp", "built_in", "helper", "http_api"]
 Transport = Literal["stdio", "http", "https", "socket"]
 # It only reads; it asks before it does anything; it does it at once and says so.
 Effect = Literal["read", "ask", "does"]
+Icon = Literal["person", "books", "page", "list", "calendar", "clock", "sum", "weather", "web"]
 PartState = Literal[
     "working", "not_answering", "not_available", "unknown",             # a server, or the tool itself
     "running", "not_installed", "not_running", "untrusted", "outdated",  # a helper app
@@ -52,6 +53,7 @@ class Example:
     text: str
     effect: Effect = "read"
     uses: str | None = None                 # the record it needs, when the tool can work in part
+    icon: Icon | None = None                # what kind of question it is, for a small mark beside it
 
 
 @dataclass(frozen=True)
@@ -157,4 +159,5 @@ class Profile:
     verify: Callable[[Any], Awaitable[list[Verified]]] | None = None     # None: its state is all there is to check
     act: Callable[[Any], Awaitable[bool]] | None = None  # do the engine's part of the next step: open a window, never install or allow
     now: Callable[[Any], Awaitable[list[Now]]] | None = None     # the person's own entries. None: it has none
+    placeholder: str | None = None          # what the empty field on its page says
     asks: str | None = None                 # what `verify` asks, as the page says before it is pressed

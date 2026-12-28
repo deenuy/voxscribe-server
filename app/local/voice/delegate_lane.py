@@ -28,6 +28,8 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from enum import Enum
 
+from app.local.cards import Progress
+
 log = logging.getLogger("app.local.voice.lane")
 
 STALE_RESULT_S = 300             # seconds before a result is considered stale
@@ -46,11 +48,12 @@ AFFIRM_WORDS = frozenset({"yes", "yeah", "yep", "sure", "okay", "ok", "please"})
 AFFIRM_PHRASES = ("run it again", "go ahead", "do it")
 AFFIRM_MAX_WORDS = 5             # "yes please" is a yes; "okay, what time is it now" is not
 
-# Scripted phrases. The delegate adapter yields them as sentences, so each one passes the gate.
-DELEGATING_PHRASE = "I'm looking that up, it'll take a moment."
+# Scripted phrases. The delegate adapter yields them as sentences, so each one passes the gate. `Progress`: it says that the
+# work has begun, and is no part of the answer.
+DELEGATING_PHRASE = Progress("I'm looking that up, it'll take a moment.")
 CANCELLED_PHRASE = "Okay, cancelled."
-CHANGED_PHRASE = "Okay, I'll look that up instead."
-RERUN_PHRASE = "Okay, I'll run it again."
+CHANGED_PHRASE = Progress("Okay, I'll look that up instead.")
+RERUN_PHRASE = Progress("Okay, I'll run it again.")
 DELIVERY_LEAD = "Here's what I found about {topic}."
 STALE_OFFER = "I have an older result for {topic}. Want me to run it again?"
 STILL_WORKING_PHRASE = "I'm still working on {topic}."

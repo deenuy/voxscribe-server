@@ -24,9 +24,11 @@ from datetime import UTC, datetime
 
 from voxscribe.session.ports import GATE_PASS
 
-from app.local import events
+from app.local import cards, events
 from app.local.agents import records as r
 from app.local.agents.port import run_tracer
+from app.local.agents.saved import SavedStates
+from app.local.agents.state import StateUnreadable
 from app.local.agents.store import AgentStore
 from app.local.gate_records import record_clauses
 from app.local.reply_chain import split_sentences
@@ -80,6 +82,7 @@ class Given:
     sentences: list[Sentence]
     policy_version: str
     first: bool             # False: it had been given before, so nobody should say it again
+    cards: tuple[cards.Card, ...] = ()      # the same answer for a screen, for as long as the run's working state is kept
 
 
 async def gated(app, text: str, receipts: Sequence[str], *, key: str,
@@ -127,7 +130,21 @@ async def result(app, run: r.Run) -> Given:
             desk.saying[run.id], first = True, False
         else:
             first = await _given(app, store, run, sentences, ids)
-    return Given(sentences, session_policy(app).stamp.policy_version, first)
+    return Given(sentences, session_policy(app).stamp.policy_version, first, await _to_show(app, run, sentences))
+
+
+async def _to_show(app, run: r.Run, sentences: list[Sentence]) -> tuple[cards.Card, ...]:
+    """None when the run ended early, when the gate put a line of its own in the place of a sentence, or when the working
+    state is gone. Each word from outside is put to the gate, as the sentences were."""
+    if run.state not in (r.FINISHED, r.DELIVERED) or run.limit_hit or run.error_code or any(s.decision != "pass" for s in sentences):
+        return ()
+    try:
+        state = await SavedStates(app.state.store.pool, lambda: _now(app)).load(run.id)
+        may_say = cards.gate_of(app)
+        return tuple(cards.checked(cards.read(c), may_say) for c in state.cards) if state is not None else ()
+    except (StateUnreadable, ValueError):
+        log.warning("runs: run=%s has no card that can be shown", run.id)
+        return ()
 
 
 async def _given(app, store: AgentStore, run: r.Run, sentences: list[Sentence], ids: list[str]) -> bool:

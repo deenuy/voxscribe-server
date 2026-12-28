@@ -487,7 +487,7 @@ async def test_a_sentence_is_sent_as_soon_as_it_is_decided_and_on_record(running
                                json={"text": "tell me two things"}) as r:
             stream = frames(r)
             assert await anext(stream) == ("sentence", {
-                "index": 0, "text": "The first.", "decision": "pass", "category": "ok"})
+                "index": 0, "text": "The first.", "decision": "pass", "category": "ok", "progress": False})
             # The model has not said the second one yet, and the first is already in the ledger.
             assert [e for (e,) in await rows(app, "SELECT event FROM gate_records ORDER BY seq")] \
                 == ["policy_applied", "heard", "decision"]
@@ -594,7 +594,7 @@ async def test_a_due_timer_reaches_the_client_that_set_it(running, monkeypatch):
 
     fetched = (await http.post(f"/v1/reminders/{item}/line")).json()
     assert fetched["sentences"] == [
-        {"text": "Your ten minute timer is done.", "decision": "pass", "category": "ok"}]
+        {"text": "Your ten minute timer is done.", "decision": "pass", "category": "ok", "progress": False}]
     assert (await http.post(f"/v1/reminders/{item}/line")).status_code == 409       # given once
     assert (await http.post("/v1/reminders/nothing/line")).status_code == 404
     assert await rows(app, "SELECT event, decision FROM gate_records WHERE session_id=%s"

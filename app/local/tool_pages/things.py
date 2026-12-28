@@ -66,8 +66,9 @@ async def _verify(app) -> list[Verified]:
 PROFILES = (
     Profile("things", {b.THINGS_LIST: "Read a list", b.THINGS_FIND: "Find a to-do", b.THINGS_ADD: "Add a to-do"},
             "Vox can't change, complete or delete a to-do. Your lists go from your Mac to your own engine and to nobody else; notes stay on your Mac.",
-            (Example("What's in Things today?"), Example("What are my subscriptions?"), Example("How much do my subscriptions cost?"),
+            (Example("What's in Things today?", icon="list"), Example("What are my subscriptions?", icon="list"), Example("How much do my subscriptions cost?", icon="sum"),
              Example("Add buy milk to Things for tomorrow", "ask")),
             connection=lambda _app: Connection("mcp", "stdio", "Things, by Cultured Code", None, "Things on your own Mac", "somebody_else"),
-            health=_health, now=_now, verify=_verify, asks="How many to-dos you have for today"),
+            health=_health, now=_now, verify=_verify, asks="How many to-dos you have for today",
+            placeholder="Ask about your to-dos..."),
 )

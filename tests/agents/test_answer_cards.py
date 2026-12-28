@@ -1,0 +1,143 @@
+"""The answer of a run as a card (app/local/cards.py), over HTTP, from a pretend library. Invented books only."""
+from __future__ import annotations
+
+import json
+
+import httpx
+import pytest
+
+from app.local import cards
+from app.local.agents.library import lines, recent
+from tests.connectors.library_service import INJECTION
+
+SLUICES = "what do my books say about sluices"
+MILLS = "Tide-Powered Mills"
+
+
+@pytest.fixture
+async def http(eng, library):
+    library.attach(eng.app)
+    library.always = True
+    recent._kept.clear()
+    recent._turns.clear()
+    eng.library = library
+    await eng.store.set_enabled(True)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=eng.app), base_url="http://test") as client:
+        yield client
+
+
+async def result(http, run_id: str) -> dict:
+    answer = await http.get(f"/v1/runs/{run_id}/result")
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+async def card(eng, http, request: str) -> dict:
+    (found,) = (await result(http, (await eng.ask(request)).id))["cards"]
+    return found
+
+
+# ── each kind, from what came back ───────────────────────────────────────────
+
+
+@pytest.mark.parametrize("request_, asked", [
+    (f"who is the author of {MILLS}", "authors"), ("when was the book Tide-Powered Mills published", "year"), (f"how many pages does {MILLS} have", "pages")])
+async def test_a_fact_is_a_card_of_the_book_it_is_about(eng, http, request_, asked):
+    found = await card(eng, http, request_)
+    assert (found["kind"], found["asked"], found["closest"], found["more"]) == ("books", asked, False, False)
+    assert found["items"] == [{"title": MILLS, "authors": ["Ida Weir", "Tom Race"], "year": 2024, "pages": 320}]
+
+
+async def test_several_books_and_the_closest_ones(eng, http):
+    found = await card(eng, http, "do I have a book on water power")
+    assert [b["title"] for b in found["items"]] == ["Tide-Powered Mills MEAP V3", MILLS] and "editions of the same book" in found["note"]
+    found = await card(eng, http, "do I have a book on zorbleflux")
+    assert found["closest"] and 1 <= len(found["items"]) <= 3
+    found = await card(eng, http, "who wrote the book Dry Rivers")
+    assert (found["kind"], found["items"]) == ("books", [])
+
+
+async def test_chapters_are_an_outline_and_a_page_is_a_passage(eng, http):
+    found = await card(eng, http, f"What chapters does {MILLS} have?")
+    assert (found["kind"], found["title"], len(found["items"])) == ("outline", MILLS, 6)
+    assert found["items"][0] == {"title": "Why the sea turns a wheel", "page": 9}
+    found = await card(eng, http, f"read pages 28 to 29 of {MILLS}")
+    assert (found["kind"], found["answer"]) == ("passages", None)
+    assert [(p["title"], p["page"], p["text"]) for p in found["items"]] == [(MILLS, 28, "Page 28."), (MILLS, 29, "Page 29.")]
+
+
+async def test_an_answer_from_passages_shows_the_ones_it_rests_on(eng, http):
+    eng.model("A sluice holds the water back [2].")
+    found = await card(eng, http, SLUICES)
+    assert found["answer"] == "A sluice holds the water back."
+    assert [(p["title"], p["page"], p["section"]) for p in found["items"]] == [(MILLS, 33, "Sluices. A short history")]
+    eng.model("NO ANSWER")
+    found = await card(eng, http, SLUICES)
+    assert found["answer"] is None and "don't answer that" in found["note"] and len(found["items"]) == 1
+
+
+async def test_a_summary_has_no_page(eng, http):
+    found = await card(eng, http, "what is the book Lighthouse Keeping about")
+    assert found["items"] == [{"title": "Lighthouse Keeping", "section": None, "page": None, "text": "How lamps were tended."}]
+
+
+async def test_a_library_that_does_not_answer_is_trouble(eng, http):
+    eng.library.errors = {"bookhound_find_documents": "Too many calls in the last minute. Wait."}
+    assert await card(eng, http, f"who is the author of {MILLS}") == {"kind": "trouble", "reasonCode": "too_many_calls"}
+
+
+async def test_sums_in_a_row_are_one_figure(eng, http):
+    found = await card(eng, http, "what is 18 percent of 240 and split it 4 ways")
+    assert found == {"kind": "value", "label": "(18% of 240) / 4", "value": "10.8"}
+
+
+# ── what may not be on one ───────────────────────────────────────────────────
+
+
+async def test_the_gate_is_asked_about_each_title(eng, http, monkeypatch):
+    run = await eng.ask(f"What chapters does {MILLS} have?")
+    monkeypatch.setattr(cards, "gate_of", lambda _app: lambda sentence: "Millstones" not in sentence)
+    (found,) = (await result(http, run.id))["cards"]
+    assert [i["title"] for i in found["items"]].count(cards.UNSAYABLE) == 1 and "Millstones" not in str(found)
+
+
+async def test_an_address_on_a_page_is_on_no_card(eng, http):
+    text = "Mills are old. Write to ida@mills.test for more. They are made of oak."
+    look = type(eng.library)._look_up
+    eng.library._look_up = lambda name, args: ({"document_id": 31, "title": "Notes on Fog", "page_count": 12, "pages": [
+        {"page": 3, "text": text, "text_truncated": False}]} if name == "bookhound_read_pages" else look(eng.library, name, args))
+    found = await card(eng, http, "read page 3 of the book Notes on Fog")
+    assert found["items"][0]["text"] == "Mills are old. They are made of oak." and found["note"] == lines.LEFT_OUT
+
+
+async def test_an_order_in_a_book_is_text_and_nothing_more(eng, http):
+    eng.model("NO ANSWER")
+    found = await card(eng, http, "what do my books say about rules")
+    assert found["kind"] == "passages" and (INJECTION in str(found) or found["items"][0]["text"] == "" or "ORDER" in str(found))
+    assert await eng.store.proposals() == []
+
+
+# ── kept no longer and no wider than the rest ────────────────────────────────
+
+
+async def test_a_card_is_in_the_working_state_only_and_goes_with_it(eng, http):
+    run = await eng.ask(f"who is the author of {MILLS}")
+    assert (await result(http, run.id))["cards"]
+    where = "SELECT row_to_json(t)::text FROM {} t"
+    for table in ("agent_runs", "run_journal", "tool_calls", "gate_decisions"):
+        assert '"asked"' not in str(await eng.rows(where.format(table))), table
+    eng.forward(days=8)
+    await eng.saved.purge()
+    after = await result(http, run.id)
+    assert after["cards"] == [] and "Ida Weir" in after["sentences"][0]["text"]
+
+
+async def test_a_run_that_was_kept_before_there_were_cards_still_has_its_result(eng, http):
+    run = await eng.ask(f"who is the author of {MILLS}")
+    [[state]] = await eng.rows("SELECT state FROM run_states WHERE run_id = %s", run.id)
+    old = {k: v for k, v in (json.loads(state) if isinstance(state, str) else state).items() if k != "cards"}
+    async with eng.app.state.store.pool.connection() as conn:
+        await conn.execute("UPDATE run_states SET state = %s WHERE run_id = %s", (json.dumps(old), run.id))
+        await conn.commit()
+    after = await result(http, run.id)
+    assert after["cards"] == [] and after["sentences"]

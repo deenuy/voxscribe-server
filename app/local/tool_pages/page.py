@@ -57,7 +57,8 @@ async def about(app, tool_id: str) -> dict[str, Any] | None:
             "parts": health.parts, "setup": health.next, "limits": tool.limits,
             "can": [{"name": n, "title": tool.can.get(n), "available": usable and n not in health.blocked, "reasonCode": health.blocked.get(n)}
                     for n in names],
-            "examples": [{"text": e.text, "effect": e.effect, "available": usable and e.uses not in health.blocked} for e in tool.examples]}}
+            "placeholder": tool.placeholder or f"Ask {row['name']}...",
+            "examples": [{"text": e.text, "effect": e.effect, "icon": e.icon, "available": usable and e.uses not in health.blocked} for e in tool.examples]}}
 
 
 def _order(step: str) -> int:

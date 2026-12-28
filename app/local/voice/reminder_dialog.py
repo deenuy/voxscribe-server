@@ -60,6 +60,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
+from app.local import cards
 from app.local.tools import audit, builtin
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.registry import canonical_mode
@@ -548,6 +549,11 @@ class ReminderDialog:
             subject = st.reminder_subject(parsed.remainder)
         return await self._offer(parsed.value, subject, text, ctx, now)
 
+    def _coming_up(self, items: list[rs.Item], *, to_do: bool = True) -> cards.Checklist:
+        """What is set, for a screen."""
+        return cards.Checklist(timeZone=self.zone_name(), more=len(items) > cards.MOST, toDo=to_do, items=[
+            cards.ChecklistItem(title=_capital(i.text or i.label or "a reminder"), due=i.fire_at, overdue=False, list=None) for i in items[:cards.MOST]])
+
     async def _list_reminders(self, text: str, ctx: CallContext) -> DialogReply:
         store, now, tz = self.store, self.now(), rs.zone(self.zone_name())
 
@@ -559,6 +565,7 @@ class ReminderDialog:
         if not outcome.executed:
             return DialogReply((outcome.line,))
         items = list(outcome.items)
+        cards.show(self._coming_up(items))
         if not items:
             return DialogReply((NO_REMINDERS_LINE,))
         lines = [REMINDERS_INTRO.format(count=_count(len(items), "reminder"))]
@@ -660,6 +667,11 @@ class ReminderDialog:
         if not outcome.executed:
             return DialogReply((outcome.line,))
         timers = list(outcome.items)
+        if len(timers) != 1:
+            cards.show(self._coming_up(timers, to_do=False))
+        elif timers[0].fire_at > now:
+            cards.show(cards.Value(label=f"Left on your {timers[0].label or 'timer'}{' timer' if timers[0].label else ''}",
+                                   value=_remaining_words(timers[0].fire_at - now)))
         if not timers:
             return DialogReply((NO_TIMERS_LINE,))
 

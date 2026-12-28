@@ -115,7 +115,9 @@ async def call(app, name: str, args: Any, ctx: CallContext) -> ToolOutcome:
 
 def as_read(outcome: ToolOutcome) -> str:
     """What the role that asked is given of an executed call."""
+    result = outcome.result or {}
+    if isinstance(result.get("text"), str):
+        return result["text"]
     if outcome.items:
         return json.dumps(list(outcome.items), ensure_ascii=False)
-    result = outcome.result or {}
-    return result["text"] if isinstance(result.get("text"), str) else json.dumps(dict(result), ensure_ascii=False)
+    return json.dumps({k: v for k, v in result.items() if k != "forecast"}, ensure_ascii=False)      # that is for a screen

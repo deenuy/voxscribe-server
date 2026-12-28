@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from app.local.agents import delivery, records
 from app.local.agents.port import agent_runner, trace_run
 from app.local.agents.store import AgentStore
+from app.local.cards import AnyCard
 from app.local.errors import ConflictError, EngineError, InvalidRequestError, NotFoundError
 from app.local.routers._control import cursor_for, may_change, personal_only, read_cursor
 
@@ -93,6 +94,7 @@ class RunResult(BaseModel):
     sentences: list[ResultSentence]
     policyVersion: str
     alreadyDelivered: bool      # shown or said before, or being said now: show it, do not say it again
+    cards: list[AnyCard]        # the same answer for a screen (app/local/cards.py). Empty when it has none, or no longer
 
 
 def _view(run: records.Run) -> Run:
@@ -159,7 +161,7 @@ async def get_result(request: Request, run_id: str) -> RunResult:
     if run.state in records.OPEN_STATES:
         raise ConflictError("the run has no result yet")
     given = await delivery.result(request.app, run)
-    return RunResult(policyVersion=given.policy_version, alreadyDelivered=not given.first, sentences=[
+    return RunResult(policyVersion=given.policy_version, alreadyDelivered=not given.first, cards=list(given.cards), sentences=[
         ResultSentence(text=x.text, decision=x.decision, category=x.category) for x in given.sentences])
 
 

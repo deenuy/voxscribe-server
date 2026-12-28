@@ -25,6 +25,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from app.local import cards
 from app.local.memory_store import records as r
 from app.local.memory_store import service
 from app.local.memory_store.scan import scan
@@ -308,6 +309,8 @@ class RecallDialog:
         if not outcome.executed:
             return [outcome.line]
         if found:
+            cards.show(cards.Checklist(timeZone="UTC", toDo=False, more=len(found) > SPOKEN_ITEMS, items=[
+                cards.ChecklistItem(title=i.content, due=None, overdue=False, list=None) for i in found[:SPOKEN_ITEMS]]))
             if len(found) == 1:
                 self._last[session_id] = found[0]
             lines = [spoken(i) for i in found[:SPOKEN_ITEMS]]

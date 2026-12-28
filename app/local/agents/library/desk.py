@@ -10,8 +10,9 @@ import json
 from typing import Any
 
 from app.local.agents import prompts, replies, review
-from app.local.agents.library import lines, recent, sources, steps
+from app.local.agents.library import lines, recent, shown, sources, steps
 from app.local.agents.library.words import Ask
+from app.local.cards import Card
 from app.local.gate import find_action_claim
 from app.local.reply_chain import split_sentences
 from app.local.tools.runtime import ToolOutcome
@@ -44,12 +45,14 @@ class Librarian:
         self._ask = Ask.of(kept["ask"])
         self._seen = [steps.Seen(**s) for s in kept["seen"]]
         self._request, self._session = request, session_id
+        self.card: Card | None = None               # the answer for a screen, once there is one
 
     def step(self) -> steps.Step:
         return steps.step(self._ask, self._seen, clean=self._clean)
 
     def finish(self, done: steps.Done) -> str:
         self._keep(done.recent)
+        self.card = done.card
         return done.text
 
     async def write(self, wanted: steps.Write, ask_model) -> str:
@@ -65,12 +68,16 @@ class Librarian:
         told = [s for s in review.tidy(told, self._request) if find_action_claim(s) is None]
         if not wanted.rows:
             self._keep(wanted.recent)
+            self.card = shown.summary(wanted.summary_of, self._clean(wanted.texts[0].partition(":\n")[2])[0], answer=" ".join(told), note=wanted.before)
             return " ".join(filter(None, [wanted.before, *told, wanted.after] if told else [wanted.before, wanted.instead]))
         used = used if told else list(wanted.rows[:1])
         self._keep(steps.cited(wanted.recent, used))
+        no_answer = not told and sources.refused(text)
+        self.card = shown.passages(used, self._clean, answer=" ".join(told), more=wanted.recent.more is not None,
+                                   note=" ".join(filter(None, [wanted.before, "These passages don't answer that. This one comes closest." if no_answer else "", wanted.after])))
         if told:
             return " ".join(filter(None, [wanted.before, *told, f"That's from {lines.place(used)}.", wanted.after]))
-        return " ".join(filter(None, [wanted.before, lines.not_answered(wanted.rows) if sources.refused(text) else wanted.instead]))
+        return " ".join(filter(None, [wanted.before, lines.not_answered(wanted.rows) if no_answer else wanted.instead]))
 
     def _keep(self, about: recent.Recent | None) -> None:
         if about is not None:

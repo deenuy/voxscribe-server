@@ -146,3 +146,44 @@ async def test_with_the_internet_turned_off_nothing_is_asked(running, model, pro
     assert (await http.put("/v1/settings", json={"privacyMode": "offline"})).status_code == 200
     answer = await say(http, "What's the weather in Oslo?")
     assert provider.asked == [] and answer["route"] == "weather" and said(answer)
+
+
+# ── for a screen ─────────────────────────────────────────────────────────────
+
+
+async def _outcome(period: str, days: int):
+    from datetime import date, timedelta
+    from types import SimpleNamespace
+
+    from app.local.tools import weather as service
+
+    class Made:
+        source = "Open-Meteo.com"
+
+        async def find(self, place):
+            return service.Place(place, 1.0, 2.0)
+
+        async def forecast(self, _lat, _lon, _days):
+            first = date(2026, 12, 28)          # a Monday
+            return service.Forecast(3, "cloudy", tuple(service.Day(first + timedelta(days=n), "rain", 5 + n, n, 80 if n == 0 else None) for n in range(days)))
+    result = await service.report(Made(), "Oslo", period)
+    spec = next(t for t in builtin.FIRST_PARTY if t["name"] == builtin.WEATHER)
+    assert set(result) <= set(spec["result"]["properties"])
+    return SimpleNamespace(result=result)
+
+
+async def test_the_card_has_the_numbers_of_the_days_that_were_asked_about():
+    today = weather.card_of(await _outcome("today", 1))
+    assert (today.place, today.now, today.sky, today.source) == ("Oslo", 3, "cloudy", "Open-Meteo.com")
+    assert [(d.day.isoformat(), d.high, d.low, d.wet) for d in today.days] == [("2026-12-28", 5, 0, 80)]
+    tomorrow = weather.card_of(await _outcome("tomorrow", 2), "tomorrow", "Probably not.")
+    assert (tomorrow.now, [d.day.day for d in tomorrow.days], tomorrow.note) == (None, [29], "Probably not.")
+    assert len(weather.card_of(await _outcome("week", 7), "week").days) == 7
+    weekend = weather.card_of(await _outcome("week", 7), "weekend")
+    assert ([f"{d.day:%A}" for d in weekend.days], weekend.now) == (["Saturday", "Sunday"], None)
+
+
+def test_a_server_that_gives_no_numbers_gives_no_card():
+    from types import SimpleNamespace
+    for forecast in ({}, {"forecast": "not json"}, {"forecast": '{"place": "Oslo", "days": [{"day": "x"}]}'}, {"forecast": "[]"}):
+        assert weather.card_of(SimpleNamespace(result={"summary": "x", "source": "y", **forecast})) is None

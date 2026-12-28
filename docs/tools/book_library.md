@@ -60,7 +60,7 @@ Nothing a book says is read for what to do next, and after the library was read 
 - `app/local/connectors/library.py`: what is kept of each answer
 - `app/local/connectors/catalog.py`: the connector `books`: its tools, digests, error codes and lines
 - `app/local/agents/library/`: the questions. `words.py` the grammar, `steps.py` the calls, `titles.py` which book,
-  `lines.py` the answers with no model, `sources.py` what a model wrote, `recent.py` "it" and "the next ones"
+  `lines.py` the answers with no model, `shown.py` the same as cards for a screen, `sources.py` what a model wrote, `recent.py` "it" and "the next ones"
 - `app/local/connector_secrets.py`: the encrypted store of credentials
 - `app/local/tools/builtin.py`: the records `books.find`, `books.details`, `books.passages` and `books.page`
 - `tests/connectors/library_service.py`: a pretend connector with an invented library
@@ -120,7 +120,7 @@ The test that is left out goes through the whole engine and needs the test datab
 ```bash
 make test-db
 uv run --extra dev pytest tests/connectors/test_library.py -q -k "encrypted_store"
-uv run --extra dev pytest tests/agents/test_library_runs.py -q
+uv run --extra dev pytest tests/agents/test_library_runs.py tests/agents/test_answer_cards.py -q
 ```
 
 ## What goes wrong and how to tell

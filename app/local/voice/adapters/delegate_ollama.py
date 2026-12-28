@@ -14,7 +14,7 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator, Sequence
 
-from app.local import reply_chain
+from app.local import cards, reply_chain
 from app.local.turns.router import TASK_EVENT, TurnRouter, session_persona, session_register
 from app.local.usage.features import doing
 from app.local.voice import delegate_lane as dl
@@ -86,10 +86,12 @@ class OllamaDelegate(TurnRouter):
     async def _think(self, task: DelegateTask) -> str:
         """The thinker: the only place a tool is called. Today its one tool is web search."""
         history = self._contexts.pop(task.task_id, None)
-        return await reply_chain.search_answer(
-            self._app, task.session_id, task.request, dl.request_topic(task.request),
-            task_id=task.task_id, turn_id=task.turn_id, history=history, persona=session_persona(),
-            expressiveness=session_register())
+        # Its cards are its own, not those of the turn that asked: they go with the sentences, whichever turn says them.
+        with cards.collecting() as self._shown[task.task_id]:
+            return await reply_chain.search_answer(
+                self._app, task.session_id, task.request, dl.request_topic(task.request),
+                task_id=task.task_id, turn_id=task.turn_id, history=history, persona=session_persona(),
+                expressiveness=session_register())
 
 
 class _Speculation:

@@ -167,6 +167,13 @@ def _summary(place: Place, found: Forecast, period: str) -> str:
     return " ".join([lead, *(_day_line(d.on.strftime("%A"), d) for d in found.days)])
 
 
+def _as_json(place: Place, found: Forecast, period: str) -> str:
+    """The same numbers for a screen, as JSON (app/local/tool_graphs/weather.py makes a card of it)."""
+    days = found.days[1:2] if period == "tomorrow" else found.days
+    shown = {"place": place.name, "days": [{"day": d.on.isoformat(), "sky": d.sky, "high": d.high, "low": d.low, "wet": d.rain_chance} for d in days]}
+    return json.dumps(shown | ({} if period == "tomorrow" else {"now": found.now, "sky": found.sky}), ensure_ascii=False)
+
+
 async def report(provider: WeatherProvider, place: str, period: str) -> dict[str, Any]:
     """The `weather.forecast` result. WeatherError when there is no forecast to give."""
     try:
@@ -178,7 +185,7 @@ async def report(provider: WeatherProvider, place: str, period: str) -> dict[str
         if len(found.days) < PERIODS[period]:
             raise WeatherError("bad_answer")
         return {"summary": _summary(where, found, period), "source": provider.source,
-                "result_count": len(found.days)}
+                "result_count": len(found.days), "forecast": _as_json(where, found, period)}
     except WeatherError:
         raise
     except httpx.HTTPError:
