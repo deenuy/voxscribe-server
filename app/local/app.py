@@ -154,6 +154,8 @@ async def lifespan(app: FastAPI):
         log.info("voice-host: stopping")
         await app.state.voice_host.stop()
         log.info("voice-host: stopped")
+    from app.local.connectors import executor as connectors
+    await connectors.close(app)
     if hasattr(app.state, "ingestion_worker"):
         await app.state.ingestion_worker.stop()
         log.info("ingestion-worker: stopped")
@@ -591,6 +593,7 @@ async def create_app(
 
         status = "ok" if (db_ok and asr_ok and llm_ok and embedding_ok) else "degraded"
 
+        from app.local.connectors import executor as connectors
         from app.local.live_support import speech_activity_capability
 
         result = {
@@ -640,6 +643,7 @@ async def create_app(
                 "tts": tts_health,
             },
             "searxng": searxng_status,
+            "connectors": connectors.snapshot(app),
         }
         return result
 
