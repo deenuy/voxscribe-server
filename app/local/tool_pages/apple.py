@@ -5,6 +5,7 @@ macOS. Calendars and reminders are separate permissions: either one is enough to
 """
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -13,6 +14,7 @@ from app.local.tool_pages.contracts import (
     Connection,
     Example,
     Health,
+    Now,
     Part,
     PartState,
     Profile,
@@ -25,14 +27,20 @@ from app.local.tool_pages.machine import machine
 from app.local.tools import apple, runtime
 from app.local.tools import builtin as b
 from app.local.tools.runtime import CallContext, ToolFailed, ToolOutcome
+from app.local.voice.apple_dialog import card_of
 
 _OPEN = 'open "$HOME/Applications/VoxScribe Calendar Helper.app"'
 _USES = {"calendar": (b.APPLE_EVENTS, b.APPLE_CREATE_EVENT), "reminders": (b.APPLE_REMINDERS, b.APPLE_CREATE_REMINDER)}
+_PANE = {"calendar": "Privacy_Calendars", "reminders": "Privacy_Reminders"}
 _LABEL = {"calendar": "Calendars", "reminders": "Reminders"}
 
 
+def _app() -> Path:
+    return Path.home() / "Applications/VoxScribe Calendar Helper.app"
+
+
 def is_installed() -> bool:
-    return (Path.home() / "Applications/VoxScribe Calendar Helper.app/Contents/MacOS/calendar-helper").is_file()
+    return (_app() / "Contents/MacOS/calendar-helper").is_file()
 
 
 async def helper(app) -> tuple[PartState, dict[str, str], str | None]:
@@ -51,6 +59,7 @@ def next_step(state: PartState, access: dict[str, str], mac: str) -> Step | None
     not_installed -> not_running -> running and not_asked -> granted
                      untrusted, outdated, not_answering -> running        denied, restricted, write_only -> granted
     """
+    away = f"Not at the {mac}? Screen Sharing on your own Mac shows its screen."
     note = f"Missing a calendar? Check that its account is turned on in Calendar on the {mac}, even if you see it on another Mac."
     match state:
         case "not_installed":
@@ -65,17 +74,19 @@ def next_step(state: PartState, access: dict[str, str], mac: str) -> Step | None
                         "its token is not as it should be. Quit VoxScribe Calendar Helper and open it again.", _OPEN)
         case "not_running" | "not_answering":
             return Step("Start helper", f"Start the helper on your {mac}", "It is installed and does not answer. Run this there, or open it from the "
-                        "Applications folder in your home folder.", _OPEN, note)
+                        "Applications folder in your home folder.", _OPEN, note, f"Start it on the {mac}", f"It was started on the {mac}.")
     waiting = [_LABEL[k] for k, v in access.items() if v == "not_asked"]
     if waiting:
         return Step("Allow access", f"Allow access on your {mac}",
                     f"The helper is running and waits for your permission. At the screen of the {mac}, open VoxScribe Calendar Helper, press "
-                    f"\"Ask for access\", and allow {' and '.join(waiting).lower()}. Only you can do this.", _OPEN, note)
+                    f"\"Ask for access\", and allow {' and '.join(waiting).lower()}. Only you can do this.", _OPEN, f"{away} {note}", f"Open it on the {mac}",
+                    f"Its window is open on the {mac}. There, press \"Ask for access\" and then Allow. This page changes by itself.")
     refused = [_LABEL[k] for k, v in access.items() if v != apple.GRANTED]
     if refused:
         return Step("Allow access", f"Allow {' and '.join(refused).lower()} on your {mac}",
                     "macOS does not ask a second time. There, open System Settings, Privacy & Security, and give VoxScribe Calendar Helper full access "
-                    f"under {' and under '.join(refused)}. You can leave it as it is if you do not want this half.", None, note)
+                    f"under {' and under '.join(refused)}. You can leave it as it is if you do not want this half.", None, f"{away} {note}", f"Open the settings on the {mac}",
+                    f"System Settings is open on the {mac}. Switch the helper on there. This page changes by itself.")
     return None
 
 
@@ -86,6 +97,36 @@ async def _health(app, row: Row) -> Health:
     blocked = {record: code or apple.NOT_PERMITTED for kind, records in _USES.items() if access.get(kind) != apple.GRANTED for record in records}
     return Health([Part("Helper", state), *(Part(label, access.get(kind, "unknown")) for kind, label in _LABEL.items())],
                   next_step(state, access, await machine()), blocked)
+
+
+async def _open_window(app) -> bool:
+    """Open the helper's window, or the settings of macOS when it was refused. It opens one of these fixed things on the
+    engine's own Mac and does nothing else: only a person at its screen can allow anything."""
+    state, access, _code = await helper(app)
+    if not is_installed():
+        return False
+    target = str(_app())
+    if state == "running" and "not_asked" not in access.values():
+        kind = next((k for k, v in access.items() if v != apple.GRANTED), None)
+        if kind is None:
+            return False
+        target = f"x-apple.systempreferences:com.apple.preference.security?{_PANE[kind]}"
+    asked = await asyncio.create_subprocess_exec("/usr/bin/open", target, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    async with asyncio.timeout(10):
+        return await asked.wait() == 0
+
+
+async def _now(app) -> list[Now]:
+    """The next seven days and the open reminders, with the names the gate lets through."""
+    start = datetime.now(UTC).replace(microsecond=0)
+    found = []
+    for label, record, args, empty in (
+            ("The next 7 days", b.APPLE_EVENTS, {"start": start.isoformat(), "end": (start + timedelta(days=7)).isoformat()},
+             "Nothing is on your calendar in the next 7 days."),
+            ("Open reminders", b.APPLE_REMINDERS, {}, "You have no open reminders in Apple Reminders.")):
+        out = await runtime.call(app, record, args, CallContext(session_id=None, turn_id=None), apple.executor(app, record))
+        found.append(Now(label, card_of(app, out) if out.executed else None, empty, out.error_code))
+    return found
 
 
 def _count(what: str, out: ToolOutcome) -> str:
@@ -114,5 +155,5 @@ PROFILES = (
              Example("Add coffee to my Apple Reminders", "ask", b.APPLE_CREATE_REMINDER)),
             connection=lambda _app: Connection("helper", "socket", "VoxScribe Calendar Helper", None, "Apple Calendar and Reminders on that Mac",
                                                "somebody_else"),
-            health=_health, verify=_verify, asks="How many events you have in the next 24 hours, and how many open reminders"),
+            health=_health, act=_open_window, now=_now, verify=_verify, asks="How many events you have in the next 24 hours, and how many open reminders"),
 )

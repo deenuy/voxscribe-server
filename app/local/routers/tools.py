@@ -2,18 +2,21 @@
 
     GET  /v1/tools              each tool with its state and its actions (app/local/tools/listing.py)
     GET  /v1/tools/{id}         one of them: how it is connected and set, its steps, and how it did lately
+    GET  /v1/tools/{id}/now     what is there at this moment, from the person's own data
+    POST /v1/tools/{id}/setup   the engine's part of the next step: it opens a window on its own computer
     POST /v1/tools/{id}/check   ask it for something real, with a fixed public question (app/local/tool_pages/)
 
-None of them holds a secret, or an argument or a result of the person's.
+None of them holds a secret. Only `now` holds entries of the person's, and it is for them.
 """
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, Field, TypeAdapter
 
+from app.local.cards import Card
 from app.local.errors import NotFoundError
 from app.local.routers._control import may_change
 from app.local.tool_pages import page
@@ -103,8 +106,10 @@ class ToolSetup(BaseModel):
     badge: str
     title: str
     text: str
-    command: str | None             # to copy; the engine never runs it
+    command: str | None             # to copy, for one who would rather do it by hand
     note: str | None
+    action: str | None              # what a button says for POST .../setup; null: there is nothing the engine can do
+    done: str | None                # what to say once it did
 
 
 class ToolExample(BaseModel):
@@ -164,6 +169,39 @@ async def one_tool(request: Request, tool_id: str) -> ToolDetail:
     if found is None:
         raise NotFoundError("there is no tool with that id")
     return TypeAdapter(ToolDetail).validate_python(found, from_attributes=True)
+
+
+class ToolNow(BaseModel):
+    label: str
+    card: Annotated[Card, Field(discriminator="kind")] | None       # null: reasonCode says why it could not be read
+    empty: str                      # what to say when there is nothing
+    reasonCode: str | None
+
+
+class ToolNowList(BaseModel):
+    items: list[ToolNow]
+
+
+class SetupDone(BaseModel):
+    ok: bool
+
+
+@router.get("/tools/{tool_id}/now", response_model=ToolNowList)
+async def tool_now(request: Request, tool_id: str) -> ToolNowList:
+    """The person's own entries at this moment, for them. Empty for a tool that has none or cannot be used now."""
+    found = await page.now(request.app, tool_id)
+    if found is None:
+        raise NotFoundError("there is no tool with that id")
+    return TypeAdapter(ToolNowList).validate_python({"items": found}, from_attributes=True)
+
+
+@router.post("/tools/{tool_id}/setup", response_model=SetupDone, dependencies=[Depends(may_change)])
+async def set_up_tool(request: Request, tool_id: str) -> SetupDone:
+    """Do the engine's part of the next step: open a window on its own computer. It installs and allows nothing."""
+    done = await page.act(request.app, tool_id)
+    if done is None:
+        raise NotFoundError("there is no tool with that id")
+    return SetupDone(ok=done)
 
 
 @router.post("/tools/{tool_id}/check", response_model=ToolCheck, dependencies=[Depends(may_change)])

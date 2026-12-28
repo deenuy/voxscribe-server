@@ -6,6 +6,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from app.local.cards import Card
 from app.local.connectors.services import KEY_LOST, NO_SECRET, REFUSED
 from app.local.tools.network import REASON_PRIVACY
 from app.local.tools.runtime import ToolOutcome
@@ -61,8 +62,10 @@ class Step:
     badge: str                              # in two words
     title: str
     text: str
-    command: str | None = None              # to copy. The engine never runs it
+    command: str | None = None              # to copy, for one who would rather do it by hand
     note: str | None = None
+    action: str | None = None               # what a button says that has the engine do its part (Profile.act)
+    done: str | None = None                 # what to say once it did
 
 
 @dataclass(frozen=True)
@@ -83,6 +86,16 @@ class Verified:
     reasonCode: str | None
     sample: str | None                      # never something of the person's: a count, or the answer to a public question
     durationMs: int
+
+
+@dataclass(frozen=True)
+class Now:
+    """What is there at this moment, read from the person's own data."""
+
+    label: str
+    card: Card | None                       # None: `reasonCode` says why it could not be read
+    empty: str                              # what to say when there is nothing
+    reasonCode: str | None = None
 
 
 Row = Mapping[str, Any]                     # an entry of tools/listing.py
@@ -130,4 +143,6 @@ class Profile:
     steps: Callable[[], Mapping[str, tuple[str, ...]]] = dict
     health: Callable[[Any, Row], Awaitable[Health]] = _plain
     verify: Callable[[Any], Awaitable[list[Verified]]] | None = None     # None: its state is all there is to check
+    act: Callable[[Any], Awaitable[bool]] | None = None  # do the engine's part of the next step: open a window, never install or allow
+    now: Callable[[Any], Awaitable[list[Now]]] | None = None     # the person's own entries. None: it has none
     asks: str | None = None                 # what `verify` asks, as the page says before it is pressed

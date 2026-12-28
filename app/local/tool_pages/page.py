@@ -1,6 +1,8 @@
 """What GET /v1/tools/{id} and its check answer, the same for every tool.
 
     about(app, id)    everything on the page. It looks, and changes nothing
+    now(app, id)      the person's own entries at this moment
+    act(app, id)      the engine's part of the next step: it opens a window, and never installs or allows anything
     check(app, id)    one real, harmless use of each part, through the tool runtime: the network decision, the time
                       limit and the audit row are those of any call
 
@@ -14,7 +16,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from app.local.tool_pages import added, apple, books, everyday, online
-from app.local.tool_pages.contracts import Profile, Verified
+from app.local.tool_pages.contracts import Now, Profile, Verified
 from app.local.tool_pages.machine import machine
 from app.local.tools import builtin, listing
 
@@ -92,3 +94,27 @@ async def check(app, tool_id: str) -> dict[str, Any] | None:
 
 
 _NOT_ALLOWED = "not_permitted"
+
+
+async def now(app, tool_id: str) -> list[Now] | None:
+    """What is there at this moment, read for the person who opened the page. Nothing is made up: a list that is empty
+    is told as empty, and one that could not be read as that. A tool that may not be used now is not asked."""
+    found = await _find(app, tool_id)
+    if found is None:
+        return None
+    row, tool, _own = found
+    return await tool.now(app) if tool.now is not None and row["state"] == listing.READY else []
+
+
+async def act(app, tool_id: str) -> bool | None:
+    """Do the engine's part of the next step the page shows. False when there is none, or it did not work."""
+    found = await _find(app, tool_id)
+    if found is None:
+        return None
+    row, tool, _own = found
+    if tool.act is None or (step := (await tool.health(app, row)).next) is None or step.action is None:
+        return False
+    try:
+        return await tool.act(app)
+    except (OSError, TimeoutError):
+        return False

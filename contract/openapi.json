@@ -4779,6 +4779,25 @@
         "title": "NewConnector",
         "type": "object"
       },
+      "Note": {
+        "properties": {
+          "kind": {
+            "const": "note",
+            "default": "note",
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Note",
+        "type": "object"
+      },
       "NotesAcceptedResponse": {
         "properties": {
           "accepted": {
@@ -5502,6 +5521,19 @@
           "text"
         ],
         "title": "SendMessageRequest",
+        "type": "object"
+      },
+      "SetupDone": {
+        "properties": {
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "SetupDone",
         "type": "object"
       },
       "SpokenSentence": {
@@ -6333,6 +6365,86 @@
         "title": "ToolList",
         "type": "object"
       },
+      "ToolNow": {
+        "properties": {
+          "card": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "agenda": "#/components/schemas/Agenda",
+                    "checklist": "#/components/schemas/Checklist",
+                    "note": "#/components/schemas/Note",
+                    "preview": "#/components/schemas/Preview"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Agenda"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Checklist"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Preview"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Note"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card"
+          },
+          "empty": {
+            "title": "Empty",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          }
+        },
+        "required": [
+          "label",
+          "card",
+          "empty",
+          "reasonCode"
+        ],
+        "title": "ToolNow",
+        "type": "object"
+      },
+      "ToolNowList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ToolNow"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ToolNowList",
+        "type": "object"
+      },
       "ToolPart": {
         "description": "Something that has to work, by itself. `state` is a code.",
         "properties": {
@@ -6422,6 +6534,17 @@
       "ToolSetup": {
         "description": "The next thing the person has to do.",
         "properties": {
+          "action": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
+          },
           "badge": {
             "title": "Badge",
             "type": "string"
@@ -6436,6 +6559,17 @@
               }
             ],
             "title": "Command"
+          },
+          "done": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Done"
           },
           "note": {
             "anyOf": [
@@ -6462,7 +6596,9 @@
           "title",
           "text",
           "command",
-          "note"
+          "note",
+          "action",
+          "done"
         ],
         "title": "ToolSetup",
         "type": "object"
@@ -7135,6 +7271,7 @@
                     "mapping": {
                       "agenda": "#/components/schemas/Agenda",
                       "checklist": "#/components/schemas/Checklist",
+                      "note": "#/components/schemas/Note",
                       "preview": "#/components/schemas/Preview"
                     },
                     "propertyName": "kind"
@@ -7148,6 +7285,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/Preview"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Note"
                     }
                   ]
                 },
@@ -13824,6 +13964,92 @@
           }
         },
         "summary": "Check Tool",
+        "tags": [
+          "tools"
+        ]
+      }
+    },
+    "/v1/tools/{tool_id}/now": {
+      "get": {
+        "description": "The person's own entries at this moment, for them. Empty for a tool that has none or cannot be used now.",
+        "operationId": "tool_now_v1_tools__tool_id__now_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolNowList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tool Now",
+        "tags": [
+          "tools"
+        ]
+      }
+    },
+    "/v1/tools/{tool_id}/setup": {
+      "post": {
+        "description": "Do the engine's part of the next step: open a window on its own computer. It installs and allows nothing.",
+        "operationId": "set_up_tool_v1_tools__tool_id__setup_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupDone"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Up Tool",
         "tags": [
           "tools"
         ]
