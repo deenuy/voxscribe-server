@@ -104,9 +104,17 @@ connectors = [
     "mcp>=2.4,<3; python_version >= '3.11'",
 ]
 
+# Background runs (VOX-AGT-001). Needs Python 3.11. Only app/local/agents/graph.py imports the library,
+# and its own hosted tracing is forced off there. Pinned exactly: read the advisories before moving it.
+# Its saved-state package for Postgres is not used (app/local/agents/saved.py says why).
+# Install with: uv sync --extra all --extra agents
+agents = [
+    "langgraph==1.3.6; python_version >= '3.11'",
+]
+
 # Development and testing
 dev = [
-    "voxscribe-server[connectors]",
+    "voxscribe-server[connectors,agents]",
     "pytest>=8",
     "pytest-asyncio>=0.23",
     "httpx>=0.27",

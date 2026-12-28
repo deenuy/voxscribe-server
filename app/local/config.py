@@ -259,6 +259,10 @@ class Config:
     apple_helper_tenant: str = ""
     apple_calendars_exclude: tuple[str, ...] = ()
 
+    # The limits of a background run (VOXSCRIBE_RUN_MAX_<NAME>; app/local/agents/budgets.py lists them
+    # with their maximums). "tokens" has no default, and nothing runs in the background without it.
+    run_limits: dict[str, int] = dataclasses.field(default_factory=dict)
+
     # Maximum request body size for uploads and imports, in bytes (VOXSCRIBE_MAX_UPLOAD_BYTES).
     # Requests that declare a larger Content-Length are refused before the body is read into memory.
     # Default 50 MiB. 0 means no limit (not recommended in production).
@@ -615,12 +619,20 @@ class Config:
             env_vars, "VOXSCRIBE_REMINDER_MISSED_WINDOW_S", cls.reminder_missed_window_s
         )
 
+        from app.local.agents import budgets
         from app.local.connectors.catalog import ENV_NAMES
 
         config_dict["bookhound_url"] = (env_vars.get("VOXSCRIBE_BOOKHOUND_URL", "").strip()
                                         or cls.bookhound_url)
         config_dict["connector_env"] = {
             name: env_vars[name].strip() for name in ENV_NAMES if env_vars.get(name, "").strip()}
+        config_dict["run_limits"] = {
+            name: _parse_int(env_vars, key, 0) for name in budgets.MAXIMA
+            if env_vars.get(key := budgets.ENV_PREFIX + name.upper(), "").strip()}
+        try:
+            budgets.Limits.from_settings(config_dict["run_limits"])
+        except ValueError as exc:
+            _fail("run limits", str(exc))
 
         config_dict["apple_helper_tenant"] = env_vars.get("VOXSCRIBE_APPLE_HELPER_TENANT", "").strip()
         config_dict["apple_calendars_exclude"] = tuple(

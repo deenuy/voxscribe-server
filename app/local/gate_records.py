@@ -226,10 +226,12 @@ async def flush_journal(pool, rec) -> bool:
     return True
 
 
-async def _insert_events(conn, rec, events) -> None:
-    for ev in events:
+async def _insert_events(conn, rec, events, ids: list[str] | None = None) -> None:
+    """`ids`: the rows' ids, when the caller has to refer to them."""
+    for n, ev in enumerate(events):
         await conn.execute(INSERT_SQL, _row(
-            ev.event, rec, step_n=ev.step_n, surface=ev.surface, decision=ev.decision,
+            ev.event, rec, id=ids[n] if ids else str(uuid.uuid4()), step_n=ev.step_n,
+            surface=ev.surface, decision=ev.decision,
             category=ev.category, rule=ev.rule,
             policy_version=ev.policy_version or (rec.policy.policy_version if rec.policy
                                                  else UNSTAMPED),
@@ -237,10 +239,10 @@ async def _insert_events(conn, rec, events) -> None:
             cost_us=ev.cost_us, recorded_at=ev.recorded_at))
 
 
-async def _insert_reply_events(conn, rec, events, *, decision: str | None,
-                               category: str | None) -> None:
+async def _insert_reply_events(conn, rec, events, *, decision: str | None, category: str | None,
+                               ids: list[str] | None = None) -> None:
     """The reply's journalled evaluations, then its outcome row."""
-    await _insert_events(conn, rec, events)
+    await _insert_events(conn, rec, events, ids)
     # The rule behind the verdict: the last clause evaluation that did not pass, when there was
     # one; else the last scripted line that did not (a refused no-reply line has no clause).
     refused = [e for e in rec.gate_events if e.rule != RULE_PASSED]
@@ -256,6 +258,23 @@ async def _insert_reply_events(conn, rec, events, *, decision: str | None,
         EVENT_OUTCOME, rec, decision=decision, category=category, rule=rule))
 
 
+async def record_clauses(pool, key: str, stamp: PolicyStamp, events: list[GateEvent], *,
+                         decision: str, category: str) -> list[str]:
+    """What the gate decided about text that is no turn's reply (a run's result or its read-back),
+    under the session id `key`, in one transaction. Returns the ids of the rows, one per event and in
+    their order. Raises when they cannot be written: the caller then gives nothing out."""
+    rec = InitiatedRecord(key, stamp, events, session_id=key)
+    ids = [str(uuid.uuid4()) for _ in events]
+    async with asyncio.timeout(WRITE_TIMEOUT_S):
+        async with pool.connection() as conn:
+            await conn.execute(INSERT_ONCE_PER_SESSION_SQL, _row(
+                EVENT_POLICY_APPLIED, rec, posture=stamp.posture, policy_digest=stamp.digest or None,
+                engine=stamp.engine or None))
+            await _insert_reply_events(conn, rec, events, decision=decision, category=category, ids=ids)
+            await conn.commit()
+    return ids
+
+
 INITIATED_PREFIX = "due:"
 
 
@@ -269,13 +288,14 @@ class InitiatedRecord:
     turn_id: str | None = None
     turn_n: int | None = None
     reply_id: str | None = None
+    session_id: str | None = None        # the ledger's key when it is not a due item's
 
     def __post_init__(self) -> None:
         self.gate_events = list(self.gate_events or [])
 
     @property
     def meeting_id(self) -> str:
-        return f"{INITIATED_PREFIX}{self.item_id}"
+        return self.session_id or f"{INITIATED_PREFIX}{self.item_id}"
 
     @property
     def mode(self) -> str:
