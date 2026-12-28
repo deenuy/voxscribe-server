@@ -199,7 +199,7 @@ async def test_a_change_that_waits_is_announced_without_its_words(eng):
 def _models(monkeypatch, found):
     async def probe(_host):
         return found if found is None else {"loaded": [], "installed": [{"name": n} for n in found]}
-    monkeypatch.setattr(readiness, "probe_runtime", probe)
+    monkeypatch.setattr("app.local.runtime_status.probe_runtime", probe)
 
 
 async def test_a_missing_model_is_named_with_the_roles_that_need_it(eng, monkeypatch):
