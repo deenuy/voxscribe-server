@@ -16,8 +16,14 @@ from dataclasses import replace
 from app.local import tenancy
 from app.local.ask.tools import (
     get_outline,
+    read_apple_reminders,
+    read_calendar,
     read_pages,
+    read_promises,
+    read_reminders,
+    read_things,
     recall_answers,
+    recall_memory,
     search_conversations,
     search_documents,
     search_ideas,
@@ -26,27 +32,28 @@ from app.local.ask.tools import (
     search_passages,
     search_recordings,
 )
-from app.local.ask.tools.base import Call, Found, Look, Tool, Unavailable
+from app.local.ask.tools.base import Call, Found, Look, Tool, Unavailable, failed_as
 
 log = logging.getLogger("app.local.ask.tools")
 
 # In the order the planner reads them.
 TOOLS: dict[str, Tool] = {m.TOOL.name: m.TOOL for m in (
     search_own, search_recordings, search_documents, search_ideas, search_conversations,
-    search_passages, search_library, read_pages, get_outline, recall_answers)}
+    search_passages, search_library, read_pages, get_outline,
+    read_calendar, read_apple_reminders, read_things, read_reminders, read_promises, recall_memory, recall_answers)}
 
 
 async def run(call: Call, look: Look, limit: int) -> Found:
     """(evidence, note for the planner). A tool that fails gives a note and says why in `look.failed`, not an exception."""
     tool = TOOLS[call.tool]
-    if (why := look.failed.get(tool.source)) is not None:
+    if (why := look.why_not(tool)) is not None:
         return [], f"cannot be used now: {why}"
     try:
         found, note = await tool.run(call, replace(look, limit=limit))
         return found[:limit], note
     except Unavailable as exc:
         if exc.code not in _ABOUT_THE_CALL:
-            look.failed[tool.source] = exc.code
+            look.failed[failed_as(tool, exc.code)] = exc.code
         return [], f"failed: {exc.code}"
     except tenancy.TenantRequiredError:
         raise

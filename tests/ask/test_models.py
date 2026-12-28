@@ -71,6 +71,17 @@ async def test_a_shape_is_asked_for_and_repaired_once(keeper):
     assert [(r.feature, r.status, r.tokens_in) for r in keeper.rows] == [("ask", "ok", 40)] * 2
 
 
+def test_the_shape_is_told_in_words_once():
+    from app.local.ask.state import Coverage
+    said = asking._fields(Coverage.model_json_schema())
+    assert said.splitlines()[0].startswith("- parts (list of objects") and "  - covered (boolean): True when" in said and '"properties"' not in said
+
+
+async def test_an_answer_inside_the_schemas_own_word_is_read():
+    models, sent = made(lambda _b: '{"properties": {"questions": ["Why?"]}}')
+    assert (await models.ask_json("suggest", FollowUps, "r", "d", timeout_s=30)).questions == ["Why?"] and len(sent) == 1
+
+
 async def test_no_second_try_past_the_time_that_is_left(keeper):
     models, sent = made(lambda _b: "no JSON at all")
     with pytest.raises(ValueError):

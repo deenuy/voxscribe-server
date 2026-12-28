@@ -33,6 +33,23 @@ def without_marker(reply: str, *, a_subject: bool) -> tuple[str, list[str]]:
     return re.sub(r"\n{3,}", "\n\n", _PART.sub("", reply)).strip(), [x for x in labels if x]
 
 
+_LACKING = re.compile(r"(?:^|(?<=[.!?\]])[ \t]+|(?<=\n))(?:however, |but )?(?:the|these|my)?\s*(?:provided |given |available )?(?:passages|sources|documents|texts?)\s+"
+                      r"(?:do|does) not (?:contain|mention|say|provide|specify|state|include|give)\b[^.!?\n]*[.!?]?(?![ \t]*\[)", re.I)
+
+
+def without_note(reply: str, gaps: list[str]) -> str:
+    """The answer without the writer's own words on what was not found, when code already tells it beside the answer: a
+    last paragraph that lists the parts, or a sentence that says that "the passages do not mention" one."""
+    if not gaps:
+        return reply
+    body, _, last = reply.rstrip().rpartition("\n\n")
+    lines = [re.sub(r"^\s*[-*]\s+", "", x).strip(" .").casefold() for x in last.splitlines() if x.strip()]
+    known = {g.strip(" .").casefold() for g in gaps}
+    if body and any(x in known for x in lines) and all(x in known or x.endswith(":") for x in lines):
+        reply = body
+    return re.sub(r"\n{3,}", "\n\n", _LACKING.sub("", reply)).strip() or reply
+
+
 def showable(text: str, *, a_subject: bool) -> str:
     """As much of a draft as may be shown: the marker is a word between the model and us, and never reaches a reader."""
     if a_subject:

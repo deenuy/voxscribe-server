@@ -23,11 +23,21 @@ it, an open gap. A gap is told to the writer and shown to the reader ("Not found
 | Conversations | `search_conversations` | what the person said to the assistant. Its answers are not evidence |
 | all four | `search_own` | the default. It costs nothing, so code adds it to a plan that has none of them |
 | Book library | `search_passages`, `search_library`, `get_outline`, `read_pages` | through the connector's four tools only |
+| Apple Calendar | `read_calendar` | the events of the days the words name ("next week"); the next 30 days when they name none |
+| Apple Reminders | `read_apple_reminders` | what is open |
+| Things | `read_things` | one of its lists, or open to-dos with a word |
+| Reminders, commitments, memory | `read_reminders`, `read_promises`, `recall_memory` | what is to come, what is open, what the person asked to remember |
 | Earlier questions | `recall_answers` | a hint for the plan. It can not be cited |
 
 All of them only read, and a tool's call goes through the tool runtime: permission, network decision, time limit, audit row.
 To add a source, write its file in `app/local/ask/tools/` and list it in `TOOLS`. Its name, state and reason come from
 `GET /v1/tools`; nothing is written down twice.
+
+A list, such as a week of the calendar, is one place: whole, in order, and counted by code. A sentence that counts its entries is
+compared with that count without a model. The model gives words; code makes the days (`voice/spoken_time.py`).
+
+Not read yet: web search, the weather and MCP servers the person added. A question that names one is told so. Notes that are not
+part of a recording, tasks and mail are not read either.
 
 **What cannot be used is said by code.** What is connected is looked up for each question. The plan is given what can be used
 and what exists and cannot. When a question needs the latter, the person reads why (`reasons.py`), for example "The Book library
@@ -65,5 +75,14 @@ and an erase and an export cover them. No question, passage or answer is in a lo
 
 Both have to be on the engine's own machine, and neither may be the model that answers the person. A call waits for up to 20
 seconds while the assistant is answering somebody.
+
+## How it does
+
+`python -m evals.ask --models <address>` asks 22 questions about an invented town. One run on 2026-12-28 with `gemma4:12b` on a
+home server that others use too, passages cut at 330 characters: the reflection found all open parts covered in 17 of 33
+looks; 43 of 45 sentences were backed, 42 without reading a cut passage's page; 5.2 calls of the model and 24 seconds to the
+answer for a typical question, 54 at most. All 6 questions with a part that nothing answers said so. Three faults that the run
+showed were put right afterwards, and only six questions were asked again, so these figures are of the version before. They are
+the checking model's own opinion of the writing model, over a very small library.
 
 The numbers of a check say "backed by the passage it cites". They do not say that the passage is right.
