@@ -2449,6 +2449,28 @@
         "title": "ReminderItem",
         "type": "object"
       },
+      "ReminderLineResponse": {
+        "description": "`sentences` is empty when the gate passed neither the reminder's words nor the time.",
+        "properties": {
+          "policyVersion": {
+            "title": "Policyversion",
+            "type": "string"
+          },
+          "sentences": {
+            "items": {
+              "$ref": "#/components/schemas/SpokenSentence"
+            },
+            "title": "Sentences",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sentences",
+          "policyVersion"
+        ],
+        "title": "ReminderLineResponse",
+        "type": "object"
+      },
       "ReminderList": {
         "properties": {
           "items": {
@@ -3489,11 +3511,35 @@
       },
       "VoiceTurnRequest": {
         "properties": {
+          "sessionId": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sessionid"
+          },
           "text": {
             "maxLength": 2000,
             "minLength": 1,
             "title": "Text",
             "type": "string"
+          },
+          "turnId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turnid"
           }
         },
         "required": [
@@ -3504,9 +3550,28 @@
       },
       "VoiceTurnResponse": {
         "properties": {
+          "endSession": {
+            "title": "Endsession",
+            "type": "boolean"
+          },
           "policyVersion": {
             "title": "Policyversion",
             "type": "string"
+          },
+          "route": {
+            "title": "Route",
+            "type": "string"
+          },
+          "runId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runid"
           },
           "sentences": {
             "items": {
@@ -3514,11 +3579,23 @@
             },
             "title": "Sentences",
             "type": "array"
+          },
+          "sessionId": {
+            "title": "Sessionid",
+            "type": "string"
+          },
+          "turnId": {
+            "title": "Turnid",
+            "type": "string"
           }
         },
         "required": [
-          "sentences",
-          "policyVersion"
+          "turnId",
+          "sessionId",
+          "route",
+          "policyVersion",
+          "endSession",
+          "sentences"
         ],
         "title": "VoiceTurnResponse",
         "type": "object"
@@ -8182,6 +8259,48 @@
         ]
       }
     },
+    "/v1/reminders/{reminder_id}/line": {
+      "post": {
+        "operationId": "reminder_line_v1_reminders__reminder_id__line_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "reminder_id",
+            "required": true,
+            "schema": {
+              "title": "Reminder Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderLineResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reminder Line",
+        "tags": [
+          "reminders"
+        ]
+      }
+    },
     "/v1/runs": {
       "get": {
         "description": "Newest first.",
@@ -9259,6 +9378,11 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VoiceTurnResponse"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
                 }
               }
             },

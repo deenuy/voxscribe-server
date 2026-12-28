@@ -5,6 +5,10 @@
                                 has fired, was missed or is being delivered: 409 conflict. One
                                 already cancelled: 204 again (idempotent)
 
+    POST   /v1/reminders/{id}/line   the line of one that has just come due, for the voice client
+                                it was set from (event `reminder.line`): one sentence decided by
+                                the gate, given once. Not owed (already said, not due yet): 409
+
 Rows are the caller's tenant's (the pool selects the tenant in scope). `text` is the reminder's
 words as the person said them; a timer has none. `dueAt` is ISO 8601 with the offset of the zone
 the time was said in. A cancel here tells the due-item scheduler, which re-plans its wake.
@@ -19,7 +23,10 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 
 from app.local.errors import ConflictError, NotFoundError
+from app.local.routers.voice_turns import SpokenSentence
+from app.local.turns import due
 from app.local.voice import reminder_store as rs
+from app.local.voice.adapters.gate_policy import session_policy
 
 router = APIRouter(prefix="/v1", tags=["reminders"])
 log = logging.getLogger(__name__)
@@ -31,6 +38,13 @@ class ReminderItem(BaseModel):
     text: str | None
     dueAt: str
     state: Literal["scheduled", "fired", "missed", "cancelled"]
+
+
+class ReminderLineResponse(BaseModel):
+    """`sentences` is empty when the gate passed neither the reminder's words nor the time."""
+
+    sentences: list[SpokenSentence]
+    policyVersion: str
 
 
 class ReminderList(BaseModel):
@@ -67,3 +81,17 @@ async def cancel_reminder(request: Request, reminder_id: str) -> Response:
         if scheduler is not None:
             scheduler.notify()
     return Response(status_code=204)
+
+
+@router.post("/reminders/{reminder_id}/line", response_model=ReminderLineResponse)
+async def reminder_line(request: Request, reminder_id: str) -> ReminderLineResponse:
+    store = rs.ReminderStore.for_pool(request.app.state.store.pool)
+    item = await store.claim_line(reminder_id)
+    if item is None:
+        if await store.get(reminder_id) is None:
+            raise NotFoundError(f"reminder {reminder_id} not found")
+        raise ConflictError(f"reminder {reminder_id} has no line waiting to be said")
+    sentence = await due.say_line(request.app, store, item, _now(request))
+    return ReminderLineResponse(
+        sentences=[SpokenSentence.of(sentence)] if sentence is not None else [],
+        policyVersion=session_policy(request.app).stamp.policy_version)

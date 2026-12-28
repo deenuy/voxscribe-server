@@ -23,7 +23,7 @@ from voxscribe.session.ports import ReplyOutcome, TranscriptSegment, TurnRecord
 from app.local import gate_records, reply_chain
 from app.local.voice.adapters.scope import scoped_pool
 from app.local.voice.barge_in import Interruption
-from app.local.voice.delegate_lane import DelegateTask, TaskStatus
+from app.local.voice.delegate_lane import OPEN_STATUSES, DelegateTask, TaskStatus
 from app.local.voice.host import current_session
 
 log = logging.getLogger("app.local.voice.store")
@@ -88,8 +88,16 @@ class PostgresSessionStore:
         await self.record_wake(score=wake_score, accepted=True, reject_reason=None,
                                detector=detector, speech_ratio=speech_ratio,
                                session_id=meeting_id)
-        await store.start_meeting(meeting_id)
+        await self._start(meeting_id)
         return meeting_id
+
+    async def _start(self, session_id: str) -> None:
+        await self._meetings().start_meeting(session_id)
+
+    async def _stop(self, session_id: str) -> bool:
+        """Stop the session's meeting. True when this call did it."""
+        _meeting, stopped_now = await self._meetings().stop_once(session_id)
+        return stopped_now
 
     async def add_segment(self, session_id: str, segment: TranscriptSegment) -> None:
         from app.local import meeting_bus
@@ -107,10 +115,11 @@ class PostgresSessionStore:
             "speaker": db.speaker, "text": db.text, "state": db.state,
         })
 
-    async def begin_turn(self, session_id: str, turn_n: int, text: str) -> TurnRecord:
+    async def begin_turn(self, session_id: str, turn_n: int, text: str, *,
+                         turn_id: str | None = None) -> TurnRecord:
         model, mode = reply_chain.reply_settings(getattr(self._app.state, "settings", None))
         rec = await reply_chain.begin_reply(self._pool, session_id, turn_n, text,
-                                            model=model, mode=mode)
+                                            model=model, mode=mode, turn_id=turn_id)
         # PL09: the gate's heard record, with the policy version, before anything is played.
         # When it cannot be written, rec.heard_written stays False and the turn's gate decides
         # whether the reply may be spoken (TurnGate.for_turn).
@@ -125,6 +134,12 @@ class PostgresSessionStore:
         ledger, not raised; outside the session's tenant scope the pool itself refuses."""
         await gate_records.flush_reply(self._pool, turn.handle, decision=decision,
                                        category=category, ended=ended)
+
+    async def record_decisions(self, turn: TurnRecord) -> bool:
+        """The reply's evaluations so far, written before the sentence they decided is sent to a
+        client elsewhere. This extends the SessionStore port in this server. False when they could
+        not be written."""
+        return await gate_records.flush_journal(self._pool, turn.handle)
 
     async def record_initiated(self, item_id: str, events, *, decision: str | None,
                                category: str | None) -> None:
@@ -146,6 +161,13 @@ class PostgresSessionStore:
         from app.local.tools import audit
 
         return await audit.turn_receipts(self._pool, session_id, turn_id)
+
+    async def unanswered_readback(self, session_id: str) -> tuple[str, str | None, bool] | None:
+        """The read-back this session still had unanswered when it ended (audit.unanswered_readback).
+        This extends the SessionStore port in this server."""
+        from app.local.tools import audit
+
+        return await audit.unanswered_readback(self._pool, session_id)
 
     async def session_tools(self, session_id: str) -> list[str]:
         """The port's session-wide lookup: every executed write receipt in the session. The
@@ -188,7 +210,7 @@ class PostgresSessionStore:
         from app.local.finalize import schedule_finalize
 
         try:
-            _meeting, stopped_now = await self._meetings().stop_once(session_id)
+            stopped_now = await self._stop(session_id)
         except Exception:
             log.exception("voice store: stop_once failed meeting_id=%s", session_id)
             stopped_now = False
@@ -200,8 +222,34 @@ class PostgresSessionStore:
             log.info("voice store: session already stopped meeting_id=%s", session_id)
 
 
+class ClientSessionStore(PostgresSessionStore):
+    """Sessions of voice clients elsewhere. A meeting that records holds the tenant's one recording
+    slot, which belongs to a microphone of this machine: a session that took it would be refused
+    while a scribe records, or would stop one from starting (VOX-RPL-009). These sessions record no
+    audio, so theirs is `processing` from the start: a restart finishes it like any other meeting
+    whose recording is over (finalize.recover_unfinished)."""
+
+    async def _start(self, session_id: str) -> None:
+        await self._set("status='processing', started_at=%s", session_id, "status='scheduled'")
+
+    async def _stop(self, session_id: str) -> bool:
+        return await self._set("ended_at=%s", session_id,
+                               "status='processing' AND ended_at IS NULL")
+
+    async def _set(self, change: str, session_id: str, when: str) -> bool:
+        now = _now_z()
+        async with self._pool.connection() as conn:
+            row = await (await conn.execute(
+                f"UPDATE meetings SET {change}, updated_at=%s WHERE id=%s AND {when}"
+                " RETURNING id", (now, now, session_id))).fetchone()
+            await conn.commit()
+        return row is not None
+
+
 class PostgresDelegateTaskStore:
     """One delegate_tasks row per lane task, rewritten on every state change. Never raises."""
+
+    RECOVER_S = 12 * 3600       # an older undelivered task is only history
 
     def __init__(self, app) -> None:
         self._app = app
@@ -226,3 +274,23 @@ class PostgresDelegateTaskStore:
             except Exception:
                 log.exception("voice store: failed to write delegate task=%s status=%s",
                               task.task_id, task.status.value)
+
+    async def undelivered(self, device: str) -> list[tuple[DelegateTask, float]]:
+        """Tasks sessions on `device` started that nobody has heard the end of, oldest first, each
+        with its age in seconds. Read once after a start, when no lane holds them any more."""
+        open_statuses = [s.value for s in OPEN_STATUSES]
+        try:
+            async with scoped_pool(self._app).connection() as conn:
+                rows = await (await conn.execute(
+                    "SELECT t.task_id, t.request, t.status, t.result, t.session_id,"
+                    " extract(epoch FROM now() - t.created_at)::float8"
+                    " FROM delegate_tasks t JOIN meetings m ON m.id = t.session_id"
+                    " WHERE m.device = %s AND t.status = ANY(%s)"
+                    " AND t.created_at > now() - make_interval(secs => %s)"
+                    " ORDER BY t.created_at", (device, open_statuses, self.RECOVER_S))).fetchall()
+        except Exception:
+            log.exception("voice store: undelivered delegate tasks not read")
+            return []
+        return [(DelegateTask(task_id=tid, request=request, status=TaskStatus(status),
+                              result=result, session_id=session_id), age)
+                for tid, request, status, result, session_id, age in rows]
