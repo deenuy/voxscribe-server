@@ -6,7 +6,7 @@ import json
 import httpx
 import pytest
 
-from app.local.agents import models, replies, review, rules
+from app.local.agents import delivery, models, replies, review, rules
 from app.local.agents import state as s
 from app.local.agents.budgets import MAXIMA, Limits, Used, limit_passed
 from app.local.agents.handoff import Handoff, HandoffRefused, Provenance, check
@@ -149,6 +149,18 @@ def test_a_contact_is_given_when_the_person_asked_for_it():
     line = "Their number is 555 010 4477."
     assert review.tidy([line], "what is the phone number of the lamp shop") == [line]
     assert review.tidy([line], "when does the lamp shop open") == []
+
+
+def test_what_is_spoken_of_a_page_is_short():
+    page = ["This is page 3 of Notes on Fog.", "A line that never ends " * 100 + "."]
+    spoken = delivery._spoken(page)
+    assert len(spoken) < delivery.SPOKEN_CHARS + 40 and spoken.endswith(delivery.MORE_IN_APP)
+    assert delivery._spoken(["One.", "Two."]) == "One. Two." and delivery._spoken(["1.", "2.", "3.", "4."]) == f"1. 2. 3. {delivery.MORE_IN_APP}"
+
+
+def test_the_name_of_software_is_no_web_address():
+    lines = ["You have ASP.NET Core at Sea and Socket.IO by Hand.", "See harbour.net for more."]
+    assert review.tidy(lines, "which books do I have") == lines[:1]
 
 
 @pytest.mark.parametrize("host, model, local", [

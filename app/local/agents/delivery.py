@@ -42,6 +42,7 @@ from app.local.voice.delegate_lane import STALE_RESULT_S, request_topic
 log = logging.getLogger("app.local.agents.delivery")
 
 SPOKEN_SENTENCES = 3
+SPOKEN_CHARS = 700              # a page of a book has sentences that go on for a minute
 MORE_IN_APP = "The rest is in the app."
 READY_LINE = "What you asked for is done. The details are in the app."
 STALE_LINE = "I have an older result for {topic}. It's in the app."
@@ -202,6 +203,14 @@ def _now(app) -> datetime:
     return (getattr(app.state, "clock", None) or (lambda: datetime.now(UTC)))()
 
 
+def _spoken(sentences: list[str]) -> str:
+    """The beginning of a result, short enough to listen to. The whole of it is on the screen."""
+    line, more = " ".join(sentences[:SPOKEN_SENTENCES]), len(sentences) > SPOKEN_SENTENCES
+    if len(line) > SPOKEN_CHARS:
+        line, more = f"{line[:SPOKEN_CHARS].rsplit(' ', 1)[0].rstrip(' ,;:')}.", True
+    return f"{line} {MORE_IN_APP}" if more else line
+
+
 async def speak(app, run: r.Run, tenant: str | None) -> bool:
     """True when it was said. The host waits for a reply in progress and for a quiet room, and never
     speaks over a person (VoiceHost.speak_initiated); it puts the whole line to the gate once more."""
@@ -213,9 +222,7 @@ async def speak(app, run: r.Run, tenant: str | None) -> bool:
     sentences, ids = await gated(app, _text(run), receipts, key=f"run:{run.id}")
     if not ids:
         return False
-    line = " ".join(s.text for s in sentences[:SPOKEN_SENTENCES])
-    if len(sentences) > SPOKEN_SENTENCES:
-        line = f"{line} {MORE_IN_APP}"
+    line = _spoken([s.text for s in sentences])
     if run.state == r.FINISHED:
         intro, _ = await gated(app, lead(run), (), key=f"run:{run.id}")
         if intro and all(s.decision == "pass" for s in intro):
