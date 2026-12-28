@@ -36,7 +36,7 @@ from app.local.voice.adapters.gate_policy import (
     session_policy,
 )
 from app.local.voice.adapters.scope import scoped_pool
-from app.local.voice.delegate_lane import DELIVERY_LEAD, STALE_RESULT_S, request_topic
+from app.local.voice.delegate_lane import STALE_RESULT_S, request_topic
 
 log = logging.getLogger("app.local.agents.delivery")
 
@@ -44,6 +44,7 @@ SPOKEN_SENTENCES = 3
 MORE_IN_APP = "The rest is in the app."
 READY_LINE = "What you asked for is done. The details are in the app."
 STALE_LINE = "I have an older result for {topic}. It's in the app."
+LEAD = "You asked: {request}."
 MAX_TOPIC_CHARS = 80
 # What is given for a run with no result. Scripted, and gated like any other sentence.
 ENDED_LINES = {r.FAILED: "I couldn't finish that.", r.CANCELLED: "That was cancelled."}
@@ -96,6 +97,14 @@ async def gated(app, text: str, receipts: Sequence[str], *, key: str,
         log.error("runs: gate or ledger failed, fail-closed line used error=%s", type(exc).__name__)
         return [Sentence(inner.fail_closed_phrase, "replace", CATEGORY_GATE_ERROR)], []
     return out, ids
+
+
+def lead(run: r.Run) -> str:
+    """The scripted line that names what a spoken result is about."""
+    asked = " ".join(run.request.split()).rstrip(" .?!")
+    if len(asked) > MAX_TOPIC_CHARS:
+        asked = asked[:MAX_TOPIC_CHARS].rsplit(" ", 1)[0]
+    return LEAD.format(request=asked)
 
 
 def _text(run: r.Run) -> str:
@@ -179,12 +188,11 @@ async def speak(app, run: r.Run, tenant: str | None) -> bool:
     if len(sentences) > SPOKEN_SENTENCES:
         line = f"{line} {MORE_IN_APP}"
     if run.state == r.FINISHED:
-        topic = request_topic(run.request)[:MAX_TOPIC_CHARS]
-        lead, _ = await gated(app, DELIVERY_LEAD.format(topic=topic), (), key=f"run:{run.id}")
-        if lead and all(s.decision == "pass" for s in lead):
-            line = f"{lead[0].text} {line}"
+        intro, _ = await gated(app, lead(run), (), key=f"run:{run.id}")
+        if intro and all(s.decision == "pass" for s in intro):
+            line = f"{lead(run)} {line}"
         if run.finished_at and (now - run.finished_at).total_seconds() > STALE_RESULT_S:
-            line = STALE_LINE.format(topic=topic)
+            line = STALE_LINE.format(topic=request_topic(run.request)[:MAX_TOPIC_CHARS])
     desk = _desk(app)
     async with desk.deciding:
         latest = await store.run(run.id)

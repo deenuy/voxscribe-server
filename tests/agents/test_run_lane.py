@@ -251,7 +251,7 @@ async def test_a_result_is_said_once_in_the_conversation_that_asked(eng):
     eng.model("Lamps glow. They hum. They dim. They rest.")
     run = await eng.ask("a line about lamps", origin_kind="turn", session_id="s1")
     # A turn's request with no better tool is a web search by rule, which privacy refuses here.
-    assert len(host.said) == 1 and host.said[0].startswith("Here's what I found about a line about lamps.")
+    assert len(host.said) == 1 and host.said[0].startswith("You asked: a line about lamps. I can't look that up")
     assert run.state == r.DELIVERED and "delivery" in await eng.kinds(run.id)
     assert not (await delivery.result(eng.app, run)).first
     assert await verify(eng.app.state.store.pool, run.id) is None
@@ -316,7 +316,8 @@ async def test_a_turn_hands_over_and_does_not_wait(eng):
     assert loop.time() - started < 0.15 and taken.run_id
     await eng.lane.settle()
     waiting = await turns.waiting(eng.app)
-    assert waiting.sentences == ("That's 43.2.", "Split 3 ways, that's 14.4.")
+    assert waiting.sentences == ("You asked: work out 18 percent of 240 and split it three ways.", "That's 43.2.",
+                                 "Split 3 ways, that's 14.4.")
     assert (await turns.waiting(eng.app)).sentences == ()
 
 
