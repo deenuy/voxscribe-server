@@ -98,7 +98,7 @@ def _token(folder: Path) -> str:
         os.close(fd)
 
 
-async def request(op: str, args: Mapping[str, Any] | None = None, *, folder: Path = FOLDER,
+async def request(op: str, args: Mapping[str, Any] | None = None, *, folder: Path,
                   writes: bool = False) -> Mapping[str, Any]:
     """One request and its result. Raises ToolFailed with a code; the caller bounds the time."""
     for attempt in (1, 2):
@@ -154,7 +154,7 @@ async def _once(op: str, args: dict, folder: Path, writes: bool) -> Mapping[str,
     return said["result"]
 
 
-async def status(folder: Path = FOLDER) -> dict[str, str]:
+async def status(folder: Path) -> dict[str, str]:
     """{"calendar": granted | denied | restricted | not_asked | write_only, "reminders": the same}."""
     try:
         async with asyncio.timeout(STATUS_S):
@@ -386,7 +386,7 @@ def _listed(found: list, more: bool, line) -> ToolResult:
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(asyncio.run(status())))
+        print(json.dumps(asyncio.run(status(FOLDER))))
     except ToolFailed as exc:
         print(exc.code)
         sys.exit(1)

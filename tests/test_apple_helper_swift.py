@@ -19,6 +19,7 @@ from app.local.tools import apple, builtin
 from app.local.tools.runtime import ToolFailed
 from tests.voice.unit.tool_fakes import ToolPool, make_app
 
+THE_HELPERS_FOLDER = apple.FOLDER        # conftest.py points it elsewhere while a test runs
 HELPER = Path(__file__).resolve().parent.parent / "helper"
 needs_swift = pytest.mark.skipif(sys.platform != "darwin" or shutil.which("swiftc") is None,
                                  reason="needs a Mac with Apple's Command Line Tools")
@@ -130,6 +131,6 @@ def test_only_the_button_asks_and_nothing_is_changed_or_deleted():
 def test_both_sides_agree_on_where_and_how_much():
     app = (HELPER / "App" / "main.swift").read_text()
     wire = (HELPER / "Core" / "Wire.swift").read_text()
-    assert str(apple.FOLDER.relative_to(Path.home())) in app
+    assert str(THE_HELPERS_FOLDER.relative_to(Path.home())) in app
     assert f"items = {apple.MAX_ITEMS} " in wire and f"title = {apple.MAX_TITLE} " in wire
     assert f"protocolVersion = {apple.PROTOCOL}\n" in wire

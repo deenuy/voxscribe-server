@@ -29,12 +29,12 @@ final class App: NSObject, NSApplicationDelegate {
         let server = Server(folder: folder)
         do {
             try server.start(log: { done in
-                logger.info("op=\(done.operation, privacy: .public) code=\(done.code, privacy: .public) count=\(done.count)")
+                logger.notice("op=\(done.operation, privacy: .public) code=\(done.code, privacy: .public) count=\(done.count)")
             }, handler: { [store] token, made in
                 Handler(store: store, token: token, made: made, version: appVersion)
             })
             self.server = server
-            logger.info("serving version=\(appVersion, privacy: .public)")
+            logger.notice("serving version=\(appVersion, privacy: .public)")
         } catch ServerError.alreadyRunning {
             // The other copy answers the engine. This one can still show the window.
             if background { exit(0) }

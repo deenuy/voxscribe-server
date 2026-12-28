@@ -184,6 +184,7 @@ rm -r /tmp/vox_try /tmp/vox_try.log
 | `privacy_offline` | the person turns on connectors in Settings |
 | `not_configured` | set the variable that the tool's page names, and start the engine again |
 | `not_installed` | `uv sync --extra connectors` |
+| `helper_absent`, `helper_untrusted`, `not_permitted`, `not_this_person`, `bad_answer` | [the calendar helper's page](apple-calendar-and-reminders.md) |
 | `not_started` | nothing has called it yet, or its first start is still going on |
 | `unreachable` | what the tool depends on does not answer |
 | `failed_to_start`, `start_timeout` | run it alone with the probe |
@@ -201,4 +202,5 @@ In the engine's log, look for lines that start with `tools: call` and `connector
 | [Book library](book_library.md) | tool server | nothing |
 | [Reminders](reminders.md) | in the engine | nothing |
 | [Timers](timers.md) | in the engine | nothing |
+| [Apple Calendar and Reminders](apple-calendar-and-reminders.md) | in the engine, over a helper app on the same Mac | nothing |
 | [Web search](web_search.md) | in the engine | The words you ask to look up, to web search engines |

@@ -80,6 +80,8 @@ TOOLS: dict[str, Tool] = {
                 sends="The words you ask to look up, to web search engines"),
     "books": Tool("book_library", "Book library", "Answers from your own books. Read only.",
                   "knowledge"),
+    "apple": Tool("apple-calendar-and-reminders", "Apple Calendar and Reminders",
+                  "Reads your calendar and Apple Reminders, and adds to them when you say yes.", "calendar"),
 }
 
 
