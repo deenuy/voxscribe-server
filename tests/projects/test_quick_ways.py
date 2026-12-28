@@ -143,6 +143,18 @@ async def test_a_list_is_read_in_a_project_as_outside_but_not_when_it_is_held_to
     assert graph.only_a_list(graph.Question(LIST, sources=("project", "reminders"), project=key)) is None
 
 
+async def test_the_records_of_the_library_are_not_asked_when_it_is_held_to_the_project(running, library):
+    app, http = running
+    service = library(passages=[book_passage(1, "A red lantern cost nine shillings then.", title="Old prices")])
+    key = await quotes(app, http)
+    for question in ("Do I have a book on lanterns?", "What are the chapters of Old prices?", "What does Old prices say about lanterns?"):
+        result, _ = await asked(app, question, Script(None), project=key, sources=("project",))
+        assert service.calls() == [] and set(looks(result)) <= {"search_project", "recall_project_memory"}, question
+        assert set(titles(result)) <= {"Quote"}
+    await asked(app, "Do I have a book on lanterns?", Script(None), project=key)
+    assert service.calls()                              # not held to it, the library is asked as it is outside
+
+
 async def test_a_question_about_something_in_a_list_looks_in_the_project_first(running, monkeypatch):
     from app.local.ask import rules
     app, http = running
