@@ -259,6 +259,31 @@ async def approve_change(request: Request, tool_id: str, body: Approval) -> Tool
     return await tool_changes(request, tool_id)
 
 
+class Look(BaseModel):
+    action: str = Field(max_length=64)
+    arguments: dict[str, str | int | None] = Field(max_length=8)
+
+
+class Looked(BaseModel):
+    """A tool's answer as data, for somebody who wants to see it. It is outside text: show it as plain text."""
+
+    action: str
+    arguments: dict[str, str | int | None]
+    status: str
+    reasonCode: str | None
+    answer: dict | None
+    durationMs: int
+
+
+@router.post("/tools/{tool_id}/look", response_model=Looked, dependencies=[Depends(may_change)])
+async def look_at_tool(request: Request, tool_id: str, body: Look) -> Looked:
+    """One call of a tool that only reads. Any other is not found here."""
+    found = await page.look(request.app, tool_id, body.action, body.arguments)
+    if found is None:
+        raise NotFoundError("there is no reading tool with that name")
+    return Looked.model_validate(found)
+
+
 @router.post("/tools/{tool_id}/check", response_model=ToolCheck, dependencies=[Depends(may_change)])
 async def check_tool(request: Request, tool_id: str) -> ToolCheck:
     found = await page.check(request.app, tool_id)
