@@ -68,18 +68,18 @@ class Rig:
         pool = ToolPool(privacy=privacy)
         return SimpleNamespace(pool=pool, state=SimpleNamespace(
             store=SimpleNamespace(pool=pool), settings=settings(), profile=load_profile(mode),
-            connectors=supervisor))
+            connectors=supervisor, secret_keys=None))
 
     def hostile(self, behaviour: str, **options) -> Supervisor:
         options = {"max_bytes": 100_000, **options}
-        made = Supervisor([HOSTILE_CALC, *catalog.CONNECTORS[1:]], {"VOXSCRIBE_ONE_THING": "x", "VOXSCRIBE_TOKEN": "engine"},
+        made = Supervisor([HOSTILE_CALC, catalog.CONNECTORS[1]], {"VOXSCRIBE_ONE_THING": "x", "VOXSCRIBE_TOKEN": "engine"},
                           command=lambda _c: [sys.executable, HOSTILE, behaviour, str(self.folder)],
                           **options)
         self.supervisors.append(made)
         return made
 
     def real(self, env: dict | None = None) -> Supervisor:
-        made = Supervisor(catalog.CONNECTORS, env or {})
+        made = Supervisor(catalog.CONNECTORS[:2], env or {})
         self.supervisors.append(made)
         return made
 
@@ -122,10 +122,10 @@ async def test_arguments_are_refused_before_any_process_is_started(rig):
 
 @pytest.mark.parametrize("mode", ["senior_care", "classroom"])
 async def test_no_server_starts_in_senior_care_or_classroom(rig, mode):
-    env = {"VOXSCRIBE_WEATHER_PROVIDER": "open-meteo", "VOXSCRIBE_BOOKS_DATABASE_URL": "unused"}
+    env = {"VOXSCRIBE_WEATHER_PROVIDER": "open-meteo"}
     supervisor = rig.real(env)
     app = rig.app(supervisor, mode=mode)
-    calls = {builtin.CALC: {"expression": "1+1"}, builtin.BOOKS_OVERVIEW: {},
+    calls = {builtin.CALC: {"expression": "1+1"}, builtin.BOOKS_FIND: {"query": "x"},
              builtin.WEATHER: {"place": "Lisbon", "period": "today"}}
     for name, args in calls.items():
         done = await executor.run(app, name, args, CTX)
@@ -148,23 +148,13 @@ async def test_weather_makes_no_request_until_the_person_allows_connectors(rig):
 async def test_what_is_not_configured_is_off_and_said_plainly(rig):
     app = rig.app(rig.real())
     done = await executor.run(app, builtin.BOOKS_FIND, {"query": "tides"}, CTX)
-    assert (done.status, done.error_code) == ("failed", "not_configured")
-    assert done.line == "I can't reach your library right now."
+    assert (done.status, done.error_code) == ("failed", "no_secret")
+    assert done.line == "Your library isn't connected yet. You can add its key under Tools."
     states = {r["name"]: (r["state"], r["reason"]) for r in await executor.health(app)}
     assert states == {"calculator": (OK, OK), "weather": (OFF, "not_configured"),
-                      "books": (OFF, "not_configured")}
+                      "books": (OFF, "no_secret")}
     names = {s.name for s in await executor.offered(app)}
     assert builtin.CALC in names and not names & {builtin.WEATHER, *builtin.BOOKS_TOOLS}
-
-
-async def test_a_library_that_is_down_is_degraded_and_leaves_the_shortlist(rig):
-    down = "host=127.0.0.1 port=1 user=nobody password=hunter2 dbname=none"
-    app = rig.app(rig.real({"VOXSCRIBE_BOOKS_DATABASE_URL": down}))
-    done = await executor.run(app, builtin.BOOKS_OVERVIEW, {}, CTX)
-    assert (done.status, done.error_code) == ("failed", "unreachable")
-    books = next(r for r in await executor.health(app) if r["name"] == "books")
-    assert books == {"name": "books", "state": DEGRADED, "reason": "unreachable"}
-    assert builtin.BOOKS_OVERVIEW not in {s.name for s in await executor.offered(app)}
 
 
 # -- isolation -------------------------------------------------------------------
@@ -358,7 +348,7 @@ async def test_the_health_route_starts_nothing(rig):
     supervisor = rig.real()
     rows = executor.snapshot(rig.app(supervisor))
     assert {r["name"]: r["reason"] for r in rows} == {
-        "calculator": "not_started", "weather": "not_configured", "books": "not_configured"}
+        "calculator": "not_started", "weather": "not_configured", "books": "not_started"}
     assert supervisor._slots == {}
 
 
@@ -402,8 +392,9 @@ async def test_the_engine_reports_its_connectors_and_leaves_none_running(throwaw
 def test_connector_settings_are_read_from_the_environment_and_never_printed(monkeypatch, tmp_path):
     from app.local.config import Config
 
-    monkeypatch.setenv("VOXSCRIBE_BOOKS_DATABASE_URL", " host=somewhere password=hunter2 ")
-    monkeypatch.delenv("VOXSCRIBE_WEATHER_PROVIDER", raising=False)
+    monkeypatch.setenv("VOXSCRIBE_WEATHER_PROVIDER", " hunter2 ")
+    monkeypatch.delenv("VOXSCRIBE_BOOKHOUND_URL", raising=False)
     made = Config.from_env(str(tmp_path / "none"))
-    assert made.connector_env == {"VOXSCRIBE_BOOKS_DATABASE_URL": "host=somewhere password=hunter2"}
+    assert made.connector_env == {"VOXSCRIBE_WEATHER_PROVIDER": "hunter2"}
+    assert made.bookhound_url == "http://127.0.0.1:8600/mcp"
     assert "hunter2" not in repr(made)

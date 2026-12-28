@@ -14,6 +14,7 @@ from app.local.routers.tools import ToolList  # noqa: E402
 from app.local.tools import builtin, listing, web_search  # noqa: E402
 from app.local.tools.registry import default_registry  # noqa: E402
 from app.local.tools.spec import ToolSpecError  # noqa: E402
+from tests.connectors.library_service import LibraryService  # noqa: E402
 from tests.voice.unit.tool_fakes import ToolPool, load_profile, settings  # noqa: E402
 
 IDS = ["web_search", "reminders", "timers", "calculator", "weather", "book_library"]
@@ -21,21 +22,23 @@ IDS = ["web_search", "reminders", "timers", "calculator", "weather", "book_libra
 
 @pytest.fixture
 async def tools(monkeypatch):
-    """tools(mode=, privacy=, env=, searching=) -> the list by id."""
+    """tools(mode=, privacy=, env=, searching=, library=) -> the list by id."""
     made = []
     monkeypatch.setattr(executor, "FIRST_CHECK_S", 30)
 
-    async def read(*, mode="personal", privacy="connectors", env=None, searching=True):
+    async def read(*, mode="personal", privacy="connectors", env=None, searching=True, library=None):
         async def reachable():
             assert privacy == "connectors" and mode == "personal", "asked while refused"
             return searching
 
         monkeypatch.setattr(web_search, "is_reachable", reachable)
-        supervisor = Supervisor(catalog.CONNECTORS, env or {})
+        supervisor = Supervisor(catalog.CONNECTORS[:2], env or {})
         made.append(supervisor)
         app = SimpleNamespace(state=SimpleNamespace(
             store=SimpleNamespace(pool=ToolPool(privacy=privacy)), settings=settings(),
-            profile=load_profile(mode), connectors=supervisor))
+            profile=load_profile(mode), connectors=supervisor, secret_keys=None))
+        if library is not None:
+            app.state.connector_services = library
         rows = await listing.tools(app)
         ToolList(tools=rows)                                    # the shape the route promises
         assert [r["id"] for r in rows] == IDS
@@ -77,7 +80,7 @@ async def test_the_states_of_a_new_engine(tools):
     assert states(await tools()) == {
         "web_search": ("ready", None), "reminders": ("ready", None), "timers": ("ready", None),
         "calculator": ("ready", None), "weather": ("not_available", "not_configured"),
-        "book_library": ("needs_setup", "not_configured")}
+        "book_library": ("needs_setup", "no_secret")}
 
 
 async def test_offline_turns_off_what_leaves_the_device_and_nothing_else(tools):
@@ -87,9 +90,18 @@ async def test_offline_turns_off_what_leaves_the_device_and_nothing_else(tools):
 
 
 async def test_what_is_set_up_and_does_not_answer_is_degraded(tools):
-    down = "host=127.0.0.1 port=1 user=nobody dbname=none"
-    rows = states(await tools(searching=False, env={"VOXSCRIBE_BOOKS_DATABASE_URL": down}))
-    assert rows["web_search"] == rows["book_library"] == ("degraded", "unreachable")
+    with LibraryService() as service:
+        library = service.services()
+    rows = states(await tools(searching=False, library=library))          # nothing listens there now
+    assert rows["web_search"] == ("degraded", "unreachable")
+    assert rows["book_library"] == ("degraded", "not_running")
+
+
+async def test_a_credential_that_is_refused_is_a_thing_to_set_up_again(tools):
+    with LibraryService() as service:
+        rows = await tools(library=service.services("another-credential"))
+        assert states(rows)["book_library"] == ("needs_setup", "credential_refused")
+        assert states(await tools(library=service.services()))["book_library"] == ("ready", None)
 
 
 @pytest.mark.parametrize("mode,available", [("senior_care", {"reminders", "timers"}),
