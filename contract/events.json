@@ -1413,6 +1413,19 @@
           "default": null,
           "title": "Interrupted"
         },
+        "look": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Look"
+        },
         "meetingId": {
           "title": "Meetingid",
           "type": "string"

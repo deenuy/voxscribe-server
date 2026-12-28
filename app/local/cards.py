@@ -79,6 +79,11 @@ def collecting() -> Iterator[list[Card]]:
         _shown.reset(token)
 
 
+def shown() -> tuple[Card, ...]:
+    """The cards of this turn so far."""
+    return tuple(_shown.get() or ())
+
+
 def show(card: Card) -> None:
     cards = _shown.get()
     if cards is not None:

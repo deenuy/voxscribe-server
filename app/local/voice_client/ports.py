@@ -31,7 +31,7 @@ from voxscribe.session.ports import (
 from app.local.voice.clause_splitter import split_into_clauses
 from app.local.voice.controls import ControlState
 from app.local.voice.host import StreamClock, VoicePorts, current_session
-from app.local.voice_client.link import Began, Done, EngineLink, EngineUnavailable
+from app.local.voice_client.link import Began, Done, EngineLink, EngineUnavailable, Shown
 
 log = logging.getLogger("app.local.voice_client")
 
@@ -78,6 +78,7 @@ class EngineDelegate:
         self._asked = False                 # its last sentence was a question
         self.end_session = False            # the engine ended the conversation with this reply
         self.control = ""                   # what this turn asks of the voice itself, if anything
+        self.look: dict | None = None       # what this turn's answer looks like, for the app
 
     async def warm(self) -> None:
         """Nothing to load here. The connection is opened, so a turn does not wait for it."""
@@ -93,7 +94,7 @@ class EngineDelegate:
         """History, notes and facts are the engine's: it kept the conversation."""
         self._sayable.clear()
         self._asked = self.end_session = False
-        self.control = ""
+        self.control, self.look = "", None
         return ReplyStream(sentences=self._sentences(turn_text, turn_id), source="engine")
 
     async def _sentences(self, text: str, turn_id: str | None) -> AsyncIterator[str]:
@@ -103,6 +104,9 @@ class EngineDelegate:
             async for event in events:
                 if isinstance(event, Began):
                     self._session = event.session_id
+                    continue
+                if isinstance(event, Shown):
+                    self.look = event.look
                     continue
                 if isinstance(event, Done):
                     self._session = event.session_id or self._session

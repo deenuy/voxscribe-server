@@ -386,6 +386,14 @@ def _titled(draft: Draft) -> Parsed:
     return Parsed(draft)
 
 
+def _once(items: Sequence) -> list:
+    """An appointment that stands in two calendars, with the same title and times, is one appointment."""
+    kept = {}
+    for n, i in enumerate(items):
+        kept.setdefault((i.title.casefold(), i.start, i.end) if isinstance(i, apple.Event) else n, i)
+    return list(kept.values())
+
+
 def _whole_days(found: st.DayRange, tz: tzinfo) -> tuple[date, date]:
     last = (found.end.astimezone(tz) - timedelta(microseconds=1)).date()
     first = found.start.astimezone(tz).date()
@@ -552,7 +560,8 @@ class AppleDialog(ReminderDialog):
     # ── reading ──
 
     def _sayable(self, items: Sequence) -> list:
-        """The items that can be said or shown, with a neutral name for any whose title the gate would refuse."""
+        """The items that can be said or shown, each once, with a neutral name for any whose title the gate would refuse."""
+        items = _once(items)
         return [i if n >= cards.MOST or self.speakable(f"At noon, {i.title}.") else replace(i, title=UNSAYABLE)
                 for n, i in enumerate(items)]
 

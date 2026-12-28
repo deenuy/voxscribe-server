@@ -128,6 +128,7 @@ class WakeReply(_Payload):
     userText: str
     text: str
     interrupted: bool | None = None
+    look: dict | None = None            # from a voice client only: what the answer looks like and who gives it (the `look` of a turn)
 
 
 class WakeDelegate(_Payload):

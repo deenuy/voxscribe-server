@@ -122,11 +122,17 @@ class Done:
 class RunningTurn:
     """One turn, running in a task of its own so that it can be stopped whoever is reading it."""
 
-    def __init__(self, session_id: str, turn_id: str, *, screen: bool = False, answers: str | None = None) -> None:
+    def __init__(self, session_id: str, turn_id: str, *, screen: bool = False, show: bool = False,
+                 answers: str | None = None) -> None:
         self.session_id = session_id
         self.turn_id = turn_id
         self.screen = screen             # the answer is read on a screen: it comes with cards
         self.answers = answers           # the turn whose preview these words answer
+        self.show = show                 # it is heard, and whoever hears it also looks at a screen
+        self.collected: list[Card] = []  # the cards as the answer makes them
+        self.source = ""                 # who answers, known before the first sentence
+        self.first_ms: int | None = None # from the request to the first sentence
+        self._began = time.monotonic()
         self.cards: tuple[Card, ...] = ()
         self.task: asyncio.Task | None = None
         self.route = ""
@@ -139,8 +145,17 @@ class RunningTurn:
         self._changed = asyncio.Event()
 
     def emit(self, sentence: Sentence) -> None:
+        if self.first_ms is None:
+            self.first_ms = int((time.monotonic() - self._began) * 1000)
         self.sentences.append(sentence)
         self._changed.set()
+
+    def to_see(self) -> tuple[Card, ...]:
+        """What goes with a spoken answer, once its first sentence has passed the gate. Every title in it has been asked about
+        on its own (cards.py). A preview is left out: by voice it is read back, and answered by voice."""
+        if not self.sentences or self.sentences[0].decision != "pass":
+            return ()
+        return tuple(c for c in self.collected if not isinstance(c, Preview))
 
     def finish(self, done: Done) -> None:
         self.done = done
@@ -264,7 +279,8 @@ class ClientSessions:
     # ------------------------------------------------------------------ turns
 
     async def start(self, text: str, *, session_id: str | None = None, turn_id: str | None = None,
-                    tenant: str | None = None, identity=None, screen: bool = False, answers: str | None = None) -> RunningTurn:
+                    tenant: str | None = None, identity=None, screen: bool = False, show: bool = False,
+                    answers: str | None = None) -> RunningTurn:
         """Start the turn whose words are `text`. A session id that is unknown, has ended or is
         another tenant's starts a new session, and the caller cannot tell which it was.
 
@@ -272,7 +288,7 @@ class ClientSessions:
         to its end is not run twice, its sentences are returned as they were decided.
 
         `screen`: the answer is read and not heard, so it has cards, and a preview waits longer for its yes.
-        `answers` is the turn whose preview the person answered on the screen. A yes to any other, or one that
+        `show`: it is heard, and what it looks like goes with it. `answers` is the turn whose preview the person answered on the screen. A yes to any other, or one that
         comes too late, does nothing and says so."""
         again = self._sent_before(tenant, turn_id)
         if again is not None:
@@ -295,7 +311,7 @@ class ClientSessions:
                         continue
                 if session.idle is not None:
                     session.idle.cancel()
-                turn = session.turn = RunningTurn(session.id, turn_id or str(uuid.uuid4()), screen=screen, answers=answers)
+                turn = session.turn = RunningTurn(session.id, turn_id or str(uuid.uuid4()), screen=screen, show=show, answers=answers)
                 previous = session_id if session.id != session_id else None
                 turn.task = asyncio.create_task(self._run(session, turn, text, previous),
                                                 name="client-turn")
@@ -311,6 +327,7 @@ class ClientSessions:
                    previous: str | None) -> None:
         try:
             with self._scope.bound(s.context.binding), session_in_scope(s.context), collecting() as cards:
+                turn.collected = cards
                 await self._turn(s, turn, text, previous)
             turn.cards = self._to_show(s, turn, cards)
             turn.complete = True
@@ -378,6 +395,7 @@ class ClientSessions:
 
         async def ask() -> ReplyStream:
             asked.append(await self._ask(s, record, text, interrupted))
+            turn.source = asked[0].source
             return asked[0]
 
         ended = "cancelled"

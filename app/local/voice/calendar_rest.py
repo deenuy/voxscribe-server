@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
 
+from app.local import cards
 from app.local.tools.apple import EVENTS_REST
 from app.local.voice import spoken_time as st
 from app.local.voice.calendar_words import STRETCH, plain
@@ -45,6 +46,7 @@ class CalendarRest:
     """One per delegate, like the dialogs. What is kept is what may still be said: it goes with its session."""
 
     _kept: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    _card: dict[str, cards.Agenda] = field(default_factory=dict)   # what those look like, for who also sees the answer
     _asked: set[str] = field(default_factory=set)       # sessions whose last turn asked for the calendar
 
     def told(self, session_id: str, said: Sequence[str], *, screen: bool) -> list[str]:
@@ -54,17 +56,24 @@ class CalendarRest:
             return list(said)
         count, first, *others = said
         self._kept[session_id] = tuple(others)
+        self._card.pop(session_id, None)
+        if agenda := next((c for c in cards.shown() if isinstance(c, cards.Agenda)), None):
+            self._card[session_id] = agenda.model_copy(update={"items": agenda.items[1:]})
         return [count, f"First, {first[0].lower()}{first[1:]}", OFFER_LINE]
 
     def answered(self, session_id: str, text: str, waited: timedelta | None) -> list[str] | None:
         """The answer to the offer, or None when the turn is about something else. Either way the offer is over."""
-        others = self._kept.pop(session_id, None)
+        others, card = self._kept.pop(session_id, None), self._card.pop(session_id, None)
         if others is None or (waited is not None and waited > OFFER_WINDOW):
             return None
         kind, more = st.classify_reply(text)
         if kind is st.ReplyKind.NO:
             return None if more else [ENDED_LINE]
-        return [EVENTS_REST, *others] if kind is st.ReplyKind.YES or _MORE.match(text.replace("’", "'")) else None
+        if kind is not st.ReplyKind.YES and not _MORE.match(text.replace("’", "'")):
+            return None
+        if card is not None:
+            cards.show(card)
+        return [EVENTS_REST, *others]
 
     def whole(self, session_id: str, text: str) -> str:
         """The question these words belong to, when they only name other days than the turn before; else the words as they are."""
@@ -79,10 +88,12 @@ class CalendarRest:
 
     def session_closed(self, session_id: str) -> None:
         self._kept.pop(session_id, None)
+        self._card.pop(session_id, None)
         self._asked.discard(session_id)
 
     def forget(self) -> None:
         self._kept.clear()
+        self._card.clear()
         self._asked.clear()
 
 

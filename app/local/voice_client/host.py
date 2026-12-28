@@ -125,7 +125,13 @@ class ClientScope(SessionScope):
 class ClientHost(VoiceHost):
     def __init__(self, config: VoiceConfig, ports: VoicePorts, *,
                  publish: Callable[[str, dict], None], scope: ClientScope | None = None) -> None:
-        super().__init__(replace(config, expressiveness=PLAIN), ports=ports, publish=publish,
+        def tell(kind: str, data: dict) -> None:
+            # The words are said one after another; what they look like goes to the app with the first of them.
+            if kind == "wake.reply" and data.get("phase") != "thinking" and data.get("text") and (look := getattr(ports.delegate, "look", None)):
+                data = data | {"look": look}
+            publish(kind, data)
+
+        super().__init__(replace(config, expressiveness=PLAIN), ports=ports, publish=tell,
                          scope=scope or ClientScope())
         self._armed_at_start = False
         self._by_hand = False           # the microphone is open for one conversation only
@@ -157,9 +163,12 @@ class ClientHost(VoiceHost):
             raise
 
     async def run_session(self, audio_q, **kw) -> None:
+        levels = Levels(self.ports, self._publish, muted=lambda: self.muted)
+        levels.start()
         try:
             await super().run_session(audio_q, **kw)
         finally:
+            await levels.stop()
             self.ports.talker.reset()
             if self._by_hand:
                 self._by_hand = False

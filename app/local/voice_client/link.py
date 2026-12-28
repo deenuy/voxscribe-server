@@ -96,6 +96,13 @@ class Sentence:
 
 
 @dataclass(frozen=True)
+class Shown:
+    """What the answer looks like and who gives it, for the app that shows the conversation. This program does not read it."""
+
+    look: dict
+
+
+@dataclass(frozen=True)
 class Done:
     session_id: str | None = None
     end_session: bool = False
@@ -279,10 +286,10 @@ class EngineLink:
     # ---------------------------------------------------------------- one turn
 
     async def turn(self, text: str, *, turn_id: str | None = None,
-                   session_id: str | None = None) -> AsyncIterator[Began | Sentence | Done]:
+                   session_id: str | None = None) -> AsyncIterator[Began | Shown | Sentence | Done]:
         """The engine's reply to one heard turn. Closing this closes the request, which is how
         the engine learns that the person interrupted."""
-        body = {"text": text}
+        body = {"text": text, "show": True}
         if turn_id:
             body["turnId"] = turn_id
         if session_id:
@@ -305,7 +312,7 @@ class EngineLink:
             finally:
                 await events.aclose()
 
-    async def _attempt(self, body: dict) -> AsyncIterator[Began | Sentence | Done]:
+    async def _attempt(self, body: dict) -> AsyncIterator[Began | Shown | Sentence | Done]:
         res = await self._open(body)
         try:
             if not self._answered(res.status_code):
@@ -357,12 +364,15 @@ class EngineLink:
         finally:
             await end_task(task)
 
-    async def _stream(self, res: httpx.Response) -> AsyncIterator[Sentence | Done]:
+    async def _stream(self, res: httpx.Response) -> AsyncIterator[Shown | Sentence | Done]:
         last = -1
         async for _ref, kind, raw in _frames(res, self._waited):
-            if kind not in ("sentence", "done"):
+            if kind not in ("sentence", "done", "look"):
                 continue
             data = _json(raw)
+            if kind == "look":
+                yield Shown(data)
+                continue
             if kind == "sentence":
                 index = data.get("index")
                 if not isinstance(index, int) or index <= last:
