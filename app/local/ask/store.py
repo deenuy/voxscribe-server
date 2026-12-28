@@ -1,0 +1,107 @@
+"""What is kept of a question: ask_runs, ask_searches and ask_library_reads (migration 041). In the tenant's scope.
+
+The text of a passage is not kept: a source has its kind, its number, title, page and section, and what opens it.
+"""
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+from app.local.timefmt import iso_z
+
+RECENT = 60
+
+
+class AskStore:
+    def __init__(self, pool) -> None:
+        self._pool = pool
+
+    async def _all(self, sql: str, params: Sequence = ()) -> list[dict]:
+        async with self._pool.connection() as conn:
+            conn.row_factory = dict_row
+            return await (await conn.execute(sql, params)).fetchall()
+
+    async def _do(self, sql: str, params: Sequence = ()) -> int:
+        async with self._pool.connection() as conn:
+            done = await conn.execute(sql, params)
+            await conn.commit()
+        return done.rowcount
+
+    # ── a run ────────────────────────────────────────────────────────────────
+
+    async def begin(self, run: str, question: str, thread: str | None, sources: Sequence[str]) -> str:
+        """The question is kept from the start, without an answer, so that leaving the page or a restart never loses it.
+        The thread is the one it goes on with, if there is such a one, else a new one named after this run."""
+        row = await self._all(
+            "INSERT INTO ask_runs (id, thread_id, question, asked_of)"
+            " VALUES (%s, coalesce((SELECT thread_id FROM ask_runs WHERE thread_id = %s LIMIT 1), %s), %s, %s) RETURNING thread_id::text",
+            (run, thread, run, question, list(sources)))
+        return row[0]["thread_id"]
+
+    async def save(self, run: str, result: dict, model: str) -> None:
+        await self._do("UPDATE ask_runs SET answer = %s, sources = %s, steps = %s, checks = %s, gaps = %s, notices = %s, model = %s, latency_ms = %s,"
+                       " finished_at = now() WHERE id = %s",
+                       (_text(result["answer"]), Jsonb(result["sources"]), Jsonb(result["steps"]), Jsonb(result["checks"]),
+                        result["gaps"], Jsonb(result["notices"]), model, result["ms"], run))
+
+    async def add_steps(self, run: str, steps: list[dict]) -> None:
+        await self._do("UPDATE ask_runs SET steps = steps || %s WHERE id = %s", (Jsonb(steps), run))
+
+    async def history(self, thread: str, before: str) -> list[dict]:
+        """The last two answers of the conversation, for a question that leans on them."""
+        rows = await self._all("SELECT question, answer FROM ask_runs WHERE thread_id = %s AND id <> %s AND (checks->>'answered')::boolean"
+                               " ORDER BY created_at DESC LIMIT 2", (thread, before))
+        return rows[::-1]
+
+    async def run(self, run: str) -> dict | None:
+        rows = await self._all("SELECT * FROM ask_runs WHERE id = %s", (run,))
+        return _run(rows[0]) if rows else None
+
+    async def feedback(self, run: str, good: bool | None, reasons: Sequence[str], comment: str) -> bool:
+        return bool(await self._do("UPDATE ask_runs SET good = %s, reasons = %s, comment = %s WHERE id = %s AND answer IS NOT NULL",
+                                   (good, list(reasons) if good is False else [], (_text(comment) or None) if good is False else None, run)))
+
+    # ── a conversation ───────────────────────────────────────────────────────
+
+    async def thread(self, thread: str) -> list[dict]:
+        return [_run(r) for r in await self._all("SELECT * FROM ask_runs WHERE thread_id = %s ORDER BY created_at, id", (thread,))]
+
+    async def recent(self) -> list[dict]:
+        """Conversations by their first question, and searches. The pinned ones first, then the newest."""
+        rows = await self._all(
+            "SELECT * FROM (SELECT 'ask' AS kind, id::text, question AS text, pinned,"
+            "  (SELECT max(created_at) FROM ask_runs x WHERE x.thread_id = r.thread_id) AS at FROM ask_runs r WHERE id = thread_id"
+            " UNION ALL SELECT 'search', id::text, query, pinned, created_at FROM ask_searches) items ORDER BY pinned DESC, at DESC LIMIT %s", (RECENT,))
+        return [{**r, "at": iso_z(r["at"])} for r in rows]
+
+    async def pin(self, kind: str, item: str, pinned: bool) -> bool:
+        return bool(await self._do(f"UPDATE {_TABLE[kind]} SET pinned = %s WHERE id = %s", (pinned, item)))
+
+    async def remove(self, kind: str, item: str) -> bool:
+        """For good: the whole conversation, or the search."""
+        return bool(await self._do(f"DELETE FROM {_TABLE[kind]} WHERE {'thread_id' if kind == 'ask' else 'id'} = %s", (item,)))
+
+    async def searched(self, query: str, results: int) -> str:
+        """The same words again are the same entry, moved to the top."""
+        rows = await self._all("INSERT INTO ask_searches (query, results) VALUES (%s, %s)"
+                               " ON CONFLICT (query) DO UPDATE SET results = excluded.results, created_at = now() RETURNING id::text", (_text(query), results))
+        return rows[0]["id"]
+
+    async def search(self, item: str) -> str | None:
+        rows = await self._all("SELECT query FROM ask_searches WHERE id = %s", (item,))
+        return rows[0]["query"] if rows else None
+
+
+_TABLE = {"ask": "ask_runs", "search": "ask_searches"}
+
+
+def _text(value: str) -> str:
+    return (value or "").replace("\x00", "")       # PostgreSQL text cannot hold NUL
+
+
+def _run(r: dict) -> dict:
+    return {"id": str(r["id"]), "threadId": str(r["thread_id"]), "question": r["question"], "answer": r["answer"], "askedOf": r["asked_of"],
+            "sources": r["sources"], "steps": r["steps"], "checks": r["checks"], "gaps": r["gaps"], "notices": r["notices"], "ms": r["latency_ms"],
+            "good": r["good"], "createdAt": iso_z(r["created_at"])}

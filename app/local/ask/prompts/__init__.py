@@ -1,0 +1,42 @@
+"""The instructions given to the language model, one folder for each step and one file for each version.
+
+A file holds exactly what the model reads. `{tools}` is a value filled in by the caller, and a literal brace is written
+twice. Git keeps the history. A second file is for the time when two versions are compared, or when going back must be
+one line.
+
+Copied from Bookhound (Apache License 2.0, see app/local/ask/__init__.py). v1 of each is as it was there. v2 of plan
+and suggest, and v3 of reflect, speak of more places than books. A change needs a better number (docs/ask.md).
+"""
+from __future__ import annotations
+
+from hashlib import sha256
+from pathlib import Path
+
+HERE = Path(__file__).parent
+
+# The version in use.
+CURRENT = {
+    "plan": "v2",       # split the question and choose where to look
+    "reflect": "v3",    # is each part covered, yes or no
+    "write": "v1",      # the answer, with citations. v2 asks for lists, tables and code, and was less reliable in Bookhound
+    "verify": "v1",     # does each passage support its claim
+    "suggest": "v2",    # what to ask next
+}
+
+
+def _template(name: str) -> str:
+    return (HERE / name / f"{CURRENT[name]}.md").read_text(encoding="utf-8").removesuffix("\n")
+
+
+def get(name: str, **values: str) -> str:
+    """The current text with its values filled in. A value is never read as a template, whatever it contains."""
+    return _template(name).format(**values)
+
+
+def label(name: str) -> str:
+    """Version and fingerprint, such as `v1-3f2a9c1b`. The fingerprint shows when a file was edited without a new version."""
+    return f"{CURRENT[name]}-{sha256(_template(name).encode()).hexdigest()[:8]}"
+
+
+for _name in CURRENT:  # a missing file stops the start, and is not discovered halfway through a question
+    _template(_name)
