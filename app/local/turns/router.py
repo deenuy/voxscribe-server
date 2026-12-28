@@ -66,7 +66,7 @@ from app.local.agents import turns as runs
 from app.local.agents.approval_dialog import ApprovalDialog
 from app.local.memory_store import recall
 from app.local.observability import trace as traces
-from app.local.tool_graphs.desk import ToolDesk
+from app.local.tool_graphs.desk import Found, ToolDesk
 from app.local.tools.runtime import CallContext
 from app.local.turns import background, local_tools
 from app.local.voice import delegate_lane as dl
@@ -245,7 +245,7 @@ class TurnRouter:
             cancel = getattr(speculation, "cancel", None)
             if cancel is not None:
                 cancel()
-            own = _each(fixed)
+            own = _each(fixed) if isinstance(fixed, list) else fixed
         if trace is not None:
             trace.routed(source, since_ms=started)
         log.info("voice delegate: route=%s session_id=%s", source, session_id)
@@ -307,7 +307,7 @@ class TurnRouter:
     # ------------------------------------------------------------------ routing
 
     async def _route(self, text: str, offered: DelegateTask | None, submit: Submit,
-                     ctx: CallContext) -> tuple[list[str] | None, str, bool]:
+                     ctx: CallContext) -> tuple[list[str] | AsyncIterator[str] | None, str, bool]:
         """(scripted sentences or None for the talker, source, deliver waiting results)."""
         lane = self.lane
         if offered is not None and dl.is_affirmative(text):
@@ -350,6 +350,8 @@ class TurnRouter:
         if is_clock:
             return [route[1]], "clock", True
         if graph is not None:
+            if graph.graph.first is not None:
+                return self._first_then(graph, asked, ctx), graph.graph.route, True
             return await self.tools.answer(graph, asked, ctx), graph.graph.route, True
         if local is not None:
             tool, args = local
@@ -360,6 +362,12 @@ class TurnRouter:
             refusal = await submit(intent.request if explicit else text)
             return [refusal or dl.DELEGATING_PHRASE], "delegate", True
         return None, "llm", True
+
+    async def _first_then(self, found: Found, asked: str, ctx: CallContext) -> AsyncIterator[str]:
+        """The line that says it is being asked, at once, and then the answer."""
+        yield found.graph.first(found.args)
+        for sentence in await self.tools.answer(found, asked, ctx):
+            yield sentence
 
     async def _cancel(self, open_task: DelegateTask | None) -> bool:
         """Cancel the newest background work, a task of the lane or a run. False when there is none."""
