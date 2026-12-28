@@ -3981,31 +3981,71 @@
         "title": "Location",
         "type": "object"
       },
-      "Look": {
+      "Looked": {
+        "description": "A tool's answer as data, for somebody who wants to see it. It is outside text: show it as plain text.",
         "properties": {
-          "address": {
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Address",
+          "action": {
+            "title": "Action",
             "type": "string"
           },
-          "token": {
+          "answer": {
             "anyOf": [
               {
-                "maxLength": 8000,
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "arguments": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Arguments",
+            "type": "object"
+          },
+          "durationMs": {
+            "title": "Durationms",
+            "type": "integer"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
                 "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Token"
+            "title": "Reasoncode"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
           }
         },
         "required": [
-          "address"
+          "action",
+          "arguments",
+          "status",
+          "reasonCode",
+          "answer",
+          "durationMs"
         ],
-        "title": "Look",
+        "title": "Looked",
         "type": "object"
       },
       "MakeBrief": {
@@ -8286,6 +8326,33 @@
         "title": "WakeTriggerResponse",
         "type": "object"
       },
+      "app__local__routers__added_connectors__Look": {
+        "properties": {
+          "address": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "title": "Look",
+        "type": "object"
+      },
       "app__local__routers__added_connectors__RunResult": {
         "properties": {
           "durationMs": {
@@ -8345,6 +8412,39 @@
           "alreadyDelivered"
         ],
         "title": "RunResult",
+        "type": "object"
+      },
+      "app__local__routers__tools__Look": {
+        "properties": {
+          "action": {
+            "maxLength": 64,
+            "title": "Action",
+            "type": "string"
+          },
+          "arguments": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "maxProperties": 8,
+            "title": "Arguments",
+            "type": "object"
+          }
+        },
+        "required": [
+          "action",
+          "arguments"
+        ],
+        "title": "Look",
         "type": "object"
       }
     }
@@ -8422,7 +8522,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Look"
+                "$ref": "#/components/schemas/app__local__routers__added_connectors__Look"
               }
             }
           },
@@ -14878,6 +14978,59 @@
           }
         },
         "summary": "Check Tool",
+        "tags": [
+          "tools"
+        ]
+      }
+    },
+    "/v1/tools/{tool_id}/look": {
+      "post": {
+        "description": "One call of a tool that only reads. Any other is not found here.",
+        "operationId": "look_at_tool_v1_tools__tool_id__look_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__local__routers__tools__Look"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Looked"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Look At Tool",
         "tags": [
           "tools"
         ]

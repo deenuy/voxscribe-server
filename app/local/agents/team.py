@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
@@ -61,8 +62,22 @@ REVIEWER = "reviewer"
 # Scripted lines. Each is a candidate for the gate like any other sentence.
 NOT_AVAILABLE = "I can't look that up on my own yet."
 # A search that finds nothing is no proof: a book may not have been read into the library yet.
+NO_SUCH_TITLE = "I didn't find a book with that title in your library. Ask me to search the web, and I'll look there."
 NOTHING_FOUND = {rules.LIBRARY: "I didn't find that in your library. Some of your books may not have been read yet.",
                  rules.WEB: "I found nothing about that on the web."}
+
+
+def _plain(title: str) -> str:
+    return " ".join(re.findall(r"\w+", title.casefold()))
+
+
+def _names_it(outcome: ToolOutcome, title: str) -> bool:
+    """Whether a book was found by its title or author, or bears the title that was asked for. Any other one found by subject is another
+    book, with other authors."""
+    return any(row.get("matched_by") == "name" or f" {_plain(title)} " in f" {_plain(row['title'])} "
+               for row in json.loads(outcome.result["text"])["documents"])
+
+
 CUT_SHORT = "I had to stop there, so this may not be complete."
 BLOCKED_LINE = "I prepared a change for you, but it did not pass review, so I left everything as it was."
 TOO_MANY_LINE = "You already have five changes waiting for your answer. Decide one of them, then ask me again."
@@ -361,7 +376,12 @@ class Team:
             return
         outcome = await self._call(st, spec, call)
         st.pending, st.next = None, st.agent
-        if outcome.executed:
+        named = st.plan == rules.LIBRARY and rules.titled(self._run.request)
+        if named and not outcome.executed:
+            await self._on_the_web(st)              # nothing private was read, so the question may leave
+        elif named and not _names_it(outcome, named):
+            st.answer, st.next = NO_SUCH_TITLE, REVIEWER
+        elif outcome.executed:
             self._took(st, spec, call, outcome)
         elif (outcome.status == audit.TIMED_OUT or outcome.error_code in _FAULTS) and not call["retried"]:
             st.pending, st.next = {**_pending(call["tool"], call["args"], call["say"]), "retried": True}, s.TOOL
@@ -369,6 +389,14 @@ class Team:
             st.calls, st.answer, st.next = [], outcome.line, REVIEWER
         else:
             st.notes.append(_from_engine(f"{call['tool']} gave nothing: {outcome.error_code}."))
+
+    async def _on_the_web(self, st: s.RunState) -> None:
+        """The library cannot be asked for the book: the web may know it."""
+        look = rules.web_search(self._run.request)
+        st.plan, st.notes = rules.WEB, []
+        st.agent, st.path = COORDINATOR, [COORDINATOR]      # the work comes back before it is given to another
+        st.calls = [{"tool": look.tool, "args": look.args, "say": look.say}]
+        await self._hand_over(st, self._roles[COORDINATOR], "researcher", {"task": self._run.request})
 
     def _took(self, st: s.RunState, spec: ToolSpec, call: dict, outcome: ToolOutcome) -> None:
         if st.plan == rules.SUM:

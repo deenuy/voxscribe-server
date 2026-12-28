@@ -3,6 +3,7 @@
     about(app, id)    everything on the page. It looks, and changes nothing
     now(app, id)      the person's own entries at this moment
     act(app, id)      the engine's part of the next step: it opens a window, and never installs or allows anything
+    look(app, id, ..) one call of a reading tool with its answer as data, for somebody who wants to see it
     check(app, id)    one real, harmless use of each part, through the tool runtime: the network decision, the time
                       limit and the audit row are those of any call
 
@@ -11,6 +12,7 @@ that was given. A check proves that an answer comes back.
 """
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Mapping
 from typing import Any
@@ -21,6 +23,7 @@ from app.local.machine import machine
 from app.local.tool_pages import added, apple, books, everyday, online, things
 from app.local.tool_pages.contracts import Now, Profile, Verified
 from app.local.tools import builtin, listing
+from app.local.tools.runtime import CallContext, tool_registry
 
 DAYS = 7
 PROFILES: Mapping[str, Profile] = {p.id: p for m in (everyday, online, books, apple, things) for p in m.PROFILES}
@@ -96,6 +99,24 @@ async def check(app, tool_id: str) -> dict[str, Any] | None:
 
 
 _NOT_ALLOWED = "not_permitted"
+
+
+async def look(app, tool_id: str, action: str, args: dict[str, Any]) -> dict[str, Any] | None:
+    """One call of a connector's reading tool, with its answer as data: what a model would be given, and nothing written by one.
+    It goes through the tool runtime like any call. None: there is no such tool, or it is not one that only reads."""
+    found = await _find(app, tool_id)
+    spec = tool_registry(app).get(action)
+    if found is None or action not in found[1].can or executor.connector_of(action) is None or spec is None or spec.side_effect != "read":
+        return None
+    began = time.monotonic()
+    outcome = await executor.run(app, action, args, CallContext(session_id=None, turn_id=None))
+    text = outcome.result.get("text") if outcome.executed else None
+    try:
+        answer = json.loads(text) if text is not None else outcome.result if outcome.executed else None
+    except ValueError:
+        answer = {"text": text}
+    return {"action": action, "arguments": args, "status": outcome.status, "reasonCode": outcome.error_code,
+            "answer": answer, "durationMs": int((time.monotonic() - began) * 1000)}
 
 
 async def now(app, tool_id: str) -> list[Now] | None:

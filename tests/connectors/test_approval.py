@@ -132,3 +132,12 @@ async def test_the_page_tells_a_refusal_from_silence(library, behaviour, server,
     service.behaviour = behaviour
     found = await parts(http)
     assert (found["Server"], found["Key"]) == (server, key)
+
+
+async def test_a_reading_tool_shows_its_answer_as_data_and_no_other_can_be_called(library):
+    _service, http, _app, _monkeypatch = library
+    seen = (await http.post(BOOKS + "/look", json={"action": "books.find", "arguments": {"query": "Notes on Fog", "limit": 3}})).json()
+    assert seen["status"] == "executed" and seen["answer"]["documents"][0]["title"] == "Notes on Fog"
+    assert (await http.post(BOOKS + "/look", json={"action": "books.find", "arguments": {"nope": "x"}})).json()["answer"] is None
+    for tool_id, action in (("book_library", "web.search"), ("things", "things.add"), ("nope", "books.find"), ("reminders", "reminder.create")):
+        assert (await http.post(f"/v1/tools/{tool_id}/look", json={"action": action, "arguments": {}})).status_code == 404

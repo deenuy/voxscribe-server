@@ -97,6 +97,31 @@ _LIBRARY = tuple((re.compile(p, re.IGNORECASE), tool) for p, tool in (
 MAX_QUERY_CHARS = 200
 
 
+# A question about one named book. "Hamlet" alone could be a play, a film or a cat, so the word book, author or "wrote the book" is needed.
+_WORK = r"[\"'“”‘’]?(?P<topic>.+?)[\"'“”‘’]?"
+_TITLED = tuple(re.compile(p, re.IGNORECASE) for p in (
+    rf"^(?:who(?:'s|\s+is|\s+are|\s+was|\s+were)\s+)?(?:the\s+)?(?:authors?|writers?)\s+(?:of|for)\s+(?:the\s+|my\s+)?(?:e-?book\s+|book\s+)?{_WORK}(?:\s+book)?$",
+    rf"^who\s+(?:wrote|has\s+written)\s+(?:the\s+|my\s+)?(?:e-?book|book)\s+{_WORK}$",
+    rf"^who\s+(?:wrote|has\s+written)\s+(?:the\s+|my\s+)?{_WORK}\s+book$",
+    rf"^(?:find|open|show(?:\s+me)?|look\s+up|do\s+(?:i|we)\s+have|have\s+i\s+got)\s+(?:the\s+|my\s+|a\s+)?(?:e-?book|book)\s+(?:called\s+|titled\s+|named\s+)?(?!{_ABOUT}\b){_WORK}$",
+    rf"^(?:find|open|show(?:\s+me)?|look\s+up|do\s+(?:i|we)\s+have|have\s+i\s+got)\s+(?:the\s+|my\s+)?(?!(?:me|us|a|an|some|any|another)\b){_WORK}\s+(?:e-?book|book)$",
+))
+_OPENING = re.compile(r"^\s*(?:(?:hey|hi|ok|okay)\s+vox\b[\s,]*)?(?:(?:please|can you|could you|would you|will you)[\s,]+)*(?:tell\s+me\s+)?", re.IGNORECASE)
+
+
+def titled(request: str) -> str | None:
+    """The book a request names ("who is the author of AI-Powered Search"), or None."""
+    said = _OPENING.sub("", " ".join(request.split()), count=1).strip(" .,?!")
+    for shape in _TITLED:
+        if m := shape.match(said):
+            return m["topic"].strip(" .,?!\"'")[:MAX_QUERY_CHARS].strip() or None
+    return None
+
+
+def web_search(request: str) -> Call:
+    return Call(builtin.WEB_SEARCH, {"query": " ".join(request_topic(request).split())[:500]})
+
+
 def _library(request: str) -> Plan | None:
     said = " ".join(request.split())
     for shape, tool in _LIBRARY:
@@ -104,6 +129,8 @@ def _library(request: str) -> Plan | None:
             topic = m.group("topic").strip(" .,?!\"'")[:MAX_QUERY_CHARS].strip()
             if topic:
                 return Plan(LIBRARY, "bookhound", (Call(tool, {"query": topic, "limit": 5}),))
+    if title := titled(request):
+        return Plan(LIBRARY, "bookhound", (Call(builtin.BOOKS_FIND, {"query": title, "limit": 5}),))
     return None
 
 
