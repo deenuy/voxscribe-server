@@ -244,6 +244,32 @@ async def test_the_person_is_named_only_once_known_and_a_new_connection_follows_
         await link.close()
 
 
+async def test_the_event_stream_goes_on_where_it_stopped(monkeypatch):
+    monkeypatch.setattr(link_mod, "CHECK_AGAIN_S", 0.02)
+    async with FakeEngine() as engine:
+        engine.happened = [{"event": "a", "data": {"n": 1}},
+                           {"event": "b", "data": "not an object"},
+                           {"event": "c", "data": {"n": 3}, "drop": True},
+                           {"event": "d", "data": {"n": 4}}]
+        link = EngineLink(engine.address)
+        events = link.events()
+        got = [await asyncio.wait_for(anext(events), 5) for _ in range(3)]
+        await events.aclose()
+        await link.close()
+    assert got == [("a", {"n": 1}), ("c", {"n": 3}), ("d", {"n": 4})]
+    assert engine.resumed == [None, "3"]
+
+
+async def test_a_due_line_is_given_once():
+    async with FakeEngine() as engine:
+        engine.due = {"r1": "Time's up."}
+        link = EngineLink(engine.address)
+        assert await link.due_line("r1") == "Time's up."
+        assert await link.due_line("r1") is None
+        await link.close()
+        assert await link.due_line("r1") is None               # closed: no line, no failure
+
+
 async def test_nothing_private_is_logged(caplog):
     caplog.set_level(logging.DEBUG, logger="app.local")
     async with FakeEngine(says("A private answer."), [sentence(0, "Half"), "drop"]) as engine:

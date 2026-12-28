@@ -170,6 +170,24 @@ async def test_a_conversation_reaches_the_app():
         assert any(m["event"] == "wake.transcript" for m in app.sent)
 
 
+async def test_a_timer_that_comes_due_is_said_here_while_it_listens():
+    async with FakeEngine() as engine:
+        talker = Talker()
+        async with App(engine, talker=talker) as app:
+            engine.due = {"r1": "Your timer is done.", "r2": "Time to stretch."}
+            engine.happened = [{"event": "reminder.line",
+                                "data": {"reminderId": "r1", "sessionId": "s"}}]
+            await asyncio.sleep(0.3)
+            assert talker.synthesized == [] and "r1" in engine.due   # off: it stays the engine's
+            await app.client.command("arm", {})
+            engine.happened.append({"event": "reminder.due", "data": {"id": "r2"}})
+            engine.happened.append({"event": "reminder.line",
+                                    "data": {"reminderId": "r2", "sessionId": "s"}})
+            assert await _until(lambda: talker.synthesized)
+            assert talker.synthesized == ["Time to stretch."] and engine.due == {
+                "r1": "Your timer is done."}
+
+
 async def test_mute_and_end():
     async with FakeEngine(["hang"]) as engine, App(engine, heard=["hello there"]) as app:
         assert await app.client.command("mute", {"muted": True}) == {"muted": False, "state": "off"}

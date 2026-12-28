@@ -12,6 +12,8 @@ What differs from the host on the engine's own machine, and why:
   - The acknowledgement cue waits a moment and is left out when the person is already talking.
     Capture is muted while a cue sounds, about a second. Played the instant the phrase is
     recognised, in the middle of "hey vox, how are you", it covered the rest of the question.
+  - A reminder or timer that comes due is said here when the room allows it. The engine gives its
+    line once, so it is asked for only at that moment.
   - The host starts off and opens the microphone when it is armed or a conversation is started by
     hand, and closes it afterwards. Armed is said once the microphone is open, never before.
 """
@@ -30,6 +32,8 @@ from app.local.voice.host import (
     CHIME_ERR,
     RMS_FLOOR,
     DeviceUnavailable,
+    Initiated,
+    InitiatedResult,
     SessionBinding,
     SessionInProgressError,
     SessionScope,
@@ -164,6 +168,23 @@ class ClientHost(VoiceHost):
                                    asr_final_ms=asr_final_ms, audio_q=audio_q)
         self._publish("wake.reply", turn | {"phase": "done", "text": result.text,
                                             "interrupted": result.interruption is not None})
+
+    # ------------------------------------------------------------------ what came due
+
+    async def say_due(self, reminder_id: str) -> bool:
+        """Say the engine's line for an item that is due, if and when it may be said here. False
+        when it was not: then it is still the engine's, which gives it with the first reply of the
+        next conversation. Nothing is said with the assistant turned off, or with no speaker."""
+        if self.state not in (WakeState.ARMED, WakeState.LISTENING):
+            return False
+        result = await self.speak_initiated(Initiated(reminder_id, None, ""))
+        return result.spoken
+
+    async def _say_initiated(self, p: VoicePorts, u: Initiated, **kw):
+        line = await p.delegate.due_line(u.item_id)
+        if line is None:
+            return InitiatedResult(False, False, "nothing_to_say"), None
+        return await super()._say_initiated(p, replace(u, line=line), **kw)
 
     async def _warm_lines(self, p: VoicePorts) -> None:
         """This client has no lines of its own to prepare."""

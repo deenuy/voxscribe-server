@@ -5,7 +5,7 @@ runs the engine's own voice host (app/local/voice/host.py) with ports that need 
 microphone, the wake phrase, the recognizer, turn-taking, interruption and the Caramel voice are
 here; every reply comes from the engine (VOX-WAK-013, VOX-RPL-013, IDS-DSK-012).
 
-  link.py     the engine's address, its token, whether it answers, and one turn's reply stream
+  link.py     the engine's address, its token, whether it answers, a turn's reply, its events
   ports.py    the host's ports for a client: replies, gate, session ledger, one voice
   host.py     the host with the engine's word final: what it says, and when a session ends
   client.py   the client's state, the app's commands, start and stop

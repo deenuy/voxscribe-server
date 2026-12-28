@@ -168,6 +168,18 @@ async def test_an_interruption_stops_the_voice_and_the_engine():
     assert engine.asked[1]["sessionId"] == "engine-session"      # still the same conversation
 
 
+async def test_stop_said_over_the_voice_is_not_sent():
+    """The engine may have sent the whole reply already: to it, "stop" would end the conversation."""
+    long = "This is a long first sentence that keeps going for quite some time indeed."
+    async with FakeEngine(says(long, long), says("Yes.", end=True)) as engine:
+        host, ports, capture, _ = client_host(
+            engine, ["tell me a story", "stop", "are you there"], config=VoiceConfig(),
+            make=lambda **kw: sim_ports([Burst(1500, 600, 0.2)], **kw))
+        await converse(host, capture)
+    assert ports.audio_out.stops
+    assert [a["text"] for a in engine.asked] == ["tell me a story", "are you there"]
+
+
 async def test_louder_is_done_here_and_said_with_a_sound():
     up = [done(route="control.volume_up")]
     async with FakeEngine(up, [done(route="control.slower")], says("Yes.", end=True)) as engine:

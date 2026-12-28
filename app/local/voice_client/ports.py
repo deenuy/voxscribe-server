@@ -121,8 +121,13 @@ class EngineDelegate:
         finally:
             await events.aclose()
 
+    async def due_line(self, reminder_id: str) -> str | None:
+        """The engine's line for a reminder or timer that is due, to be said whole and now."""
+        line = await self._link.due_line(reminder_id)
+        return self._allow(line) if line else None
+
     def _allow(self, sentence: str) -> str:
-        self._sayable.update(split_into_clauses(sentence))
+        self._sayable.update((sentence, *split_into_clauses(sentence)))
         return sentence
 
     def may_say(self, clause: str) -> bool:

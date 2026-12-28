@@ -14,6 +14,9 @@ A turn is never stored to be sent later. Within the turn two things are tried ag
 connection, for a few seconds, because a laptop that has just woken has no network yet; and, once,
 a request whose connection broke before any of the reply came. The turn's id makes that safe: the
 engine answers a turn it has finished as it did, and does not run it twice.
+
+`events()` is the engine's event stream, for the one thing the engine starts by itself: a reminder
+or timer set from here that has come due (`due_line()`, VOX-TLS-008).
 """
 from __future__ import annotations
 
@@ -24,7 +27,7 @@ import logging
 import time
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass, field
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import httpx
 
@@ -37,6 +40,8 @@ CHECK_PATH = "/v1/wake/profile"         # small, and it checks the token
 TURN_PATH = "/v1/voice/turns"
 SESSION_HEADER = "X-Voice-Session"      # the conversation's id, before the first sentence
 PROFILE_PATH = "/v1/assistant/profile"
+EVENTS_PATH = "/v1/events"
+DUE_LINE_PATH = "/v1/reminders/{id}/line"
 
 CONNECT_TIMEOUT_S = 3.0
 CHECK_TIMEOUT_S = 3.0
@@ -47,6 +52,7 @@ REPLY_LIMIT_S = 60.0            # the longest wait for the next sentence of a re
 CHECK_EVERY_S = 15.0
 CHECK_AGAIN_S = 5.0             # while the engine does not answer
 KEEPALIVE_S = 20.0
+EVENTS_SILENCE_S = 45.0         # the event stream sends a comment every 15 s; past this it is dead
 
 # Whether the engine answers.
 UNKNOWN = "unknown"
@@ -222,6 +228,45 @@ class EngineLink:
             return None
         return found if isinstance(found, dict) else None
 
+    async def due_line(self, reminder_id: str) -> str | None:
+        """The line of a reminder or timer that has come due, decided by the engine's gate. The
+        engine gives it once: ask when it can be said. None when there is nothing to say."""
+        try:
+            res = await apart(self._http.post(DUE_LINE_PATH.format(id=quote(reminder_id, safe="")),
+                                              headers=self._headers()))
+            if not self._answered(res.status_code):
+                return None
+            said = [e.text for e in _whole_answer(_json(res.text)) if isinstance(e, Sentence)]
+        except (httpx.HTTPError, RuntimeError) as exc:
+            log.warning("engine: a due line was not given: %s", type(exc).__name__)
+            return None
+        return " ".join(said) or None
+
+    async def events(self) -> AsyncIterator[tuple[str, dict]]:
+        """The engine's events, for ever: a stream that ends is opened again where it stopped."""
+        last = None
+        while True:
+            headers = self._headers() | {"Accept": "text/event-stream"}
+            if last:
+                headers["Last-Event-ID"] = last
+            try:
+                res = await apart(self._http.send(self._http.build_request(
+                    "GET", EVENTS_PATH, headers=headers,
+                    timeout=httpx.Timeout(CHECK_TIMEOUT_S, read=EVENTS_SILENCE_S)), stream=True))
+                try:
+                    if self._answered(res.status_code):
+                        async for ref, kind, data in _frames(res, apart):
+                            last = ref or last
+                            try:
+                                yield kind, _json(data)
+                            except EngineUnavailable:
+                                pass            # not an object: not an event this client uses
+                finally:
+                    await res.aclose()
+            except (httpx.HTTPError, httpx.StreamError, RuntimeError):
+                pass                            # said by check(), below and in watch()
+            await asyncio.sleep(CHECK_AGAIN_S)
+
     async def reconnect(self) -> None:
         """Drop every open connection (the machine slept: they are dead but do not look it)."""
         old, self._http = self._http, self._client()
@@ -314,33 +359,40 @@ class EngineLink:
 
     async def _stream(self, res: httpx.Response) -> AsyncIterator[Sentence | Done]:
         last = -1
-        async for kind, data in self._events(res):
+        async for _ref, kind, raw in _frames(res, self._waited):
+            if kind not in ("sentence", "done"):
+                continue
+            data = _json(raw)
             if kind == "sentence":
                 index = data.get("index")
                 if not isinstance(index, int) or index <= last:
                     raise EngineUnavailable("out_of_order")
                 last = index
                 yield _sentence(data)
-            elif kind == "done":
+            else:
                 yield _done(data)
                 return
         raise EngineUnavailable("ended_early")
 
-    async def _events(self, res: httpx.Response) -> AsyncIterator[tuple[str, dict]]:
-        lines = res.aiter_lines()
-        kind, data = "message", []
-        while True:
-            line = await self._waited(anext(lines, None))
-            if line is None:
-                return
-            if not line:
-                if data:
-                    yield kind, _json("\n".join(data))
-                kind, data = "message", []
-            elif line.startswith("event:"):
-                kind = line[6:].strip()
-            elif line.startswith("data:"):
-                data.append(line[5:].removeprefix(" "))
+
+async def _frames(res: httpx.Response, read) -> AsyncIterator[tuple[str, str, str]]:
+    """(id, event, data) of each server-sent event; `read` awaits one line."""
+    lines = res.aiter_lines()
+    ref, kind, data = "", "message", []
+    while True:
+        line = await read(anext(lines, None))
+        if line is None:
+            return
+        if not line:
+            if data:
+                yield ref, kind, "\n".join(data)
+            ref, kind, data = "", "message", []
+        elif line.startswith("event:"):
+            kind = line[6:].strip()
+        elif line.startswith("data:"):
+            data.append(line[5:].removeprefix(" "))
+        elif line.startswith("id:"):
+            ref = line[3:].strip()
 
 
 def _json(text: str) -> dict:

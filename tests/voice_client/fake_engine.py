@@ -42,6 +42,9 @@ class FakeEngine:
         self.answering = True               # False: takes connections and says nothing
         self.assistant: dict = {}
         self.names_session = False          # sends X-Voice-Session before the first sentence
+        self.happened: list[dict] = []      # what /v1/events sends each connection after Last-Event-ID
+        self.resumed: list[str | None] = []     # Last-Event-ID of each connection to it
+        self.due: dict[str, str] = {}       # reminder id -> its line, given once
         self._server: asyncio.Server | None = None
         self._open: set[asyncio.StreamWriter] = set()
         self.port = 0
@@ -88,6 +91,14 @@ class FakeEngine:
                     self.identities.append(headers.get("x-identity-token"))
                     if not await self._turn(reader, writer):
                         return
+                elif path == "/v1/events":
+                    await self._events(writer, headers.get("last-event-id"))
+                    return
+                elif path.startswith("/v1/reminders/"):
+                    line = self.due.pop(path.split("/")[3], None)
+                    self._reply(writer, 200 if line else 409, {
+                        "sentences": [{"text": line, "decision": "pass", "category": "ok"}],
+                        "policyVersion": "v"} if line else {"error": "conflict"})
                 elif path == "/v1/assistant/profile":
                     self._reply(writer, 200, {"assistant": self.assistant})
                 else:
@@ -105,6 +116,22 @@ class FakeEngine:
         data = json.dumps(body).encode()
         writer.write(f"HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n"
                      f"Content-Length: {len(data)}\r\n\r\n".encode() + data)
+
+    async def _events(self, writer, last: str | None) -> None:
+        """An event {"drop": True} ends the connection after it."""
+        self.resumed.append(last)
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n: ping\n\n")
+        n = int(last or 0)
+        while True:
+            while n < len(self.happened):
+                event = self.happened[n]
+                n += 1
+                writer.write(f"id: {n}\nevent: {event['event']}\n"
+                             f"data: {json.dumps(event['data'])}\n\n".encode())
+                await writer.drain()
+                if event.get("drop"):
+                    return
+            await asyncio.sleep(0.01)
 
     async def _turn(self, reader, writer) -> bool:
         if self.status != 200:

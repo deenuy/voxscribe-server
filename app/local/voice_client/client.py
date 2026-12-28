@@ -76,6 +76,7 @@ class VoiceClient:
         self.host: ClientHost | None = None
         self._watchdog = None
         self._tasks: list[asyncio.Task] = []
+        self._due: set[asyncio.Task] = set()        # due lines waiting to be said
         self._wanted: bool | None = None    # armed or off, as last asked; None: never asked
         self._loading = STARTING            # STARTING, a fatal status, or "" once loaded
         self._wake = {"state": "off"}       # the host's last word about the microphone
@@ -157,6 +158,7 @@ class VoiceClient:
         if self._make_watchdog is not None:
             self._watchdog = self._make_watchdog(ports, self.host.on_capture_health)
             self._watchdog.start()
+        self._tasks.append(asyncio.create_task(self._follow_engine(), name="engine-events"))
         self._loading = ""
         self._wake = {k: getattr(v, "value", v) for k, v in self.host.snapshot().items()}
         self._wake["model"] = ports.wake.model_name
@@ -172,8 +174,24 @@ class VoiceClient:
                 self._scope.take(found)
             await asyncio.sleep(PROFILE_EVERY_S)
 
+    async def _follow_engine(self) -> None:
+        async for kind, data in self._link.events():
+            ref = data.get("reminderId") if kind == "reminder.line" else None
+            if isinstance(ref, str) and ref:
+                task = asyncio.create_task(self._say_due(ref), name="due-line")
+                self._due.add(task)
+                task.add_done_callback(self._due.discard)
+
+    async def _say_due(self, reminder_id: str) -> None:
+        try:
+            said = await self.host.say_due(reminder_id)
+        except Exception:
+            log.exception("client: a due line failed")
+        else:
+            log.info("client: a reminder or timer is due, said=%s", said)
+
     async def stop(self) -> None:
-        for task in self._tasks:
+        for task in (*self._tasks, *self._due):
             await end_task(task)
         if self.host is not None:
             await self.host.end_session(wait_s=0.5)
