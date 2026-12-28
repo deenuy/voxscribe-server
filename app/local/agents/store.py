@@ -329,6 +329,12 @@ class AgentStore:
                 " AND side_effect IN ('write', 'irreversible')", (run_id,))).fetchall()
         return [row[0] for row in rows]
 
+    async def used_tool(self, run_id: str, prefix: str) -> bool:
+        """Whether this run called a tool whose name starts so."""
+        async with self._pool.connection() as conn:
+            return bool(await _rows(conn, "SELECT 1 FROM tool_calls WHERE task_id = %s AND starts_with(tool, %s)"
+                                          " LIMIT 1", (run_id, prefix)))
+
     # ── proposals ────────────────────────────────────────────────────────────
 
     async def propose(self, run_id: str, agent: str, spec: ToolSpec, args: Mapping[str, Any], *,
