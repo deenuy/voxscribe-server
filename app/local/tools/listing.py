@@ -4,7 +4,7 @@ Everything is derived: the name, summary, group and what it sends from builtin.T
 registry's records, the server from the connector catalog, and the state from the same checks a
 call goes through. Adding a tool to those two places is what adds it here.
 
-  ready          it can be used now
+  ready          it can be used now, or a part of it: then there is a reason for the rest
   off            the person's privacy setting keeps it off; they can change that
   needs_setup    it needs a secret or a permission that has not been given, or the secret given is
                  not accepted
@@ -19,7 +19,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from app.local.connectors import executor
-from app.local.connectors.added import AddedConnectors
+from app.local.connectors.added import TOOL_CHANGED, TOOL_MISSING, AddedConnectors
 from app.local.connectors.services import KEY_LOST, NO_SECRET, REFUSED
 from app.local.connectors.supervisor import DEGRADED, NOT_STARTED, OK
 from app.local.devices import link
@@ -57,6 +57,8 @@ async def tools(app) -> list[dict[str, Any]]:
             state = OFF if why == REASON_PRIVACY else NOT_AVAILABLE
         elif not builtin:
             state, why = _served(connectors[server.name])
+            if why in (TOOL_CHANGED, TOOL_MISSING) and len((await executor.held_back(app, server))[0]) < len(server.tools):
+                state = READY                   # the others work: the reason says that a part waits
         elif key == "apple":
             state, why = await _apple(app)
         elif key == "things":

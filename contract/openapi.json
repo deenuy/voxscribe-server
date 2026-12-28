@@ -392,7 +392,27 @@
         "title": "AgentTool",
         "type": "object"
       },
-      "Approval": {
+      "Approval-Input": {
+        "properties": {
+          "digest": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Digest",
+            "type": "string"
+          },
+          "tool": {
+            "maxLength": 64,
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "digest"
+        ],
+        "title": "Approval",
+        "type": "object"
+      },
+      "Approval-Output": {
         "properties": {
           "agent": {
             "title": "Agent",
@@ -491,7 +511,7 @@
         "properties": {
           "approvals": {
             "items": {
-              "$ref": "#/components/schemas/Approval"
+              "$ref": "#/components/schemas/Approval-Output"
             },
             "title": "Approvals",
             "type": "array"
@@ -5972,6 +5992,113 @@
         "title": "ToolAction",
         "type": "object"
       },
+      "ToolChange": {
+        "description": "A tool that its server changed since it was approved. It is not called until the person approves this version.",
+        "properties": {
+          "beforeKept": {
+            "title": "Beforekept",
+            "type": "boolean"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ToolChangeLine"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "digest": {
+            "title": "Digest",
+            "type": "string"
+          },
+          "onlyReads": {
+            "title": "Onlyreads",
+            "type": "boolean"
+          },
+          "remote": {
+            "title": "Remote",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "title",
+          "remote",
+          "digest",
+          "onlyReads",
+          "beforeKept",
+          "changes"
+        ],
+        "title": "ToolChange",
+        "type": "object"
+      },
+      "ToolChangeLine": {
+        "properties": {
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Now"
+          },
+          "where": {
+            "title": "Where",
+            "type": "string"
+          }
+        },
+        "required": [
+          "where",
+          "before",
+          "now"
+        ],
+        "title": "ToolChangeLine",
+        "type": "object"
+      },
+      "ToolChanges": {
+        "properties": {
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ToolChange"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tools"
+        ],
+        "title": "ToolChanges",
+        "type": "object"
+      },
       "ToolCheck": {
         "properties": {
           "durationMs": {
@@ -6594,7 +6721,9 @@
               "yes",
               "saved",
               "needed",
-              "refused"
+              "refused",
+              "approved",
+              "changed"
             ],
             "title": "State",
             "type": "string"
@@ -6703,6 +6832,10 @@
             ],
             "title": "Note"
           },
+          "review": {
+            "title": "Review",
+            "type": "boolean"
+          },
           "text": {
             "title": "Text",
             "type": "string"
@@ -6719,7 +6852,8 @@
           "command",
           "note",
           "action",
-          "done"
+          "done",
+          "review"
         ],
         "title": "ToolSetup",
         "type": "object"
@@ -8392,7 +8526,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Approval"
+                  "$ref": "#/components/schemas/Approval-Output"
                 }
               }
             },
@@ -8434,7 +8568,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Approval"
+                  "$ref": "#/components/schemas/Approval-Output"
                 }
               }
             },
@@ -14119,6 +14253,99 @@
           }
         },
         "summary": "One Tool",
+        "tags": [
+          "tools"
+        ]
+      }
+    },
+    "/v1/tools/{tool_id}/changes": {
+      "get": {
+        "operationId": "tool_changes_v1_tools__tool_id__changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolChanges"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tool Changes",
+        "tags": [
+          "tools"
+        ]
+      },
+      "post": {
+        "description": "The person's approval of one version of one tool. What is left to approve comes back.",
+        "operationId": "approve_change_v1_tools__tool_id__changes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Approval-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolChanges"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Change",
         "tags": [
           "tools"
         ]

@@ -108,9 +108,11 @@ def definition_digest(tool: Mapping[str, Any]) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def problem(tool: ConnectorTool, listed: Mapping[str, Mapping[str, Any]]) -> str | None:
-    """Why `tool` may not be used with the server that listed `listed` (by name); None when it may."""
+def problem(tool: ConnectorTool, listed: Mapping[str, Mapping[str, Any]], approved: Mapping[str, frozenset[str]] | None = None) -> str | None:
+    """Why `tool` may not be used with the server that listed `listed` (by name); None when it may.
+    `approved`: the versions the person approved themselves, beside the one of this release (approval.py)."""
     found = listed.get(tool.remote)
     if found is None:
         return TOOL_MISSING
-    return None if definition_digest(found) == tool.digest else TOOL_CHANGED
+    digest = definition_digest(found)
+    return None if digest == tool.digest or digest in (approved or {}).get(tool.remote, ()) else TOOL_CHANGED

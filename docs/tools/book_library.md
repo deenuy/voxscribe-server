@@ -102,7 +102,9 @@ uv run --extra dev pytest tests/connectors/test_library.py -q -k "encrypted_stor
 - `not_read_yet`: the book is known, and its text has not been read in full.
 - `too_many_pages`, `bad_range`: the pages asked for.
 - `bad_answer`: the answer had another shape than the one in `library.py`.
-- `tool_changed`: Bookhound changed a definition. Read what changed before you approve its new digest.
+- `tool_changed`: Bookhound changed a definition. Only that tool is held back. The owner looks at the change on the tool's
+  page, under Setup, and approves that version. The engine keeps the words of approved versions, so that the next change can be
+  shown beside them (`app/local/connectors/approval.py`).
 
 ## Change or remove it
 
