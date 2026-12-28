@@ -49,6 +49,8 @@ COMMITMENT_NOTE = "commitment.note"
 COMMITMENT_LIST = "commitment.list"
 COMMITMENT_CLOSE = "commitment.close"
 BRIEF_READ = "brief.read"
+ADDED_CALL = "added.call"            # a tool of an MCP server the person added (connectors/added.py)
+MAX_ADDED_TEXT = 20_000
 APPLE_EVENTS = "apple.calendar_events"
 APPLE_REMINDERS = "apple.reminders"
 APPLE_CREATE_EVENT = "apple.create_calendar_event"
@@ -72,7 +74,7 @@ class Tool(NamedTuple):
     sends: str | None = None    # what leaves the machine and to whom; None: nothing does
 
 
-GROUPS = ("everyday", "knowledge", "calendar", "mail", "places", "web", "developer")
+GROUPS = ("everyday", "knowledge", "calendar", "mail", "places", "web", "developer", "added")
 
 # What GET /v1/tools lists, by the first part of a record's name. A record whose first part is not
 # here stops the engine at start-up. Each tool has a page in docs/tools/, named after its id, and the
@@ -91,6 +93,9 @@ TOOLS: dict[str, Tool] = {
     "commitment": Tool("commitments", "Commitments", "Keeps what you promised and what you are waiting for.",
                        "everyday"),
     "brief": Tool("morning_brief", "Morning brief", "Says what matters today, and reviews the week.", "everyday"),
+    # One entry stands for all of them here; the list shows each that was added (listing.py).
+    "added": Tool("added_connectors", "Added connectors", "Tools of MCP servers you added yourself.", "added",
+                  sends="What you ask of it, to the server you added"),
     "apple": Tool("apple-calendar-and-reminders", "Apple Calendar and Reminders",
                   "Reads your calendar and Apple Reminders, and adds to them when you say yes.", "calendar"),
 }
@@ -702,6 +707,30 @@ FIRST_PARTY: tuple[dict, ...] = (
         "audit": {"store": ["period"], "hash": ["place"]},
         "untrusted_result": True,
         "private_result": False,
+        "sends_composed_text": True,
+    },
+    {
+        "name": ADDED_CALL,
+        "summary": "Use one tool of an MCP server that the person added.",
+        "args": _args({"connector": _ROW_ID, "tool": {"type": "string", "maxLength": 128},
+                       "arguments": {"type": "string", "maxLength": 20_000}}, "connector", "tool", "arguments"),
+        "result": _args({"text": {"type": "string", "maxLength": MAX_ADDED_TEXT}, "result_count": _COUNT}, "text", "result_count"),
+        "side_effect": "read",
+        "confirm": "none",
+        "modes": ["personal"],
+        "network": "remote",
+        "lane": "delegate",
+        "timeout_ms": 30_000,
+        "templates": {
+            "success": "Here's what it said.",
+            "failure": "That connector didn't work just now.",
+            "timeout": "That connector took too long.",
+            "refused": "I can't use that connector here.",
+            "invalid": "I couldn't ask that connector.",
+        },
+        "audit": {"store": ["connector", "tool"], "hash": ["arguments"]},
+        "untrusted_result": True,
+        "private_result": True,
         "sends_composed_text": True,
     },
     _books(BOOKS_FIND, "Find books, papers and articles in the person's library by title, author or subject.",

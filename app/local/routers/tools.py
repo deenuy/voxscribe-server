@@ -33,7 +33,7 @@ class ToolItem(BaseModel):
     id: str
     name: str
     summary: str
-    group: Literal["everyday", "knowledge", "calendar", "mail", "places", "web", "developer"]
+    group: Literal["everyday", "knowledge", "calendar", "mail", "places", "web", "developer", "added"]
     kind: Literal["builtin", "mcp"]
     network: Literal["none", "local", "remote"]
     sends: str | None        # in plain words, what leaves the machine and to whom; null when nothing does

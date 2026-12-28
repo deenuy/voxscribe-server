@@ -319,7 +319,7 @@ class TurnRouter:
         route = reply_chain.route_turn(self._settings, text)
         is_clock = route is not None and route[0] == "clock"
         asked = intent.request if kind is IntentKind.CHANGE else text
-        graph = self.tools.find(asked, ctx.session_id)
+        graph = await self.tools.find(asked, ctx.session_id)
         graph = None if is_clock else graph
         local = None if is_clock or graph is not None else local_tools.find(self._app, asked)
         open_task = lane.latest_open()

@@ -68,13 +68,13 @@ async def test_a_question_waits_for_one_answer_only_and_only_in_its_conversation
     monkeypatch.setattr("app.local.tool_graphs.desk.find", lambda _a, text: Found(one, {}) if text == "go" else None)
     desk = ToolDesk(None)
     ctx = CallContext("s", "t")
-    assert await desk.answer(desk.find("go", "s"), "go", ctx) == ["Which?"]
-    assert desk.find("that one", "other") is None
-    assert await desk.answer(desk.find("that one", "s"), "that one", ctx) == ["done that one"]
-    assert desk.find("that one", "s") is None
-    await desk.answer(desk.find("go", "s"), "go", ctx)
+    assert await desk.answer(await desk.find("go", "s"), "go", ctx) == ["Which?"]
+    assert await desk.find("that one", "other") is None
+    assert await desk.answer(await desk.find("that one", "s"), "that one", ctx) == ["done that one"]
+    assert await desk.find("that one", "s") is None
+    await desk.answer(await desk.find("go", "s"), "go", ctx)
     desk.session_closed("s")
-    assert desk.find("that one", "s") is None
+    assert await desk.find("that one", "s") is None
 
 
 def test_each_tool_has_a_function_for_every_step_and_no_edge_to_nowhere():

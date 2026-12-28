@@ -16,9 +16,9 @@ before each connection, and the connection goes to the address that was checked.
 authorization header and nowhere else. A redirect is not followed, no origin header is sent, no proxy is
 used, and an answer past the size limit ends the visit.
 
-A hosted server is reached over https at an address written in the engine's code, never one a person, a
-model or a page gave. The same rules hold: no redirect, no proxy, a bound on the answer. It has no
-credential, and nothing in the request names the person or this device.
+A hosted server is reached over https, at an address written in the engine's code or one that the person
+added and added.py has checked, never one a model or a page gave. The same rules hold: no redirect, no
+proxy, a bound on the answer. Nothing in the request names the person or this device.
 
 No sampling, elicitation or roots callback is given, so the SDK declares none of them and refuses a
 request for one. The server's error output is thrown away and the SDK's own loggers are silenced, since
@@ -261,7 +261,7 @@ async def open_session(command: Sequence[str], *, env: Mapping[str, str], cwd: s
 
 
 @asynccontextmanager
-async def open_service(address: str, credential: str, *,
+async def open_service(address: str, credential: str | None, *,
                        max_bytes: int = MAX_MESSAGE_BYTES) -> AsyncIterator[Session]:
     """Shake hands with a service that is already running. `process.problem` on the session, or on the
     raised error, says why the visit ended."""
@@ -281,10 +281,10 @@ async def open_service(address: str, credential: str, *,
 
 
 @asynccontextmanager
-async def open_hosted(address: str, *, max_bytes: int = MAX_MESSAGE_BYTES) -> AsyncIterator[Session]:
-    """Shake hands with a server on the internet that needs no credential. As open_service()."""
+async def open_hosted(address: str, credential: str | None = None, *, max_bytes: int = MAX_MESSAGE_BYTES) -> AsyncIterator[Session]:
+    """Shake hands with a server on the internet, with a credential when it needs one. As open_service()."""
     parts = urlsplit(address)
-    link = ServiceLink(None, parts.netloc, max_bytes)
+    link = ServiceLink(credential, parts.netloc, max_bytes)
     try:
         if parts.scheme != "https" or not parts.hostname or parts.username is not None or parts.query:
             link.problem = "wrong_address"
