@@ -128,6 +128,14 @@ class WakeReply(_Payload):
     userText: str
     text: str
     interrupted: bool | None = None
+    look: dict | None = None            # from a voice client only: what the answer looks like and who gives it (the `look` of a turn)
+
+
+class WakeLevel(_Payload):
+    """How loud each of the two is in a voice conversation, from 0 to 1. A voice client tells its own app; the engine sends none."""
+
+    you: float
+    vox: float
 
 
 class WakeDelegate(_Payload):
@@ -263,6 +271,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "wake_state": WakeStatePayload,
     "wake.transcript": WakeTranscript,
     "wake.reply": WakeReply,
+    "wake.level": WakeLevel,
     "wake.delegate": WakeDelegate,
     "capture_health": CaptureHealthPayload,
     "reminder.due": ReminderDue,

@@ -73,7 +73,7 @@ async def test_a_reply_arrives_sentence_by_sentence():
     assert got == [Sentence("One.", "pass"), Sentence("Two.", "replace"),
                    Done("s1", True, "llm")]
     assert times[1] - times[0] >= gap * 0.8                 # the first did not wait for the second
-    assert engine.asked == [{"text": "hello there", "turnId": "t1", "sessionId": "s0"}]
+    assert engine.asked == [{"text": "hello there", "show": True, "turnId": "t1", "sessionId": "s0"}]
     assert engine.accepts == ["text/event-stream"] and link.state == REACHABLE
 
 

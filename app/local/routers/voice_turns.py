@@ -63,6 +63,7 @@ class VoiceTurnRequest(BaseModel):
     sessionId: Annotated[str, Field(max_length=64)] | None = None
     turnId: UUID | None = None
     screen: bool = False
+    show: bool = False              # the answer is heard and also seen: `look` comes before its first sentence
     answers: UUID | None = None
 
 
@@ -112,6 +113,8 @@ def _frame(event: str, data: dict) -> str:
 async def _frames(turn: RunningTurn, request: Request) -> AsyncIterator[str]:
     index = 0
     async for sentence in turn.follow(lambda: _client_gone(request)):
+        if index == 0 and turn.show:
+            yield _frame("look", {"route": turn.source, "ms": turn.first_ms, "cards": [c.model_dump(mode="json") for c in turn.to_see()]})
         yield _frame("sentence", {"index": index, **SpokenSentence.of(sentence).model_dump()})
         index += 1
     if turn.done is not None:
@@ -122,13 +125,14 @@ async def _frames(turn: RunningTurn, request: Request) -> AsyncIterator[str]:
 @router.post("/turns", response_model=VoiceTurnResponse, response_model_exclude_none=True,
              responses={200: {"content": {EVENT_STREAM: {"schema": {"type": "string"}}}}})
 async def voice_turn(request: Request, body: VoiceTurnRequest):
-    """The reply to one heard turn, as gate-approved sentences ready to speak in order."""
+    """The reply to one heard turn, as gate-approved sentences ready to speak in order. With `show`, the event stream begins
+    with `look`: who answers, how many milliseconds the first sentence took, and the answer's cards, if it has any."""
     heard = body.text.strip()
     if not heard:
         raise InvalidRequestError("the words heard are empty")
 
     turn = await client_sessions(request.app).start(
-        heard, screen=body.screen, answers=str(body.answers) if body.answers else None, session_id=body.sessionId, turn_id=str(body.turnId) if body.turnId else None,
+        heard, screen=body.screen, show=body.show, answers=str(body.answers) if body.answers else None, session_id=body.sessionId, turn_id=str(body.turnId) if body.turnId else None,
         tenant=getattr(request.state, "tenant", None),
         identity=getattr(request.state, "identity", None))
 

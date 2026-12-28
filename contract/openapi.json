@@ -7938,6 +7938,11 @@
             ],
             "title": "Sessionid"
           },
+          "show": {
+            "default": false,
+            "title": "Show",
+            "type": "boolean"
+          },
           "text": {
             "maxLength": 2000,
             "minLength": 1,
@@ -15526,7 +15531,7 @@
     },
     "/v1/voice/turns": {
       "post": {
-        "description": "The reply to one heard turn, as gate-approved sentences ready to speak in order.",
+        "description": "The reply to one heard turn, as gate-approved sentences ready to speak in order. With `show`, the event stream begins\nwith `look`: who answers, how many milliseconds the first sentence took, and the answer's cards, if it has any.",
         "operationId": "voice_turn_v1_voice_turns_post",
         "requestBody": {
           "content": {

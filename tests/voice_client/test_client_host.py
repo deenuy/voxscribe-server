@@ -396,3 +396,18 @@ async def test_no_words_reach_the_log(caplog):
         await converse(host, capture)
     text = "\n".join(caplog.handler.format(r) for r in caplog.records)
     assert "turn=1" in text and "private" not in text.lower()
+
+
+@pytest.mark.asyncio
+async def test_the_app_gets_what_the_answer_looks_like_with_the_first_words():
+    card = {"kind": "agenda", "timeZone": "America/Toronto", "items": [], "more": False}
+    look = {"route": "apple", "ms": 21, "cards": [card]}
+    seen = {"event": "look", "data": look}
+    async with FakeEngine([seen, *says("You have two events.", "At ten, Tea.")], says("Good night.")) as engine:
+        host, _ports, capture, events = client_host(engine, ["what is on tomorrow", "good night"])
+        await converse(host, capture)
+        replies = [d for k, d in events if k == "wake.reply"]
+    first = [d for d in replies if d["turn"] == 1]
+    assert "look" not in first[0] and first[0]["phase"] == "thinking"
+    assert all(d["look"] == look for d in first[1:]) and first[-1]["phase"] == "done"
+    assert all("look" not in d for d in replies if d["turn"] == 2)       # the next answer has none of its own

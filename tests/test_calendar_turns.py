@@ -2,6 +2,7 @@
 Real: the application, its sessions, router, tool runtime, gate and records. The helper and the reply model are made up."""
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta
 
 import pytest
@@ -62,3 +63,36 @@ async def test_nothing_is_told_between_the_offer_and_its_answer(calendar, monkey
     assert said(first).endswith("Shall I go through the rest?")
     rest = await say(http, "yes", first["sessionId"])
     assert said(rest).startswith("Here's the rest of your calendar.") and said(rest).endswith("one thing came due.")
+
+
+async def stream(http, text, session=None, **more):
+    """The events of a turn as the voice client reads them."""
+    body = {"text": text, "show": True, **({"sessionId": session} if session else {}), **more}
+    answer = await http.post("/v1/voice/turns", json=body, headers={"Accept": "text/event-stream"})
+    found = []
+    for part in filter(None, answer.text.split("\n\n")):
+        kind, data = part.split("\n", 1)
+        found.append((kind.removeprefix("event: "), json.loads(data.removeprefix("data: "))))
+    return found
+
+
+async def test_who_hears_the_answer_also_sees_it_before_the_first_word(calendar):
+    _app, http, _helper = calendar
+    first = await stream(http, ASK)
+    assert [k for k, _ in first] == ["look", "sentence", "sentence", "sentence", "done"]
+    (card,) = first[0][1]["cards"]
+    assert first[0][1]["route"] == "apple" and 0 <= first[0][1]["ms"] < 5000
+    assert card["kind"] == "agenda" and [i["title"] for i in card["items"]] == [f"Entry {i}" for i in range(6)]
+    rest = await stream(http, "yes", first[-1][1]["sessionId"])
+    assert rest[0][0] == "look" and [i["title"] for i in rest[0][1]["cards"][0]["items"]] == [f"Entry {i}" for i in range(1, 6)]
+    assert [k for k, _ in await stream(http, ASK, show=False)][0] == "sentence"         # a client that does not ask gets what it always got
+
+
+async def test_an_appointment_in_two_calendars_is_one(calendar):
+    _app, http, helper = calendar
+    twin = dict(helper.events[0]) | {"id": "twin", "calendar": "Family"}
+    other = dict(helper.events[1]) | {"id": "other", "end": helper.events[2]["end"]}
+    helper.events = [helper.events[0], twin, helper.events[1], other]
+    page = await say(http, ASK, screen=True)
+    assert page["sentences"][0]["text"] == "You have three events next week."
+    assert [i["title"] for i in page["cards"][0]["items"]] == ["Entry 0", "Entry 1", "Entry 1"]     # another end is another appointment

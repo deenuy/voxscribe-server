@@ -208,7 +208,7 @@ async def test_a_week_is_read_out_with_its_days_and_a_limit(helper):
     assert await s.say("what's on my calendar this week") == (
         "You have three events this week. All day today through Saturday the twenty-first, Trip. "
         "Tomorrow at nine in the morning, Stand-up. On Saturday the twenty-first at nine in the morning, Stand-up.")
-    helper.events, helper.truncated = [event("X", "2026-11-19T20:00:00Z", "2026-11-19T21:00:00Z")] * 14, True
+    helper.events, helper.truncated = [event("X", "2026-11-19T20:00:00Z", f"2026-11-19T21:{n:02}:00Z") for n in range(14)], True
     reply = await s.say("what's on my calendar today")
     assert reply == "You have at least fourteen events today. First, at three in the afternoon, X. Shall I go through the rest?"
     assert (await s.say("yes please")).endswith("At three in the afternoon, X. And four more.")
