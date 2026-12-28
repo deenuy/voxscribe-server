@@ -16,7 +16,8 @@ async def get_stats(request: Request) -> dict:
     Returns stats for:
     - tokensSaved: total tokens in usage table
     - weekly: list of stats for last 5 ISO weeks (oldest first)
-    - meetingsTranscribed: meetings with transcript
+    - meetingsTranscribed: recordings with transcript; conversations with the assistant are not among them
+    - conversations: finished conversations with the assistant
     - sourcesAdded: sources with status ready
     - assistsProvided: assist events + chat answers
     - cloudCalls: always 0
@@ -61,9 +62,11 @@ async def get_stats(request: Request) -> dict:
                 )
             )
 
-        # Count meetings with transcript
-        cursor = await conn.execute("SELECT COUNT(*) FROM meetings WHERE status = %s", ("done",))
-        meetings_transcribed = (await cursor.fetchone())[0]
+        # A conversation with the assistant is stored as a meeting too (origin 'wake'), and is not a recording.
+        cursor = await conn.execute(
+            "SELECT COUNT(*) FILTER (WHERE origin <> 'wake'), COUNT(*) FILTER (WHERE origin = 'wake')"
+            " FROM meetings WHERE status = %s", ("done",))
+        meetings_transcribed, conversations = await cursor.fetchone()
 
         # Count sources with status ready
         cursor = await conn.execute("SELECT COUNT(*) FROM sources WHERE status = %s", ("ready",))
@@ -80,6 +83,7 @@ async def get_stats(request: Request) -> dict:
         tokensSaved=total_tokens,
         weekly=weekly_stats,
         meetingsTranscribed=meetings_transcribed,
+        conversations=conversations,
         sourcesAdded=sources_added,
         assistsProvided=assists_provided,
         cloudCalls=0,
