@@ -203,3 +203,10 @@ def test_a_time_is_the_persons_own(monkeypatch):
     parsed = words.parse_add("add call Sam to Things tomorrow at five in the afternoon", now=now, tz=ZoneInfo("America/Toronto"))
     assert parsed.draft.title == "Call Sam" and parsed.draft.value.instant == now.replace(hour=22) + timedelta(days=1)
     assert builtin.THINGS_ADD == parsed.draft.tool
+
+
+def test_that_it_was_added_is_said_only_with_the_receipt_of_adding():
+    from app.local import gate
+    for line in ("It's added to Things.", "I've added milk to Things."):
+        assert gate.check_action_claim(line, [builtin.THINGS_ADD])[0] == "pass"
+        assert gate.check_action_claim(line, [])[0] == gate.check_action_claim(line, [builtin.APPLE_CREATE_REMINDER])[0] == "replace"

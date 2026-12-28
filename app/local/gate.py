@@ -31,12 +31,12 @@ from pathlib import Path
 log = logging.getLogger("app.local.gate")
 
 # Stamped on every record a floor rule decides. Bump it when a rule below changes.
-FLOOR_VERSION = "host-floor-v9"      # v2: G7 needs a receipt in this turn (PL43); v3: the
+FLOOR_VERSION = "host-floor-v10"     # v2: G7 needs a receipt in this turn (PL43); v3: the
                                      # timer and cancel claim forms, a truthful replacement (PL45);
                                      # v4: the Apple Reminders claim forms (PL88); v5: the
                                      # memory claim forms (PL86); v7: claims in a model's own words
                                      # (PL87); v8: the commitment claim forms (PL91);
-                                     # v9: "changed in memory" (PL86)
+                                     # v9: "changed in memory" (PL86); v10: the to-dos of Things (PL108)
 
 # ── Fixed reply phrases (immutable per VOICE-AUTOPILOT.md) ──────────────────
 
@@ -177,6 +177,7 @@ ACTION_CLAIM_KEYWORDS: tuple[str, ...] = (
     "added to your calendar",
     "added to your apple reminders",
     "added to your reminders",
+    "added to things",
     # The timer announcement and the cancel lines of the PL45 tools (app/local/tools/builtin.py).
     "timer, starting now",
     "timer starting now",
@@ -199,6 +200,7 @@ ACTION_TOOL_TYPES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("calendar", ("calendar", "event", "appointment", "meeting")),
     ("mail",     ("mail", "message", "newsletter", "inbox")),
     ("memory",   ("to memory", "from memory", "in memory")),
+    ("things",   ("to things", "in things", "to-do", "to do list")),
     ("commitment", ("noted as yours", "noted that you're waiting", "marked")),
 )
 
@@ -213,7 +215,7 @@ _ACTION_CLAIM_RE = re.compile(
 # or a meeting ("the meeting was moved to Tuesday") is none either.
 _DONE = (r"(?:set|scheduled|created|saved|added|booked|started|stopped|cancell?ed|deleted|removed|sent|archived"
          r"|trashed|moved|cleared|labell?ed|put)")
-_OWN = r"(?:reminders?|alarms?|timers?|appointments?|events?|meetings?|calendars?)"
+_OWN = r"(?:reminders?|alarms?|timers?|appointments?|events?|meetings?|calendars?|to-dos?|to[ -]do list)"
 _MAIL = r"(?:e-?mails?|mails?|messages?|newsletters?|inbox)"
 _CLAIM_SHAPES_RE = re.compile("|".join((
     # The lines of commitment.note and commitment.close, and closing one in a model's words.
@@ -222,6 +224,8 @@ _CLAIM_SHAPES_RE = re.compile("|".join((
     rf"(?<!\bshall )(?<!\bshould )(?<!\bcould )(?<!\bcan )(?<!\bmay )(?<!\bdid )(?<!\bif )(?<!\bwhen )(?<!\bonce )"
     rf"(?<!\bbefore )(?<!\buntil )\bi(?:'ve| have)?(?: just| already| now| also| gone ahead and| went ahead and)* {_DONE}\b"
     rf"[^.?!]*\b(?:{_OWN}|{_MAIL})\b",
+    # "I added milk to Things": the app, and not "I added a few things".
+    rf"(?<!\bshall )(?<!\bif )(?<!\bcan )(?<!\bcould )\bi(?:'ve| have)?(?: just| already| now| also)* {_DONE}\b[^.?!]*\b(?:to|in) things\s*(?:[.!,;]|$)",
     rf"\byour {_OWN} (?:is|are|has been|have been)(?: now| all| already)* {_DONE}\b",
     r"\b(?:reminder|alarm|timer|event|appointment|meeting) (?:created|added|scheduled|booked|saved|deleted|started)\b",
     r"\b(?:the|your) (?:timer|alarm) is (?:now )?running\b",
