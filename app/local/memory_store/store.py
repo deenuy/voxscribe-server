@@ -252,7 +252,7 @@ class MemoryStore:
                 return False
             rows = await (await conn.execute(
                 "UPDATE memory_items SET content = NULL, content_hash = NULL, embedding = NULL, subject = NULL,"
-                " predicate = NULL, source_ref = NULL, deleted_at = %s WHERE root_id = %s RETURNING id",
+                " predicate = NULL, source_ref = NULL, cites = '{}', deleted_at = %s WHERE root_id = %s RETURNING id",
                 (now, item.root_id))).fetchall()
             ids = [str(row[0]) for row in rows]
             await self._event(conn, r.OWNER, "delete", ids, now, source_kind=item.source_kind)

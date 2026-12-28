@@ -11,22 +11,26 @@
 --                  procedural, pinned_profile
 --   content        the remembered words; NULL once deleted
 --   content_hash   SHA-256 of the normalised content, to find a repeat; NULL once deleted
---   embedding      of the engine's embedding model, like source_chunks; NULL until PL86 fills it
+--   embedding      of the engine's embedding model, like source_chunks, with the model's name beside
+--                  it; NULL until it is made. An item without one is still found by its words
 --   trust          set from source_kind by the store, never by a caller
 --   written_by     the role that wrote it; NULL when the owner or the engine did
 --   root_id        the first item of its version chain (its own id for a first version)
 --   supersedes_id  the version this one replaced
 --   state          active; quarantined (waits for the owner); conflict (contradicts an active fact);
 --                  superseded
---   deleted_at     the owner deleted it: the row stays as a tombstone with no words, no subject, no
+--   confirmations  for a fact the engine drew from episodes: how often later episodes gave it again
+--   cites          the episodes a fact was drawn from; a cited episode does not expire
+--   consolidated_at  when an episode was last read for facts
+--   deleted_at     the owner deleted it, or it expired: the row stays as a tombstone with no words, no subject, no
 --                  source and no embedding, emptied in the same transaction
 -- memory_grants    lets one role read another's items. Only the coordinator grants; scope_filter
 --                  says which items. owner_approved is needed to share a routine
 -- memory_events    one row per read, write and control. Identifiers, a digest salted with the item's
 --                  id and the kind of source: never a remembered word
 --
--- content is not encrypted with a key of the tenant's yet, as ADR 0006 asks for backups. Nothing
--- writes an item outside tests until that is settled (PL86).
+-- content is stored as it is, like a transcript. ADR 0006 asks for a key per tenant, so that destroying
+-- the key also covers backups; that is not done here.
 
 CREATE TABLE IF NOT EXISTS memory_items (
     id             UUID PRIMARY KEY,
@@ -42,6 +46,7 @@ CREATE TABLE IF NOT EXISTS memory_items (
     content        TEXT,
     content_hash   TEXT,
     embedding      vector(768),
+    embedding_model  TEXT,
     trust          TEXT NOT NULL CHECK (trust IN
                        ('owner_asserted', 'user_stated', 'agent_inferred', 'external_untrusted')),
     source_kind    TEXT NOT NULL,
@@ -55,6 +60,9 @@ CREATE TABLE IF NOT EXISTS memory_items (
     valid_from     TIMESTAMPTZ NOT NULL,
     valid_to       TIMESTAMPTZ,
     confirmed_at   TIMESTAMPTZ,
+    confirmations  SMALLINT NOT NULL DEFAULT 0,
+    cites          UUID[] NOT NULL DEFAULT '{}',
+    consolidated_at  TIMESTAMPTZ,
     deleted_at     TIMESTAMPTZ,
     CHECK (deleted_at IS NOT NULL OR content IS NOT NULL),
     CHECK (scope NOT IN ('agent', 'shared') OR agent IS NOT NULL),
@@ -66,6 +74,10 @@ CREATE INDEX IF NOT EXISTS memory_items_root ON memory_items (root_id);
 CREATE INDEX IF NOT EXISTS memory_items_hash ON memory_items (content_hash);
 CREATE INDEX IF NOT EXISTS memory_items_fact ON memory_items (subject, predicate)
     WHERE type = 'semantic';
+CREATE INDEX IF NOT EXISTS memory_items_words ON memory_items USING GIN (to_tsvector('english', content));
+CREATE INDEX IF NOT EXISTS memory_items_embedding ON memory_items USING HNSW (embedding vector_cosine_ops);
+CREATE INDEX IF NOT EXISTS memory_items_unembedded ON memory_items (created_at)
+    WHERE embedding IS NULL AND deleted_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS memory_grants (
     id              UUID PRIMARY KEY,
@@ -85,7 +97,8 @@ CREATE TABLE IF NOT EXISTS memory_events (
     tenant        TEXT,
     actor         TEXT NOT NULL,         -- owner, engine or the role
     operation     TEXT NOT NULL CHECK (operation IN
-                      ('write', 'read', 'correct', 'confirm', 'delete', 'export', 'grant', 'revoke')),
+                      ('write', 'read', 'correct', 'confirm', 'delete', 'expire', 'export', 'grant',
+                       'revoke')),
     item_ids      UUID[] NOT NULL DEFAULT '{}',
     grant_id      UUID,
     content_hash  TEXT,
