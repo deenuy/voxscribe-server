@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from app.local import events
+from app.local.config import same_model
 from app.local.errors import ConflictError, InvalidRequestError, NotFoundError
 from app.local.model_service import (
     assign_role,
@@ -48,6 +49,9 @@ async def select_model(request: Request, model_id: str, body: dict) -> dict:
     role = body.get("role", "main")
     if role not in ("main", "live"):
         raise InvalidRequestError("role must be 'main' or 'live'")
+    settings = request.app.state.settings
+    if settings.providers != "fake" and same_model(model_id, settings.voice_reply_model):
+        raise ConflictError(f"{model_id} answers you when you talk, so it is kept free for that. Choose another model.")
 
     # Get current model list to verify the model exists and is ready
     models = await build_model_list(

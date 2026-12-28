@@ -96,3 +96,13 @@ async def test_models_delete_expert_fails(client):
     resp = await client.delete("/v1/models/faster-whisper")
     assert resp.status_code == 409
     assert resp.json()["error"] == "conflict"
+
+
+@pytest.mark.asyncio
+async def test_the_model_that_answers_the_person_is_not_given_other_work(client, monkeypatch):
+    settings = client._transport.app.state.settings
+    monkeypatch.setattr(settings, "providers", "local")
+    refused = await client.post("/v1/models/llama3.2:latest/select", json={"role": "main"},
+                                headers={"Authorization": "Bearer test-token"})
+    assert refused.status_code == 409
+    assert "answers you when you talk" in refused.json()["detail"]

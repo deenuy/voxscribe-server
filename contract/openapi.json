@@ -626,6 +626,50 @@
         "title": "AssistantVoicesResponse",
         "type": "object"
       },
+      "BackupHealth": {
+        "properties": {
+          "lastCopyAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastcopyat"
+          },
+          "lastGoodAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastgoodat"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "late",
+              "off"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "lastGoodAt",
+          "lastCopyAt"
+        ],
+        "title": "BackupHealth",
+        "type": "object"
+      },
       "Block": {
         "properties": {
           "blockId": {
@@ -1998,6 +2042,9 @@
       },
       "Health": {
         "properties": {
+          "backup": {
+            "$ref": "#/components/schemas/BackupHealth"
+          },
           "connectors": {
             "items": {
               "$ref": "#/components/schemas/ConnectorHealth"
@@ -2051,7 +2098,8 @@
           "missingModels",
           "search",
           "connectors",
-          "traceViewer"
+          "traceViewer",
+          "backup"
         ],
         "title": "Health",
         "type": "object"

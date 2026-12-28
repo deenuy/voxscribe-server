@@ -345,3 +345,21 @@ def test_a_bad_voice_setting_fails_startup_naming_it(monkeypatch, tmp_path, caps
     assert exc_info.value.code == 2
     err = capsys.readouterr().err
     assert name in err and value in err
+
+
+@pytest.mark.parametrize("setting", ["VOXSCRIBE_LLM_MODEL", "VOXSCRIBE_LIVE_MODEL"])
+def test_the_engine_does_not_start_with_other_work_on_the_voice_s_model(monkeypatch, tmp_path, capsys, setting):
+    monkeypatch.chdir(tmp_path)
+    for name in ("VOXSCRIBE_LLM_MODEL", "VOXSCRIBE_LIVE_MODEL", "VOXSCRIBE_PROVIDERS"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("VOXSCRIBE_VOICE_REPLY_MODEL", "llama3.2")
+    monkeypatch.setenv(setting, "llama3.2:latest")
+    with pytest.raises(SystemExit):
+        Config.from_env()
+    assert setting in capsys.readouterr().err
+
+    monkeypatch.setenv(setting, "llama3.2:1b")          # another model of the same family
+    assert Config.from_env().voice_reply_model == "llama3.2"
+    monkeypatch.setenv(setting, "llama3.2")
+    monkeypatch.setenv("VOXSCRIBE_PROVIDERS", "fake")   # no model server, so nothing to wait for
+    Config.from_env()

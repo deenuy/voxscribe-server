@@ -155,3 +155,13 @@ async def test_a_model_that_is_not_on_this_machine_is_not_called(host, model, lo
         with pytest.raises(models.ModelFailed, match="not_local"):
             await client.complete(model, [], max_tokens=5, timeout_s=5)
         assert sent == []
+
+
+@pytest.mark.parametrize("model", ["llama3.2", "llama3.2:latest", "LLAMA3.2"])
+async def test_a_run_never_takes_the_model_that_answers_the_person(model):
+    sent = []
+    client = models.LocalModel(Config(voice_reply_model="llama3.2"))
+    client.transport = httpx.MockTransport(lambda request: sent.append(request))
+    with pytest.raises(models.ModelFailed, match="reserved_for_voice"):
+        await client.complete(model, [], max_tokens=5, timeout_s=5)
+    assert sent == []

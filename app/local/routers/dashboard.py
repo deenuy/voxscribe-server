@@ -7,12 +7,13 @@ In a product without agents the list of agents is empty and the totals count the
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from app.local import backups
 from app.local import runtime_status as rt
 from app.local.agents.records import Figures
 from app.local.agents.roles import agent_roles
@@ -52,6 +53,13 @@ class MissingModel(BaseModel):
     model: str
 
 
+class BackupHealth(BaseModel):
+    # ok: a good backup is at most 48 hours old. late: it is older, or there was none. off: not set up here.
+    state: Literal["ok", "late", "off"]
+    lastGoodAt: datetime | None                 # restored and compared
+    lastCopyAt: datetime | None                 # on a second machine
+
+
 class Health(BaseModel):
     engine: Literal["ok"]                       # it answered
     # ok: every configured model is installed. degraded: one is missing, and missingModels names it.
@@ -61,6 +69,7 @@ class Health(BaseModel):
     search: Literal["ok", "unavailable", "off"]
     connectors: list[ConnectorHealth]
     traceViewer: ViewerState
+    backup: BackupHealth
 
 
 class DashboardView(BaseModel):
@@ -93,9 +102,11 @@ async def _health(app) -> Health:
 
     absent, search_state, connected, viewer = await asyncio.gather(
         missing(), search(), connectors.health(app), viewer_state(app))
+    kept = await asyncio.to_thread(backups.status, settings.backups_dir)
     return Health(engine="ok", models="unavailable" if absent is None else "degraded" if absent else "ok",
                   missingModels=[MissingModel(role=role, model=tag) for role, tag in absent or ()],
-                  search=search_state, connectors=connected, traceViewer=viewer)
+                  search=search_state, connectors=connected, traceViewer=viewer,
+                  backup=BackupHealth(state=kept.state, lastGoodAt=kept.last_good_at, lastCopyAt=kept.last_copy_at))
 
 
 @router.get("", response_model=DashboardView)
