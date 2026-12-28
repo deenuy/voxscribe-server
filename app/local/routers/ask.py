@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.local.agents.models import ModelFailed
 from app.local.ask import graph, opened, search
+from app.local.ask import project as projects
 from app.local.ask import start as first_page
 from app.local.ask.live import Answers, Live
 from app.local.ask.store import AskStore
@@ -65,6 +66,8 @@ class AskRequest(BaseModel):
     question: str = Field(max_length=2000)
     threadId: uuid.UUID | None = None
     sources: list[str] = Field(default=[], max_length=40)       # ids of GET /v1/ask; empty: everything that is connected
+    # A session of this project: it is looked in first. With "project" in `sources` nothing else is.
+    projectId: str | None = Field(None, max_length=200)
 
     @field_validator("question")
     @classmethod
@@ -125,6 +128,7 @@ class AskRun(BaseModel):
     gaps: list[str]                 # parts of the question that nothing was found for
     notices: list[Notice]
     ms: int | None
+    projectId: str | None = None
     good: bool | None
     createdAt: str
 
@@ -139,6 +143,8 @@ class RecentItem(BaseModel):
     text: str
     pinned: bool
     at: str
+    projectId: str | None = None    # the project a conversation was held in
+    projectName: str | None = None
 
 
 class RecentList(BaseModel):
@@ -215,7 +221,9 @@ async def where_it_looks(request: Request) -> AskStart:
 @router.post("", dependencies=_CHANGES)
 async def ask(request: Request, body: AskRequest) -> StreamingResponse:
     app = request.app
-    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources))
+    thread = str(body.threadId) if body.threadId else None
+    await projects.find(app.state.store.pool, body.projectId, thread)       # a 404 or a 409 before the stream begins
+    question = graph.Question(body.question, thread, tuple(body.sources), body.projectId)
 
     async def work(live: Live) -> None:
         try:

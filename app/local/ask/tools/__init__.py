@@ -30,6 +30,7 @@ from app.local.ask.tools import (
     search_library,
     search_own,
     search_passages,
+    search_project,
     search_recordings,
 )
 from app.local.ask.tools.base import Call, Found, Look, Tool, Unavailable, failed_as
@@ -38,7 +39,7 @@ log = logging.getLogger("app.local.ask.tools")
 
 # In the order the planner reads them.
 TOOLS: dict[str, Tool] = {m.TOOL.name: m.TOOL for m in (
-    search_own, search_recordings, search_documents, search_ideas, search_conversations,
+    search_project, search_own, search_recordings, search_documents, search_ideas, search_conversations,
     search_passages, search_library, read_pages, get_outline,
     read_calendar, read_apple_reminders, read_things, read_reminders, read_promises, recall_memory, recall_answers)}
 

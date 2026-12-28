@@ -5,6 +5,8 @@
     GET    /v1/projects/{id}                            one, with its instructions and what is in it, counted
     PATCH  /v1/projects/{id}                            name, description, instructions, pinned, archived
     DELETE /v1/projects/{id}                            it, its instructions and its sessions. What is in its context stays
+    GET    /v1/projects/{id}/sessions                   its conversations with Ask, the newest first. POST /v1/ask with its
+                                                        `projectId` begins one, GET /v1/ask/threads/{id} reads one
     GET    /v1/projects/{id}/context                    its files, recordings and ideas, with how far each is read
     POST   /v1/projects/{id}/context                    one more: by id, or a file, folder or link by its address
     DELETE /v1/projects/{id}/context/{kind}/{item}      out of the project. Nothing is deleted
@@ -23,6 +25,7 @@ from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 from app.local import events
 from app.local.ask.live import Answers
+from app.local.ask.store import AskStore
 from app.local.context import device_zone
 from app.local.errors import InvalidRequestError
 from app.local.models import CreateSourceRequest, _clean
@@ -122,6 +125,18 @@ class AddContext(BaseModel):
     uri: str | None = Field(None, max_length=4000)
 
 
+class Session(BaseModel):
+    id: str                         # its thread
+    title: str                      # its first question
+    questions: int
+    at: str
+
+
+class SessionList(BaseModel):
+    items: list[Session]
+    nextCursor: str | None
+
+
 class NewReminder(BaseModel):
     text: str = Field(max_length=200)
     dueAt: AwareDatetime
@@ -179,6 +194,19 @@ async def delete_project(request: Request, project_id: str) -> Response:
     await store.delete_project(project_id)
     events.publish("project.update", {"id": project_id, "deleted": True})
     return Response(status_code=204)
+
+
+# ── its sessions ─────────────────────────────────────────────────────────────
+
+
+@router.get("/{project_id}/sessions", response_model=SessionList, dependencies=_HERE)
+async def list_sessions(request: Request, project_id: str, limit: int = Query(20, ge=1, le=100), cursor: str | None = None) -> SessionList:
+    if cursor is not None and not cursor.isdecimal():
+        raise InvalidRequestError("cursor: not one this engine gave")
+    await _there(request, project_id)
+    begin = int(cursor or 0)
+    found = await AskStore(request.app.state.store.pool).sessions(project_id, limit + 1, begin)
+    return SessionList.model_validate({"items": found[:limit], "nextCursor": str(begin + limit) if len(found) > limit else None})
 
 
 # ── its context ──────────────────────────────────────────────────────────────

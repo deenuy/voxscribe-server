@@ -25,6 +25,7 @@ from pydantic import ValidationError
 
 from app.local.agents.models import ModelFailed
 from app.local.ask import claims, library, offline, prompts, reasons, tools
+from app.local.ask import project as projects
 from app.local.ask.claims import FENCE, split_claims
 from app.local.ask.models import TIMED_OUT, Models
 from app.local.ask.reasons import Notice
@@ -88,10 +89,10 @@ def where(e: dict) -> str:
     return ", ".join(filter(None, (e["title"], f"page {e['page']}" if e["page"] else "", e["section"], e["locator"] if not e["page"] else "", kind)))
 
 
-def _passages(evidence: list[dict], limit: int = 2400) -> str:
+def _passages(evidence: list[dict], limit: int = 2400, most: int = PASSAGES_CHARS) -> str:
     """A list is one place and is told whole: half a week of a calendar would be a wrong answer."""
     lists = sum(len(e["text"]) for e in evidence if "counts" in e)
-    limit = min(limit, max(300, (PASSAGES_CHARS - lists) // max(sum("counts" not in e for e in evidence), 1)))
+    limit = min(limit, max(300, (most - lists) // max(sum("counts" not in e for e in evidence), 1)))
     return "\n\n".join(f"[{i}] {where(e)}\n{e['text'] if 'counts' in e else e['text'][:limit]}" for i, e in enumerate(evidence, 1))
 
 
@@ -164,6 +165,10 @@ async def plan(d: Desk, s: State) -> State:
     if asked and "search_passages" in can and all(tools.TOOLS[c.tool].alone or c.tool == "search_own" for c in asked) and any(tools.TOOLS[c.tool].source == "book_library" for c in asked):
         # Titles and chapters are no evidence: a look that only names books would leave the first round with nothing.
         asked = [*asked, Call(tool="search_passages", why="find passages on the question", query=p.question[:300])]
+    if (asked or not d.notices) and "search_project" in can:
+        # A session looks in its own project first, whatever the plan says.
+        asked = [Call(tool="search_project", why="look through this project", query=p.question[:300]), *asked]
+        d.added.add("search_project")
     if not asked:
         d.step("plan", "That needs something that cannot be used now")
     else:
@@ -217,6 +222,8 @@ async def act(d: Desk, s: State) -> State:
             continue
         left, to_come = room - len(evidence), len(s["calls"]) - n
         share = min(MOST_PASSAGES, -(-left // to_come))          # every call gets room, and what one leaves goes to the next
+        if tool.source == projects.ONLY:
+            share = min(MOST_PASSAGES, max(share, -(-left // 2)))   # the project comes first, and never takes all of it
         if share < 1 and not tool.alone:
             notes.append(f"{call.tool}({call.query}): skipped, there is no room left")
             continue
@@ -302,7 +309,7 @@ def _look_for(d: Desk, part: str, seen: PartSeen | None, tried: list) -> Call | 
     can = [n for n in d.survey.usable() if d.look.why_not(tools.TOOLS[n]) is None and not tools.TOOLS[n].alone and n != "read_pages"]
     first = [seen.tool] if seen and seen.tool in can else []
     for words in filter(None, (seen.search.strip() if seen else "", part[:300])):
-        for tool in dict.fromkeys([*first, *(n for n in ("search_passages", "search_own") if n in can), *can[:1]]):
+        for tool in dict.fromkeys([*first, *(n for n in ("search_project", "search_passages", "search_own") if n in can), *can[:1]]):
             if not _tried(tool, set(offline.terms(words)), tried):
                 return Call(tool=tool, why=f"look for {part}"[:300], query=words)
     return None
@@ -325,7 +332,9 @@ async def write(d: Desk, s: State) -> State:
     gaps = [s["parts"][i] for i in s["dry"]]
     gaps = gaps if len(gaps) < len(s["parts"]) else []          # all of them: then the writer judges for itself
     subject = any(claims.MARKER in e["text"] for e in s["evidence"])
-    prompt = f"Question: {s['question']}\n\nToday is {d.look.now:%A, %d %B %Y}.\n\nPassages:\n{_passages(s['evidence'])}"
+    wishes, still = d.look.project.told() if d.look.project else ("", "")
+    prompt = f"Question: {s['question']}\n\nToday is {d.look.now:%A, %d %B %Y}.\n\n" + (f"{wishes}\n" if wishes else "")
+    prompt += f"Passages:\n{_passages(s['evidence'], most=PASSAGES_CHARS - len(wishes))}" + (f"\n\n{still}" if still else "")
     if gaps:
         prompt += f"\n\n{_LEAVE_OUT}\n" + "\n".join(f"- {g}" for g in gaps)
     if critique:

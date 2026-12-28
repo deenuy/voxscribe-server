@@ -31,13 +31,14 @@ class AskStore:
 
     # ── a run ────────────────────────────────────────────────────────────────
 
-    async def begin(self, run: str, question: str, thread: str | None, sources: Sequence[str]) -> str:
+    async def begin(self, run: str, question: str, thread: str | None, sources: Sequence[str], project: str | None = None) -> str:
         """The question is kept from the start, without an answer, so that leaving the page or a restart never loses it.
-        The thread is the one it goes on with, if there is such a one, else a new one named after this run."""
+        The thread is the one it goes on with, if there is such a one in the same project, else a new one named after this run."""
         row = await self._all(
-            "INSERT INTO ask_runs (id, thread_id, question, asked_of)"
-            " VALUES (%s, coalesce((SELECT thread_id FROM ask_runs WHERE thread_id = %s LIMIT 1), %s), %s, %s) RETURNING thread_id::text",
-            (run, thread, run, question, list(sources)))
+            "INSERT INTO ask_runs (id, thread_id, question, asked_of, project_id)"
+            " VALUES (%s, coalesce((SELECT thread_id FROM ask_runs WHERE thread_id = %s AND project_id IS NOT DISTINCT FROM %s LIMIT 1), %s), %s, %s, %s)"
+            " RETURNING thread_id::text",
+            (run, thread, project, run, question, list(sources), project))
         return row[0]["thread_id"]
 
     async def save(self, run: str, result: dict, model: str) -> None:
@@ -68,12 +69,21 @@ class AskStore:
     async def thread(self, thread: str) -> list[dict]:
         return [_run(r) for r in await self._all("SELECT * FROM ask_runs WHERE thread_id = %s ORDER BY created_at, id", (thread,))]
 
-    async def recent(self) -> list[dict]:
-        """Conversations by their first question, and searches. The pinned ones first, then the newest."""
+    async def sessions(self, project: str, limit: int, begin: int = 0) -> list[dict]:
+        """The conversations of a project by their first question, the one that was used last first."""
         rows = await self._all(
-            "SELECT * FROM (SELECT 'ask' AS kind, id::text, question AS text, pinned,"
-            "  (SELECT max(created_at) FROM ask_runs x WHERE x.thread_id = r.thread_id) AS at FROM ask_runs r WHERE id = thread_id"
-            " UNION ALL SELECT 'search', id::text, query, pinned, created_at FROM ask_searches) items ORDER BY pinned DESC, at DESC LIMIT %s", (RECENT,))
+            "SELECT * FROM (SELECT thread_id::text AS id, (array_agg(question ORDER BY created_at, id))[1] AS title, count(*) AS questions,"
+            "  max(created_at) AS at FROM ask_runs WHERE project_id = %s GROUP BY thread_id) s ORDER BY at DESC, id LIMIT %s OFFSET %s", (project, limit, begin))
+        return [{**r, "at": iso_z(r["at"])} for r in rows]
+
+    async def recent(self) -> list[dict]:
+        """Conversations by their first question, and searches. The pinned ones first, then the newest. One that was held in
+        a project names it."""
+        rows = await self._all(
+            "SELECT * FROM (SELECT 'ask' AS kind, r.id::text, r.question AS text, r.pinned,"
+            "  (SELECT max(created_at) FROM ask_runs x WHERE x.thread_id = r.thread_id) AS at,"
+            "  r.project_id AS \"projectId\", p.name AS \"projectName\" FROM ask_runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.id = r.thread_id"
+            " UNION ALL SELECT 'search', id::text, query, pinned, created_at, NULL, NULL FROM ask_searches) items ORDER BY pinned DESC, at DESC LIMIT %s", (RECENT,))
         return [{**r, "at": iso_z(r["at"])} for r in rows]
 
     async def pin(self, kind: str, item: str, pinned: bool) -> bool:
@@ -104,4 +114,4 @@ def _text(value: str) -> str:
 def _run(r: dict) -> dict:
     return {"id": str(r["id"]), "threadId": str(r["thread_id"]), "question": r["question"], "answer": r["answer"], "askedOf": r["asked_of"],
             "sources": r["sources"], "steps": r["steps"], "checks": r["checks"], "gaps": r["gaps"], "notices": r["notices"], "ms": r["latency_ms"],
-            "good": r["good"], "createdAt": iso_z(r["created_at"])}
+            "projectId": r["project_id"], "good": r["good"], "createdAt": iso_z(r["created_at"])}
