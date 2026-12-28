@@ -7,6 +7,12 @@
   timer.start      "set a timer for ten minutes": started and announced at once (announce)
   timer.status     "how long is left on my timer?"
   timer.cancel     "cancel the timer": cancelled and announced at once (announce)
+  calc.evaluate    arithmetic: in the engine for a voice turn, through a tool server for a run
+  weather.forecast the weather for a named place (delegate lane, remote network)
+  books.*          the person's library, read-only (delegate lane, on this network)
+
+The last three rows are served by tool servers (app/local/connectors/catalog.py says which). Their
+summaries are written here: what a server says about its own tools never reaches a model.
 
 Product modes (TOOLS-CONNECTORS.md section 6). Classroom has timers only (TC12): no reminder
 about a child is stored, so the reminder tools are not offered there and a direct call is
@@ -30,6 +36,14 @@ REMINDER_CANCEL = "reminder.cancel"
 TIMER_START = "timer.start"
 TIMER_STATUS = "timer.status"
 TIMER_CANCEL = "timer.cancel"
+CALC = "calc.evaluate"
+WEATHER = "weather.forecast"
+BOOKS_OVERVIEW = "books.overview"
+BOOKS_FIND = "books.find"
+BOOKS_DETAILS = "books.details"
+BOOKS_PASSAGES = "books.passages"
+BOOKS_PAGE = "books.page"
+BOOKS_TOOLS = (BOOKS_OVERVIEW, BOOKS_FIND, BOOKS_DETAILS, BOOKS_PASSAGES, BOOKS_PAGE)
 
 ALL_MODES = ["personal", "ideascribe", "senior_care", "classroom"]
 REMINDER_MODES = ["personal", "ideascribe", "senior_care"]       # classroom: timers only (TC12)
@@ -57,6 +71,47 @@ _NO_ARGS = {"type": "object", "properties": {}, "required": [], "additionalPrope
 
 TIMERS_ONLY_LINE = "I can only set timers here."
 REMINDER_REFUSED = TIMERS_ONLY_LINE
+
+MAX_RESULT_CHARS = 20_000            # what one read may put before a model
+_QUERY = {"type": "string", "maxLength": 200, "pattern": r"[^\r\n]*\S[^\r\n]*",
+          "description": "words to look for"}
+_BOOK_ID = {"type": "integer", "minimum": 1, "maximum": 2**62,
+            "description": "book_id from another books tool's result"}
+
+
+def _args(properties: dict, *required: str) -> dict:
+    return {"type": "object", "properties": properties, "required": list(required),
+            "additionalProperties": False}
+
+
+def _books(name: str, summary: str, args: dict, *, store: tuple = (), hashed: tuple = ()) -> dict:
+    """One read of the library. The engine cannot see which words matter, so a query and a book's
+    number are kept only as digests."""
+    return {
+        "name": name,
+        "summary": summary,
+        "args": args,
+        "result": _args({"text": {"type": "string", "maxLength": MAX_RESULT_CHARS},
+                         "result_count": _COUNT}, "text", "result_count"),
+        "side_effect": "read",
+        "confirm": "none",
+        "modes": ["personal"],
+        "network": "local",
+        "lane": "delegate",
+        "timeout_ms": 15_000,        # starting the server, a slow query and its answer
+        "templates": {
+            "success": "Here's what I found in your library.",
+            "failure": "I can't reach your library right now.",
+            "timeout": "I couldn't finish looking in your library.",
+            "refused": "I can't look in your library here.",
+            "invalid": "I can't look that up in your library as asked.",
+        },
+        "audit": {"store": list(store), "hash": list(hashed)},
+        "untrusted_result": True,
+        "private_result": True,
+        "sends_composed_text": False,
+    }
+
 
 FIRST_PARTY: tuple[dict, ...] = (
     {
@@ -91,6 +146,8 @@ FIRST_PARTY: tuple[dict, ...] = (
         },
         "audit": {"store": [], "hash": ["query"]},
         "untrusted_result": True,
+        "private_result": False,
+        "sends_composed_text": True,
     },
     {
         "name": REMINDER_CREATE,
@@ -125,6 +182,8 @@ FIRST_PARTY: tuple[dict, ...] = (
         },
         "audit": {"store": ["fire_at", "when", "time_zone"], "hash": ["text"]},
         "untrusted_result": False,
+        "private_result": False,
+        "sends_composed_text": False,
     },
     {
         "name": REMINDER_LIST,
@@ -151,6 +210,8 @@ FIRST_PARTY: tuple[dict, ...] = (
         },
         "audit": {"store": [], "hash": []},
         "untrusted_result": False,
+        "private_result": True,
+        "sends_composed_text": False,
     },
     {
         "name": REMINDER_CANCEL,
@@ -183,6 +244,8 @@ FIRST_PARTY: tuple[dict, ...] = (
         },
         "audit": {"store": ["reminder_id", "when"], "hash": ["text"]},
         "untrusted_result": False,
+        "private_result": False,
+        "sends_composed_text": False,
     },
     {
         "name": TIMER_START,
@@ -217,6 +280,8 @@ FIRST_PARTY: tuple[dict, ...] = (
         },
         "audit": {"store": ["duration_s", "fire_at", "length", "time_zone"], "hash": []},
         "untrusted_result": False,
+        "private_result": False,
+        "sends_composed_text": False,
     },
     {
         "name": TIMER_STATUS,
@@ -243,6 +308,8 @@ FIRST_PARTY: tuple[dict, ...] = (
         },
         "audit": {"store": [], "hash": []},
         "untrusted_result": False,
+        "private_result": False,
+        "sends_composed_text": False,
     },
     {
         "name": TIMER_CANCEL,
@@ -274,5 +341,85 @@ FIRST_PARTY: tuple[dict, ...] = (
         },
         "audit": {"store": ["timer_id", "length"], "hash": []},
         "untrusted_result": False,
+        "private_result": False,
+        "sends_composed_text": False,
     },
+    {
+        "name": CALC,
+        "summary": ("Work out arithmetic exactly: + - * / ^, sqrt(), parentheses, and percentages "
+                    "as in '18% of 240' or '240 + 18%'."),
+        "args": _args({"expression": {"type": "string", "maxLength": 200,
+                                      "description": "the sum, in digits and symbols"}},
+                      "expression"),
+        "result": _args({"value": {"type": "string", "maxLength": 64,
+                                   "pattern": r"-?\d+(\.\d+)?"},
+                         "answer": {"type": "string", "maxLength": 64,
+                                    "pattern": r"(about )?-?\d+(\.\d+)?( [a-z]+)?"}},
+                        "value", "answer"),
+        "side_effect": "read",
+        "confirm": "none",
+        "modes": ["personal", "ideascribe"],
+        "network": "none",
+        "lane": "fast",
+        "timeout_ms": 200,
+        "templates": {
+            "success": "That's {answer}.",
+            "failure": "I can't work that one out.",
+            "timeout": "I couldn't work that out in time.",
+            "refused": "I can't do sums here.",
+            "invalid": "I couldn't read that as a sum.",
+        },
+        "audit": {"store": [], "hash": ["expression"]},
+        "untrusted_result": False,
+        "private_result": False,
+        "sends_composed_text": False,
+    },
+    {
+        "name": WEATHER,
+        "summary": "The weather for a named town or city: now, today, tomorrow or the coming week.",
+        "args": _args({"place": {"type": "string", "maxLength": 100,
+                                 "pattern": r"[^\W_][\w .,'\-]*",
+                                 "description": "a town or city, with its region if needed"},
+                       "period": {"type": "string", "maxLength": 8,
+                                  "enum": ["today", "tomorrow", "week"]}},
+                      "place", "period"),
+        "result": _args({"summary": {"type": "string", "maxLength": 1_000},
+                         "source": {"type": "string", "maxLength": 100},
+                         "result_count": _COUNT}, "summary", "source", "result_count"),
+        "side_effect": "read",
+        "confirm": "none",
+        "modes": ["personal", "ideascribe"],
+        "network": "remote",
+        "lane": "delegate",
+        "timeout_ms": 12_000,
+        "templates": {
+            "success": "{summary}",
+            "failure": "I can't get the weather right now.",
+            "timeout": "I couldn't get the weather in time.",
+            "refused": "I can't look up the weather here.",
+            "invalid": "I need a town or city for the weather.",
+        },
+        "audit": {"store": ["period"], "hash": ["place"]},
+        "untrusted_result": True,
+        "private_result": False,
+        "sends_composed_text": True,
+    },
+    _books(BOOKS_OVERVIEW, "How many books the person's library holds, of which kinds and topics.",
+           _NO_ARGS),
+    _books(BOOKS_FIND, "Find books in the person's library by title, author, topic or summary.",
+           _args({"query": _QUERY,
+                  "kind": {"type": "string", "maxLength": 16,
+                           "enum": ["book", "paper", "report", "article", "slides", "other"]},
+                  "limit": {"type": "integer", "minimum": 1, "maximum": 10}}, "query"),
+           store=("kind", "limit"), hashed=("query",)),
+    _books(BOOKS_DETAILS, "One book's authors, publisher, summary and chapter names.",
+           _args({"book_id": _BOOK_ID}, "book_id"), hashed=("book_id",)),
+    _books(BOOKS_PASSAGES, "Find passages inside the person's books, with their page numbers.",
+           _args({"query": _QUERY, "book_id": _BOOK_ID,
+                  "limit": {"type": "integer", "minimum": 1, "maximum": 8}}, "query"),
+           store=("limit",), hashed=("query", "book_id")),
+    _books(BOOKS_PAGE, "The text of one page of one book.",
+           _args({"book_id": _BOOK_ID,
+                  "page": {"type": "integer", "minimum": 1, "maximum": 100_000}},
+                 "book_id", "page"), store=("page",), hashed=("book_id",)),
 )

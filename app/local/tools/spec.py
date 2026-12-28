@@ -37,7 +37,8 @@ LANES = ("fast", "delegate")
 
 # Every record carries these, in this order. `version` is not authored: it is the record's hash.
 FIELDS = ("name", "summary", "args", "result", "side_effect", "confirm", "modes", "network",
-          "lane", "timeout_ms", "templates", "audit", "untrusted_result")
+          "lane", "timeout_ms", "templates", "audit", "untrusted_result",
+          "private_result", "sends_composed_text")
 
 # The scripted lines every tool has. `readback` is required when the tool asks before it runs.
 TEMPLATE_KEYS = ("success", "failure", "timeout", "refused", "invalid")
@@ -205,6 +206,8 @@ class ToolSpec:
     templates: Mapping
     audit: Mapping              # {"store": (fields...), "hash": (fields...)}
     untrusted_result: bool
+    private_result: bool        # the two privacy labels (app/local/tools/labels.py)
+    sends_composed_text: bool
     version: str = field(default="", compare=False)
 
     @classmethod
@@ -254,10 +257,13 @@ class ToolSpec:
         if (not isinstance(timeout, int) or isinstance(timeout, bool)
                 or not 0 < timeout <= MAX_TIMEOUT_MS):
             bad("timeout_ms", f"must be an integer in 1..{MAX_TIMEOUT_MS}")
-        if not isinstance(record["untrusted_result"], bool):
-            bad("untrusted_result", "must be true or false")
+        for flag in ("untrusted_result", "private_result", "sends_composed_text"):
+            if not isinstance(record[flag], bool):
+                bad(flag, "must be true or false")
         if record["network"] == "remote" and not record["untrusted_result"]:
             bad("untrusted_result", "a result from outside the engine is untrusted")
+        if record["sends_composed_text"] and record["network"] != "remote":
+            bad("sends_composed_text", "only a remote tool sends anything off the device")
         _check_templates(name, record)
         _check_audit(name, record)
 
@@ -267,7 +273,9 @@ class ToolSpec:
                    timeout_ms=timeout, templates=_freeze(record["templates"]),
                    audit=_freeze({"store": tuple(record["audit"].get("store", ())),
                                   "hash": tuple(record["audit"].get("hash", ()))}),
-                   untrusted_result=record["untrusted_result"])
+                   untrusted_result=record["untrusted_result"],
+                   private_result=record["private_result"],
+                   sends_composed_text=record["sends_composed_text"])
         digest = hashlib.sha256(canonical_json(spec.record()).encode()).hexdigest()
         object.__setattr__(spec, "version", digest[:16])
         return spec
