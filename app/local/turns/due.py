@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 from app.local.outbox import store as o
@@ -96,17 +97,17 @@ async def say_line(app, store: rs.ReminderStore, item: rs.Item, now: datetime) -
     return (sentence, notice_id) if may else (None, None)
 
 
-async def owed_lines(app, store, now: datetime, window: timedelta) -> AsyncIterator[tuple[Sentence, str | None]]:
+async def owed_lines(app, store, now: datetime, window: timedelta) -> AsyncIterator[Sentence]:
     """The lines owed to the tenant in scope, each taken once, then that a brief is ready; each with its notification."""
     for item in await store.claim_owed(now - window):
         sentence = await _decided(app, item, now, due_lines.OWED)
         if sentence is not None:
             may, notice_id = await _given(app, store, item.kind, item.id, now)
             if may:
-                yield sentence, notice_id
+                yield replace(sentence, told=notice_id)
     also = getattr(getattr(app.state, "due_scheduler", None), "also", None)
     greeting = await also.greeting() if also is not None else None
     if greeting is not None and (said := await decided_line(app, *greeting, None)) is not None:
         may, notice_id = await _given(app, store, o.BRIEF, greeting[0], now)
         if may:
-            yield said, notice_id
+            yield replace(said, told=notice_id)

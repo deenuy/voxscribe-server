@@ -515,11 +515,11 @@ class ClientSessions:
         window = getattr(getattr(self._app.state, "settings", None), "reminder_missed_window_s",
                          None)
         try:
-            async for sentence, notice_id in owed_lines(
+            async for sentence in owed_lines(
                     self._app, rs.ReminderStore.for_voice(self._app), now,
                     timedelta(seconds=window) if window else DEFAULT_MISSED_WINDOW):
                 turn.emit(sentence)
-                turn.told += [notice_id] if notice_id else []
+                turn.told += [sentence.told] if sentence.told else []
         except Exception:  # noqa: BLE001 - the reply stands without them
             log.exception("turn: owed lines not read")
 

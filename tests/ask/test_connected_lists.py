@@ -29,6 +29,7 @@ async def helper(running):
     app, _ = running
     app.state.settings.vox_timezone = "UTC"
     made = await FakeHelper().start()
+    await app.state.due_scheduler.stop()        # these count what a question asks; the look ahead asks by itself
     app.state.apple_helper_dir = made.folder
     yield made
     await made.close()

@@ -37,6 +37,7 @@ class Sentence:
     text: str
     decision: str
     category: str
+    told: str | None = None      # the notification it tells, for whoever plays it to report on
 
 
 class TextReply:

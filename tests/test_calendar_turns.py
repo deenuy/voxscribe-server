@@ -20,6 +20,7 @@ ASK = "Remind me on my upcoming appointments for next week."
 async def calendar(running):  # noqa: F811
     app, http = running
     helper = await FakeHelper().start()
+    await app.state.due_scheduler.stop()        # these count what a question asks; the look ahead asks by itself
     app.state.apple_helper_dir = helper.folder
     here = datetime.now(zone(device_zone(app.state.settings))).replace(hour=10, minute=0, second=0, microsecond=0)
     monday = here - timedelta(days=here.weekday()) + timedelta(days=7)
