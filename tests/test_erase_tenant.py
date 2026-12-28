@@ -268,3 +268,19 @@ async def test_the_event_loop_stays_responsive_during_a_large_export(client):
         lines = tar.extractfile("tables/settings.jsonl").read().splitlines()
     assert len(lines) == 60000
     assert max(gaps) < 0.15, f"the loop stalled for {max(gaps):.3f} s during the export"
+
+
+async def test_an_erase_ends_an_export_and_lets_no_new_one_begin(tenant_engine):
+    """An export keeps a lock on every table it has read, so an erase that met one was refused with 503 (PL87)."""
+    from app.local.routers import data
+
+    client, _app, as_user = tenant_engine
+    me, key = as_user("e9-export"), tenancy.tenant_key("e9-export")
+    assert (await client.get("/v1/meetings", headers=me)).status_code == 200
+    with data._exports.one(key) as stop:
+        erase = asyncio.create_task(client.delete("/v1/data", headers={**me, **ERASE}))
+        await asyncio.wait_for(stop.wait(), 5)
+        assert not erase.done()
+        assert (await client.get("/v1/data/export", headers={**me, **EXPORT})).status_code == 409
+    assert (await erase).status_code == 204
+    assert (await client.get("/v1/data/export", headers={**me, **EXPORT})).status_code == 200

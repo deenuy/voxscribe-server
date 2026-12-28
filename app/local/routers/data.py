@@ -177,12 +177,11 @@ class _Exports:
         try:
             for stop in self._running.get(tenant, ()):
                 stop.set()
-            async with asyncio.timeout(_SETTLE_S):
-                while self._running.get(tenant):
-                    await asyncio.sleep(0.01)
-        except TimeoutError:
-            log.warning("erase: an export did not stop within %d s", _SETTLE_S)
-        try:
+            until = time.monotonic() + _SETTLE_S
+            while self._running.get(tenant) and time.monotonic() < until:
+                await asyncio.sleep(0.01)
+            if self._running.get(tenant):
+                log.warning("erase: an export did not stop within %d s", _SETTLE_S)
             yield
         finally:
             self._erasing.discard(tenant)
