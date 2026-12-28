@@ -61,6 +61,7 @@ async def session(app, key: str | None, *turns, thread: str | None = None) -> st
     ("Remember that the launch is on 3 March", ()),
     ("Tell me about the harbour rules", ()),
     ("Did we pick the blue boat?", ()),
+    ("Do not use abbreviations. Do we have a printer?", ("Do not use abbreviations",)),
 ])
 def test_only_what_states_something_counts(question, found):
     assert stated(question) == found
@@ -90,7 +91,7 @@ async def test_a_session_that_is_over_leaves_its_facts_once(running):
     app, http = running
     key = await project(http)
     thread = await session(app, key, ("The launch is on 3 March. What do we need?", "A permit [1]."), ("We decided to use red lanterns, what do they cost?", "Four euros [1]."))
-    models = Reads(n("The launch is on 3 March"), n("Red lanterns will be used", 2, kind="decision", about="lanterns", which="colour"))
+    models = Reads(n("The launch is on 3 March"), n("red lanterns will be used", 2, kind="decision", about="lanterns", which="colour"))
     assert await round_for_tenant(app, models=models) == 0 and models.sees == []        # it may go on
     assert await round_for_tenant(app, LATER, models) == 1
     items = {i["content"]: i for i in (await http.get(f"/v1/projects/{key}/memory")).json()["items"]}
@@ -152,6 +153,14 @@ async def test_what_was_not_found_stays_open_until_it_is_answered(running):
     await session(app, key, ("Who prints the paper?", "The Lyon mill prints it [1]."))
     await round_for_tenant(app, LATER, models)
     assert await remembered(http, key, kind="question") == []
+
+
+async def test_a_part_that_asks_nothing_is_no_open_question(running):
+    app, http = running
+    key = await project(http)
+    await session(app, key, ("The walk is on 3 March. What does one lantern cost?", "Four euros [1].", ["Walk", "the walk is on 3 March"]))
+    await round_for_tenant(app, LATER, Reads())
+    assert await remembered(http, key) == []
 
 
 async def test_it_can_be_turned_off_and_what_was_said_then_is_never_read(running):
@@ -250,6 +259,20 @@ async def test_a_session_deleted_while_it_is_read_leaves_nothing(running):
             return await super().ask(*a, **k)
     await round_for_tenant(app, LATER, Deletes(n("The launch is on 3 March")))
     assert await fetch(app, "SELECT 1 FROM memory_items") == []
+
+
+async def test_learning_turned_off_or_archived_while_a_session_is_read_keeps_nothing(running):
+    app, http = running
+    for change in ({"learns": False}, {"archived": True}):
+        key = await project(http)
+        await session(app, key, ("The launch is on 3 March. What then?", "A permit [1]."))
+
+        class Changes(Reads):
+            async def ask(self, *a, **k):
+                await http.patch(f"/v1/projects/{key}", json=change)  # noqa: B023 - it runs before the next turn of the loop
+                return await super().ask(*a, **k)
+        await round_for_tenant(app, LATER, Changes(n("The launch is on 3 March")))
+        assert await remembered(http, key) == []
 
 
 async def test_an_erase_lets_go_of_the_session_that_is_being_read(running, monkeypatch):

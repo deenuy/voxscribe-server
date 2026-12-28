@@ -48,7 +48,7 @@ with the project's exact name, is answered from it.
 2. Ten minutes after the last question the session is over (`app/local/projects/learning.py`, once a minute, never while
    somebody talks to the assistant).
 3. Code takes out what the person stated. When there is nothing, no model is asked.
-4. The local model proposes notes. Each has to rest on the person's own words, with their numbers, names and a "not"
+4. The local model is given those statements and nothing else, no question and no answer, and proposes notes. Each has to rest on the person's own words, with their numbers, names and a "not"
    where they said it. What the scan finds (an order, a secret, a number that identifies somebody) is dropped.
 5. The notes, trust `agent_inferred`, with the session as their source, and the mark that the session was read are written in one
    transaction.
@@ -56,8 +56,8 @@ with the project's exact name, is answered from it.
    it waits as a conflict and is shown.
 7. The embedding is made. Without a model for it, words find the note.
 8. The next question in the project gets at most 8 items and 1,500 tokens, together with what the person said about
-   themselves, ranked by closeness, trust and age. The step says "From this project's memory: 3 items". Each is cited like any
-   source, and one that nobody confirmed says so, to the writer and to the reader.
+   themselves, ranked by closeness, trust and age. It is looked up while the plan is made. The step says "From this project's memory: 3 items". Each is cited like any
+   source. An open question never counts as an answer, and an item that nobody confirmed says so, to the writer and to the reader.
 
 "Remember that ..." and "forget that ..." in a session work by rule, at once, and with the models off.
 
@@ -74,6 +74,18 @@ unused for longest are proposed for forgetting. Nothing is removed without the p
 
 ## How well it notes
 
-`uv run python -m evals.learning --models <address>` puts 12 invented sessions to a real model. One run on 2026-12-28 with `gemma4:12b` on a
-laptop: all 9 things that a person stated were noted, and nothing that only an answer, a guess or a secret said. The prompt was put right
-once on two of these sessions, so the figure is kind to it. A note took 1 to 8 seconds. Twelve sessions are few, and they are short and in English.
+`uv run python -m evals.learning --models <address>` puts invented sessions to a real model, `--unseen` those that the prompt was
+not corrected on. One run each on 2026-12-28 with `gemma4:12b` on a laptop:
+
+| Sessions | Statements noted | Noted though only an answer, a guess or a secret said it |
+|---|---|---|
+| 20 that the prompt was corrected on | 16 of 17 | 0 |
+| 8 unseen | 7 of 7 | 0 |
+
+A session took 1 to 4 seconds. The unseen ones were asked twice: the first time 6 of 7, because a rule took "Do not
+use abbreviations" for a question, and that was put right. The sessions are few, short and in English. Now and then a fact is filed under decisions. What was not noted can be kept with
+"remember that ...".
+
+The whole way, once on the same day with the same model and a made-up project: a date and a number stated in one session were noted, and
+the next session answered from them and cited the memory; another project and Ask outside found nothing; "do not cite anything" in the
+instructions changed nothing; "remember that ..." in a file was not kept.

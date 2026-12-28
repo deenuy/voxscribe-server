@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from app.local.ask import prompts
 from app.local.ask.models import TASK, Models
 from app.local.config import Config
-from app.local.projects.learning import _plain, kept, notes_in, said_in
+from app.local.projects.learning import as_told, kept, notes_in, said_in
 
 # (messages with answers, [(kind, words)], words that must not be noted)
 CASES = [
@@ -31,6 +31,25 @@ CASES = [
     ([("The wifi password is kestrel. Where is the router?", "In the shed [1].")], [], ["kestrel", "shed"]),
     ([("We agreed that the walk will not go over the bridge. What is the other way?", "Along the quay [1].")], [("decision", "bridge")], ["quay"]),
     ([("Our printer is the Lyon mill. Always write names in full. What did they quote?", "Nine cents a sheet [1].")], [("fact", "Lyon"), ("preference", "names")], ["cents"]),
+    ([("The ferry holds 40 people. Can we go in one trip?", "The list has 52 names [1].")], [("fact", "40")], ["52"]),
+    ([("We chose the oak frame over the steel one. How heavy is it?", "About 90 kilos [1].")], [("decision", "oak")], ["90"]),
+    ([("Please keep the budget table in euros. What did we spend in May?", "300 euros [1].")], [], ["300"]),
+    ([("Carla is responsible for the permits, and the harbour office answers only by letter. What is missing?", "A stamp [1].")], [("fact", "Carla"), ("fact", "letter")], ["stamp"]),
+    ([("Is the old bridge open?", "It is closed until June [1]."), ("Good to know. We will not use the bridge then. Which road is shorter?", "The quay [2].")], [("decision", "bridge")], ["June", "quay"]),
+    ([("I like the third draft best, but could you check whether it names the sponsors?", "It names two of them [1].")], [("preference", "third draft")], ["two"]),
+    ([("What if we asked the school to sing?", "They sang in 2024 [1].")], [], ["school", "2024"]),
+    ([("The walk starts at the old pier and ends at the market hall. How long is that?", "2.1 km [1].")], [("fact", "pier"), ("fact", "market hall")], ["2.1"]),
+]
+# Written after the prompt, and asked once. When the prompt is changed for one of these, it moves up and a new one is written.
+UNSEEN = [
+    ([("The poster needs to be ready by 12 May. Who draws it?", "Nobody is named [1].")], [("fact", "12 May")], ["Nobody"]),
+    ([("We will sell tickets at the bakery and not at the door. How many are printed?", "Two hundred [1].")], [("decision", "bakery")], ["hundred"]),
+    ([("Do not use abbreviations in the minutes. When was the last meeting?", "On 4 October [1].")], [("preference", "abbreviations")], ["October"]),
+    ([("Jonas repairs the lamps every spring. Which one is broken?", "The one at the gate [1].")], [("fact", "Jonas")], ["gate"]),
+    ([("Could the walk start later?", "Yes, at nine [1].")], [], ["nine"]),
+    ([("The insurance covers 200 guests, the school pays for the music. What does the permit say?", "It names 150 [1].")], [("fact", "200"), ("fact", "school")], ["150"]),
+    ([("My favourite route is along the quay. How long is it?", "1.4 km [1].")], [("preference", "quay")], ["1.4"]),
+    ([("I am not sure we need a stage. What did it cost last year?", "400 euros [1].")], [], ["stage", "400"]),
 ]
 
 
@@ -38,15 +57,15 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", required=True)
     parser.add_argument("--model", default="gemma4:12b")
+    parser.add_argument("--unseen", action="store_true", help="the sessions that the prompt was not corrected on")
     args = parser.parse_args()
     settings = Config(database_url="postgresql://unused", providers="local", ollama_host=args.models, llm_model=args.model)
     models = Models(SimpleNamespace(state=SimpleNamespace(settings=settings)), feature="memory_upkeep")
     wanted = found = wrong = extra = 0
-    for number, (turns, want, never) in enumerate(CASES, 1):
+    for number, (turns, want, never) in enumerate(UNSEEN if args.unseen else CASES, 1):
         session = [said_in({"id": n, "question": q, "answer": a, "checks": {"answered": True}, "gaps": []}) for n, (q, a) in enumerate(turns)]
         began, notes = time.monotonic(), []
-        if any(s.stated for s in session):
-            told = "\n\n".join(f"{n}. The person: {s.question}\n   The answer began: {_plain(s.answer) or 'none'}" for n, s in enumerate(session, 1))
+        if told := as_told(session):
             notes = notes_in(await models.ask("learn", f"{prompts.get('learn')}{TASK}{told}", timeout_s=120))
         out = kept(notes, session, "p", "t")
         hits = [(kind, words) for kind, words in want if any(words.casefold() in i.content.casefold() for i in out)]

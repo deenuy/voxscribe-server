@@ -7,8 +7,8 @@
 What a session is made of decides what may be learned from it:
 
   the person's messages    facts, decisions, preferences. The only thing a note may rest on
-  the answers              the first words, so that "the second one" means something. They are made of files, books and web
-                           pages: nothing that only an answer says is kept, and an order in one is taken out before
+  the answers              nothing. They are made of files, books and web pages. The model is not even shown them: with an
+                           answer beside it, it noted what the answer said
   what was not found       an open question of the project, until a later session answers it
 
 A session in which the person states nothing asks no model. With the models off or away the session stays unread, and is
@@ -51,7 +51,7 @@ SESSIONS_AT_ONCE = 5
 MODEL_TIMEOUT_S = 120
 MOST_NOTES, MOST_OPEN = 5, 2        # from one session
 MOST_QUESTIONS = 20                 # of one session, read together: the newest
-SAID_CHARS, ANSWER_CHARS = 1200, 300
+SAID_CHARS = 1200
 
 _KINDS = (r.FACT, r.DECISION, r.PREFERENCE)
 
@@ -83,7 +83,6 @@ class Said:
 
     run: str
     question: str
-    answer: str
     stated: tuple[str, ...]
     open: tuple[str, ...]           # parts that nothing was found for
     answered: bool
@@ -91,7 +90,7 @@ class Said:
 
 # ── what the person stated ───────────────────────────────────────────────────
 
-_ASKS = re.compile(r"^(?:and |so |but |ok(?:ay)?,? |then )*(?:what|who|whom|whose|when|where|which|why|how|do|does|did|is|are|was|were|can|could|will|would|should|shall|may|might"
+_ASKS = re.compile(r"^(?:and |so |but |ok(?:ay)?,? |then )*(?:what|who|whom|whose|when|where|which|why|how|do(?! not\b)|does|did|is|are|was|were|can|could|will|would|should|shall|may|might"
                    r"|has|have|had|am|tell me|show me|find|list|give me|explain|compare|sum(?:marize)?|write|draft|make|help me|please)\b", re.IGNORECASE)
 _UNSURE = re.compile(r"\b(?:if|suppose|supposing|assum\w+|imagine|maybe|perhaps|might|could|would|whether|not sure|what about|considering|thinking (?:of|about))\b", re.IGNORECASE)
 
@@ -110,10 +109,10 @@ def stated(question: str) -> tuple[str, ...]:
     return tuple(out)
 
 
-def _plain(answer: str) -> str:
-    """The beginning of an answer without its citations and without a sentence that looks like an order or a secret."""
-    text = re.sub(r"\s*\[[\d,\s]+\]", "", answer or "")
-    return " ".join(s for s in re.split(r"(?<=[.!?])\s+", text) if scan(s) is None)[:ANSWER_CHARS]
+def as_told(session: Sequence[Said]) -> str:
+    """What the model is given: the person's statements, by message. What looks like an order or a secret is left out."""
+    said = [(n, [t for t in s.stated if scan(t) is None]) for n, s in enumerate(session, 1)]
+    return "\n".join(f"{n}. {'. '.join(stated)}."[:SAID_CHARS] for n, stated in said if stated)
 
 
 def said_in(row: dict) -> Said:
@@ -122,9 +121,11 @@ def said_in(row: dict) -> Said:
     unfound = list(row["gaps"] or [])
     if answer in (NOT_FOUND, NOTHING) and question.rstrip().endswith("?") and len(question) <= 200:
         unfound = [question]
-    # A part is in the plan's words. It is kept only when the person asked for it.
-    unfound = [" ".join(g.split()) for g in unfound if overlap(g, question) >= 0.5 and scan(g) is None]
-    return Said(str(row["id"]), question, answer, stated(question), tuple(unfound[:MOST_OPEN]), answered)
+    # A part is in the plan's words. It is kept only when the person asked for it: one word asks nothing, and what they
+    # stated themselves in the same breath is no question.
+    told = " ".join(stated(question))
+    unfound = [" ".join(g.split()) for g in unfound if len(terms(g)) > 1 and overlap(g, question) >= 0.5 and overlap(g, told) < 0.6 and scan(g) is None]
+    return Said(str(row["id"]), question, stated(question), tuple(unfound[:MOST_OPEN]), answered)
 
 
 # ── what is kept of the model's notes ────────────────────────────────────────
@@ -135,7 +136,7 @@ _FILLER = frozenset(t for w in "person people project user they team we decided 
 
 
 # "We take the second one" says nothing the next time.
-_POINTS_AWAY = re.compile(r"^(?:it|that|this|these|those|they|he|she)\b|\b(?:the|that|this) (?:\w+ )?ones?\b", re.IGNORECASE)
+_POINTS_AWAY = re.compile(r"^(?:it|that|this|these|those|they|he|she)\b|\b(?:the|that|this) (?:(?:first|second|third|fourth|fifth|last|next|other|same|\w+er) )?ones?\b", re.IGNORECASE)
 
 
 def rests_on(note: str, statements: Sequence[str]) -> bool:
@@ -155,6 +156,7 @@ def kept(notes: Sequence[Note], session: Sequence[Said], project: str, thread: s
     for note in notes:
         named = [s for n in note.messages if 0 < n <= len(session) for s in session[n - 1].stated]
         text = " ".join(note.text.split())
+        text = text[:1].upper() + text[1:]
         kind = note.kind.strip().casefold()
         if (kind not in _KINDS or not text or _POINTS_AWAY.search(text) or not rests_on(text, named or [s for said in session for s in said.stated])
                 or scan(f"{note.about} {note.which} {text}") is not None or any(r.same_words(text, o.content) for o in out)):
@@ -200,9 +202,8 @@ async def read(app, project: str, thread: str, models: Models) -> int:
                            " ORDER BY created_at DESC, id LIMIT %s", (thread, project, MOST_QUESTIONS * 5))
     session = [said_in(row) for row in reversed(rows[:MOST_QUESTIONS])]
     notes: list[Note] = []
-    if any(s.stated for s in session):
-        told = "\n\n".join(f"{n}. The person: {s.question[:SAID_CHARS]}\n   The answer began: {_plain(s.answer) or 'none'}" for n, s in enumerate(session, 1))
-        notes = notes_in(await models.ask("learn", f"{prompts.get('learn')}{TASK}{told}", timeout_s=MODEL_TIMEOUT_S))
+    if as_told(session):
+        notes = notes_in(await models.ask("learn", f"{prompts.get('learn')}{TASK}{as_told(session)}", timeout_s=MODEL_TIMEOUT_S))
     memory = ProjectMemory.for_app(app)
     still = await memory.newest(project, r.QUESTION, 100)
     answered = [q.id for q in still if any(_answers(s, q.content) for s in session)]
