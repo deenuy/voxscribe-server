@@ -117,7 +117,9 @@ in the current build, with the measured number and the reason.
 
 **Bar:** VOX-AGT in voxscribe-core `docs/PRD/`
 **Current:**
-  - A proposal is answered through `/v1/approvals` only. A spoken yes or no is not connected (VOX-AGT-006 items 3, 4, 8).
+  - A change that waits is announced in the open conversation of this machine without its words; the person asks
+    for them ("what's waiting for me?") and then answers. It is not read out unasked, because the host does not
+    say whether a line it said on its own was heard to its end (VOX-AGT-006 item 2).
   - In a turn, a confirmed reminder is bound to the turn that said yes and not to a digest of its arguments
     (VOX-TLS-004 item 10). A run's calls are bound to the digest.
   - A result that is ready while a conversation is open but silent is said after the next turn, not before it
@@ -128,8 +130,8 @@ in the current build, with the measured number and the reason.
   - Text a run read cannot add a tool or cause a change, but a model that may choose tools could still let it
     influence the words of a further read with a tool the request already permits. The evaluation gate
     measures that (VOX-OBS-007); until it has a pass, no model chooses a tool.
-  - Without a token limit runs are unavailable with a reason, instead of stopping the engine at start-up
-    (VOX-AGT-004 item 1): every engine that does not use runs would stop.
+  - The token limit has a default (60000), so it is never missing and no engine stops for the lack of it
+    (VOX-AGT-004 item 1).
 
 ## What a voice client elsewhere played is not known to the engine
 

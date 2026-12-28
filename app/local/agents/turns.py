@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from app.local.agents import delivery, rules
+from app.local.agents import delivery, readiness, rules
 from app.local.agents import records as r
 from app.local.agents.evaluation import role_may_choose
 from app.local.agents.port import agent_runner
@@ -66,6 +66,8 @@ async def hand_over(app, request: str, *, session_id: str | None, turn_id: str |
         refused = await runtime.preflight(app, plan.calls[0].tool, CallContext(session_id=session_id, turn_id=turn_id))
         if refused is not None:
             return Taken(line=refused.line)
+    if (plan is None or plan.kind != rules.SUM) and await readiness.problem(app) is not None:
+        return Taken(line=delivery.NO_MODEL_LINE)
     try:
         run = await AgentStore.for_app(app).create_run(request, origin_kind="turn", session_id=session_id,
                                                        turn_id=turn_id)
@@ -97,6 +99,7 @@ class Waiting:
 
     sentences: tuple[str, ...] = ()
     working_on: str | None = None
+    decision: bool = False          # the newest open run waits for the person's yes
 
 
 async def waiting(app) -> Waiting:
@@ -110,7 +113,9 @@ async def waiting(app) -> Waiting:
             lines = [delivery.READY_LINE if find_action_claim(s.text) else s.text for s in given.sentences]
             return Waiting(sentences=(delivery.lead(run), *dict.fromkeys(lines)))
     open_runs = await store.open_runs()
-    return Waiting(working_on=open_runs[-1].request if open_runs else None)
+    if not open_runs:
+        return Waiting()
+    return Waiting(working_on=open_runs[-1].request, decision=open_runs[-1].state == r.WAITING_APPROVAL)
 
 
 async def forget(app) -> None:

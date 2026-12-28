@@ -14,6 +14,10 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
+from app.local.agents.records import Proposal
+from app.local.agents.roles import agent_roles
+from app.local.tools.registry import tool_registry
+
 
 class AgentRunner(Protocol):
     @property
@@ -36,6 +40,12 @@ class NoRunner:
 def agent_runner(app) -> AgentRunner:
     runner = getattr(app.state, "agent_runner", None)
     return runner if runner is not None else NoRunner()
+
+
+def version_in_force(app, proposal: Proposal) -> str | None:
+    """The version now of a proposal's tool for its role; None when the role may not use it."""
+    role, spec = agent_roles(app).get(proposal.agent), tool_registry(app).get(proposal.tool)
+    return spec.version if role is not None and spec is not None and role.may_use(spec.name) else None
 
 
 class Tracer(Protocol):

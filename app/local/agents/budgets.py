@@ -1,8 +1,7 @@
 """The limits of a run (VOX-AGT-004): the settings, the maximum each may be set to, and the one
 question asked before every step. Pure.
 
-The operator sets VOXSCRIBE_RUN_MAX_<NAME>. The token limit has no default: the operator chooses it,
-and without it the engine runs nothing in the background and says why.
+The operator may set VOXSCRIBE_RUN_MAX_<NAME>. A value outside its bounds stops the engine by name.
 """
 from __future__ import annotations
 
@@ -27,7 +26,7 @@ MAXIMA = {
 
 @dataclass(frozen=True)
 class Limits:
-    tokens: int
+    tokens: int = 60_000
     depth: int = 2                  # the coordinator, and the role it hands to
     handoffs: int = 6
     model_calls: int = 12
@@ -45,11 +44,8 @@ class Limits:
                                  f" {MAXIMA[f.name]}")
 
     @classmethod
-    def from_settings(cls, values: Mapping[str, int]) -> Limits | None:
-        """None when the operator set no token limit. Raises ValueError that names a bad setting."""
-        if "tokens" not in values:
-            cls(tokens=1, **values)         # the others are still checked
-            return None
+    def from_settings(cls, values: Mapping[str, int]) -> Limits:
+        """Raises ValueError that names a bad setting."""
         return cls(**values)
 
     def run_seconds(self, origin: str) -> int:

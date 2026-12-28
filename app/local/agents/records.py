@@ -192,6 +192,8 @@ def first_bad_seq(records: Iterable[JournalRecord]) -> int | None:
 
 # ── proposals ────────────────────────────────────────────────────────────────
 
+BY_APP, BY_TURN, BY_ENGINE = "app", "turn", "engine"      # who decided a proposal
+
 WAITING = "waiting"
 APPROVED = "approved"
 DECLINED = "declined"
@@ -230,6 +232,8 @@ class Proposal:
     expires_at: datetime
     decided_at: datetime | None
     decided_by: str | None
+    decided_session: str | None     # the conversation and the turn, when a spoken answer decided
+    decided_turn: str | None
     used_at: datetime | None
     tool_call_id: str | None
 
