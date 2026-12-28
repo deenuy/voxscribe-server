@@ -263,3 +263,15 @@ async def test_the_newest_come_first_and_an_unknown_one_is_not_found(running):  
         assert (await http.get(f"/v1/traces/{of}")).status_code == 404
     status = (await http.get("/v1/traces/status")).json()
     assert status["stored"] > 4 and status["dropped"] == 0 and status["viewer"] == "not_configured"
+
+
+async def test_steps_of_the_same_millisecond_keep_their_order(app):
+    from app.local.observability import trace as traces
+
+    async with traces.job(app, "a_job"):
+        for n in range(200):
+            traces.current().add("step", since_ms=traces.now_ms(), tries=n)
+    await app.state.tracer.flush()
+    [job] = await store.recent(app.state.store.pool, limit=1)
+    steps = [s for s in await store.trace(app.state.store.pool, job.trace_id) if s.kind == "step"]
+    assert [s.attributes["tries"] for s in steps] == list(range(200))

@@ -16,7 +16,7 @@ import contextvars
 import time
 import uuid
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.local.observability import spans
@@ -33,14 +33,19 @@ class Trace:
     def __init__(self, emit: Callable[..., None], of: str, *, run_id: str | None = None, **joins: Any) -> None:
         self._emit, self._trace, self._run_id = emit, spans.trace_id(of), run_id
         self._started, self._began = datetime.now(UTC), now_ms()
-        self._joins = joins
+        self._joins, self._said = joins, 0
         self.instructions_version: str | None = None
 
     def add(self, kind: str, *, name: str | None = None, since_ms: int | None = None, duration_ms: int = 0,
             status: str = "ok", **attributes: Any) -> None:
         """A step that is over; `since_ms` is the now_ms() of its start."""
-        took = now_ms() - since_ms if since_ms is not None else duration_ms
-        self._emit(trace=self._trace, kind=kind, name=name, duration_ms=took, status=status, run_id=self._run_id,
+        now = now_ms()
+        took = now - since_ms if since_ms is not None else duration_ms
+        # Counted from the start of the trace, and a microsecond later than the step said before it: steps that
+        # begin in the same millisecond keep their order.
+        self._said += 1
+        began = self._started + timedelta(milliseconds=now - took - self._began, microseconds=self._said)
+        self._emit(trace=self._trace, kind=kind, name=name, started_at=began, duration_ms=took, status=status, run_id=self._run_id,
                    attributes={**attributes, **self._joins})
 
     def model_call(self, model: str, *, since_ms: int | None = None, status: str = "ok", **attributes: Any) -> None:
