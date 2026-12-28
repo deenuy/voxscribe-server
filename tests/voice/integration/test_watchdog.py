@@ -174,7 +174,8 @@ async def test_r11_stalled_callback_recovers_to_armed(armed):
         assert reopened_at - stalled_at <= RECOVERY_BOUND_S
         assert reopened_at - stalled_at >= cw.STALL_TIMEOUT_S - CHUNK_S
         await assert_rearmed(armed)
-        assert [e.action for e in armed.health] == ["reopened"]
+        # One recovery, and the word that sound is back: until then the host is not shown as armed.
+        assert [e.action for e in armed.health] == ["reopened", "restored"]
     finally:
         await finish(armed, tasks)
 
