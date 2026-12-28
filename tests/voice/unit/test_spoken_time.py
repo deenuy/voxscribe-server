@@ -652,6 +652,8 @@ def test_reply_yes_confirms(text):
 @pytest.mark.parametrize("text,answer_normally", [
     ("no", False), ("nope", False), ("no thanks", False), ("cancel", False),
     ("never mind", False), ("don't", False), ("no, what's the weather", True),
+    ("No, leave it.", False), ("no, never mind", False), ("Leave it.", False), ("no no, don't bother", False),
+    ("no, leave it, what's the weather", True),
 ])
 def test_reply_no_declines(text, answer_normally):
     out = st.reply(_stretch(), text, at=NOW + timedelta(seconds=2))

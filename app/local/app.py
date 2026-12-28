@@ -220,7 +220,9 @@ def _agent_runner(app: FastAPI, settings):
     mode = resolve_mode(app.state.profile, settings)
     if settings.run_limits and mode in RESTRICTED_MODES:
         raise RuntimeError(f"run_limits ({ENV_PREFIX}...): background runs do not exist in {mode}; remove the setting")
-    return make_runner(app, Limits.from_settings(settings.run_limits)) if mode == "personal" else NoRunner()
+    if mode != "personal" or settings.providers == "fake":      # pretend models do no work
+        return NoRunner()
+    return make_runner(app, Limits.from_settings(settings.run_limits))
 
 
 async def create_app(

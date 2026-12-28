@@ -200,7 +200,8 @@ _REPLY_LEADS = _MARKERS + (
 _REPLY_TRAILERS = frozenset({"please", "instead", "then", "thanks", "thank", "you", "ok",
                              "okay"})
 _NO_WORDS = frozenset({"no", "nope", "nah", "cancel", "don't", "dont", "stop"})
-_NO_PHRASES = ("never mind", "nevermind", "not now", "forget it", "no thanks", "do not")
+_NO_PHRASES = ("never mind", "nevermind", "not now", "forget it", "no thanks", "leave it", "leave that", "skip it",
+               "drop it", "don't bother", "don't worry about it", "do not")
 _YES_PHRASES = ("set it", "that's right", "thats right", "correct", "sounds good", "please do")
 _YES_VOCABULARY = frozenset({
     "yes", "yeah", "yep", "yup", "sure", "okay", "ok", "please", "go", "ahead", "do", "it",
@@ -1674,6 +1675,9 @@ def _is_no(norm: str) -> tuple[bool, bool]:
             rest = norm[len(phrase):].split()
             return True, any(w not in _REPLY_TRAILERS for w in rest)
     if words[0] in _NO_WORDS:
+        again = _is_no(" ".join(words[1:]))         # "no, leave it" is one no, not a no and something else
+        if again[0]:
+            return again
         rest = [w for w in words[1:] if w not in _REPLY_TRAILERS and w not in _NO_WORDS
                 and w not in ("that", "it")]
         return True, bool(rest)

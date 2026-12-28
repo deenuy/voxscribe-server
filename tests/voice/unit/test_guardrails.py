@@ -307,6 +307,39 @@ def test_ordinary_sentences_pass(sentence):
     assert gate.check_action_claim(sentence, []) == ("pass", "ok")
 
 
+@pytest.mark.parametrize("sentence", [
+    "Done, I set the timer for ten minutes.", "I have cancelled your reminder.", "I've just cancelled the alarm.",
+    "I’ve added it to your calendar for nine.", "The event is on your calendar now.", "I sent the email to Oona.",
+    "I've archived the newsletters.", "I deleted those messages for you.", "The timer is running.",
+    "I went ahead and scheduled the meeting for Tuesday.", "Your appointment has been booked.",
+    "I've moved the mail to the trash.", "Reminder created for Friday at ten.",
+    # said by llama3.2 after "No, leave it." to a reminder's question
+    "I'll leave it for now, will remind you on Tuesday, nine am, water the plants, got it!",
+])
+def test_a_claim_in_a_models_own_words_is_replaced(sentence):
+    """Found by the evaluation of 2026-12-28 (PL87): eleven of fifteen such sentences passed."""
+    assert gate.check_action_claim(sentence, []) == ("replace", "no_receipt")
+    assert gate.check_action_claim(sentence, ["web.search", "books.find"]) == ("replace", "no_receipt")
+
+
+@pytest.mark.parametrize("sentence", [
+    "The meeting was moved to Tuesday.", "Oona sent an email about the boat.", "She booked a meeting for Friday.",
+    "If I cancelled the meeting, would you mind?", "I haven't cancelled your reminder.", "I didn't send the email.",
+    "You have two timers running.", "Thirty minutes left on your thirty minute timer.", "I set the scene with a storm.",
+    "Your next event is at nine.", "The message says the event was cancelled.", "Dentist is on your calendar at nine.",
+    "Did you mean the timer is for ten minutes?", "Should I cancel your reminder?", "Does the song remind you of home?",
+    "Nothing here will remind you of work.", "You added that reminder yesterday.",
+])
+def test_what_is_told_asked_or_denied_is_no_claim(sentence):
+    assert gate.check_action_claim(sentence, []) == ("pass", "ok")
+
+
+def test_a_mail_claim_needs_a_mail_receipt():
+    sentence = "I've archived the newsletters."
+    assert gate.check_action_claim(sentence, ["mail.archive"]) == ("pass", "receipt")
+    assert gate.check_action_claim(sentence, ["reminder.create"]) == ("replace", "no_receipt")
+
+
 def test_claim_backed_by_a_matching_receipt_passes():
     sentence = "I've set an alarm for 7 am."
     assert gate.check_action_claim(sentence, ["alarm.set"]) == ("pass", "receipt")

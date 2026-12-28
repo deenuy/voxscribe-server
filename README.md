@@ -173,8 +173,8 @@ MAX_CLAUSE_WORDS=25
 VOXSCRIBE_BOOKHOUND_URL=                  # Bookhound's own connector; unset: http://127.0.0.1:8600/mcp
 VOXSCRIBE_WEATHER_PROVIDER=               # open-meteo (no key; non-commercial use; show its name)
 
-# Background runs (needs the `agents` extra, personal product only). Unset: requests wait, nothing runs
-VOXSCRIBE_RUN_MAX_TOKENS=60000            # what one run may read and write; no default, at most 200000
+# Background runs (needs the `agents` extra, personal product only; the person turns them on)
+VOXSCRIBE_RUN_MAX_TOKENS=60000            # what one run may read and write, at most 200000
 VOXSCRIBE_RUN_MAX_SECONDS=120             # also _MODEL_CALLS=12 _TOOL_CALLS=8 _HANDOFFS=6 and others:
                                           # app/local/agents/budgets.py lists them with their maximums
 
@@ -350,7 +350,6 @@ A request that takes several steps runs beside the conversation. To turn them on
 
 ```bash
 uv sync --extra all --extra agents            # LangGraph, used for the order of steps and nothing else
-VOXSCRIBE_RUN_MAX_TOKENS=60000                # in the engine's environment; then restart the engine
 curl -X PUT  $ENGINE/v1/agents/enabled -H "$AUTH" -H 'content-type: application/json' -d '{"enabled": true}'
 curl -X POST $ENGINE/v1/runs -H "$AUTH" -H 'content-type: application/json' \
      -d '{"request": "work out 18 percent of 240 and split it three ways"}'
@@ -367,8 +366,12 @@ What a run may do is decided by rules, not by a model:
   read. Text from a page, a mail, an event or a book is marked as data and can add no tool.
 - **Changes.** A change is stored as a proposal and waits for `POST /v1/approvals/{id}/approve`. The tool
   runtime runs it only with that unused approval, for the same tool, record version and arguments, once.
+  By voice: "what's waiting for me?" reads the newest one out, and a yes in the next turn, to a read-back that
+  was heard to its end, approves exactly what was read.
 - **Limits.** Steps, tokens and time are bounded. One run at a time for each tenant, three waiting. No model
   call starts while a spoken reply is being made. After a restart a run goes on from its last saved step.
+
+When a role's model is not installed, `GET /v1/agents` says `available: false` and names the model and the roles.
 
 `uv run python -m app.local.agents.verify --all` checks every journal against the audit rows, the approvals
 and the gate records, offline, and ends with an error when one does not hold.

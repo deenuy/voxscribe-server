@@ -398,9 +398,21 @@ async def test_erase_stops_the_run_and_leaves_nothing(eng):
         assert await eng.rows(f"SELECT count(*) FROM {table}") == [(0,)]
 
 
-async def test_without_a_token_limit_nothing_runs_and_the_roster_says_why(client):
-    roster = (await client.get("/v1/agents")).json()
-    assert not roster["available"] and "VOXSCRIBE_RUN_MAX_TOKENS" in roster["unavailableReason"]
+async def test_an_engine_with_pretend_models_runs_nothing(client):
+    assert not (await client.get("/v1/agents")).json()["available"]
+
+
+def test_a_real_personal_engine_has_a_lane_with_the_default_limits():
+    from types import SimpleNamespace as Some
+
+    from app.local.agents.budgets import Limits
+    from app.local.agents.lane import RunLane
+    from app.local.app import _agent_runner
+    from app.local.config import Config
+
+    app = Some(state=Some(profile=Some(mode="personal"), settings=Config()))
+    runner = _agent_runner(app, app.state.settings)
+    assert isinstance(runner, RunLane) and runner.limits == Limits() and runner.unavailable_reason is None
 
 
 @pytest.mark.parametrize("mode", ["senior_care", "classroom"])

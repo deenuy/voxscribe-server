@@ -11,6 +11,7 @@ import os
 import pytest
 
 from app.local.agents import records as r
+from app.local.agents.models import LocalModel
 from app.local.agents.verify import verify
 from tests.agents.run_fakes import MAIL_TOOLS, engine
 
@@ -25,6 +26,7 @@ async def real(throwaway_schema, throwaway_data_dir):
         from datetime import UTC, datetime
 
         eng.app.state.clock = lambda: datetime.now(UTC)
+        eng.lane._model = LocalModel(eng.app.state.settings)
         yield eng
 
 
@@ -67,4 +69,6 @@ async def test_mails_are_found_and_a_change_waits(real):
     await real.passed("researcher")
     run = await _ask(real, "archive the Tide Weekly newsletters in my inbox")
     print(real.calls, [(p.state, p.read_back) for p in await real.store.proposals()])
-    assert run.state == r.WAITING_APPROVAL and [name for name, _ in real.calls] == ["mail.search"]
+    assert run.state == r.WAITING_APPROVAL and {name for name, _ in real.calls} == {"mail.search"}
+    [p] = await real.store.proposals()
+    assert p.tool == "mail.archive" and set(p.args["message_ids"].replace(",", " ").split()) == {"m1", "m2"}
