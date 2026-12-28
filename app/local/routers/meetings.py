@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -20,6 +21,7 @@ from app.local.errors import (
 from app.local.http_utils import json_object, parse_model
 from app.local.export import export_meeting_markdown
 from app.local.models import (
+    ConversationTurnsResponse,
     CreateMeetingRequest,
     EditEnhancedRequest,
     EditSegmentRequest,
@@ -82,12 +84,14 @@ async def list_meetings(
     when: str = None,
     limit: int = 25,
     cursor: str = None,
+    kind: Literal["recording", "conversation"] | None = None,
 ):
-    """List meetings with filtering and pagination."""
+    """List meetings with filtering and pagination. `kind=recording` leaves out conversations with the
+    assistant, `kind=conversation` gives only those; without it, both."""
     limit = max(1, min(int(limit), 200))  # an unbounded limit is a way to make the engine read the whole table
     store = MeetingStore(request.app.state.store.pool)
     meetings, next_cursor = await store.list_meetings(
-        query=query, when=when, limit=limit, cursor=cursor
+        query=query, when=when, limit=limit, cursor=cursor, kind=kind
     )
     return {
         "items": [m.model_dump(exclude_none=True) for m in meetings],
@@ -101,6 +105,14 @@ async def get_meeting(request: Request, meeting_id: str):
     store = MeetingStore(request.app.state.store.pool)
     meeting = await store.get_meeting(meeting_id)
     return meeting.model_dump(exclude_none=True)
+
+
+@router.get("/{meeting_id}/turns", response_model=ConversationTurnsResponse)
+async def get_turns(request: Request, meeting_id: str):
+    """A conversation with the assistant, turn by turn. A recording has no turns."""
+    store = MeetingStore(request.app.state.store.pool)
+    await store.get_meeting(meeting_id)  # 404 when it is not there
+    return {"items": await store.conversation_turns(meeting_id)}
 
 
 @router.patch("/{meeting_id}", response_model=Meeting)
