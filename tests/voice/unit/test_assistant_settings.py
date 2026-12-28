@@ -49,7 +49,7 @@ from .fakes import EndlessQueue, FakeDelegate, FakeRecognizer, fake_ports, shipp
 ALICE = SessionBinding(tenant="t_alice", product="personal", device="kitchen")
 BOB = SessionBinding(tenant="t_bob", product="personal", device="kitchen")
 SESSION_TIMEOUT_S = 10
-QUESTION = "What is one plus one?"
+QUESTION = "How are you doing today?"
 ANSWER = "It is two."
 OWNER_TEXT = "Answer like a ship's captain and call me skipper."
 RESTRICTED_MODES = ("senior_care", "classroom")
@@ -307,7 +307,7 @@ async def test_a_change_saved_during_a_session_applies_to_the_next_one(monkeypat
         yield ANSWER
 
     monkeypatch.setattr(llm_adapter, "stream_reply", stream_reply)
-    host = _host(app, turns=(QUESTION, "And two plus two?", STOP_HINT, QUESTION, STOP_HINT))
+    host = _host(app, turns=(QUESTION, "And how was yesterday?", STOP_HINT, QUESTION, STOP_HINT))
     await _session(host)
     await _session(host)
     first, second, next_session = seen

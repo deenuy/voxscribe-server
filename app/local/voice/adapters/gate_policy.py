@@ -411,3 +411,24 @@ class TurnGate:
             policy_version=policy_version or getattr(self._inner, "policy_version", ""),
             candidate_hash=candidate_hash or candidate_digest(text),
             candidate_len=len(text or ""), cost_us=int(cost_us), recorded_at=now_z()))
+
+
+def choose_line(gate: TurnGate, line: str, neutral: str | None) -> tuple[str | None, str, str]:
+    """What may be said for a line nobody asked for (a reminder that came due): `line` when the
+    gate passes it, else `neutral`, which names only the time, else nothing. Returns (text or None,
+    decision, category), as its gate records state them."""
+    refused = None
+    for candidate in (line, neutral):
+        if not candidate:
+            continue
+        try:
+            verdict = gate.check(candidate, (), user_text="")
+        except Exception:  # noqa: BLE001 - journalled; fail closed, nothing is said
+            refused = refused or CATEGORY_GATE_ERROR
+            break
+        if verdict.decision == GATE_PASS:
+            if candidate == line:
+                return line, GATE_PASS, "ok"
+            return candidate, GATE_REPLACE, refused or "gate_refused"
+        refused = refused or verdict.category
+    return None, GATE_REFUSE, refused or "gate_refused"

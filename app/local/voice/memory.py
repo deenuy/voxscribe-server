@@ -8,8 +8,11 @@ No ML; no LLM; no database (session scope only).
 """
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass, field
+
+log = logging.getLogger("app.local.voice.memory")
 
 MEMORY_BLOCK_HEADER = "[Memory]"
 
@@ -181,3 +184,19 @@ def memory_block(memories: list[Memory]) -> str:
     for m in memories:
         lines.append(f"- {m.key}: {m.value}")
     return "\n".join(lines)
+
+
+def prompt_prefix(memory: MemoryStore | None, control_state, text: str, turn_n: int) -> str | None:
+    """What this session adds to the reply model's instructions for one turn: the facts the person
+    has stated (this turn's words are read first), then the length they asked for. None when there
+    is neither."""
+    parts: list[str] = []
+    if memory is not None:
+        memory.extract(text, turn_n)
+        facts = memory.retrieve()
+        if facts:
+            parts.append(memory_block(facts))
+            log.info("voice memory: facts=%d turn=%d", len(facts), turn_n)
+    if control_state is not None and control_state.prompt_suffix:
+        parts.append(control_state.prompt_suffix)
+    return "\n\n".join(parts) or None

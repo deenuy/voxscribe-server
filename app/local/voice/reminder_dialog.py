@@ -335,10 +335,10 @@ class ReminderDialog:
         pending = self._pending.pop(session_id, None)
         if isinstance(pending, _Readback):
             await tool_runtime.decline(self.app, builtin.REMINDER_CREATE, pending.args,
-                                       pending.ctx, "session_ended")
+                                       pending.ctx, audit.SESSION_ENDED)
         elif isinstance(pending, _CancelAsk):
             await tool_runtime.decline(self.app, builtin.REMINDER_CANCEL, pending.args,
-                                       pending.ctx, "session_ended")
+                                       pending.ctx, audit.SESSION_ENDED)
 
     def forget(self) -> None:
         """The device now works for someone else: drop every open question unanswered."""

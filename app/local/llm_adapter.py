@@ -4,9 +4,9 @@ Streams token-by-token from Ollama's /api/chat endpoint (multi-turn).
 Default model: llama3.2 (3B class, per VOICE-AUTOPILOT.md model split).
 Configurable via app.state.settings.voice_reply_model.
 
-Ollama must be running locally on port 11434. The wake loop ensures
-that only short replies (2-3 sentences max) are requested by the system
-prompt; latency budget is 800 ms to first audio on idle machine.
+The model server's address is the configured one (OLLAMA_HOST), given to configure() when
+the engine starts. The wake loop ensures that only short replies (2-3 sentences max) are
+requested by the system prompt; latency budget is 800 ms to first audio on idle machine.
 
 Multi-turn: pass `history` as a list of {"role": "user"|"assistant", "content": ...}
 dicts (last N turns) to maintain conversation context across wake-loop turns.
@@ -18,22 +18,31 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator
-from typing import TYPE_CHECKING
 
 import httpx
 
-if TYPE_CHECKING:
-    pass
+from app.local.config import Config
 
 log = logging.getLogger("app.local.llm_adapter")
 
-_CHAT_URL     = "http://localhost:11434/api/chat"
-_OLLAMA_URL   = "http://localhost:11434/api/generate"   # kept for collect_reply
+_host = Config.ollama_host   # until configure(): the setting's own default
 _DEFAULT_REPLY_MODEL = "llama3.2"   # 3B class; fast spoken replies
 _DEFAULT_MODEL = _DEFAULT_REPLY_MODEL  # backward-compat alias
 _REQUEST_TIMEOUT = 30.0   # llama3.2 first-token <3s warm; 30s covers cold load
 _KEEP_ALIVE = "10m"       # keep model in VRAM between turns (no reload penalty)
 _HISTORY_TURNS = 5        # keep last N user+assistant pairs in context
+
+def configure(host: str) -> None:
+    """Set the model server's address (at start-up, from the configuration). An address without a
+    scheme, as the model server's own setting allows, is taken as http."""
+    global _host
+    host = host.strip().rstrip("/")
+    _host = host if "://" in host else f"http://{host}"
+
+
+def chat_url() -> str:
+    return f"{_host}/api/chat"
+
 
 def _build_system_prompt() -> str:
     from datetime import UTC, datetime
@@ -95,16 +104,13 @@ async def stream_reply(
         "keep_alive": _KEEP_ALIVE,
     }
 
-    log.info("llm_adapter: POST %s model=%s history_turns=%d prompt_len=%d",
-             _CHAT_URL, model, len(history) // 2 if history else 0, len(user_text))
+    log.info("llm_adapter: request model=%s history_turns=%d prompt_len=%d", model,
+             len(history) // 2 if history else 0, len(user_text))
     try:
         async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT) as client:
-            async with client.stream("POST", _CHAT_URL, json=payload) as resp:
+            async with client.stream("POST", chat_url(), json=payload) as resp:
                 if resp.status_code != 200:
-                    text = await resp.aread()
-                    raise RuntimeError(
-                        f"Ollama returned {resp.status_code}: {text[:200]}"
-                    )
+                    raise RuntimeError(f"the reply model's server answered {resp.status_code}")
                 async for line in resp.aiter_lines():
                     if not line:
                         continue
@@ -118,9 +124,7 @@ async def stream_reply(
                     if obj.get("done"):
                         break
     except httpx.ConnectError as exc:
-        raise RuntimeError(
-            f"Ollama not running at {_CHAT_URL}: {exc}"
-        ) from exc
+        raise RuntimeError("the reply model's server is not reachable") from exc
 
 
 async def collect_reply(
