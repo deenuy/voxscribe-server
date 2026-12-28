@@ -158,6 +158,27 @@ async def test_a_sum_is_worked_out_in_the_turn_and_on_record(running, model, tex
     assert "240" not in args                               # the sum is kept as a digest only
 
 
+async def test_what_a_person_asks_to_have_remembered_is_kept_and_removed_by_rule(running, model):
+    app, http = running
+    first = await say(http, "Remember that my sister lives in Oslo")
+    assert (first["route"], said(first)) == ("remember", "Saved to memory.")
+    waits = await say(http, "remember that the wifi password is swordfish", first["sessionId"])
+    assert "until you confirm it" in said(waits)
+    kept = await rows(app, "SELECT content, trust, state FROM memory_items ORDER BY created_at")
+    assert kept == [("My sister lives in Oslo", "user_stated", "active"),
+                    ("The wifi password is swordfish", "user_stated", "quarantined")]
+    gone = await say(http, "forget that my sister lives in Oslo", first["sessionId"])
+    assert (gone["route"], said(gone)) == ("forget", "Removed from memory.")
+    again = await say(http, "forget that my sister lives in Oslo", first["sessionId"])
+    assert said(again).startswith("I couldn't find one thing like that in memory.")
+    assert model.asked == []
+    calls = await rows(app, "SELECT tool, status, args::text, turn_id FROM tool_calls ORDER BY called_at")
+    assert [(tool, status) for tool, status, _, _ in calls] == [
+        ("memory.remember", "executed"), ("memory.remember", "executed"), ("memory.forget", "executed"),
+        ("memory.forget", "failed")]
+    assert "sister" not in str(calls) and calls[0][3] == first["turnId"]
+
+
 async def test_hey_vox_how_are_you_is_answered_the_first_time_and_every_time(running, model):
     _app, http = running
     for _ in range(10):

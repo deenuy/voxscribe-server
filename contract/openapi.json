@@ -884,6 +884,24 @@
         "title": "ConnectorState",
         "type": "object"
       },
+      "Contradicted": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "content"
+        ],
+        "title": "Contradicted",
+        "type": "object"
+      },
       "Correction": {
         "properties": {
           "content": {
@@ -2029,6 +2047,16 @@
             ],
             "title": "Agent"
           },
+          "conflictsWith": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Contradicted"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "content": {
             "title": "Content",
             "type": "string"
@@ -2148,7 +2176,8 @@
           "sourceRef",
           "supersedesId",
           "state",
-          "versions"
+          "versions",
+          "conflictsWith"
         ],
         "title": "MemoryItem",
         "type": "object"

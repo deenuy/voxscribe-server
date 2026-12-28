@@ -38,6 +38,11 @@ class MemoryVersion(BaseModel):
     validTo: datetime | None
 
 
+class Contradicted(BaseModel):
+    id: str
+    content: str
+
+
 class MemoryItem(MemoryVersion):
     scope: Scope
     type: ItemType
@@ -46,6 +51,7 @@ class MemoryItem(MemoryVersion):
     supersedesId: str | None
     state: ItemState
     versions: list[MemoryVersion]       # the ones it replaced, newest first
+    conflictsWith: Contradicted | None  # for state conflict: the item in use that it contradicts
 
 
 class MemoryList(BaseModel):
@@ -80,10 +86,12 @@ def _version(item: records.Item) -> dict:
 
 
 async def _views(store: MemoryStore, items: list[records.Item]) -> list[MemoryItem]:
-    versions = await store.earlier_versions(items)
+    versions, against = await store.earlier_versions(items), await store.contradicted(items)
     return [MemoryItem(**_version(item), scope=item.scope, type=item.type, sourceKind=item.source_kind,
                        sourceRef=item.source_ref, supersedesId=item.supersedes_id, state=item.state,
-                       versions=[MemoryVersion(**_version(v)) for v in versions[item.id]]) for item in items]
+                       versions=[MemoryVersion(**_version(v)) for v in versions[item.id]],
+                       conflictsWith=(Contradicted(id=other.id, content=other.content)
+                                      if (other := against.get(item.id)) else None)) for item in items]
 
 
 @router.get("", response_model=MemoryList)

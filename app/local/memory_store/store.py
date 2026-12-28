@@ -4,12 +4,11 @@ It enforces the rules whoever calls: the tenant boundary (the pool selects the t
 scopes and grants, the trust level taken from the kind of source, what waits for the owner, and what
 may supersede what. Each method is one transaction that also writes its memory event, so nothing is
 read or changed without one. An event and a log line hold identifiers, codes and digests, never a
-remembered word.
+remembered word. When an item changed, `memory.changed` goes out after the commit with its identifier.
 
-Left to PL86, which builds on this module: the scan for injection patterns, secrets and personal data
-(its answer is write()'s required `flagged`), embeddings (the column is there and stays NULL), the
-ranking and the caps on what a model is given (visible() applies scope, grants and state only),
-writes that happen by themselves, consolidation and expiry.
+Callers use app/local/memory_store/service.py, which adds the scan of a write (its answer is write()'s
+required `flagged`) and the embeddings, and app/local/memory_store/upkeep.py, which runs expiry and
+consolidation.
 """
 from __future__ import annotations
 
@@ -18,10 +17,10 @@ import logging
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import fields
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from app.local import tenancy
+from app.local import events, tenancy
 from app.local.agents.roles import COORDINATOR, load_roles
 from app.local.gate_records import input_digest
 from app.local.memory_store import records as r
@@ -32,8 +31,6 @@ _COLUMNS = tuple(f.name for f in fields(r.Item))
 _ITEM = ", ".join(_COLUMNS)
 _GRANT = ", ".join(f.name for f in fields(r.Grant))
 _IDS = ("id", "root_id", "supersedes_id")
-
-MAX_VISIBLE = 20            # ADR 0006, read path: the most a search takes into ranking
 
 # What a role may read: the tenant's, its person's and its session's items, its own, and another
 # role's when a grant in force covers them. A routine needs a grant the owner approved.
@@ -50,6 +47,15 @@ _READABLE = """
               AND (memory_items.type <> 'procedural' OR g.owner_approved)))))
 """
 
+# No embedding of the model in use. Written as ranges, which the index on embedding_model answers;
+# IS DISTINCT FROM would look at every row.
+_NOT_EMBEDDED = "(embedding_model IS NULL OR embedding_model < %(model)s OR embedding_model > %(model)s)"
+
+# What a deleted or expired row keeps nothing of.
+_EMPTIED = ("content = NULL, content_hash = NULL, embedding = NULL, embedding_model = NULL, subject = NULL,"
+            " predicate = NULL, source_ref = NULL, cites = '{}'")
+
+_PLACE = ("scope", "person", "agent", "session_id", "type")
 # Rows two items must share to be about the same thing.
 _SAME_PLACE = ("deleted_at IS NULL AND scope = %(scope)s AND person IS NOT DISTINCT FROM %(person)s"
                " AND agent IS NOT DISTINCT FROM %(agent)s AND session_id IS NOT DISTINCT FROM %(session_id)s"
@@ -58,6 +64,14 @@ _SAME_PLACE = ("deleted_at IS NULL AND scope = %(scope)s AND person IS NOT DISTI
 
 def _now() -> datetime:
     return datetime.now(UTC)
+
+
+async def _rows(conn, sql: str, params=()) -> list[tuple]:
+    return await (await conn.execute(sql, params)).fetchall()
+
+
+def _vector(values: Sequence[float]) -> str:
+    return "[" + ",".join(map(repr, map(float, values))) + "]"
 
 
 def _item(row) -> r.Item:
@@ -79,9 +93,11 @@ def _uuid(value: str) -> str | None:
 
 
 class MemoryStore:
-    def __init__(self, pool, *, clock: Callable[[], datetime] = _now) -> None:
+    def __init__(self, pool, *, clock: Callable[[], datetime] = _now,
+                 publish: Callable[[str, dict], None] = events.publish) -> None:
         self._pool = pool
         self._clock = clock
+        self._publish = publish
 
     @classmethod
     def for_app(cls, app) -> MemoryStore:
@@ -90,13 +106,17 @@ class MemoryStore:
     # ── what agents do ───────────────────────────────────────────────────────
 
     async def write(self, new: r.NewItem, *, flagged: bool) -> r.Item:
+        """write_with_event(), for a caller that does not need the event."""
+        return (await self.write_with_event(new, flagged=flagged))[0]
+
+    async def write_with_event(self, new: r.NewItem, *, flagged: bool) -> tuple[r.Item, str]:
         """Remember something. `flagged` is the scan's answer: True keeps the item from every role
         until the owner decides. Words already remembered in the same place are not stored twice. A
         fact that contradicts an active one supersedes it or is kept as a conflict (may_supersede)."""
         now = self._clock()
         async with self._pool.connection() as conn, conn.transaction():
             await self._lock(conn)
-            place = {k: getattr(new, k) for k in ("scope", "person", "agent", "session_id", "type")}
+            place = {k: getattr(new, k) for k in _PLACE}
             same = await self._first(
                 conn, f"{_SAME_PLACE} AND content_hash = %(hash)s AND state <> 'superseded'"
                       " AND subject IS NOT DISTINCT FROM %(subject)s"
@@ -120,23 +140,72 @@ class MemoryStore:
                                           source_ref=new.source_ref, written_by=new.written_by, state=state,
                                           replaces=replaced, now=now)
             actor = new.written_by or (r.OWNER if new.source_kind == r.OWNER else r.ENGINE)
-            await self._event(conn, actor, "write", [item.id], now, content=item,
-                              source_kind=new.source_kind)
+            event_id = await self._event(conn, actor, "write", [item.id], now, content=item,
+                                         source_kind=new.source_kind)
         log.info("memory: write item=%s scope=%s type=%s trust=%s state=%s", item.id, item.scope, item.type,
                  item.trust, item.state)
-        return item
+        if item is not same:
+            self._changed(item.id)
+        return item, event_id
 
-    async def visible(self, reader: r.Reader, *, types: Sequence[str] = r.TYPES,
-                      limit: int = MAX_VISIBLE) -> list[r.Item]:
-        """The active items this role may read now, newest first, with one read event."""
+    async def recall(self, reader: r.Reader, words: str, *, vector: Sequence[float] | None = None,
+                     model: str | None = None) -> r.Recall:
+        """What this role may be given for a question: its pinned blocks and the best matches, within
+        the caps, with one read event that names them. Scope and grants are part of the query.
+
+        With a `vector` of the question (made by `model`), items are found by meaning, and those that
+        have no embedding of that model yet by their words. Without one, all are found by words."""
         now = self._clock()
+        params = {"agent": reader.agent, "person": reader.person, "session_id": reader.session_id, "now": now,
+                  "limit": r.CANDIDATES}
         async with self._pool.connection() as conn, conn.transaction():
-            items = await self._select(
-                conn, f"{_READABLE} AND type = ANY(%(types)s)",
-                {"agent": reader.agent, "person": reader.person, "session_id": reader.session_id, "now": now,
-                 "types": list(types), "limit": min(limit, MAX_VISIBLE)})
-            await self._event(conn, reader.agent, "read", [i.id for i in items], now)
-        return items
+            pinned = await self._select(conn, f"{_READABLE} AND type = 'pinned_profile'",
+                                        {**params, "limit": r.MAX_PINNED_BLOCKS})
+            searchable = f"{_READABLE} AND type <> 'pinned_profile'"
+            found: list[tuple[r.Item, float]] = []
+            if vector is not None:
+                found = await self._by_meaning(conn, searchable, params, vector, model)
+                searchable += f" AND {_NOT_EMBEDDED}"
+                params["model"] = model
+            found += await self._by_words(conn, searchable, params, words)
+            items = r.choose(found, now)
+            event_id = await self._event(conn, reader.agent, "read",
+                                         [i.id for i in (*pinned, *items)], now)
+        return r.Recall(pinned=r.pinned_blocks(pinned), event_id=event_id,
+                        trusted=tuple(i for i in items if i.trust != r.EXTERNAL_UNTRUSTED),
+                        untrusted=tuple(i for i in items if i.trust == r.EXTERNAL_UNTRUSTED))
+
+    async def _by_meaning(self, conn, where: str, params: dict, vector: Sequence[float],
+                          model: str | None) -> list[tuple[r.Item, float]]:
+        query = (f"SELECT {_ITEM}, 1 - (embedding <=> %(vector)s::vector) FROM memory_items"
+                 f" WHERE {where} AND embedding IS NOT NULL AND embedding_model = %(model)s"
+                 " ORDER BY embedding <=> %(vector)s::vector LIMIT %(limit)s")
+        params = {**params, "vector": _vector(vector), "model": model}
+        # The index is walked on until enough readable items are found, up to pgvector's own bound.
+        await conn.execute("SET LOCAL hnsw.iterative_scan = strict_order")
+        rows = await _rows(conn, query, params)
+        if len(rows) < params["limit"]:
+            # Few items are readable here: the walk may have ended before it met them all, so every
+            # readable item is compared instead.
+            await conn.execute("SET LOCAL enable_indexscan = off")
+            rows = await _rows(conn, query, params)
+            await conn.execute("SET LOCAL enable_indexscan = on")
+        return [(_item(row[:-1]), row[-1]) for row in rows]
+
+    async def _by_words(self, conn, where: str, params: dict, words: str) -> list[tuple[r.Item, float]]:
+        """Items that share a word with the question; the similarity is the share of its words they have."""
+        ((lexemes,),) = await _rows(conn, "SELECT tsvector_to_array(to_tsvector('english', %s))", (words,))
+        lexemes = lexemes[:32]
+        if not lexemes:
+            return []
+        query = " | ".join("'" + x.replace("\\", "\\\\").replace("'", "''") + "'" for x in lexemes)
+        rows = await _rows(
+            conn, f"SELECT {_ITEM}, cardinality(ARRAY(SELECT unnest(tsvector_to_array(to_tsvector('english', content)))"
+                  " INTERSECT SELECT unnest(%(lexemes)s::text[])))::float / %(n)s AS share FROM"
+                  f" (SELECT * FROM memory_items WHERE {where} AND to_tsvector('english', content) @@ %(query)s::tsquery"
+                  " ORDER BY created_at DESC LIMIT 500) AS memory_items ORDER BY share DESC, created_at DESC"
+                  " LIMIT %(limit)s", {**params, "lexemes": lexemes, "n": len(lexemes), "query": query})
+        return [(_item(row[:-1]), row[-1]) for row in rows]
 
     async def grant(self, *, grantor: str, grantee: str, agent: str, expires_at: datetime,
                     type: str | None = None, owner_approved: bool = False) -> r.Grant:
@@ -193,6 +262,14 @@ class MemoryStore:
         return {i.id: [v for v in chain if v.root_id == i.root_id and v.id != i.id and v.state == r.SUPERSEDED
                        and (i.state != r.SUPERSEDED or v.created_at <= i.created_at)] for i in items}
 
+    async def contradicted(self, items: Sequence[r.Item]) -> dict[str, r.Item]:
+        """For each item in conflict, the active fact it contradicts, by the item's id. An item is not
+        there when that fact has gone meanwhile."""
+        async with self._pool.connection() as conn:
+            found = {i.id: await self._rivals(conn, _place(i), i.subject, i.predicate, but=i.id)
+                     for i in items if i.state == r.CONFLICT}
+        return {item_id: rivals[0] for item_id, rivals in found.items() if rivals}
+
     async def correct(self, item_id: str, content: str) -> r.Item | None:
         """The owner's words replace an item: a new version, marked theirs. The old one is kept as
         superseded. None when there is no such item; MemoryRefused(superseded) for an old version."""
@@ -214,6 +291,7 @@ class MemoryStore:
                                       replaces=[old, *others], now=now)
             await self._event(conn, r.OWNER, "correct", [item.id, old.id], now, content=item,
                               source_kind=r.OWNER)
+        self._changed(item.id)
         return item
 
     async def confirm(self, item_id: str) -> r.Item | None:
@@ -239,6 +317,7 @@ class MemoryStore:
                 f" WHERE id = %s RETURNING {_ITEM}", (r.OWNER_ASSERTED, now, item.id))).fetchone())
             await self._event(conn, r.OWNER, "confirm", [item.id], now, content=item,
                               source_kind=item.source_kind)
+        self._changed(item.id)
         return item
 
     async def delete(self, item_id: str) -> bool:
@@ -250,14 +329,25 @@ class MemoryStore:
             item = await self._by_id(conn, item_id)
             if item is None:
                 return False
-            rows = await (await conn.execute(
-                "UPDATE memory_items SET content = NULL, content_hash = NULL, embedding = NULL, subject = NULL,"
-                " predicate = NULL, source_ref = NULL, cites = '{}', deleted_at = %s WHERE root_id = %s RETURNING id",
-                (now, item.root_id))).fetchall()
-            ids = [str(row[0]) for row in rows]
-            await self._event(conn, r.OWNER, "delete", ids, now, source_kind=item.source_kind)
-        log.info("memory: deleted item=%s versions=%d", item_id, len(ids))
+            await self._delete(conn, item, now)
+        self._changed(item.id)
         return True
+
+    async def delete_matching(self, words: str) -> str | None:
+        """Forget the one item of the person or the tenant that holds all these words. None, and
+        nothing changes, when no item does or more than one."""
+        now = self._clock()
+        async with self._pool.connection() as conn, conn.transaction():
+            await self._lock(conn)
+            found = await self._select(
+                conn, "deleted_at IS NULL AND state <> 'superseded' AND scope IN ('person', 'tenant')"
+                      " AND to_tsvector('english', content) @@ plainto_tsquery('english', %(words)s)",
+                {"words": words, "limit": 2})
+            if len(found) != 1:
+                return None
+            await self._delete(conn, found[0], now)
+        self._changed(found[0].id)
+        return found[0].id
 
     async def grants(self) -> list[r.Grant]:
         """Every grant ever made, newest first."""
@@ -302,11 +392,139 @@ class MemoryStore:
                 "grants": [{f.name: getattr(g, f.name) for f in fields(g)} for g in map(_grant, grants)],
                 "events": [dict(zip(names, row, strict=True)) for row in rows]}
 
+    # ── what runs behind (service.py, upkeep.py) ─────────────────────────────
+
+    async def unembedded(self, model: str, limit: int) -> list[r.Item]:
+        """Items whose words have no embedding of this model yet, newest first."""
+        async with self._pool.connection() as conn:
+            return await self._select(
+                conn, f"deleted_at IS NULL AND state <> 'superseded' AND {_NOT_EMBEDDED}",
+                {"model": model, "limit": limit})
+
+    async def set_embedding(self, item: r.Item, vector: Sequence[float], model: str) -> None:
+        """Keep an item's embedding, unless it changed or went meanwhile, and fold it together with a
+        near duplicate on the same subject: one becomes an earlier version of the other. The later one
+        stands, unless the earlier is more trusted. Episodes are never folded: each happened."""
+        now = self._clock()
+        async with self._pool.connection() as conn, conn.transaction():
+            await self._lock(conn)
+            row = await (await conn.execute(
+                "UPDATE memory_items SET embedding = %s::vector, embedding_model = %s WHERE id = %s"
+                f" AND content_hash = %s AND deleted_at IS NULL RETURNING {_ITEM}",
+                (_vector(vector), model, item.id, item.content_hash))).fetchone()
+            if row is None or (item := _item(row)).state != r.ACTIVE or item.type == r.EPISODIC:
+                return
+            near = await _rows(
+                conn, f"SELECT {_ITEM} FROM memory_items WHERE {_SAME_PLACE} AND state = 'active' AND id <> %(id)s"
+                      " AND subject IS NOT DISTINCT FROM %(subject)s AND embedding_model = %(model)s"
+                      " AND 1 - (embedding <=> %(vector)s::vector) >= %(near)s"
+                      " ORDER BY embedding <=> %(vector)s::vector LIMIT 5",
+                {**_place(item), "id": item.id, "subject": item.subject, "model": model,
+                 "vector": _vector(vector), "near": r.NEAR_DUPLICATE})
+            twin = next((t for t in map(_item, near) if r.same_telling_words(t.content, item.content)), None)
+            if twin is None:
+                return
+            old, new = sorted((twin, item), key=lambda i: (i.created_at, i.id))
+            keep, drop = (old, new) if r.outranks(old.trust, new.trust) else (new, old)
+            await self._supersede(conn, [drop], now)
+            await conn.execute("UPDATE memory_items SET root_id = %s WHERE root_id = %s", (drop.root_id, keep.root_id))
+            await conn.execute("UPDATE memory_items SET supersedes_id = COALESCE(supersedes_id, %s) WHERE id = %s",
+                               (drop.id, keep.id))
+            await self._event(conn, r.ENGINE, "write", [keep.id, drop.id], now)
+        self._changed(keep.id)
+
+    async def expire(self) -> int:
+        """Empty what has passed its time: an untrusted item nobody confirmed, a conversation's items
+        after it ended, and an episode that no fact cites."""
+        now = self._clock()
+        async with self._pool.connection() as conn, conn.transaction():
+            await self._lock(conn)
+            rows = await _rows(
+                conn, f"UPDATE memory_items SET {_EMPTIED}, deleted_at = %(now)s WHERE deleted_at IS NULL AND ("
+                      " (trust = 'external_untrusted' AND created_at < %(untrusted)s)"
+                      " OR (scope = 'session' AND COALESCE((SELECT m.ended_at FROM meetings m"
+                      "     WHERE m.id = memory_items.session_id), created_at) < %(session)s)"
+                      " OR (type = 'episodic' AND created_at < %(episode)s AND id NOT IN (SELECT unnest(f.cites)"
+                      "     FROM memory_items f WHERE f.type = 'semantic' AND f.deleted_at IS NULL))"
+                      ") RETURNING id",
+                {"now": now, "untrusted": now - timedelta(days=r.UNTRUSTED_DAYS),
+                 "session": now - timedelta(days=r.SESSION_DAYS),
+                 "episode": now - timedelta(days=r.EPISODE_DAYS)})
+            ids = [str(row[0]) for row in rows]
+            if ids:
+                await self._event(conn, r.ENGINE, "expire", ids, now)
+        for item_id in ids:
+            self._changed(item_id)
+        return len(ids)
+
+    async def unread_episodes(self, limit: int) -> list[r.Item]:
+        """Trusted episodes that no consolidation has read yet, the oldest first, all of one place.
+        What came from outside is left out: nothing is drawn from it."""
+        async with self._pool.connection() as conn:
+            where = ("deleted_at IS NULL AND state = 'active' AND type = 'episodic' AND consolidated_at IS NULL"
+                     " AND trust <> 'external_untrusted'")
+            rows = await _rows(conn, f"SELECT {_ITEM} FROM memory_items WHERE {where} ORDER BY created_at, id LIMIT 1")
+            if not rows:
+                return []
+            rows = await _rows(conn, f"SELECT {_ITEM} FROM memory_items WHERE {where} AND {_SAME_PLACE}"
+                                     " ORDER BY created_at, id LIMIT %(limit)s",
+                               {**_place(_item(rows[0])), "limit": limit})
+        return [_item(row) for row in rows]
+
+    async def store_drawn_facts(self, episodes: Sequence[r.Item],
+                                facts: Sequence[tuple[r.NewItem, bool, Sequence[str]]]) -> None:
+        """Keep what was drawn from these episodes and mark them read, together. A fact is (item,
+        whether the scan flagged it, the episodes it cites). It is on probation, quarantined, until
+        later episodes give the same fact twice more or the owner confirms it. One the scan flagged
+        waits for the owner alone."""
+        now = self._clock()
+        async with self._pool.connection() as conn, conn.transaction():
+            await self._lock(conn)
+            drawn = [await self._draw(conn, new, flagged, list(cites), now) for new, flagged, cites in facts]
+            await conn.execute("UPDATE memory_items SET consolidated_at = %s WHERE id = ANY(%s)",
+                               (now, [e.id for e in episodes]))
+        for item_id in drawn:
+            self._changed(item_id)
+
+    async def _draw(self, conn, new: r.NewItem, flagged: bool, cites: list[str], now: datetime) -> str:
+        place = {k: getattr(new, k) for k in _PLACE}
+        same = await self._first(
+            conn, f"{_SAME_PLACE} AND content_hash = %(hash)s AND state <> 'superseded'"
+                  " AND subject = %(subject)s AND predicate = %(predicate)s",
+            {**place, "hash": r.content_hash(new.content), "subject": new.subject, "predicate": new.predicate})
+        if same is None:
+            same = await self._insert(conn, {**place, "subject": new.subject, "predicate": new.predicate},
+                                      content=new.content, trust=new.trust, source_kind=new.source_kind,
+                                      source_ref=None, written_by=None, state=r.QUARANTINED, replaces=[], now=now)
+            await conn.execute("UPDATE memory_items SET cites = %s::uuid[] WHERE id = %s", (cites, same.id))
+        else:
+            ((times,),) = await _rows(
+                conn, "UPDATE memory_items SET confirmations = confirmations + 1,"
+                      " cites = ARRAY(SELECT DISTINCT unnest(cites || %s::uuid[])) WHERE id = %s"
+                      " RETURNING confirmations", (cites, same.id))
+            if (same.state == r.QUARANTINED and same.source_kind == r.SOURCE_CONSOLIDATION and not flagged
+                    and times >= r.CONFIRMATIONS_NEEDED):
+                rivals = await self._rivals(conn, place, new.subject, new.predicate)
+                state = r.CONFLICT if rivals else r.ACTIVE      # it outranks no other fact
+                await conn.execute("UPDATE memory_items SET state = %s WHERE id = %s", (state, same.id))
+        await self._event(conn, r.ENGINE, "write", [same.id], now, content=same, source_kind=new.source_kind)
+        return same.id
+
+    def _changed(self, item_id: str) -> None:
+        self._publish("memory.changed", {"itemId": item_id})
+
     # ── inside a transaction ─────────────────────────────────────────────────
 
     async def _lock(self, conn) -> None:
         """One writer at a time in this tenant, so two facts about one thing are never both active."""
         await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || '.memory', 0))")
+
+    async def _delete(self, conn, item: r.Item, now: datetime) -> None:
+        """Empty an item and every version of it. The owner asked."""
+        rows = await _rows(conn, f"UPDATE memory_items SET {_EMPTIED}, deleted_at = %s WHERE root_id = %s"
+                                 " AND deleted_at IS NULL RETURNING id", (now, item.root_id))
+        await self._event(conn, r.OWNER, "delete", [str(row[0]) for row in rows], now, source_kind=item.source_kind)
+        log.info("memory: deleted item=%s versions=%d", item.id, len(rows))
 
     async def _select(self, conn, where: str, params: dict) -> list[r.Item]:
         rows = await (await conn.execute(
@@ -353,14 +571,16 @@ class MemoryStore:
 
     async def _event(self, conn, actor: str, operation: str, item_ids: list[str], now: datetime, *,
                      content: r.Item | None = None, source_kind: str | None = None,
-                     grant_id: str | None = None) -> None:
+                     grant_id: str | None = None) -> str:
+        event_id = str(uuid.uuid4())
         digest = input_digest(content.id, content.content) if content is not None else None
         await conn.execute(
             "INSERT INTO memory_events (id, tenant, actor, operation, item_ids, grant_id, content_hash,"
             " source_kind, at) VALUES (%s, %s, %s, %s, %s::uuid[], %s, %s, %s, %s)",
-            (str(uuid.uuid4()), tenancy.current_tenant(), actor, operation, item_ids, grant_id, digest,
+            (event_id, tenancy.current_tenant(), actor, operation, item_ids, grant_id, digest,
              source_kind, now))
+        return event_id
 
 
 def _place(item: r.Item) -> dict:
-    return {k: getattr(item, k) for k in ("scope", "person", "agent", "session_id", "type")}
+    return {k: getattr(item, k) for k in _PLACE}
