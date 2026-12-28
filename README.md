@@ -264,6 +264,19 @@ WS  /v1/meetings/{id}/live          WebSocket; streams ASR chunks and voice even
 GET /v1/health                      engine status, model states, speech activity
 ```
 
+### Connector secrets
+
+```
+GET    /v1/connectors                         connectors, their states, whether a secret can be stored
+PUT    /v1/connectors/{connector_id}/secret   store or replace a connector's secret
+DELETE /v1/connectors/{connector_id}/secret   delete it
+```
+
+A secret is encrypted in the database with a key kept in the macOS login keychain of the user that runs the
+engine (`VOXSCRIBE_KEYCHAIN_PATH` names another keychain file). No route returns a secret. Nothing can be stored
+when the keychain is locked or missing, or when the engine runs with `--no-auth`; the list says why. A lost key
+cannot be replaced: every stored secret then has to be entered again.
+
 Errors return `{ error, detail }` with correct HTTP status. The database name, internal paths, and stack traces are never included.
 
 ## Database

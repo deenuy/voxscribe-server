@@ -156,6 +156,9 @@ class Config:
     identity_jwks_url: str = ""
     identity_jwks_file: str = ""
 
+    # The keychain file that holds the key for connector secrets (VOXSCRIBE_KEYCHAIN_PATH). Empty: the login keychain.
+    keychain_path: str = ""
+
     @property
     def tenancy_enforced(self) -> bool:
         return bool(self.identity_issuer and self.identity_audience and self.identity_jwks_url)
@@ -292,6 +295,7 @@ class Config:
             ("VOXSCRIBE_IDENTITY_AUDIENCE", "identity_audience"),
             ("VOXSCRIBE_IDENTITY_JWKS_URL", "identity_jwks_url"),
             ("VOXSCRIBE_IDENTITY_JWKS_FILE", "identity_jwks_file"),
+            ("VOXSCRIBE_KEYCHAIN_PATH", "keychain_path"),
         ):
             value = env_vars.get(env_name, "").strip()
             if value:
