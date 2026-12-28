@@ -265,6 +265,11 @@ class Config:
     # with their defaults and maximums). Here are only those the operator set.
     run_limits: dict[str, int] = dataclasses.field(default_factory=dict)
 
+    # Traces (app/local/observability). They are kept this long and to this size for each person
+    # (VOXSCRIBE_TRACE_RETENTION_DAYS, VOXSCRIBE_TRACE_MAX_MB); neither bound can be switched off.
+    trace_retention_days: int = 30
+    trace_max_mb: int = 1024
+
     # Maximum request body size for uploads and imports, in bytes (VOXSCRIBE_MAX_UPLOAD_BYTES).
     # Requests that declare a larger Content-Length are refused before the body is read into memory.
     # Default 50 MiB. 0 means no limit (not recommended in production).
@@ -649,6 +654,13 @@ class Config:
         config_dict["apple_calendars_exclude"] = tuple(
             name.strip().casefold() for name in env_vars.get("VOXSCRIBE_APPLE_CALENDARS_EXCLUDE", "").split(",")
             if name.strip())
+
+        for env_name, field, most in (("VOXSCRIBE_TRACE_RETENTION_DAYS", "trace_retention_days", 365),
+                                      ("VOXSCRIBE_TRACE_MAX_MB", "trace_max_mb", 100_000)):
+            value = _parse_int(env_vars, env_name, getattr(cls, field))
+            if not 1 <= value <= most:
+                _fail(env_name, f"must be between 1 and {most}: traces are always bounded, got {value}")
+            config_dict[field] = value
 
         config_dict["max_upload_bytes"] = _parse_int(
             env_vars, "VOXSCRIBE_MAX_UPLOAD_BYTES", cls.max_upload_bytes

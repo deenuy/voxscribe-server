@@ -25,12 +25,15 @@ LLM: Ollama streaming (see llm_adapter.py).
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import re
 import uuid
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+
+from app.local.observability import trace as traces
 
 log = logging.getLogger("app.local.reply_chain")
 
@@ -256,6 +259,8 @@ things through.
 - Asked for a rhyme about rain: Pitter, patter, on the roof, warm inside, and that's the proof.
 - Asked if you're human: Nope, I'm an AI. But I'm all ears!"""
 DEFAULT_SPOKEN_NAME = "Vox"
+_PLAIN_RULES = ("Reply in 1-2 short sentences only. Be direct and conversational. No markdown, no lists, no headers. "
+                "Keep replies under 30 words.")
 
 
 def _spoken_name(persona) -> str:
@@ -288,9 +293,7 @@ def _voice_system_prompt(settings, persona=None, expressiveness: str = "plain") 
     return (
         f"{ctx_header} "
         f"{_identity(persona)} "
-        "Reply in 1-2 short sentences only. "
-        "Be direct and conversational. No markdown, no lists, no headers. "
-        "Keep replies under 30 words."
+        f"{_PLAIN_RULES}"
     )
 
 def recency_note(settings, expressiveness: str = "plain", system_note: str | None = None) -> str | None:
@@ -325,6 +328,19 @@ def talker_system_prompt(settings, persona=None, expressiveness: str = "plain", 
     return f"{prompt}\n\n{owner}" if owner else prompt
 
 
+def instructions_version(expressiveness: str) -> str:
+    """The version of the fixed words the reply model is given: it changes when they do."""
+    from app.local.voice.delegate_lane import (
+        NATURAL_DELEGATE_INSTRUCTION,
+        TALKER_DELEGATE_INSTRUCTION,
+    )
+    from app.local.voice.expression import NATURAL
+
+    fixed = (SPOKEN_REGISTER + NATURAL_DELEGATE_INSTRUCTION if expressiveness == NATURAL
+             else _PLAIN_RULES + TALKER_DELEGATE_INSTRUCTION)
+    return f"{expressiveness}-{hashlib.sha256(fixed.encode()).hexdigest()[:8]}"
+
+
 def talker_sentences(
     app,
     meeting_id: str,
@@ -357,7 +373,12 @@ def talker_sentences(
     log.info("reply_chain: querying %s model=%s history_turns=%d meeting_id=%s",
              "pre_stream" if pre_stream is not None else "llm", model,
              len(history) // 2 if history else 0, meeting_id)
+    trace = traces.current()
+    if trace is not None:
+        trace.instructions_version = instructions_version(expressiveness)
     if pre_stream is not None:
+        if trace is not None:                   # it was asked before the turn began
+            trace.model_call(model, early=True)
         return ReplySource(_sentence_stream_from_tokens(pre_stream, _OLLAMA_TIMEOUT_S),
                            source="pre_stream")
     prompt = talker_system_prompt(settings, persona, expressiveness, helper=helper)

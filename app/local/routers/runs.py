@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from app.local.agents import delivery, records
-from app.local.agents.port import agent_runner
+from app.local.agents.port import agent_runner, trace_run
 from app.local.agents.store import AgentStore
 from app.local.errors import ConflictError, EngineError, InvalidRequestError, NotFoundError
 from app.local.routers._control import cursor_for, may_change, personal_only, read_cursor
@@ -175,5 +175,6 @@ async def cancel_run(request: Request, run_id: str) -> Run:
         if run.state != records.CANCELLED:
             raise ConflictError("the run has already ended") from None
         return _view(run)
+    trace_run(request.app, run)
     agent_runner(request.app).notify(run.id)
     return _view(run)

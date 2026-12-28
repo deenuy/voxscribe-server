@@ -336,7 +336,9 @@ GET    /v1/memory/export                   items, grants and memory events as JS
 GET    /v1/memory/grants                   who may read whose items; DELETE /v1/memory/grants/{id} revokes
 
 GET    /v1/dashboard                       figures over stored rows for 24h, 7d or 30d, and health
-GET    /v1/traces/status                   how many trace records are stored and waiting
+GET    /v1/traces                          the newest turns, runs and jobs, without a word of them
+GET    /v1/traces/{id}                     every step of one, with its time (docs/traces.md)
+GET    /v1/traces/status                   how many trace records are stored, and how many were lost
 ```
 
 Agents, runs and approvals exist in the personal product only (403 `mode_not_allowed` elsewhere). A request, a

@@ -43,6 +43,7 @@ from voxscribe.session.ports import ReplyOutcome, ReplyStream, TranscriptSegment
 
 from app.local import gate as floor
 from app.local.gate_records import ENDED_CATEGORY
+from app.local.observability import trace as traces
 from app.local.tools import audit
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.runtime import CallContext
@@ -336,6 +337,7 @@ class ClientSessions:
         interrupted, ctx.barge_in = ctx.barge_in, False
         if interrupted and is_stop_speaking(text):
             turn.settling, turn.route = True, ROUTE_STOP
+            traces.unanswered(self._app, turn_id=turn.turn_id, session_id=s.id, route=turn.route)
             return
         closing = is_closing(text, self.config.wake_phrase, ctx.settings.end_phrases)
         control = ControlIntent.NONE if closing else detect_control(text)
@@ -345,6 +347,7 @@ class ClientSessions:
         if control not in (ControlIntent.NONE, ControlIntent.REPEAT, ControlIntent.SHORTER,
                            ControlIntent.LONGER):
             turn.settling, turn.route = True, f"{ROUTE_CONTROL}{control.value}"
+            traces.unanswered(self._app, turn_id=turn.turn_id, session_id=s.id, route=turn.route)
             return
 
         record = await self._store.begin_turn(s.id, s.turn_n, text, turn_id=turn.turn_id)
@@ -400,6 +403,8 @@ class ClientSessions:
                     ctx.history.append({"role": "assistant", "content": reply.text})
                     s.last_reply = [x.text for x in reply.sent]
             ctx.played_text = reply.text if ctx.barge_in else ""
+            if (trace := traces.current()) is not None:
+                trace.route = turn.route
             await self._keep(s, record, reply, text, started, started_ms, ended)
         if s.owes_lines and not turn.end_session:
             s.owes_lines = False

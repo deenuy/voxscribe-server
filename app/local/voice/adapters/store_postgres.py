@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from voxscribe.session.ports import ReplyOutcome, TranscriptSegment, TurnRecord
 
 from app.local import gate_records, reply_chain
+from app.local.observability import trace as traces
 from app.local.voice.adapters.scope import scoped_pool
 from app.local.voice.barge_in import Interruption
 from app.local.voice.delegate_lane import OPEN_STATUSES, DelegateTask, TaskStatus
@@ -117,13 +118,17 @@ class PostgresSessionStore:
 
     async def begin_turn(self, session_id: str, turn_n: int, text: str, *,
                          turn_id: str | None = None) -> TurnRecord:
+        taken_up = traces.now_ms()
         model, mode = reply_chain.reply_settings(getattr(self._app.state, "settings", None))
         rec = await reply_chain.begin_reply(self._pool, session_id, turn_n, text,
                                             model=model, mode=mode, turn_id=turn_id)
         # PL09: the gate's heard record, with the policy version, before anything is played.
         # When it cannot be written, rec.heard_written stays False and the turn's gate decides
         # whether the reply may be spoken (TurnGate.for_turn).
-        await gate_records.record_heard(self._pool, rec, self._gate_policy().stamp)
+        stamp = self._gate_policy().stamp
+        await gate_records.record_heard(self._pool, rec, stamp)
+        traces.begin(self._app, turn_id=rec.turn_id, session_id=session_id, text=text, policy=stamp,
+                    since_ms=taken_up)
         return TurnRecord(session_id=session_id, turn_n=turn_n, turn_id=rec.turn_id, handle=rec)
 
     async def flush_gate_records(self, turn: TurnRecord, *, decision: str | None,
@@ -134,6 +139,8 @@ class PostgresSessionStore:
         ledger, not raised; outside the session's tenant scope the pool itself refuses."""
         await gate_records.flush_reply(self._pool, turn.handle, decision=decision,
                                        category=category, ended=ended)
+        if (trace := traces.current()) is not None:
+            trace.close(turn.handle.gate_events, decision=decision, category=category, ended=ended)
 
     async def record_decisions(self, turn: TurnRecord) -> bool:
         """The reply's evaluations so far, written before the sentence they decided is sent to a
@@ -188,6 +195,10 @@ class PostgresSessionStore:
             tts_first_audio_ms=outcome.first_audio_ms, playback_end_ms=outcome.playback_end_ms,
             played_text=interruption.played_text if interruption else None,
             full_text=interruption.full_text if interruption else None)
+        if (trace := traces.current()) is not None:
+            for kind, at in (("first_sentence", outcome.first_sentence_ms), ("first_audio", outcome.first_audio_ms)):
+                if at is not None:
+                    trace.add(kind, duration_ms=at - turn_end_ms)
 
     async def discard_session(self, session_id: str) -> None:
         """Silent close: the session heard no genuine speech in turn 1, so it was never a real

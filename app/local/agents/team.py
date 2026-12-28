@@ -42,7 +42,7 @@ from app.local.agents.handoff import (
     check,
 )
 from app.local.agents.models import TIMED_OUT, ModelFailed, RoleModel
-from app.local.agents.port import run_memory, run_tracer
+from app.local.agents.port import run_memory, run_tracer, trace_run
 from app.local.agents.roles import COORDINATOR, Role, agent_roles
 from app.local.agents.saved import SavedStates
 from app.local.agents.store import AgentStore
@@ -134,8 +134,7 @@ class Team:
         text = " ".join(p for p in parts if p)
         run = await self._move(r.FINISHED if text else r.FAILED, agent=COORDINATOR, result=text or None,
                                error_code=st.error or (None if text else "no_answer"), limit_hit=st.limit)
-        self._trace("run", "run", 0, run.state, model_calls=run.model_calls, tool_calls=run.tool_calls,
-                    handoffs=run.handoffs, tokens=run.tokens)
+        trace_run(self._app, run)
         return run
 
     async def _refresh(self) -> None:
@@ -533,6 +532,8 @@ class Team:
         if proposal is not None and proposal.state == r.WAITING:
             st.used_s, st.since = self.seconds_used(st), None       # waiting for a yes costs no time
             return False
+        self._trace("decision", "proposal", 0, proposal.state if proposal else r.VOID, tool=st.pending["tool"],
+                    proposal=st.proposal)
         call, spec = st.pending, tool_registry(self._app).get(st.pending["tool"])
         st.pending, st.proposal, st.next = None, None, s.END
         if proposal is not None and proposal.used_at is not None:

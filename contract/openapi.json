@@ -3620,6 +3620,46 @@
         "title": "StartMeetingResponse",
         "type": "object"
       },
+      "Step": {
+        "properties": {
+          "attributes": {
+            "additionalProperties": true,
+            "title": "Attributes",
+            "type": "object"
+          },
+          "durationMs": {
+            "title": "Durationms",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "title": "Startedat",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "status",
+          "startedAt",
+          "durationMs",
+          "attributes"
+        ],
+        "title": "Step",
+        "type": "object"
+      },
       "StoppedAgent": {
         "properties": {
           "counts": {
@@ -4001,8 +4041,65 @@
         "title": "Totals",
         "type": "object"
       },
+      "Trace": {
+        "properties": {
+          "attributes": {
+            "additionalProperties": true,
+            "title": "Attributes",
+            "type": "object"
+          },
+          "durationMs": {
+            "title": "Durationms",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "title": "Startedat",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "status",
+          "startedAt",
+          "durationMs",
+          "attributes",
+          "id"
+        ],
+        "title": "Trace",
+        "type": "object"
+      },
       "TraceStatus": {
         "properties": {
+          "dropped": {
+            "title": "Dropped",
+            "type": "integer"
+          },
           "oldestAt": {
             "anyOf": [
               {
@@ -4037,9 +4134,26 @@
           "viewer",
           "stored",
           "waiting",
-          "oldestAt"
+          "oldestAt",
+          "dropped"
         ],
         "title": "TraceStatus",
+        "type": "object"
+      },
+      "Traces": {
+        "properties": {
+          "traces": {
+            "items": {
+              "$ref": "#/components/schemas/Trace"
+            },
+            "title": "Traces",
+            "type": "array"
+          }
+        },
+        "required": [
+          "traces"
+        ],
+        "title": "Traces",
         "type": "object"
       },
       "UpdateIdeaRequest": {
@@ -10493,6 +10607,72 @@
         ]
       }
     },
+    "/v1/traces": {
+      "get": {
+        "operationId": "list_traces_v1_traces_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "turn",
+                    "run",
+                    "job"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Traces"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Traces",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
     "/v1/traces/status": {
       "get": {
         "operationId": "trace_status_v1_traces_status_get",
@@ -10509,6 +10689,49 @@
           }
         },
         "summary": "Trace Status",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
+    "/v1/traces/{of}": {
+      "get": {
+        "description": "A turn or a run whose end is not on record yet is not found: ask again when it is over.",
+        "operationId": "one_trace_v1_traces__of__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "of",
+            "required": true,
+            "schema": {
+              "title": "Of",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trace"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Trace",
         "tags": [
           "traces"
         ]
