@@ -69,10 +69,18 @@ def run_tracer(app) -> Tracer:
 
 # What one model call of a role may be given of the shared memory (VOX-AGT-013). app.state.run_memory,
 # called as (app, run_id=, agent=, question=). Its answer has `pinned` (texts), and `trusted` and
-# `untrusted` (items with `content` and `source_kind`). It writes the journal's memory record itself.
+# `untrusted` (items with `source_kind`, and `introduced`, their words for a model). It writes the journal's memory
+# record itself.
 # With none set, runs have no memory.
 RunMemory = Callable[..., Awaitable[Any]]
 
 
 def run_memory(app) -> RunMemory | None:
     return getattr(app.state, "run_memory", None)
+
+
+async def memory_is_current(app, run_id: str) -> bool:
+    """Whether what the run was given to remember still stands (VOX-AGT-023 item 9). app.state.run_memory_current,
+    called as (app, run_id)."""
+    check = getattr(app.state, "run_memory_current", None)
+    return check is None or await check(app, run_id)

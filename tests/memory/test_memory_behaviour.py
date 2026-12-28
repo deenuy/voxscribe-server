@@ -95,7 +95,7 @@ async def test_an_item_is_found_by_meaning_and_by_words_when_the_model_is_down(a
                                                    question=question)).trusted) == [text]
     app.state.providers["embedding_provider"].down = False
     # An item without an embedding is found beside those that have one, and gets its own later.
-    assert _texts((await service.read_for_role(app, run_id=run_id, agent="writer", question="roses water")
+    assert _texts((await service.read_for_role(app, run_id=run_id, agent="writer", question="water for my roses")
                    ).trusted)[0] == "The garden needs water"
     assert await service.embed_pending(app) == 1 and await service.embed_pending(app) == 0
 

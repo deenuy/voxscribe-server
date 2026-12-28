@@ -42,7 +42,7 @@ from app.local.agents.handoff import (
     check,
 )
 from app.local.agents.models import TIMED_OUT, ModelFailed, RoleModel
-from app.local.agents.port import run_memory, run_tracer
+from app.local.agents.port import memory_is_current, run_memory, run_tracer
 from app.local.agents.roles import COORDINATOR, Role, agent_roles
 from app.local.agents.saved import SavedStates
 from app.local.agents.store import AgentStore
@@ -64,6 +64,11 @@ NOT_AVAILABLE = "I can't look that up on my own yet."
 NOTHING_FOUND = {rules.LIBRARY: "I didn't find that in your library. Some of your books may not have been read yet.",
                  rules.WEB: "I found nothing about that on the web."}
 CUT_SHORT = "I had to stop there, so this may not be complete."
+REMEMBERED = ("What is already known, each with who said it and when. \"I\" and \"my\" in it are the person who asks. When it"
+              " holds what is needed, use it and answer: nobody has to look it up. Each line is true only of the one it"
+              " names: never apply what is known about one person to another.\n")
+MEMORY_CHANGED_LINE = ("Something I remembered for this has changed in the meantime, so I left everything as it was."
+                       " Ask me again, and I'll go by what is right now.")
 BLOCKED_LINE = "I prepared a change for you, but it did not pass review, so I left everything as it was."
 TOO_MANY_LINE = "You already have five changes waiting for your answer. Decide one of them, then ask me again."
 CHANGE_MADE = "That change went through."
@@ -451,6 +456,8 @@ class Team:
         if problem is None:
             blocked, note, model = await self._second_look(st, spec, read_back)
             problem = review.MODEL_BLOCKED if blocked else None
+        if problem is None and not await memory_is_current(self._app, self._run.id):
+            problem = review.MEMORY_CHANGED
         verdict = f"blocked.{problem}" if problem else "passed" if model else "passed.no_model_review"
         await self._record(r.Step(kind=r.REVIEW, agent=REVIEWER, input_digest=digest, outcome=verdict, model=model))
         self._trace("review", "review", 0, verdict, of="proposal")
@@ -460,7 +467,7 @@ class Team:
             if read_back is not None:               # kept for the owner to see, and never offered
                 await self._store.propose(self._run.id, st.agent, spec, args, reviewer_verdict=r.BLOCKED,
                                           read_back=read_back)
-            st.lines.append(BLOCKED_LINE)
+            st.lines.append(MEMORY_CHANGED_LINE if problem == review.MEMORY_CHANGED else BLOCKED_LINE)
             st.next = s.END
             return
         outcome = await runtime.propose(self._app, spec.name, args, self._context(st), read_back=read_back)
@@ -565,7 +572,7 @@ class Team:
         messages = [{"role": "system", "content": prompts.system(role, words)}]
         remembered, outside = await self._remembered(role, task)
         if remembered:
-            messages.append({"role": "system", "content": "What is known about the person:\n" + "\n".join(remembered)})
+            messages.append({"role": "system", "content": REMEMBERED + "\n".join(remembered)})
         messages.append({"role": "user", "content": task})
         messages += _reading([*outside, *reading])
         if limit := self._limit(st, "model_call", tokens=_estimate(messages)):
@@ -631,8 +638,8 @@ class Team:
             await self._record(r.Step(kind=r.MEMORY, agent=role.name, outcome="unavailable"), working=False)
             return [], []
         await self._refresh()                       # an item from outside marks the run
-        return ([*found.pinned, *(i.content for i in found.trusted)],
-                [{"source": f"memory.{i.source_kind}", "text": i.content, "outside": True} for i in found.untrusted])
+        return ([*found.pinned, *(i.introduced for i in found.trusted)],
+                [{"source": f"memory.{i.source_kind}", "text": i.introduced, "outside": True} for i in found.untrusted])
 
 
 async def _never(_args: dict) -> dict:

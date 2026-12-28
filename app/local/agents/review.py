@@ -19,6 +19,7 @@ MAX_ITEMS = 50              # what one change may touch (VOX-TLS-019 item 5)
 BAD_ARGS, NOT_ASKED, UNKNOWN_ITEM = "bad_args", "not_asked_for", "unknown_item"
 TOO_MANY_ITEMS, SECRET = "too_many_items", "secret"
 GATE_REFUSED, MODEL_BLOCKED, NO_READ_BACK = "gate_refused", "model_blocked", "no_read_back"
+MEMORY_CHANGED = "memory_changed"         # something remembered that the change rests on no longer stands
 
 _SECRET = re.compile("|".join(f"(?:{p})" for p in (
     r"\b(?:pass\s?words?|pass\s?codes?|pin(?:\s+(?:code|number))?|api[ _-]?keys?|secret\s+keys?|"

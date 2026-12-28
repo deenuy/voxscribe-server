@@ -10,7 +10,8 @@ Two ways in, both asked by the turn router (app/local/turns/router.py):
                  "what do you remember about me", "what did I tell you about the dentist", "do you
                  remember my sister's name", "when is my pottery class". With nothing there the answer
                  says so. After one item was read out, "no, it's Tuesday now" makes a new version of it
-  for_reply      a few items for the reply model, for every other turn. Words find them at once.
+  for_reply      a few items for the reply model, for every other turn that may need them, and only
+                 those close enough to it (when.py). Words find them at once.
                  Meaning helps only when the question's embedding is ready within EMBED_WAIT_S: a turn
                  never waits for an embedding model
 
@@ -26,7 +27,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.local.memory_store import records as r
-from app.local.memory_store import service
+from app.local.memory_store import service, when
 from app.local.memory_store.scan import scan
 from app.local.memory_store.store import MemoryStore
 from app.local.tools import builtin
@@ -45,53 +46,61 @@ REPLY_ITEMS = 3
 REPLY_CHARS = 400               # pinned blocks and items together
 EMBED_WAIT_S = 0.06
 TURN_WAIT_S = 0.15              # all of it, a slow database included: past it the reply goes without
-MIN_SIMILARITY = 0.62           # of nomic-embed-text; below it two sentences only share a language
 
-# Words that say nothing about what a turn is about, as the database's stemmer writes them.
-_COMMON = frozenset({
-    "abl", "actual", "also", "alway", "anoth", "anyth", "ask", "back", "best", "big", "call", "came", "come", "could",
-    "day", "differ", "even", "ever", "everi", "find", "first", "get", "give", "go", "good", "got", "great", "happen",
-    "help", "hey", "keep", "kind", "know", "last", "let", "like", "littl", "long", "look", "lot", "made", "make", "mani",
-    "may", "mean", "much", "need", "never", "new", "next", "nice", "now", "ok", "okay", "old", "one", "peopl", "pleas",
-    "put", "realli", "rememb", "right", "said", "say", "see", "show", "someth", "start", "still", "sure", "take", "talk",
-    "tell", "thank", "thing", "think", "time", "today", "tomorrow", "tonight", "tri", "two", "us", "use", "vox", "want",
-    "way", "week", "well", "whi", "work", "would", "year", "yes", "yesterday"})
-
-_REPLY_BLOCK = ("In earlier conversations they told you, in their own words:\n{items}\n"
-                "Go by this when it matters for what they say next. Otherwise leave it out.")
+# Measured on llama3.2: this wording used the fact rightly in 81 of 96 answers, the others in fewer.
+_REPLY_BLOCK = ("The person told you these facts before (\"I\" and \"my\" mean them):\n{items}\n"
+                "If one of them answers what they say next, answer with that fact as it stands. If one gets in the way,"
+                " say so first. Otherwise leave them out. Each is true only of whoever it names.")
 
 
-async def for_reply(app, text: str) -> str | None:
+@dataclass(frozen=True)
+class Given:
+    """What the reply model is given for a turn, and which items it holds."""
+
+    text: str
+    item_ids: tuple[str, ...]
+
+
+async def for_reply(app, text: str, *, session_id: str | None = None, turn_id: str | None = None) -> Given | None:
     """What the reply model is given for this turn, or None. Never raises, and never holds the turn up
-    for longer than TURN_WAIT_S."""
+    for longer than TURN_WAIT_S. The decision is on record, whatever it was."""
     if product_mode(app) != "personal":
         return None
+    decision = when.decide(text)
+    items, found = (await _look(app, text, decision.rule)) if decision.look else ([], 0)
+    kept, left = [], REPLY_CHARS
+    for item in items:
+        line = " ".join(item.content.split())
+        if len(line) <= left:
+            kept.append((item.id, f'- "{line}"'))
+            left -= len(line)
+    given = Given(_REPLY_BLOCK.format(items="\n".join(line for _, line in kept)), tuple(i for i, _ in kept)) if kept else None
+    service.note_use_soon(app, r.Use(agent=r.ENGINE, looked=decision.look, rule=decision.rule, found=found,
+                                     item_ids=given.item_ids if given else (), session_id=session_id, turn_id=turn_id))
+    return given
+
+
+async def _look(app, text: str, rule: str) -> tuple[list[r.Item], int]:
     started = time.monotonic()
     try:
         async with asyncio.timeout(TURN_WAIT_S):
             store = MemoryStore.for_app(app)
             if not await store.has_stated():
-                return None
+                return [], 0
             question = asyncio.create_task(service.embedded_question(app, text))
             try:
-                words = [w for w in await store.lexemes(text) if w not in _COMMON]
+                words = when.telling(await store.lexemes(text))
                 await asyncio.wait({question}, timeout=max(0.0, EMBED_WAIT_S - (time.monotonic() - started)))
                 embedded = question.result() if question.done() else {}
             finally:
                 question.cancel()
-            items = await store.stated(words, **embedded, least=MIN_SIMILARITY, limit=REPLY_ITEMS)
+            items, found = await store.stated_near(text, words, rule=rule, **embedded, limit=REPLY_ITEMS)
     except Exception as exc:  # noqa: BLE001 - a reply without memory is still a reply
         log.warning("memory: nothing for the reply error=%s", type(exc).__name__)
-        return None
-    lines, left = [], REPLY_CHARS
-    for item in items:
-        line = " ".join(item.content.split())
-        if len(line) <= left:
-            lines.append(f'- "{line}"')
-            left -= len(line)
-    log.info("memory: for the reply items=%d by_meaning=%s ms=%d", len(lines), bool(embedded),
-             int((time.monotonic() - started) * 1000))
-    return _REPLY_BLOCK.format(items="\n".join(lines)) if lines else None
+        return [], 0
+    log.info("memory: for the reply rule=%s found=%d items=%d by_meaning=%s ms=%d", rule, found, len(items),
+             bool(embedded), int((time.monotonic() - started) * 1000))
+    return items, found
 
 
 # ── questions about memory ───────────────────────────────────────────────────
@@ -255,6 +264,7 @@ class RecallDialog:
     def __init__(self, app) -> None:
         self._app = app
         self._last: dict[str, r.Item] = {}
+        self.used: tuple[str, ...] = ()     # the items that the last answer read out
 
     def forget(self) -> None:
         self._last.clear()
@@ -270,8 +280,13 @@ class RecallDialog:
         last = self._last.pop(session_id, None)
         if product_mode(self._app) != "personal":
             return None
+        self.used = ()
         try:
-            return await self._answer(text, last, session_id, turn_id, history, facts)
+            said = await self._answer(text, last, session_id, turn_id, history, facts)
+            if said is not None:
+                service.note_use_soon(self._app, r.Use(agent=r.ENGINE, looked=True, rule=when.ASKED, found=len(self.used),
+                                                       item_ids=self.used, session_id=session_id, turn_id=turn_id))
+            return said
         except Exception as exc:  # noqa: BLE001 - whatever went wrong, the person still gets an answer
             log.warning("memory: a question was not looked up error=%s", type(exc).__name__)
             asked = match(text)
@@ -286,7 +301,7 @@ class RecallDialog:
             self._last[session_id] = last
             return [SAY_IT_WHOLE]
         asked = match(text)
-        if asked is None:
+        if asked is None or not (asked.sure or when.decide(text).look):     # "what is the capital of France"
             return None
         found: list[r.Item] = []
 
@@ -307,6 +322,7 @@ class RecallDialog:
         if found:
             if len(found) == 1:
                 self._last[session_id] = found[0]
+            self.used = tuple(i.id for i in found[:SPOKEN_ITEMS])
             lines = [spoken(i) for i in found[:SPOKEN_ITEMS]]
             return [*lines, MORE] if len(found) > SPOKEN_ITEMS else lines
         if await self._waits(asked.topic):
@@ -316,6 +332,7 @@ class RecallDialog:
         if _said_here(asked.topic, history, facts):
             return None                         # this conversation holds it, and the reply model has that
         near = await self._near(asked.topic)
+        self.used = () if near is None else (near.id,)
         return [NOT_EXACTLY, spoken(near)] if near is not None else [MISSING]
 
     async def _find(self, asked: Asked) -> list[r.Item]:
@@ -325,7 +342,7 @@ class RecallDialog:
         words = await store.lexemes(_topic(asked.topic))
         if not words:
             return []
-        items = await store.stated(words, all_words=True, limit=SPOKEN_ITEMS)
+        items = await store.stated(words, limit=SPOKEN_ITEMS)
         items = [i for i in items if _same_one(asked.topic, i.content)]
         if asked.kind == "when":
             items = [i for i in items if _WHEN.search(i.content)]
@@ -345,7 +362,7 @@ class RecallDialog:
         if m is None:
             return None
         store = MemoryStore.for_app(self._app)
-        items = await store.stated(await store.lexemes(m.group("who")), all_words=True, limit=1)
+        items = await store.stated(await store.lexemes(m.group("who")), limit=1)
         return items[0] if items and _same_one(m.group(0), items[0].content) else None
 
     async def _correct(self, item: r.Item, content: str, ctx: CallContext, session_id: str) -> list[str]:
@@ -367,7 +384,7 @@ class RecallDialog:
         outcome = await tool_runtime.call(self._app, builtin.MEMORY_CORRECT, {"item_id": item.id, "what": content}, ctx, change)
         if not outcome.executed or not made:
             return [outcome.line]
-        self._last[session_id] = made[0]
+        self._last[session_id], self.used = made[0], (made[0].id,)
         return [outcome.line, spoken(made[0])]
 
 

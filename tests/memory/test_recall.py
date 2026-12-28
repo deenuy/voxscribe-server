@@ -179,12 +179,12 @@ async def test_the_reply_model_is_given_little_and_only_what_bears_on_the_turn(r
     app, http = running
     await keep(app, "I am allergic to walnuts", "My bike is green", *(f"I like walnut cake number {n} " + "x" * 90 for n in range(9)))
     model.reply = ["Sure."]
-    s = (await say(http, "Is a walnut a fruit?"))["sessionId"]
-    block = shown(model).partition("In earlier conversations")[2]
+    s = (await say(http, "Can I eat this walnut cake?"))["sessionId"]
+    block = shown(model).partition("told you these facts before")[2]
     assert "walnut" in block and "bike" not in block
     assert block.count('- "') <= recall.REPLY_ITEMS and len(block) < recall.REPLY_CHARS + 200
     await say(http, "What is the capital of Peru?", s)
-    assert "In earlier conversations" not in shown(model)
+    assert "told you these facts before" not in shown(model)
     assert await rows(app, "SELECT count(*) FROM memory_events WHERE operation = 'read' AND item_ids = '{}'") == [(0,)]
 
 
@@ -198,8 +198,8 @@ async def test_a_turn_does_not_wait_for_the_embedding_model(running, model):  # 
 
     app.state.providers["embedding_provider"].embed = slow
     started = time.monotonic()
-    block = await recall.for_reply(app, "Is a walnut a fruit?")
-    assert "walnuts" in block and time.monotonic() - started < 0.4
+    block = await recall.for_reply(app, "Can I eat this walnut cake?")
+    assert "walnuts" in block.text and time.monotonic() - started < 0.4
     await asyncio.sleep(0.6)
 
 
@@ -234,7 +234,7 @@ async def test_other_products_have_none_of_it(running, mode):
     app, _http = running
     await keep(app, "I am allergic to walnuts")
     app.state.profile, app.state.gate_policy = load_profile(mode), None
-    assert await recall.for_reply(app, "Is a walnut a fruit?") is None
+    assert await recall.for_reply(app, "Can I eat this walnut cake?") is None
     dialog = recall.RecallDialog(app)
     assert await dialog.handle("what do you remember about me", session_id="s", turn_id="t", history=None, facts=None) is None
 

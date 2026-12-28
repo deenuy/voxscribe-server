@@ -113,6 +113,7 @@ class Done:
     policy_version: str
     end_session: bool
     run_id: str | None = None
+    memory_used: tuple[str, ...] = ()       # ids of the remembered items the answer was given
 
 
 class RunningTurn:
@@ -129,6 +130,7 @@ class RunningTurn:
         self.complete = False            # nothing cut it short
         self.settling = False            # everything has been said; what is left is the engine's
         self.done: Done | None = None
+        self.memory_used: tuple[str, ...] = ()
         self._changed = asyncio.Event()
 
     def emit(self, sentence: Sentence) -> None:
@@ -318,7 +320,8 @@ class ClientSessions:
             else:
                 self._wait_for_next(s)
             turn.finish(Done(turn.turn_id, s.id, turn.route, self._gate.policy_version,
-                             turn.end_session, handed.run_id if handed is not None else None))
+                             turn.end_session, handed.run_id if handed is not None else None,
+                             turn.memory_used))
             if (s.turn_n == 1 and self._warmer is not None
                     and not self._warmer.is_warm_as(s.context)):
                 self._job(self._warm_for(s), "client-session-warm")
@@ -390,6 +393,7 @@ class ClientSessions:
         finally:
             turn.settling = True
             if asked:
+                turn.memory_used = s.delegate.used
                 turn.route = (ROUTE_DELEGATE if s.delegate.handed is not None
                               else asked[0].source)
             if reply.failed:

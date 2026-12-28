@@ -9,6 +9,8 @@ import pytest
 from app.local.agents import records as r
 from app.local.agents import team
 from app.local.agents.verify import verify
+from app.local.memory_store.records import NewItem
+from app.local.memory_store.store import MemoryStore
 from app.local.tools import runtime
 from app.local.tools.runtime import CallContext, RunCall, ToolResult
 from tests.agents.run_fakes import MAIL_TOOLS, MARKER, record, write_record
@@ -173,6 +175,24 @@ async def test_the_rules_block_a_change_and_say_so_once(eng, args, found, check)
     run, _ = await _waiting(eng, HAND, SEARCH, {"tool": "mail.archive", "args": args}, found=found)
     assert (run.state, run.result) == (r.FINISHED, team.BLOCKED_LINE)
     assert ("review", "reviewer", f"blocked.{check}") in await eng.journal(run.id)
+    assert await eng.store.proposals(state=r.WAITING) == [] and _changes(eng) == []
+
+
+async def test_a_change_is_not_offered_when_what_it_rests_on_has_changed(eng, monkeypatch):
+    """VOX-AGT-023 item 9: the person corrects a remembered thing while the change is being reviewed."""
+    memory = MemoryStore.for_app(eng.app)
+    kept = await memory.write(NewItem(scope="person", type="episodic", source_kind="turn",
+                                      content="I want newsletters from the inbox kept"), flagged=False)
+
+    async def look_twice(*_a):
+        await memory.correct(kept.id, "I want newsletters from the inbox gone")
+        return False, None, None
+
+    monkeypatch.setattr(team.Team, "_second_look", look_twice)
+    run, model = await _waiting(eng, HAND, SEARCH, ARCHIVE)
+    assert "the person said it" in str(model.prompts[0]) and "newsletters from the inbox kept" in str(model.prompts[0])
+    assert (run.state, run.result) == (r.FINISHED, team.MEMORY_CHANGED_LINE)
+    assert ("review", "reviewer", "blocked.memory_changed") in await eng.journal(run.id)
     assert await eng.store.proposals(state=r.WAITING) == [] and _changes(eng) == []
 
 

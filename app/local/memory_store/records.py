@@ -156,6 +156,17 @@ class Item:
     valid_to: datetime | None
     confirmed_at: datetime | None
 
+    @property
+    def introduced(self) -> str:
+        """The item for a role, with whom it is about when the engine knows, who said it and when
+        (VOX-AGT-023 item 7). The sentence itself says the rest: "I" in it is the person."""
+        about = "the household" if self.scope == TENANT else self.subject if self.subject not in (None, "note", "me") else None
+        who = {OWNER: "the person wrote it", SOURCE_TURN: "the person said it", SOURCE_AGENT: f"the {self.written_by} concluded it",
+               SOURCE_CONSOLIDATION: "drawn from earlier notes"}.get(self.source_kind, f"from {self.source_kind}")
+        if self.confirmed_at is not None:
+            who += ", the person confirmed it"
+        return f"[{f'about {about}; ' if about else ''}{who}, {self.created_at:%Y-%m-%d}] {self.content}"
+
 
 @dataclass(frozen=True)
 class Reader:
@@ -243,12 +254,28 @@ class Recall:
     pinned: tuple[str, ...] = ()
     trusted: tuple[Item, ...] = ()
     untrusted: tuple[Item, ...] = ()
+    found: int = 0                  # what the search brought back, before the choice
     available: bool = True          # False: the store did not answer, and the run goes on without
     event_id: str | None = None
 
     @property
     def private(self) -> bool:
         return any(i.source_kind in PRIVATE_SOURCES for i in (*self.trusted, *self.untrusted))
+
+
+@dataclass(frozen=True)
+class Use:
+    """One decision on memory, for an answer or a step of a run: identifiers and codes only."""
+
+    agent: str                      # the role, or `engine` for an answer in a conversation
+    looked: bool
+    rule: str
+    found: int = 0
+    item_ids: tuple[str, ...] = ()
+    session_id: str | None = None
+    turn_id: str | None = None
+    run_id: str | None = None
+    at: datetime | None = None
 
 
 # ── near duplicates ──────────────────────────────────────────────────────────
@@ -269,4 +296,5 @@ def same_telling_words(a: str, b: str) -> bool:
 EPISODE_DAYS = 90
 UNTRUSTED_DAYS = 30
 SESSION_DAYS = 7
+USE_DAYS = 90
 CONFIRMATIONS_NEEDED = 2        # how often later episodes must give a drawn fact again

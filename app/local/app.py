@@ -338,8 +338,8 @@ async def create_app(
     app.state.agent_roles = load_roles()
     app.state.agent_runner = _agent_runner(app, settings)
     # What a run's model calls may be given of the shared memory (VOX-AGT-013).
-    from app.local.memory_store.service import read_for_role
-    app.state.run_memory = read_for_role
+    from app.local.memory_store.service import read_for_role, still_current
+    app.state.run_memory, app.state.run_memory_current = read_for_role, still_current
 
     # Build the runtime-mutable assistant profile store.
     # Defaults come from the loaded product profile (not from a bare Profile()).

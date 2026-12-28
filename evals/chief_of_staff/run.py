@@ -127,7 +127,7 @@ async def score_memory(url: str, misses: list[str]) -> dict:
         for way in ("by_meaning", "by_words"):
             hits = 0
             for question, answer in WEEK["memory"]["questions"]:
-                vector = await service._embedded_question(app, question) if way == "by_meaning" and embedded == len(facts) else {}
+                vector = await service.embedded_question(app, question) if way == "by_meaning" and embedded == len(facts) else {}
                 first = [i.content for i in (await memory.recall(reader, question, **vector)).trusted[:5]]
                 hits += facts[answer] in first
                 if way == "by_meaning" and facts[answer] not in first:

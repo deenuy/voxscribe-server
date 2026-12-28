@@ -76,6 +76,25 @@ class MemoryGrant(BaseModel):
     revokedAt: datetime | None
 
 
+class UsedItem(BaseModel):
+    id: str
+    content: str | None                     # null once it was deleted
+    state: ItemState | Literal["deleted"]   # as it is now, not as it was when it was used
+
+
+class MemoryUse(BaseModel):
+    agent: str                              # the role; `engine` for an answer in a conversation
+    looked: bool
+    rule: str                               # why, a code of app/local/memory_store/when.py
+    found: int                              # what the search brought back, before the choice
+    items: list[UsedItem]
+    at: datetime
+
+
+class MemoryUses(BaseModel):
+    uses: list[MemoryUse]
+
+
 class GrantList(BaseModel):
     grants: list[MemoryGrant]
 
@@ -116,6 +135,21 @@ async def export_memory(request: Request, person: str | None = Query(None, max_l
     exported = await MemoryStore.for_app(request.app).export(person)
     return JSONResponse(jsonable_encoder({"exportedAt": datetime.now(UTC), **exported}),
                         headers={"Content-Disposition": 'attachment; filename="voxscribe-memory.json"'})
+
+
+@router.get("/uses", response_model=MemoryUses)
+async def list_uses(request: Request, turnId: str | None = Query(None, max_length=64),
+                    runId: str | None = Query(None, max_length=64)) -> MemoryUses:
+    """When memory was looked at for one answer or one run, and what was used. An answer that a rule gave
+    without coming to that question has none."""
+    if (turnId is None) == (runId is None):
+        raise InvalidRequestError("give either turnId or runId")
+    found = await MemoryStore.for_app(request.app).uses(turn_id=turnId, run_id=runId)
+    return MemoryUses(uses=[MemoryUse(
+        agent=use.agent, looked=use.looked, rule=use.rule, found=use.found, at=use.at,
+        items=[UsedItem(id=i, content=items[i].content if i in items else None,
+                        state=items[i].state if i in items else "deleted") for i in use.item_ids])
+        for use, items in found])
 
 
 @router.get("/grants", response_model=GrantList)

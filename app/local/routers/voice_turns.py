@@ -17,7 +17,7 @@ first sentence, so that a client that stops a reply can go on in the same sessio
 disconnects stops the reply. Without it the answer is one JSON object when the turn is over.
 
     event: sentence   {"index": 0, "text": "...", "decision": "pass", "category": "ok"}
-    event: done       {"turnId", "sessionId", "route", "policyVersion", "endSession", "runId"?}
+    event: done       {"turnId", "sessionId", "route", "policyVersion", "endSession", "runId"?, "memoryUsed"?}
 
 `decision` is `pass`, or `replace` when a scripted line of the engine's stands in the sentence's
 place. `route` says what answered: reminder, clock, calculator (and the other tools of
@@ -78,12 +78,13 @@ class VoiceTurnDone(BaseModel):
     policyVersion: str
     endSession: bool    # the conversation is over: the next turn needs the wake phrase
     runId: str | None = None
+    memoryUsed: list[str] | None = None     # ids of the remembered items the answer was given (GET /v1/memory/uses)
 
     @classmethod
     def fields_of(cls, done: Done) -> dict:
         return dict(turnId=done.turn_id, sessionId=done.session_id, route=done.route,
                     policyVersion=done.policy_version, endSession=done.end_session,
-                    runId=done.run_id)
+                    runId=done.run_id, memoryUsed=list(done.memory_used) or None)
 
 
 class VoiceTurnResponse(VoiceTurnDone):

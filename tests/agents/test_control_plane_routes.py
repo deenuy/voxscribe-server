@@ -24,7 +24,7 @@ from tests.test_tenancy import keys, tenant_engine  # noqa: F401 - fixtures
 from tests.voice.unit.tool_fakes import load_profile
 
 NEW_TABLES = ("agent_settings", "agent_states", "agent_tool_blocks", "agent_runs", "run_journal", "proposals",
-              "memory_items", "memory_grants", "memory_events", "trace_records", "eval_results")
+              "memory_items", "memory_grants", "memory_events", "memory_uses", "trace_records", "eval_results")
 AGENT_ROUTES = [
     ("GET", "/v1/agents"), ("PUT", "/v1/agents/enabled"), ("POST", "/v1/agents/writer/pause"),
     ("POST", "/v1/agents/writer/resume"), ("POST", "/v1/agents/writer/stop"),
@@ -459,6 +459,7 @@ async def _fill(app) -> None:
     await memory.write(m.NewItem(scope="tenant", type="episodic", source_kind="turn", content=MARKER), flagged=False)
     await memory.grant(grantor="coordinator", grantee="writer", agent="researcher",
                        expires_at=datetime.now(UTC) + timedelta(hours=1))
+    await memory.note_use(m.Use(agent="writer", looked=True, rule="personal"))
     async with app.state.store.pool.connection() as conn:
         await conn.execute("INSERT INTO trace_records (trace_id, span_id, name, kind, started_at)"
                            " VALUES ('t', 's', 'model', 'step', now())")

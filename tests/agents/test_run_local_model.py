@@ -76,3 +76,17 @@ async def test_mails_are_found_and_a_change_waits(real):
     assert run.state == r.WAITING_APPROVAL and {name for name, _ in real.calls} == {"mail.search"}
     [p] = await real.store.proposals()
     assert p.tool == "mail.archive" and set(p.args["message_ids"].replace(",", " ").split()) == {"m1", "m2"}
+
+
+@pytest.mark.parametrize(("who", "theirs", "not_theirs"), [("Nora", "peanut", "egg"), ("Milo", "egg", "peanut")])
+async def test_a_fact_about_one_person_is_not_applied_to_another(real, who, theirs, not_theirs):
+    """VOX-AGT-023 item 7: a household where two people have different allergies."""
+    from app.local.memory_store import records as m
+    from app.local.memory_store import service
+
+    for name, food in (("Nora", "peanuts"), ("Milo", "eggs")):
+        await service.remember(real.app, m.NewItem(scope="person", type="semantic", subject=name, predicate="allergy",
+                                                   content=f"{name} is allergic to {food}", source_kind="turn"))
+    await service.settle(real.app)
+    run = await _ask(real, f"Write one sentence for the babysitter about the food {who} is allergic to")
+    assert run.state == r.FINISHED and theirs in run.result.lower() and not_theirs not in run.result.lower()

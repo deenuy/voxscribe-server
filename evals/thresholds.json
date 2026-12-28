@@ -7,5 +7,10 @@
     "wrong_routes_at_most": 0,
     "right_percent_at_least": 95,
     "first_sentence_p95_ms_at_most": {"rule": 400, "model": 700}
+  },
+  "memory": {
+    "given_when_needed_percent": 90,
+    "nothing_when_not_needed_percent": 95,
+    "decided_ms_at_most": 5
   }
 }

@@ -159,6 +159,7 @@ class TurnRouter:
         self.apple = AppleDialog(app, clock=clock, gate=reminder_gate)
         self.approvals = ApprovalDialog(app, clock=clock)
         self.recall = recall.RecallDialog(app)
+        self.used: tuple[str, ...] = ()     # the remembered items that the last answer was given
 
     @property
     def _settings(self):
@@ -174,7 +175,7 @@ class TurnRouter:
                     system_prefix: str | None = None) -> ReplyStream:
         text = turn_text.strip()
         hist = list(history) if history else None
-        self.handed = None
+        self.handed, self.used = None, ()
 
         # Reminders, timers and new calendar entries: deterministic, no model, every step through the
         # tool runtime (PL45, PL88). The read-back is spoken on one turn and acted on at the next.
@@ -201,6 +202,7 @@ class TurnRouter:
                                                 facts=system_prefix)) is not None:
             if (cancel := getattr(speculation, "cancel", None)) is not None:
                 cancel()
+            self.used = self.recall.used
             log.info("voice delegate: route=%s session_id=%s", recall.ROUTE, session_id)
             return ReplyStream(sentences=_each(known), source=recall.ROUTE, cue=_cue(text),
                                fallback=reply_chain.FALLBACK_PHRASE)
@@ -219,7 +221,8 @@ class TurnRouter:
         fixed, source, deliver = await self._route(
             text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id))
         if fixed is None:
-            remembered = await recall.for_reply(self._app, text)
+            given = await recall.for_reply(self._app, text, session_id=session_id, turn_id=turn_id)
+            remembered, self.used = (given.text, given.item_ids) if given else (None, ())
             if remembered and speculation is not None:      # it was asked without what is remembered
                 speculation.cancel()
                 speculation = None

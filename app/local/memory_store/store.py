@@ -24,6 +24,7 @@ from app.local import events, tenancy
 from app.local.agents.roles import COORDINATOR, load_roles
 from app.local.gate_records import input_digest
 from app.local.memory_store import records as r
+from app.local.memory_store import when
 
 log = logging.getLogger("app.local.memory")
 
@@ -154,12 +155,10 @@ class MemoryStore:
         return item, event_id
 
     async def recall(self, reader: r.Reader, words: str, *, vector: Sequence[float] | None = None,
-                     model: str | None = None) -> r.Recall:
-        """What this role may be given for a question: its pinned blocks and the best matches, within
-        the caps, with one read event that names them. Scope and grants are part of the query.
-
-        With a `vector` of the question (made by `model`), items are found by meaning, and those that
-        have no embedding of that model yet by their words. Without one, all are found by words."""
+                     model: str | None = None, rule: str = when.PERSONAL) -> r.Recall:
+        """What this role may be given for a question: its pinned blocks and the best of what is close
+        enough to it (when.py), within the caps, with one read event that names them. Scope and grants are
+        part of the query. Without a `vector` of the question (made by `model`), words alone find them."""
         now = self._clock()
         params = {"agent": reader.agent, "person": reader.person, "session_id": reader.session_id, "now": now,
                   "limit": r.CANDIDATES}
@@ -168,18 +167,12 @@ class MemoryStore:
                                         {**params, "limit": r.MAX_PINNED_BLOCKS})
             searchable = f"{_READABLE} AND type <> 'pinned_profile'"
             ((lexemes,),) = await _rows(conn, "SELECT tsvector_to_array(to_tsvector('english', %s))", (words,))
-            if vector is None:
-                found = await self._by_words(conn, searchable, params, lexemes)
-            else:
-                # Those without an embedding first: one whose embedding lands between the two searches
-                # is then found by both, where the other way round it would be found by neither.
-                found = await self._by_words(conn, f"{searchable} AND {_NOT_EMBEDDED}",
-                                             {**params, "model": model}, lexemes)
-                found += await self._by_meaning(conn, searchable, params, vector, model)
-            items = r.choose(found, now)
+            close, found = await self._close(conn, searchable, params, when.telling(lexemes), vector, model, rule,
+                                             question=words)
+            items = r.choose(close, now)
             event_id = await self._event(conn, reader.agent, "read",
                                          [i.id for i in (*pinned, *items)], now)
-        return r.Recall(pinned=r.pinned_blocks(pinned), event_id=event_id,
+        return r.Recall(pinned=r.pinned_blocks(pinned), event_id=event_id, found=found,
                         trusted=tuple(i for i in items if i.trust != r.EXTERNAL_UNTRUSTED),
                         untrusted=tuple(i for i in items if i.trust == r.EXTERNAL_UNTRUSTED))
 
@@ -200,31 +193,89 @@ class MemoryStore:
             ((found,),) = await _rows(conn, "SELECT tsvector_to_array(to_tsvector('english', %s))", (text,))
         return found
 
-    async def stated(self, words: Sequence[str], *, vector: Sequence[float] | None = None, model: str | None = None,
-                     least: float = 0.0, all_words: bool = False, everything: bool = False, limit: int = 3) -> list[r.Item]:
-        """What the person stated or confirmed, for the conversation itself (recall.py): the pinned
-        blocks, then the items that hold one of `words` (or all of them) or are close in meaning to
-        `vector`, best first. With `everything`, all of it, newest first. A read event names what was
-        found; finding nothing leaves none."""
+    async def stated(self, words: Sequence[str], *, everything: bool = False, limit: int = 3) -> list[r.Item]:
+        """What the person stated or confirmed and that holds every one of `words`, best first, for a
+        question about memory itself (recall.py). With `everything`, all of it, newest first. A read event
+        names what was found; finding nothing leaves none."""
         now = self._clock()
         async with self._pool.connection() as conn, conn.transaction():
             if everything:
                 items = await self._select(conn, _STATED, {"limit": limit})
             else:
-                params = {"limit": r.CANDIDATES}
-                pinned = [] if all_words else await self._select(
-                    conn, f"{_STATED} AND type = 'pinned_profile'", {"limit": r.MAX_PINNED_BLOCKS})
-                where = f"{_STATED} AND type <> 'pinned_profile'"
-                found = await self._by_words(conn, where, params, words) if words else []
-                if all_words:
-                    found = [(item, share) for item, share in found if share >= 1.0]
-                if vector is not None:
-                    found += [(i, near) for i, near in await self._by_meaning(conn, where, params, vector, model)
-                              if near >= least]
-                items = [*pinned, *r.choose(found, now)][:limit]
+                found = await self._by_words(conn, f"{_STATED} AND type <> 'pinned_profile'", {"limit": r.CANDIDATES}, words)
+                items = r.choose([(item, share) for item, share in found if share >= 1.0], now)[:limit]
             if items:
                 await self._event(conn, r.ENGINE, "read", [i.id for i in items], now)
         return items
+
+    async def stated_near(self, question: str, words: Sequence[str], *, rule: str, vector: Sequence[float] | None = None,
+                          model: str | None = None, limit: int = 3) -> tuple[list[r.Item], int]:
+        """What the person stated or confirmed, for the reply model: the pinned blocks, then the best of
+        what is close enough to the question (when.py). `words` are the telling ones of it. Also how many
+        items the search brought back."""
+        now = self._clock()
+        async with self._pool.connection() as conn, conn.transaction():
+            pinned = await self._select(conn, f"{_STATED} AND type = 'pinned_profile'", {"limit": r.MAX_PINNED_BLOCKS})
+            close, found = await self._close(conn, f"{_STATED} AND type <> 'pinned_profile'", {"limit": r.CANDIDATES},
+                                             words, vector, model, rule, question=question)
+            items = [*pinned, *r.choose(close, now)][:limit]
+            if items:
+                await self._event(conn, r.ENGINE, "read", [i.id for i in items], now)
+        return items, found
+
+    async def _close(self, conn, where: str, params: dict, words: Sequence[str], vector: Sequence[float] | None,
+                     model: str | None, rule: str, *, question: str) -> tuple[list[tuple[r.Item, float]], int]:
+        """The items that are close enough to the question by their words or their meaning, each with the
+        better of the two, and how many there were to choose from."""
+        by_words = {i.id: (i, share) for i, share in await self._by_words(conn, where, params, words)}
+        by_meaning = {} if vector is None else {
+            i.id: (i, near) for i, near in await self._by_meaning(conn, where, params, vector, model)}
+        every = {**by_meaning, **by_words}
+        best = max((near for _, near in by_meaning.values()), default=0.0)
+        out = []
+        for item_id, (item, _) in every.items():
+            share, near = (found.get(item_id, (item, 0.0))[1] for found in (by_words, by_meaning))
+            if when.close_enough(rule, words=share, near=near, best=best,
+                                 named=when.named(question, content=item.content, subject=item.subject)):
+                out.append((item, max(share, near)))
+        return out, len(every)
+
+    # ── which items were used (VOX-AGT-023 items 6 and 9) ────────────────────
+
+    async def note_use(self, use: r.Use) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute(
+                "INSERT INTO memory_uses (id, tenant, session_id, turn_id, run_id, agent, looked, rule, found, item_ids, at)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::uuid[], %s)",
+                (str(uuid.uuid4()), tenancy.current_tenant(), use.session_id, use.turn_id, use.run_id, use.agent,
+                 use.looked, use.rule, use.found, list(use.item_ids), use.at or self._clock()))
+
+    async def uses(self, *, turn_id: str | None = None, run_id: str | None = None) -> list[tuple[r.Use, dict[str, r.Item]]]:
+        """The decisions of one answer or one run, in order, each with those of its items that are still
+        there, whatever their state."""
+        names = [f.name for f in fields(r.Use)]
+        column, value = ("turn_id", turn_id) if turn_id is not None else ("run_id", run_id)
+        async with self._pool.connection() as conn:
+            rows = await _rows(conn, f"SELECT {', '.join(names)} FROM memory_uses WHERE {column} = %s ORDER BY at, id", (value,))
+            found = [r.Use(**{**dict(zip(names, row, strict=True)), "item_ids": tuple(str(i) for i in row[names.index("item_ids")])})
+                     for row in rows]
+            ids = sorted({i for use in found for i in use.item_ids})
+            items = {i.id: i for i in await self._select(conn, "deleted_at IS NULL AND id = ANY(%(ids)s::uuid[])",
+                                                         {"ids": ids, "limit": None})} if ids else {}
+        return [(use, {i: items[i] for i in use.item_ids if i in items}) for use in found]
+
+    async def still_current(self, run_id: str) -> bool:
+        """Whether everything this run was given is still in use: not corrected, deleted, or contradicted by
+        something that waits for the owner."""
+        async with self._pool.connection() as conn:
+            return not await _rows(conn, """
+                SELECT 1 FROM (SELECT DISTINCT unnest(item_ids) AS id FROM memory_uses WHERE run_id = %s) u
+                LEFT JOIN memory_items m ON m.id = u.id
+                WHERE m.id IS NULL OR m.deleted_at IS NOT NULL OR m.state <> 'active' OR EXISTS (
+                    SELECT 1 FROM memory_items c WHERE c.deleted_at IS NULL AND c.state = 'conflict' AND c.scope = m.scope
+                      AND c.type = m.type AND c.person IS NOT DISTINCT FROM m.person AND c.agent IS NOT DISTINCT FROM m.agent
+                      AND c.subject = m.subject AND c.predicate = m.predicate)
+                LIMIT 1""", (run_id,))
 
     async def _by_meaning(self, conn, where: str, params: dict, vector: Sequence[float],
                           model: str | None) -> list[tuple[r.Item, float]]:
@@ -449,7 +500,11 @@ class MemoryStore:
                 (person is None, ids))).fetchall()
             grants = [] if person is not None else await (await conn.execute(
                 f"SELECT {_GRANT} FROM memory_grants ORDER BY created_at, id")).fetchall()
+            uses = await _rows(conn, "SELECT session_id, turn_id, run_id, agent, looked, rule, found, item_ids, at FROM memory_uses"
+                                     " WHERE %s OR item_ids && %s::uuid[] ORDER BY at, id", (person is None, ids))
+        used = ("session_id", "turn_id", "run_id", "agent", "looked", "rule", "found", "item_ids", "at")
         return {"items": [{f.name: getattr(i, f.name) for f in fields(i)} for i in items],
+                "uses": [dict(zip(used, row, strict=True)) for row in uses],
                 "grants": [{f.name: getattr(g, f.name) for f in fields(g)} for g in map(_grant, grants)],
                 "events": [dict(zip(names, row, strict=True)) for row in rows]}
 
@@ -514,6 +569,7 @@ class MemoryStore:
             ids = [str(row[0]) for row in rows]
             if ids:
                 await self._event(conn, r.ENGINE, "expire", ids, now)
+            await conn.execute("DELETE FROM memory_uses WHERE at < %s", (now - timedelta(days=r.USE_DAYS),))
         for item_id in ids:
             self._changed(item_id)
         return len(ids)
@@ -536,18 +592,22 @@ class MemoryStore:
                                 facts: Sequence[tuple[r.NewItem, bool, Sequence[str]]]) -> None:
         """Keep what was drawn from these episodes and mark them read, together. A fact is (item,
         whether the scan flagged it, the episodes it cites). It is on probation, quarantined, until
-        later episodes give the same fact twice more or the owner confirms it. One the scan flagged
-        waits for the owner alone."""
+        later episodes give the same fact twice more or the owner confirms it. Only the person's own words
+        count for that: a role that has read a fact and says it again has not confirmed it (VOX-AGT-023 item
+        8). One the scan flagged waits for the owner alone."""
         now = self._clock()
+        theirs = {e.id for e in episodes if e.trust in (r.USER_STATED, r.OWNER_ASSERTED)}
         async with self._pool.connection() as conn, conn.transaction():
             await self._lock(conn)
-            drawn = [await self._draw(conn, new, flagged, list(cites), now) for new, flagged, cites in facts]
+            drawn = [await self._draw(conn, new, flagged, list(cites), now, confirms=bool(theirs & set(cites)))
+                     for new, flagged, cites in facts]
             await conn.execute("UPDATE memory_items SET consolidated_at = %s WHERE id = ANY(%s)",
                                (now, [e.id for e in episodes]))
         for item_id in drawn:
             self._changed(item_id)
 
-    async def _draw(self, conn, new: r.NewItem, flagged: bool, cites: list[str], now: datetime) -> str:
+    async def _draw(self, conn, new: r.NewItem, flagged: bool, cites: list[str], now: datetime, *,
+                    confirms: bool) -> str:
         place = {k: getattr(new, k) for k in _PLACE}
         same = await self._first(
             conn, f"{_SAME_PLACE} AND content_hash = %(hash)s AND state <> 'superseded'"
@@ -560,9 +620,9 @@ class MemoryStore:
             await conn.execute("UPDATE memory_items SET cites = %s::uuid[] WHERE id = %s", (cites, same.id))
         else:
             ((times,),) = await _rows(
-                conn, "UPDATE memory_items SET confirmations = confirmations + 1,"
+                conn, "UPDATE memory_items SET confirmations = confirmations + %s,"
                       " cites = ARRAY(SELECT DISTINCT unnest(cites || %s::uuid[])) WHERE id = %s"
-                      " RETURNING confirmations", (cites, same.id))
+                      " RETURNING confirmations", (int(confirms), cites, same.id))
             if (same.state == r.QUARANTINED and same.source_kind == r.SOURCE_CONSOLIDATION and not flagged
                     and times >= r.CONFIRMATIONS_NEEDED):
                 rivals = await self._rivals(conn, place, new.subject, new.predicate)

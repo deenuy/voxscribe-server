@@ -16,7 +16,7 @@ from tests.agents.helpers import MARKER, NOW, Clock
 from tests.conftest import _DB_URL
 
 # A question that shares a word with every item these tests write.
-EVERY_WORD = ("everyone ann bob talk mine finding fact Oslo Bergen note letters city")
+EVERY_WORD = ("everyone ann bob conversation mine discovery fact Oslo Bergen note letters city")
 RESEARCHER, WRITER = r.Reader("researcher", person="ann", session_id="s1"), r.Reader("writer", person="ann")
 
 
@@ -144,21 +144,21 @@ async def test_a_role_reads_its_own_scopes_only(memory):
     await memory.write(new("everyone"), flagged=False)
     await memory.write(new("ann's", scope="person", person="ann"), flagged=False)
     await memory.write(new("bob's", scope="person", person="bob"), flagged=False)
-    await memory.write(new("this talk", scope="session", session_id="s1"), flagged=False)
-    await memory.write(new("another talk", scope="session", session_id="s2"), flagged=False)
+    await memory.write(new("this conversation", scope="session", session_id="s1"), flagged=False)
+    await memory.write(new("another conversation", scope="session", session_id="s2"), flagged=False)
     await memory.write(new("mine", scope="agent", agent="researcher"), flagged=False)
-    assert await _seen(memory, RESEARCHER) == {"everyone", "ann's", "this talk", "mine"}
+    assert await _seen(memory, RESEARCHER) == {"everyone", "ann's", "this conversation", "mine"}
     assert await _seen(memory, WRITER) == {"everyone", "ann's"}
     assert await _seen(memory, r.Reader("writer")) == {"everyone"}
 
 
 async def test_a_grant_shares_until_it_ends(memory, clock):
-    await memory.write(new("finding", scope="agent", agent="researcher"), flagged=False)
+    await memory.write(new("discovery", scope="agent", agent="researcher"), flagged=False)
     await memory.write(new("a fact", scope="shared", agent="researcher", type="semantic", subject="a",
                            predicate="b"), flagged=False)
     grant = await memory.grant(grantor="coordinator", grantee="writer", agent="researcher",
                                expires_at=NOW + timedelta(hours=1))
-    assert await _seen(memory, WRITER) == {"finding", "a fact"}
+    assert await _seen(memory, WRITER) == {"discovery", "a fact"}
     assert await _seen(memory, r.Reader("reviewer")) == set()
     assert await memory.revoke(grant.id) and await _seen(memory, WRITER) == set()
     await memory.grant(grantor="coordinator", grantee="writer", agent="researcher", type="semantic",
