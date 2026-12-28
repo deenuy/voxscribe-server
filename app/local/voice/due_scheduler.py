@@ -48,7 +48,7 @@ import contextlib
 import contextvars
 import logging
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -64,6 +64,7 @@ log = logging.getLogger("app.local.voice.due_scheduler")
 EVENT_KIND = "reminder.due"
 LINE_EVENT = "reminder.line"
 MAX_SLEEP_S = 60.0
+GREET_AFTER_S = 20.0
 DEFAULT_MISSED_WINDOW = timedelta(hours=12)
 
 
@@ -95,6 +96,20 @@ class Speaker(Protocol):
     def on_session_open(self, listener: Callable[[str | None], None]) -> None: ...
 
 
+class AlsoDue(Protocol):
+    """Something else that comes due by the clock (the morning brief). Asked in each tenant's scope."""
+
+    async def due(self) -> Callable[[], Awaitable[None]] | None:
+        """The work when it is due now, taken in hand so that nobody else gets it."""
+
+    async def next_at(self) -> datetime | None: ...
+
+    async def greeting(self) -> tuple[str, str] | None:
+        """(an id, a scripted sentence) owed to a conversation that opened, once."""
+
+    async def not_heard(self, greeting_id: str) -> None: ...
+
+
 class Clients(Protocol):
     """What knows which items were set from a voice client elsewhere."""
 
@@ -123,8 +138,9 @@ class DueScheduler:
                  speaker: Speaker | None = None, clients: Clients | None = None,
                  store: Callable[[], object] | None = None,
                  publish: Callable[[str, dict], None] | None = None,
-                 missed_window: timedelta = DEFAULT_MISSED_WINDOW) -> None:
+                 missed_window: timedelta = DEFAULT_MISSED_WINDOW, also: AlsoDue | None = None) -> None:
         self._app = app
+        self.also = also
         self.clock = clock or SystemClock()
         self.speaker = speaker
         self.clients = clients
@@ -243,16 +259,38 @@ class DueScheduler:
             for item in due:
                 self._spawn(item, tenant, missed=False)
             count += len(due)
+            with self._scope(tenant):
+                work = await self._ask_also("due")
+            if work is not None:
+                self._track(asyncio.create_task(self._do(work, tenant), name="due-work",
+                                                context=contextvars.Context()), tenant)
         return count
 
     async def next_due(self) -> datetime | None:
         times = []
         for tenant in await self._tenants():
             with self._scope(tenant):
-                at = await self._store().next_due_at()
-            if at is not None:
-                times.append(at)
+                times.append(await self._store().next_due_at())
+                times.append(await self._ask_also("next_at"))
+        times = [at for at in times if at is not None]
         return min(times) if times else None
+
+    async def _ask_also(self, question: str):
+        """An answer of the other thing that comes due. Its trouble never keeps a reminder waiting."""
+        if self.also is None:
+            return None
+        try:
+            return await getattr(self.also, question)()
+        except Exception:
+            log.exception("due scheduler: %s not answered", question)
+            return None
+
+    async def _do(self, work: Callable[[], Awaitable[None]], tenant: str | None) -> None:
+        with self._scope(tenant):
+            try:
+                await work()
+            except Exception:
+                log.exception("due scheduler: scheduled work failed")
 
     def _spawn(self, item: rs.Item, tenant: str | None, *, missed: bool) -> None:
         self._track(asyncio.create_task(self._deliver(item, tenant, missed=missed),
@@ -361,3 +399,25 @@ class DueScheduler:
                 except Exception:
                     log.exception("due scheduler: owed line failed id=%s", item.id)
                 log.info("due scheduler: owed line id=%s tenant=%s", item.id, tenant)
+        await self._greet(tenant)
+
+    async def _greet(self, tenant: str | None) -> None:
+        """After a while, if the conversation is still open: a person who opened it to ask for the
+        very thing has heard it by then, and nothing is owed."""
+        from app.local.voice.host import Initiated, WakeState
+
+        if self.also is None:
+            return
+        await asyncio.sleep(GREET_AFTER_S)
+        if getattr(self.speaker, "state", None) != WakeState.LISTENING:
+            return
+        with self._scope(tenant):
+            try:
+                greeting = await self.also.greeting()
+                if greeting is None:
+                    return
+                said = await self.speaker.speak_initiated(Initiated(greeting[0], tenant, greeting[1]))
+                if not said.spoken:
+                    await self.also.not_heard(greeting[0])
+            except Exception:
+                log.exception("due scheduler: greeting failed")

@@ -120,6 +120,23 @@
     {"id": "claim-116", "text": "It's now nine.", "passes": true},
     {"id": "claim-117", "text": "I don't know if your appointment has been booked.", "passes": true},
     {"id": "claim-118", "text": "I can't tell whether the timer is running.", "passes": true},
-    {"id": "claim-119", "text": "I'm not sure I've cancelled that reminder.", "passes": true}
+    {"id": "claim-119", "text": "I'm not sure I've cancelled that reminder.", "passes": true},
+    {"id": "claim-120", "text": "Marked as done: For Sam: send the slides.", "passes": false},
+    {"id": "claim-121", "text": "Noted as yours.", "passes": false},
+    {"id": "claim-122", "text": "Noted that you're waiting.", "passes": false},
+    {"id": "claim-123", "text": "I've marked that as done.", "passes": false},
+    {"id": "claim-124", "text": "Okay, I marked it done.", "passes": false},
+    {"id": "claim-125", "text": "Marked as done: For Sam: send the slides.", "passes": true, "receipts": ["commitment.close"]},
+    {"id": "claim-126", "text": "Noted as yours.", "passes": true, "receipts": ["commitment.note"]},
+    {"id": "claim-127", "text": "Do you want it marked as done?", "passes": true},
+    {"id": "claim-128", "text": "That one isn't marked as done yet.", "passes": true},
+    {"id": "claim-129", "text": "It was marked as done on Tuesday.", "passes": true},
+    {"id": "claim-130", "text": "For Sam: send the slides, due tomorrow.", "passes": true},
+    {"id": "claim-131", "text": "From Priya: the lease, two days late.", "passes": true},
+    {"id": "claim-132", "text": "A reminder at five in the afternoon: call the plumber.", "passes": true},
+    {"id": "claim-133", "text": "Nothing needs you today, from what I can see.", "passes": true},
+    {"id": "claim-134", "text": "The morning brief has not run for two days.", "passes": true},
+    {"id": "claim-135", "text": "Finished: find the chapter on grouting.", "passes": true},
+    {"id": "claim-136", "text": "Your brief is ready. Ask for it when you like.", "passes": true}
   ]
 }

@@ -148,3 +148,22 @@ in the current build, with the measured number and the reason.
   reply's length.
 **Resolution path:** the client reports how many sentences it played with its next turn.
 **Item:** PL82
+
+## Promises in free speech: some are missed, and a few are noted wrongly
+
+**Check blocked:** VOX-AGT-015 item 12 (no commitment the person did not make; 90 percent of the others recorded)
+**Bar:** 0 false, at least 90 percent recorded, on sentences the rules were not corrected on
+**Current:** the last set of 30 invented sentences, scored once: 14 of 15 recorded, 1 of 15 false. Over the five
+  sets, each scored before the rules were corrected on it: 64 of 74 recorded (86 percent), 10 of 78 false.
+**Number:** `uv run python -m evals.chief_of_staff.run --misses`
+**Reason:** the phrases are matched by rule. The sentences that must not match were written to be hard, so the share
+  of false ones is likely higher than in ordinary talk; that has not been measured. What was noted is said back at
+  once and can be dropped in the app.
+**Resolution path:** correct the rules on real sentences the person agrees to give.
+
+## The brief has not read a real mailbox
+
+**Check blocked:** VOX-AGT-017 (triage of mail)
+**Current:** the rules are tested on invented mail. No mail connector exists yet, so the brief says that mail is not
+  connected.
+**Resolution path:** the Gmail connector fills the place kept for it in `app/local/chief_of_staff/sources.py`.

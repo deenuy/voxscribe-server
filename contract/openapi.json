@@ -653,6 +653,178 @@
         "title": "Block",
         "type": "object"
       },
+      "BriefLine": {
+        "properties": {
+          "aloud": {
+            "title": "Aloud",
+            "type": "boolean"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "notice",
+              "event",
+              "reminder",
+              "commitment",
+              "approval",
+              "mail",
+              "agents",
+              "weather"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "source",
+          "ref",
+          "text",
+          "detail",
+          "why",
+          "at",
+          "aloud"
+        ],
+        "title": "BriefLine",
+        "type": "object"
+      },
+      "BriefView": {
+        "properties": {
+          "ageSeconds": {
+            "title": "Ageseconds",
+            "type": "integer"
+          },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "forDay": {
+            "format": "date",
+            "title": "Forday",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "day",
+              "week"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "leftOut": {
+            "items": {
+              "$ref": "#/components/schemas/BriefLine"
+            },
+            "title": "Leftout",
+            "type": "array"
+          },
+          "leftOutCount": {
+            "title": "Leftoutcount",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/BriefLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "madeAt": {
+            "format": "date-time",
+            "title": "Madeat",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "$ref": "#/components/schemas/MissingSource"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "origin": {
+            "enum": [
+              "schedule",
+              "request"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "sentence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sentence"
+          },
+          "spoken": {
+            "title": "Spoken",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "origin",
+          "forDay",
+          "madeAt",
+          "ageSeconds",
+          "current",
+          "sentence",
+          "lines",
+          "leftOut",
+          "leftOutCount",
+          "missing",
+          "spoken"
+        ],
+        "title": "BriefView",
+        "type": "object"
+      },
       "CalendarImportRequest": {
         "properties": {
           "calendarId": {
@@ -735,6 +907,352 @@
           }
         },
         "title": "ChatScope",
+        "type": "object"
+      },
+      "ChiefSettings": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "noise": {
+            "default": [],
+            "items": {
+              "maxLength": 120,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Noise",
+            "type": "array"
+          },
+          "people": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ContextPerson"
+            },
+            "maxItems": 100,
+            "title": "People",
+            "type": "array"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "priorities": {
+            "default": [],
+            "items": {
+              "maxLength": 120,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Priorities",
+            "type": "array"
+          },
+          "time": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "time"
+        ],
+        "title": "ChiefSettings",
+        "type": "object"
+      },
+      "ChiefSettingsView": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "noise": {
+            "default": [],
+            "items": {
+              "maxLength": 120,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Noise",
+            "type": "array"
+          },
+          "people": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ContextPerson"
+            },
+            "maxItems": 100,
+            "title": "People",
+            "type": "array"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place"
+          },
+          "priorities": {
+            "default": [],
+            "items": {
+              "maxLength": 120,
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Priorities",
+            "type": "array"
+          },
+          "time": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Time",
+            "type": "string"
+          },
+          "timeZone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "time",
+          "timeZone"
+        ],
+        "title": "ChiefSettingsView",
+        "type": "object"
+      },
+      "CommitmentChange": {
+        "properties": {
+          "direction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "i_owe",
+                  "owed_to_me"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direction"
+          },
+          "dueOn": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dueon"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[^\\r\\n]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "enum": [
+                  "open",
+                  "waiting",
+                  "done",
+                  "dropped"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "what": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[^\\r\\n]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What"
+          }
+        },
+        "title": "CommitmentChange",
+        "type": "object"
+      },
+      "CommitmentList": {
+        "properties": {
+          "commitments": {
+            "items": {
+              "$ref": "#/components/schemas/CommitmentView"
+            },
+            "title": "Commitments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "commitments"
+        ],
+        "title": "CommitmentList",
+        "type": "object"
+      },
+      "CommitmentView": {
+        "properties": {
+          "closedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closedat"
+          },
+          "closedBy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "person",
+                  "evidence"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closedby"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "daysLate": {
+            "title": "Dayslate",
+            "type": "integer"
+          },
+          "direction": {
+            "enum": [
+              "i_owe",
+              "owed_to_me"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "dueOn": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dueon"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          },
+          "sourceKind": {
+            "enum": [
+              "turn",
+              "typed",
+              "recording",
+              "mail",
+              "calendar"
+            ],
+            "title": "Sourcekind",
+            "type": "string"
+          },
+          "sourceRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourceref"
+          },
+          "state": {
+            "enum": [
+              "suggested",
+              "open",
+              "waiting",
+              "done",
+              "dropped"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "what": {
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "direction",
+          "what",
+          "person",
+          "dueOn",
+          "state",
+          "sourceKind",
+          "sourceRef",
+          "daysLate",
+          "createdAt",
+          "closedAt",
+          "closedBy"
+        ],
+        "title": "CommitmentView",
         "type": "object"
       },
       "ConnectorHealth": {
@@ -882,6 +1400,26 @@
           "state"
         ],
         "title": "ConnectorState",
+        "type": "object"
+      },
+      "ContextPerson": {
+        "properties": {
+          "name": {
+            "maxLength": 120,
+            "title": "Name",
+            "type": "string"
+          },
+          "who": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Who",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "ContextPerson",
         "type": "object"
       },
       "Contradicted": {
@@ -1747,6 +2285,40 @@
         "title": "JournalEntry",
         "type": "object"
       },
+      "LatestBrief": {
+        "properties": {
+          "brief": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "brief"
+        ],
+        "title": "LatestBrief",
+        "type": "object"
+      },
+      "MakeBrief": {
+        "properties": {
+          "kind": {
+            "default": "day",
+            "enum": [
+              "day",
+              "week"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "MakeBrief",
+        "type": "object"
+      },
       "Meeting": {
         "properties": {
           "attachmentCount": {
@@ -2351,6 +2923,91 @@
           "model"
         ],
         "title": "MissingModel",
+        "type": "object"
+      },
+      "MissingSource": {
+        "properties": {
+          "sources": {
+            "items": {
+              "enum": [
+                "calendar",
+                "mail",
+                "weather"
+              ],
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "not_connected",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sources",
+          "state",
+          "text"
+        ],
+        "title": "MissingSource",
+        "type": "object"
+      },
+      "NewCommitment": {
+        "properties": {
+          "direction": {
+            "enum": [
+              "i_owe",
+              "owed_to_me"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "dueOn": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dueon"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[^\\r\\n]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          },
+          "what": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[^\\r\\n]+$",
+            "title": "What",
+            "type": "string"
+          }
+        },
+        "required": [
+          "direction",
+          "what"
+        ],
+        "title": "NewCommitment",
         "type": "object"
       },
       "NotesAcceptedResponse": {
@@ -4480,6 +5137,101 @@
         ]
       }
     },
+    "/v1/brief": {
+      "get": {
+        "description": "The newest one, with its sources and its age. It is not made here.",
+        "operationId": "latest_brief_v1_brief_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "day",
+              "enum": [
+                "day",
+                "week"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LatestBrief"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Latest Brief",
+        "tags": [
+          "brief"
+        ]
+      },
+      "post": {
+        "description": "Make one now from what is stored and what the connected sources answer. No model is asked.",
+        "operationId": "make_brief_v1_brief_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/MakeBrief"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Make Brief",
+        "tags": [
+          "brief"
+        ]
+      }
+    },
     "/v1/calendar/events": {
       "get": {
         "description": "Get calendar events in a date range.\n\nQuery params:\n    from: ISO 8601 start time (inclusive)\n    to: ISO 8601 end time (exclusive)",
@@ -4804,6 +5556,182 @@
         "summary": "Send Message",
         "tags": [
           "chat"
+        ]
+      }
+    },
+    "/v1/chief-of-staff/settings": {
+      "get": {
+        "operationId": "read_settings_v1_chief_of_staff_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChiefSettingsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Settings",
+        "tags": [
+          "brief"
+        ]
+      },
+      "put": {
+        "description": "Replace all of it. An entry that may not be kept is a 400 naming the list, and nothing changes.",
+        "operationId": "write_settings_v1_chief_of_staff_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChiefSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChiefSettingsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Write Settings",
+        "tags": [
+          "brief"
+        ]
+      }
+    },
+    "/v1/commitments": {
+      "get": {
+        "description": "Suggestions, what is open or waiting, and what was closed in the last seven days. A refused\nsuggestion is not listed.",
+        "operationId": "list_commitments_v1_commitments_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommitmentList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Commitments",
+        "tags": [
+          "commitments"
+        ]
+      },
+      "post": {
+        "description": "Write one down. The same words for the same person are the one that is there.",
+        "operationId": "add_commitment_v1_commitments_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCommitment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommitmentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Commitment",
+        "tags": [
+          "commitments"
+        ]
+      }
+    },
+    "/v1/commitments/{commitment_id}": {
+      "patch": {
+        "description": "Change, accept, close or drop one. Only the fields that are sent change.",
+        "operationId": "change_commitment_v1_commitments__commitment_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "commitment_id",
+            "required": true,
+            "schema": {
+              "title": "Commitment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommitmentChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommitmentView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Commitment",
+        "tags": [
+          "commitments"
         ]
       }
     },

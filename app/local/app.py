@@ -124,13 +124,15 @@ async def lifespan(app: FastAPI):
         from datetime import timedelta
 
         from app.local.turns.due import ClientLines
+        from app.local.chief_of_staff.schedule import BriefSchedule
         from app.local.voice.due_scheduler import DEFAULT_MISSED_WINDOW, DueScheduler
 
         window = getattr(getattr(app.state, "settings", None), "reminder_missed_window_s",
                          int(DEFAULT_MISSED_WINDOW.total_seconds()))
         scheduler = DueScheduler(app, speaker=getattr(app.state, "voice_host", None),
                                  clients=ClientLines(app),
-                                 missed_window=timedelta(seconds=window))
+                                 missed_window=timedelta(seconds=window),
+                                 also=BriefSchedule(app, missed_window=timedelta(seconds=window)))
         app.state.due_scheduler = scheduler
         scheduler.start()
         log.info("due-scheduler: started")

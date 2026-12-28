@@ -1,11 +1,11 @@
 """Questions a rule recognises and one fast tool answers in the turn, with no model call
-(VOX-TLS-001 item 8): the calculator, "remember that ..." and "forget that ...", and what is on this
-Mac's calendars and in Apple Reminders.
+(VOX-TLS-001 item 8): the brief, commitments, the calculator, "remember that ...",
+"forget that ...", and what is on this Mac's calendars and in Apple Reminders.
 
 To add one, add a line to LOCAL_TOOLS. The first match wins, and the router asks them after
-reminders, timers and the clock. The tool runtime checks the arguments, bounds the call and writes
-its audit row. What is said is the record's own line, or what `say` makes of the result, and the gate
-decides each sentence like any other.
+reminders, timers and the clock; one marked `first` is asked before them. The tool runtime checks
+the arguments, bounds the call and writes its audit row. What is said is the record's own line, or
+what `say` makes of the result, and the gate decides each sentence like any other.
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from app.local.chief_of_staff import voice as chief_of_staff
 from app.local.memory_store import voice as memory
 from app.local.tools import apple, builtin, calc
 from app.local.tools import runtime as tool_runtime
@@ -36,6 +37,9 @@ class LocalTool:
     match: Callable[[Any, str], dict | None]
     execute: Callable[[Any, dict], Awaitable[Mapping[str, Any] | ToolResult]]
     say: Callable[[Any, str, ToolOutcome], list[str]] | None = None
+    # Asked before the reminder dialog, for words that dialog would take: "remind me to follow up with
+    # Sam" has no time to be reminded at, and is a commitment (VOX-AGT-015 item 4).
+    first: bool = False
 
 
 def _sum(_app, text: str) -> dict | None:
@@ -44,6 +48,7 @@ def _sum(_app, text: str) -> dict | None:
 
 
 LOCAL_TOOLS: tuple[LocalTool, ...] = (
+    *(LocalTool(*route, say=chief_of_staff.sentences, first=True) for route in chief_of_staff.ROUTES),
     LocalTool("calculator", builtin.CALC, _sum, lambda _app, args: calc.execute(args)),
     LocalTool("remember", builtin.MEMORY_REMEMBER, lambda _app, text: memory.match_remember(text),
               memory.remember),
@@ -67,6 +72,12 @@ def find(app, text: str) -> tuple[LocalTool, dict] | None:
         if args is not None:
             return local, args
     return None
+
+
+def goes_first(app, text: str) -> bool:
+    """Do these words belong to a tool that is asked before the dialogs."""
+    found = find(app, text)
+    return found is not None and found[0].first
 
 
 async def answer(app, local: LocalTool, args: dict, ctx: CallContext, text: str) -> list[str]:

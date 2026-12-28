@@ -53,13 +53,17 @@ class ClientLines:
 
 
 async def _decided(app, item: rs.Item, now: datetime, how: str) -> Sentence | None:
-    """The item's line, decided by the gate and on record; None when nothing of it may be said."""
-    gate = TurnGate(CorePolicyGate(session_policy(app)))
     neutral = due_lines.neutral(item, now=now, how=how) if item.kind == rs.KIND_REMINDER else None
-    text, decision, category = choose_line(gate, due_lines.line(item, now=now, how=how), neutral)
-    await PostgresSessionStore(app).record_initiated(item.id, gate.events, decision=decision,
+    return await _decided_line(app, item.id, due_lines.line(item, now=now, how=how), neutral)
+
+
+async def _decided_line(app, item_id: str, line: str, neutral: str | None) -> Sentence | None:
+    """The line, decided by the gate and on record; None when nothing of it may be said."""
+    gate = TurnGate(CorePolicyGate(session_policy(app)))
+    text, decision, category = choose_line(gate, line, neutral)
+    await PostgresSessionStore(app).record_initiated(item_id, gate.events, decision=decision,
                                                      category=category)
-    log.info("due: line id=%s decision=%s", item.id, decision)
+    log.info("due: line id=%s decision=%s", item_id, decision)
     if text is None:
         return None
     return Sentence(text, DECISION_PASS if decision == "pass" else DECISION_REPLACE, category)
@@ -76,9 +80,13 @@ async def say_line(app, store: rs.ReminderStore, item: rs.Item, now: datetime) -
 
 
 async def owed_lines(app, store, now: datetime, window: timedelta) -> AsyncIterator[Sentence]:
-    """The lines owed to the tenant in scope, each taken once."""
+    """The lines owed to the tenant in scope, each taken once, then that a brief is ready."""
     for item in await store.claim_owed(now - window):
         sentence = await _decided(app, item, now, due_lines.OWED)
         if sentence is not None:
             yield sentence
             await store.mark_spoken(item.id)
+    also = getattr(getattr(app.state, "due_scheduler", None), "also", None)
+    greeting = await also.greeting() if also is not None else None
+    if greeting is not None and (said := await _decided_line(app, *greeting, None)) is not None:
+        yield said

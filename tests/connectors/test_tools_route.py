@@ -19,7 +19,8 @@ from tests.voice.unit.apple_fakes import FakeHelper  # noqa: E402
 from tests.voice.unit.tool_fakes import ToolPool, load_profile, settings  # noqa: E402
 
 APPLE = "apple-calendar-and-reminders"
-IDS = ["web_search", "reminders", "timers", "memory", "calculator", "weather", "book_library", APPLE]
+IDS = ["web_search", "reminders", "timers", "memory", "commitments", "morning_brief", "calculator", "weather",
+       "book_library", APPLE]
 
 
 @pytest.fixture
@@ -70,6 +71,8 @@ async def test_one_entry_per_tool_with_every_action_of_the_registry(tools):
         "reminders": ("builtin", "none", "everyday", None, False),
         "timers": ("builtin", "none", "everyday", None, False),
         "memory": ("builtin", "none", "everyday", None, False),
+        "commitments": ("builtin", "none", "everyday", None, False),
+        "morning_brief": ("builtin", "none", "everyday", None, False),
         "calculator": ("builtin", "none", "everyday", "calculator", False),
         "weather": ("mcp", "remote", "everyday", "weather", False),
         "book_library": ("mcp", "local", "knowledge", "books", True),
@@ -85,7 +88,7 @@ async def test_what_leaves_the_machine_is_said_in_plain_words(tools):
 async def test_the_states_of_a_new_engine(tools):
     assert states(await tools()) == {
         "web_search": ("ready", None), "reminders": ("ready", None), "timers": ("ready", None),
-        "memory": ("ready", None),
+        "memory": ("ready", None), "commitments": ("ready", None), "morning_brief": ("ready", None),
         "calculator": ("ready", None), "weather": ("not_available", "not_configured"),
         "book_library": ("needs_setup", "no_secret"), APPLE: ("needs_setup", "helper_absent")}
 
