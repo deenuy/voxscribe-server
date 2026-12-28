@@ -7,7 +7,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from app.local.agents import replies
-from app.local.tools.spec import ArgsError, ToolSpec
+from app.local.agents.changes import asked_args
+from app.local.tools.spec import ArgsError, ToolSpec, validate_value
 
 
 @dataclass(frozen=True)
@@ -29,7 +30,9 @@ def _arguments(spec: ToolSpec | None, args) -> bool:
     if spec is None:
         return False
     try:
-        spec.validate_args(args)
+        if not isinstance(args, Mapping):
+            return False
+        validate_value(asked_args(spec), args)              # what a model is asked for, not the whole record
     except ArgsError:
         return False
     return True
