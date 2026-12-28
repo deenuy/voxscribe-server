@@ -313,3 +313,11 @@ async def test_the_button_opens_one_fixed_window_and_nothing_else(running, helpe
     assert (await http.post(f"{APPLE}/setup")).json() == {"ok": opened is not None}
     assert len(calls) == (opened is not None) and all(c[0] == "/usr/bin/open" and opened in c[1] for c in calls)
     assert (await http.post("/v1/tools/calculator/setup")).json() == {"ok": False}
+
+
+@pytest.mark.parametrize("text", ["Remind me on my upcoming appointments in calendar for next week", "Can you help me understand what are the upcoming appointments?"])
+async def test_the_owners_own_words_reach_the_calendar(running, helper, text):
+    _app, http = running
+    answer = await turn(http, text)
+    assert answer["route"] == "apple" and "nothing on your calendar" in said(answer)
+    assert (await http.get("/v1/reminders")).json()["items"] == []

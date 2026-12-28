@@ -124,6 +124,30 @@ _IN_APPLE = re.compile(
     r"\s*\b(?:to|on|in|into|onto|with|using)\s+(?:my\s+|the\s+)?"
     r"(?:apple(?:'?s)?\s+reminders?(?:\s+(?:list|app))?|reminders?\s+(?:list|app))\b", _I)
 _REMIND_ME = re.compile(_LEAD + r"remind\s+me\b", _I)
+# People ask for their days in many ways. What makes it a question about this person's own calendar: a word for what is in one,
+# with "my", "upcoming" or "do I have"; a bare "what do I have tomorrow"; or "am I free on Friday".
+_PLANS = r"(?:appointments?|meetings?|events?|bookings?|plans)"
+_WANTS = re.compile(
+    _LEAD + r"(?:(?:so|and|also|now)[\s,]+)*(?:what|when|which|where|who|any|is|are|am|do|does|did|have|show|read|tell|give|list|check|find|get|see|look"
+    r"|help\s+me|let\s+me|i\s+(?:want|need|would\s+like)|i'd\s+like|how\s+(?:busy|full|many|is|does|do\s+my))\b", _I)
+_OWN_PLANS = re.compile(
+    rf"\b(?:my|our)\s+(?:[\w'-]+\s+){{0,3}}?{_PLANS}\b|\b(?:upcoming|coming)\s+{_PLANS}\b|\b{_PLANS}\s+(?:do|have|are)\s+(?:i|we)\b"
+    rf"|\b{_PLANS}\s+(?:i|we)\s+(?:have|got)\b|\b(?:i|we)\s+(?:have|got)\s+(?:any\s+)?(?:[\w'-]+\s+)?{_PLANS}\b"
+    rf"|\bany\s+(?:[\w'-]+\s+)?(?:appointments?|meetings?)\b|\b(?:in|on)\s+(?:my\s+|the\s+)?calendar\b", _I)
+_ELSEWHERE = re.compile(rf"\b{_PLANS}\s+(?:in|near|around|at)\s+(?!my\b|our\b|the\s+calendar\b|calendar\b|the\s+(?:morning|afternoon|evening)\b)", _I)
+_MY_DAY = re.compile(
+    _LEAD + r"(?:what(?:'?s|\s+is)\s+(?:coming\s+up|on|planned|happening|going\s+on)|what\s+(?:do|have)\s+(?:i|we)\s+(?:have|got)(?:\s+(?:on|planned|coming\s+up|going\s+on))?"
+    r"|what\s+am\s+i\s+doing|(?:am|are)\s+(?:i|we)\s+(?:free|busy|available|booked)|how\s+(?:busy|full)\s+(?:am\s+i|is\s+my\s+(?:day|week)))"
+    r"\s*(?:for\s+|on\s+)?(?:me\s+)?(?:(?:for|on)\s+)?(?:(?:this|next|the\s+rest\s+of\s+(?:the|this))\s+)?"
+    r"(?:today|tonight|tomorrow|week|weekend|month|(?:mon|tues|wednes|thurs|fri|satur|sun)day|morning|afternoon|evening|the\s+next\s+few\s+days)?"
+    r"(?:\s+(?:morning|afternoon|evening|night))?\s*[?.!]*\s*$", _I)
+_MY_DAY_NEEDS = re.compile(r"\b(?:today|tonight|tomorrow|week|weekend|month|\w+day|morning|afternoon|evening|days)\b", _I)
+# "Remind me of my appointments next week" asks what they are. "Remind me about the meeting at nine" sets a reminder.
+_REMINDED = re.compile(_LEAD + r"remind\s+me\s+(?!to\b)(?:of|about|on|what|when|which|if|whether|again|please)\b", _I)
+_SETS_A_TIME = re.compile(r"\bat\s+(?:noon|midnight|\w+(?:\s+(?:thirty|fifteen|o'?clock))?\b)|\bin\s+(?:an?|\d+|\w+)\s+(?:minutes?|hours?)\b|\bevery\b|\bbefore\b", _I)
+_ONE_PLAN = re.compile(r"\b(?:appointment|meeting|event|booking)\b", _I)
+_AHEAD = re.compile(r"\b(?:upcoming|coming\s+up|ahead|next\s+(?:few|couple\s+of|seven|7)\s+days|next\s+(?:appointment|meeting|event)s?|soon)\b", _I)
+_MONTH = re.compile(r"\b(?P<which>this|next)\s+month\b", _I)
 _ANOTHER_SERVICE = re.compile(r"\b(?:google|gmail|outlook)\b", _I)
 
 
@@ -151,7 +175,27 @@ def match(text: str) -> Request | None:
         return Request(ADD_EVENT) if _ON_CALENDAR.search(rest) or _NEW_EVENT.match(rest) else None
     if _ASKS.match(text) and (_MY_CALENDAR.search(text) or _MY_EVENTS.search(text)):
         return Request(READ_EVENTS)
+    if reminded_of(text) or asks_for_plans(text):
+        return Request(READ_EVENTS)
     return None
+
+
+def asks_for_plans(text: str) -> bool:
+    """A question about the person's own days, however it is put."""
+    if _MY_DAY.match(text) and _MY_DAY_NEEDS.search(text):
+        return True
+    return bool(_WANTS.match(text) and (_OWN_PLANS.search(text) or _MY_CALENDAR.search(text)) and not _ELSEWHERE.search(text))
+
+
+def reminded_of(text: str) -> bool:
+    """"Remind me of my appointments next week": to be told, and not to be reminded later. One appointment, or a time to be
+    reminded at, is a reminder to set."""
+    if not _REMINDED.match(text) or _SETS_A_TIME.search(text):
+        return False
+    asked = re.search(r"\bremind\s+me\s+(?:what|when|which|if|whether)\b", text, _I) is not None
+    if _MY_CALENDAR.search(text):
+        return asked or _ONE_PLAN.search(text) is None
+    return _OWN_PLANS.search(text) is not None and (asked or _ONE_PLAN.search(re.sub(r"\b(?:appointments|meetings|events|bookings)\b", "", text)) is None)
 
 
 # ── days and times, on top of spoken_time ───────────────────────────────────
@@ -181,9 +225,23 @@ def question_range(text: str, *, now: datetime, tz: tzinfo) -> st.DayRange | Non
     """The days a question is about; today when it names none; None when it names a stretch that
     cannot be read."""
     found = st.parse_day_range(_plain_days(text), now=now, tz=tz)
+    if found is None and (month := _MONTH.search(text)):
+        return _a_month(month["which"].lower(), now, tz)
+    if found is None and _AHEAD.search(text):
+        start = now.astimezone(tz)
+        return st.DayRange(start, start + timedelta(days=7), "in the next seven days", (0, 0))
     if found is None and not _OTHER_STRETCH.search(text):
         found = st.parse_day_range("today", now=now, tz=tz)
     return found
+
+
+def _a_month(which: str, now: datetime, tz: tzinfo) -> st.DayRange:
+    """What is left of this month, or the whole next one."""
+    here = now.astimezone(tz)
+    after = (here.replace(day=1, hour=0, minute=0, second=0, microsecond=0) + timedelta(days=32)).replace(day=1)
+    if which == "this":
+        return st.DayRange(here, after, "this month", (0, 0))
+    return st.DayRange(after, (after + timedelta(days=32)).replace(day=1), "next month", (0, 0))
 
 
 @dataclass(frozen=True)
@@ -641,6 +699,11 @@ def events_asked(app, text: str) -> dict | None:
     return {} if asked is None else {"start": _iso_utc(asked.start), "end": _iso_utc(asked.end)}
 
 
+def reminded(app, text: str) -> dict | None:
+    """events_asked() for "remind me of my appointments", which has to be asked before the reminders are."""
+    return events_asked(app, text) if reminded_of(text) else None
+
+
 def reminders_asked(_app, text: str) -> dict | None:
     return {} if match(text) == Request(READ_REMINDERS) else None
 
@@ -655,4 +718,4 @@ def card_of(app, outcome: ToolOutcome) -> cards.Agenda | cards.Checklist:
 
 
 __all__ = ["AppleDialog", "Request", "answer", "card_of", "events_asked", "match", "parse_event", "parse_reminder",
-           "question_range", "reminders_asked", "say_events", "say_reminders", "title_of"]
+           "question_range", "reminded", "reminders_asked", "say_events", "say_reminders", "title_of"]
