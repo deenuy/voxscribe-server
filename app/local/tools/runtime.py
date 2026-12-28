@@ -276,8 +276,9 @@ async def call(app, name: str, raw_args: Any, ctx: CallContext,
     except tenancy.TenantRequiredError:
         raise
     except ToolFailed as exc:
+        # An executor that lost touch part way says so (audit.TIMED_OUT): it may have happened.
         line = exc.line or (spec.templates["refused"] if exc.status == audit.REFUSED
-                            else spec.render("failure", args))
+                            else spec.render("timeout" if exc.status == audit.TIMED_OUT else "failure", args))
         return await done(exc.status, line, args=args, error_code=exc.code)
     except Exception as exc:  # noqa: BLE001 - an executor's failure is an outcome, not a crash
         return await done(audit.FAILED, spec.render("failure", args), args=args,

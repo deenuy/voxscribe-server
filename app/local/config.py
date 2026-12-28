@@ -253,6 +253,12 @@ class Config:
     # is not a setting: the person enters it, and it is kept encrypted (app/local/connector_secrets.py).
     bookhound_url: str = "http://127.0.0.1:8600/mcp"
 
+    # Apple calendars and reminders on this Mac (app/local/tools/apple.py). With identity configured,
+    # the one tenant whose calendars the helper holds, as its schema name (VOXSCRIBE_APPLE_HELPER_TENANT);
+    # empty means nobody. Calendars never read out, by name (VOXSCRIBE_APPLE_CALENDARS_EXCLUDE, commas).
+    apple_helper_tenant: str = ""
+    apple_calendars_exclude: tuple[str, ...] = ()
+
     # Maximum request body size for uploads and imports, in bytes (VOXSCRIBE_MAX_UPLOAD_BYTES).
     # Requests that declare a larger Content-Length are refused before the body is read into memory.
     # Default 50 MiB. 0 means no limit (not recommended in production).
@@ -615,6 +621,11 @@ class Config:
                                         or cls.bookhound_url)
         config_dict["connector_env"] = {
             name: env_vars[name].strip() for name in ENV_NAMES if env_vars.get(name, "").strip()}
+
+        config_dict["apple_helper_tenant"] = env_vars.get("VOXSCRIBE_APPLE_HELPER_TENANT", "").strip()
+        config_dict["apple_calendars_exclude"] = tuple(
+            name.strip().casefold() for name in env_vars.get("VOXSCRIBE_APPLE_CALENDARS_EXCLUDE", "").split(",")
+            if name.strip())
 
         config_dict["max_upload_bytes"] = _parse_int(
             env_vars, "VOXSCRIBE_MAX_UPLOAD_BYTES", cls.max_upload_bytes

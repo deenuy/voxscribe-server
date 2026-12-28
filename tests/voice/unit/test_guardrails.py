@@ -259,11 +259,11 @@ async def _not_ours(*_args, **_kw):
 async def _run(prompt: str, model_reply: str, pool: _FakePool) -> str:
     """One turn through the voice host's reply stage, with the real gate, store and delegate.
 
-    The reminder dialog (PL45) is set aside so the turn reaches the reply model: these are the
+    The reminder and calendar dialogs (PL45, PL88) are set aside so the turn reaches the reply model: these are the
     model's own claims, made with no tool, which the gate must replace."""
     app = SimpleNamespace(state=SimpleNamespace(store=SimpleNamespace(pool=pool)))
     delegate = OllamaDelegate(app)
-    delegate.reminders.handle = _not_ours
+    delegate.reminders.handle = delegate.apple.handle = _not_ours
     ports = fake_ports(gate=CorePolicyGate(), store=PostgresSessionStore(app), delegate=delegate)
     host = VoiceHost(VoiceConfig(), ports=ports)
     return await host.reply_turn("m-g2", 1, prompt, turn_end_ms=0,

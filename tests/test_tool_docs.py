@@ -43,7 +43,7 @@ def problems(records: list[str], connectors: dict[str, tuple[list[str], tuple[st
 def sending_problems(networks: dict[str, set[str]], tools: dict = TOOLS, docs: Path = DOCS) -> list[str]:
     """Where a tool's `sends`, its records' network class ({key: classes}) and the index disagree."""
     found = []
-    rows = dict(re.findall(r"^\| \[[^]]+\]\((\w+)\.md\) \|[^|]*\| ([^|]+?) \|$",
+    rows = dict(re.findall(r"^\| \[[^]]+\]\(([\w-]+)\.md\) \|[^|]*\| ([^|]+?) \|$",
                            (docs / "README.md").read_text(), re.MULTILINE))
     for key, classes in networks.items():
         tool = tools[key]
@@ -95,6 +95,6 @@ def test_a_page_names_files_that_exist_and_links_that_work(page):
     root = DOCS.parent.parent
     for path in re.findall(r"\b((?:app|tests|docs)/[\w/]+\.(?:py|md))\b", text):
         assert (root / path).is_file(), path
-    for link in re.findall(r"\]\(([\w.]+\.md)\)", text):
+    for link in re.findall(r"\]\(([\w.-]+\.md)\)", text):
         assert (DOCS / link).is_file(), link
     assert "—" not in text

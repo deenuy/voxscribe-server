@@ -10,13 +10,17 @@ Routing, in order, all before the reply model is called (T14/T16):
            and set only on the next turn's yes; "set a timer for ..." starts at once; lists,
            the time left and cancelling. A turn that answers a read-back is the dialog's too.
            Every step goes through the tool runtime and leaves its audit row
+  apple    adding to this Mac's calendars or Apple Reminders (voice/apple_dialog.py, PL88), in the
+           same way: "add dentist to my calendar on Friday at three". Asked before the reminder
+           dialog, unless that one waits for an answer
   rerun    a yes to last turn's stale-result offer submits the same request again
   cancel   "cancel that", "never mind": the newest open task is cancelled, "Okay, cancelled."
   change   "actually, X", "search for X instead": the newest open task is cancelled and X
            is submitted in its place
   results  "what did you find?": the waiting results, or that the task is still running
   clock    the pre-router's answer from the OS clock, one sentence, no model and no tool
-  local    a question one fast tool answers in the turn (local_tools.py): the calculator
+  local    a question one fast tool answers in the turn (local_tools.py): the calculator,
+           "what's on my calendar today"
   thinker  a delegation signal or a pre-router search route: the request is submitted to the
            lane and the talker says it is looking it up. When the network decision refuses
            web search (senior care, classroom, the profile, privacy offline: PL41) nothing is
@@ -54,9 +58,10 @@ from app.local.voice import expression
 from app.local.voice import reminder_store as rs
 from app.local.voice.adapters.events_app import publish as publish_event
 from app.local.voice.adapters.store_postgres import PostgresDelegateTaskStore
+from app.local.voice.apple_dialog import AppleDialog
 from app.local.voice.delegate_lane import DelegateLane, DelegateTask, IntentKind
 from app.local.voice.host import current_session
-from app.local.voice.reminder_dialog import ReminderDialog
+from app.local.voice.reminder_dialog import DialogReply, ReminderDialog
 
 log = logging.getLogger("app.local.voice.delegate")
 
@@ -139,6 +144,7 @@ class TurnRouter:
                                 else rs.ReminderStore.for_voice(app))
         self.reminders = ReminderDialog(app, self._reminder_store, clock=clock,
                                         gate=reminder_gate)
+        self.apple = AppleDialog(app, clock=clock, gate=reminder_gate)
 
     @property
     def _settings(self):
@@ -156,10 +162,9 @@ class TurnRouter:
         hist = list(history) if history else None
         self.handed = None
 
-        # Reminders and timers: deterministic, no model, every step through the tool runtime
-        # (PL45). The read-back is spoken on one turn and acted on at the next.
-        handled = await self.reminders.handle(text, session_id=session_id, turn_id=turn_id,
-                                              history=hist, waited=_waited())
+        # Reminders, timers and new calendar entries: deterministic, no model, every step through the
+        # tool runtime (PL45, PL88). The read-back is spoken on one turn and acted on at the next.
+        handled = await self._ask_dialogs(text, session_id, turn_id, hist)
         prefix: list[str] = list(handled.sentences) if handled is not None else []
         if handled is not None:
             log.info("voice delegate: route=%s answer_normally=%s session_id=%s",
@@ -170,7 +175,7 @@ class TurnRouter:
                     cancel()
                 return ReplyStream(
                     sentences=_each(prefix),
-                    source="reminder",
+                    source=handled.route,
                     cue=_cue(text),
                     fallback=reply_chain.FALLBACK_PHRASE,
                 )
@@ -241,6 +246,25 @@ class TurnRouter:
             if late:
                 return
 
+    async def _ask_dialogs(self, text: str, session_id: str, turn_id: str | None,
+                           hist: list[dict] | None) -> DialogReply | None:
+        """The two dialogs that act on the person's word. The one that waits for an answer is asked
+        first; when it lets the turn go, the other may still take it."""
+        dialogs = [self.apple, self.reminders]
+        if self.reminders.has_pending(session_id):
+            dialogs.reverse()
+        said: DialogReply | None = None
+        for dialog in dialogs:
+            out = await dialog.handle(text, session_id=session_id, turn_id=turn_id, history=hist,
+                                      waited=_waited())
+            if out is None:
+                continue
+            said = out if said is None else DialogReply(said.sentences + out.sentences,
+                                                        out.answer_normally, out.route)
+            if not out.answer_normally:
+                break
+        return said
+
     # ------------------------------------------------------------------ routing
 
     async def _route(self, text: str, offered: DelegateTask | None, submit: Submit,
@@ -280,7 +304,7 @@ class TurnRouter:
             return [route[1]], "clock", True
         if local is not None:
             tool, args = local
-            return [await local_tools.answer(self._app, tool, args, ctx)], tool.route, True
+            return await local_tools.answer(self._app, tool, args, ctx, text), tool.route, True
         if route is not None or dl.delegation_signal(text):
             explicit = kind is IntentKind.CHANGE and intent.explicit
             refusal = await submit(intent.request if explicit else text)
@@ -344,6 +368,7 @@ class TurnRouter:
         self._contexts.clear()
         self._offered = None
         self.reminders.forget()
+        self.apple.forget()
 
     async def drain(self) -> None:
         """Wait for task rows still being written (shutdown and tests)."""
@@ -355,13 +380,14 @@ class TurnRouter:
             self._writes.difference_update(pending)
 
     def awaiting_answer(self, session_id: str) -> bool:
-        """True while a read-back or a question of the reminder dialog waits for this session's
-        next turn, so the host lets a one-word "yes" or "no" through its speech guard."""
-        return self.reminders.has_pending(session_id)
+        """True while a read-back or a question of a dialog waits for this session's next turn, so
+        the host lets a one-word "yes" or "no" through its speech guard."""
+        return self.reminders.has_pending(session_id) or self.apple.has_pending(session_id)
 
     async def session_closed(self, session_id: str) -> None:
         """The host closed the session: a read-back still waiting for its yes is declined."""
         await self.reminders.session_closed(session_id)
+        await self.apple.session_closed(session_id)
 
 
 async def _prepend_then(prefix: list[str],

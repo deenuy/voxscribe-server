@@ -6,7 +6,8 @@ call goes through. Adding a tool to those two places is what adds it here.
 
   ready          it can be used now
   off            the person's privacy setting keeps it off; they can change that
-  needs_setup    it needs a secret that has not been given, or the one given is not accepted
+  needs_setup    it needs a secret or a permission that has not been given, or the secret given is
+                 not accepted
   degraded       it is set up, and what it depends on does not answer
   not_available  not in this product, or not on this engine
 
@@ -20,7 +21,7 @@ from typing import Any
 from app.local.connectors import executor
 from app.local.connectors.services import KEY_LOST, NO_SECRET, REFUSED
 from app.local.connectors.supervisor import DEGRADED, NOT_STARTED, OK
-from app.local.tools import web_search
+from app.local.tools import apple, web_search
 from app.local.tools.builtin import TOOLS, tool_key
 from app.local.tools.network import REASON_PRIVACY, network_decision, product_mode
 from app.local.tools.registry import tool_registry
@@ -52,6 +53,8 @@ async def tools(app) -> list[dict[str, Any]]:
             state = OFF if why == REASON_PRIVACY else NOT_AVAILABLE
         elif not builtin:
             state, why = _served(connectors[server.name])
+        elif key == "apple":
+            state, why = await _apple(app)
         elif key in _REACHABLE and not await _REACHABLE[key]():
             state, why = DEGRADED, UNREACHABLE
         else:
@@ -77,3 +80,15 @@ def _served(row: dict[str, str]) -> tuple[str, str | None]:
     if row["state"] == DEGRADED or row["reason"] == NOT_STARTED:      # still answering its first check
         return DEGRADED, row["reason"]
     return NOT_AVAILABLE, row["reason"]
+
+
+async def _apple(app) -> tuple[str, str | None]:
+    """Ready when the helper is allowed calendars or reminders: a person may want only one."""
+    why = await apple.problem(app, "calendar")
+    if why == apple.NOT_PERMITTED:
+        why = await apple.problem(app, "reminders")
+    if why is None:
+        return READY, None
+    if why in (apple.ABSENT, apple.NOT_PERMITTED):
+        return NEEDS_SETUP, why
+    return NOT_AVAILABLE if why == apple.NOT_THIS_PERSON else DEGRADED, why

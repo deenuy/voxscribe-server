@@ -10,8 +10,9 @@
   calc.evaluate    arithmetic: in the engine for a voice turn, through a tool server for a run
   weather.forecast the weather for a named place (delegate lane, remote network)
   books.*          the person's library, read-only (delegate lane, on this network)
+  apple.*          this Mac's calendars and Apple Reminders: read, and add one entry on a yes (ask)
 
-The last three rows are served by tool servers (app/local/connectors/catalog.py says which). Their
+The calculator (for a run), weather and books rows are served by tool servers (app/local/connectors/catalog.py says which). Their
 summaries are written here: what a server says about its own tools never reaches a model.
 
 Product modes (TOOLS-CONNECTORS.md section 6). Classroom has timers only (TC12): no reminder
@@ -40,6 +41,11 @@ TIMER_STATUS = "timer.status"
 TIMER_CANCEL = "timer.cancel"
 CALC = "calc.evaluate"
 WEATHER = "weather.forecast"
+APPLE_EVENTS = "apple.calendar_events"
+APPLE_REMINDERS = "apple.reminders"
+APPLE_CREATE_EVENT = "apple.create_calendar_event"
+APPLE_CREATE_REMINDER = "apple.create_reminder"
+APPLE_TOOLS = (APPLE_EVENTS, APPLE_REMINDERS, APPLE_CREATE_EVENT, APPLE_CREATE_REMINDER)
 BOOKS_FIND = "books.find"
 BOOKS_DETAILS = "books.details"
 BOOKS_PASSAGES = "books.passages"
@@ -73,6 +79,8 @@ TOOLS: dict[str, Tool] = {
                 sends="The words you ask to look up, to web search engines"),
     "books": Tool("book_library", "Book library", "Answers from your own books. Read only.",
                   "knowledge"),
+    "apple": Tool("apple-calendar-and-reminders", "Apple Calendar and Reminders",
+                  "Reads your calendar and Apple Reminders, and adds to them when you say yes.", "calendar"),
 }
 
 
@@ -88,6 +96,7 @@ MAX_SUBJECT = 200                    # spoken_time.MAX_SUBJECT_CHARS
 
 # A UTC instant as datetime.isoformat() writes it.
 UTC_INSTANT = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?\+00:00"
+_DAY_OR_INSTANT = rf"\d{{4}}-\d{{2}}-\d{{2}}|{UTC_INSTANT}"
 _INSTANT = {"type": "string", "maxLength": 40, "pattern": UTC_INSTANT,
             "description": "when it fires, UTC"}
 _ROW_ID = {"type": "string", "maxLength": 64}
@@ -148,6 +157,37 @@ def _books(name: str, summary: str, args: dict, *, store: tuple = (), hashed: tu
         "audit": {"store": list(store), "hash": list(hashed)},
         "untrusted_result": True,
         "private_result": True,
+        "sends_composed_text": False,
+    }
+
+
+_TITLE = {"type": "string", "maxLength": MAX_SUBJECT, "pattern": r"[^\r\n]*\S[^\r\n]*",
+          "description": "what to call it, in the person's words"}
+
+
+def _apple(name: str, summary: str, args: dict, templates: tuple[str, ...], *, store: tuple = (),
+           hashed: tuple = (), readback: str = "") -> dict:
+    """This Mac's calendars and Apple Reminders (app/local/tools/apple.py): no network. A tool with
+    a read-back is a write that asks first."""
+    lines = dict(zip(("success", "failure", "timeout", "refused", "invalid"), templates, strict=True))
+    return {
+        "name": name,
+        "summary": summary,
+        "args": args,
+        "result": (_args({"entry": _ROW_ID}, "entry") if readback else
+                   _args({"text": {"type": "string", "maxLength": MAX_RESULT_CHARS},
+                          "result_count": _COUNT, "more": {"type": "boolean"}},
+                         "text", "result_count", "more")),
+        "side_effect": "write" if readback else "read",
+        "confirm": "ask" if readback else "none",
+        "modes": ["personal", "ideascribe"],
+        "network": "none",
+        "lane": "fast",
+        "timeout_ms": 5_000,
+        "templates": {**lines, "readback": readback} if readback else lines,
+        "audit": {"store": list(store), "hash": list(hashed)},
+        "untrusted_result": not readback,
+        "private_result": not readback,
         "sends_composed_text": False,
     }
 
@@ -454,4 +494,34 @@ FIRST_PARTY: tuple[dict, ...] = (
            _args({"document_id": _BOOK_ID, "start_page": _PAGE, "end_page": _PAGE},
                  "document_id", "start_page", "end_page"),
            store=("start_page", "end_page"), hashed=("document_id",)),
+    _apple(APPLE_EVENTS, "The events on the person's calendar between two moments.",
+           _args({"start": {**_INSTANT, "description": "from, UTC"},
+                  "end": {**_INSTANT, "description": "to, UTC, at most a month later"}}, "start", "end"),
+           ("Here's your calendar.", "I couldn't read your calendar just now.",
+            "I couldn't reach your calendar in time.", "I can't read a calendar here.",
+            "I can look at a day, this week or next week."), store=("start", "end")),
+    _apple(APPLE_REMINDERS, "The open entries in Apple Reminders.", _NO_ARGS,
+           ("Here are your Apple Reminders.", "I couldn't read your Apple Reminders just now.",
+            "I couldn't reach your Apple Reminders in time.", "I can't read Apple Reminders here.",
+            "I couldn't read your Apple Reminders just now.")),
+    _apple(APPLE_CREATE_EVENT, "Add one event to the person's calendar.",
+           _args({"title": _TITLE,
+                  "start": {"type": "string", "maxLength": 40, "pattern": _DAY_OR_INSTANT,
+                            "description": "a UTC moment, or a day for an all-day event"},
+                  "end": {"type": "string", "maxLength": 40, "pattern": _DAY_OR_INSTANT,
+                          "description": "the same kind; for days, the day after the last one"},
+                  "when": _WHEN, "time_zone": _ZONE}, "title", "start", "end", "when", "time_zone"),
+           ("It's added to your calendar.", "Sorry, I couldn't add that event.",
+            "I'm not sure that event was saved.", "I can't add to a calendar here.",
+            "I couldn't add that event as asked."),
+           store=("start", "end", "when", "time_zone"), hashed=("title",),
+           readback="{when}, {title}. Shall I add it to your calendar?"),
+    _apple(APPLE_CREATE_REMINDER, "Add one entry to Apple Reminders, with or without a time.",
+           _args({"title": _TITLE, "due": {**_INSTANT, "description": "when it is due, UTC"},
+                  "when": _WHEN, "time_zone": _ZONE}, "title", "when", "time_zone"),
+           ("It's added to your Apple Reminders.", "Sorry, I couldn't add that to Apple Reminders.",
+            "I'm not sure that was saved in Apple Reminders.", "I can't use Apple Reminders here.",
+            "I couldn't add that as asked."),
+           store=("due", "when", "time_zone"), hashed=("title",),
+           readback="{when}, {title}. Shall I add it to your Apple Reminders?"),
 )

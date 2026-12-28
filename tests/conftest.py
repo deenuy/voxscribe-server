@@ -21,6 +21,17 @@ def pytest_sessionstart(session):
         pytest.exit(f"refusing to run the tests: {reason}", returncode=pytest.ExitCode.USAGE_ERROR)
 
 
+@pytest.fixture(autouse=True)
+def no_real_calendar_helper():
+    """No test asks the calendar helper of the person at this Mac (app/local/tools/apple.py). A patch of its own:
+    asking for `monkeypatch` here would undo every test's patches later than the test expects."""
+    from app.local.tools import apple
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(apple, "FOLDER", Path("/nonexistent/calendar-helper"))
+        yield
+
+
 @pytest.fixture
 async def throwaway_schema():
     """Create a test database schema and clean it up afterward.
