@@ -112,3 +112,16 @@ in the current build, with the measured number and the reason.
 **Resolution path:** expose the step count when core's Caramel package offers it on the streaming
   path.
 **Round added:** Caramel-2 voice provider (Unreleased)
+
+## What a voice client elsewhere played is not known to the engine
+
+**Bar:** after an interruption the conversation holds only the clauses that were heard (VOX-RPL-006,
+  requirement 2)
+**Current:** for a client that speaks away from this machine (`POST /v1/voice/turns`), the conversation
+  and the stored reply hold every sentence that was sent to it before it stopped the reply. A sentence
+  it received and did not play is kept as if it had been heard.
+**Reason:** the request carries the words heard, a session and a turn, and nothing about playback. The
+  end of a reply in the room, which the read-back window and the idle limit need, is estimated from the
+  reply's length.
+**Resolution path:** the client reports how many sentences it played with its next turn.
+**Item:** PL82

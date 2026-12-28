@@ -21,6 +21,8 @@ the engine was off is said once, as missed, if it is recent enough.
 - `app/local/voice/spoken_time.py`: times and corrections; the forms it reads are listed at its top
 - `app/local/voice/reminder_store.py`: the rows, in the table `reminders`
 - `app/local/voice/due_scheduler.py`, `due_lines.py`: delivery
+- `app/local/turns/due.py`: delivery to the voice client elsewhere that set the item: the event `reminder.line`,
+  then `POST /v1/reminders/{id}/line`, once
 - `app/local/routers/reminders.py`: `GET /v1/reminders`, `DELETE /v1/reminders/{id}`
 - `app/local/tools/builtin.py`: the records `reminder.create`, `reminder.list`, `reminder.cancel`
 

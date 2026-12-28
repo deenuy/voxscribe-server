@@ -17,6 +17,7 @@ engine's table, not the operating system's clock app, so it can be read, cancell
 - `app/local/voice/spoken_time.py`: `parse_duration()` and the words for a length
 - `app/local/voice/reminder_store.py`: the rows, `kind` is `timer`
 - `app/local/voice/due_scheduler.py`: delivery
+- `app/local/turns/due.py`: delivery to the voice client elsewhere that set the timer (see reminders.md)
 - `app/local/routers/reminders.py`: lists and cancels timers too
 - `app/local/tools/builtin.py`: the records `timer.start`, `timer.status`, `timer.cancel`
 

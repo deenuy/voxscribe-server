@@ -1,47 +1,62 @@
-"""A spoken turn's reply, decided by the engine (VOX-RPL, VOX-SAF; IDS-DSK-011).
+"""A voice turn for a client elsewhere (VOX-RPL-013, VOX-WAK-013, VOX-SAF; IDS-DSK-011).
+
+    POST /v1/voice/turns   {text, sessionId?, turnId?}
 
 A voice client on another machine sends the words it heard and speaks back only the sentences this
-route returns. Every sentence goes through the same gate the voice host uses on the engine's own
-machine, before it may be spoken: the policy engine's verdict, then the host floor. A sentence the
-gate refuses is replaced by the policy's fixed phrase for that outcome. A gate that fails or is
-unavailable replaces the whole reply with the policy's fail-closed line. The model's text is never
-returned in place of a refused sentence.
+route returns, in order. The turn is a turn of a voice session (app/local/turns/client_sessions.py):
+the same rules, conversation, gate and records as on the engine's own microphone. Nothing is played
+here: the answer is text.
+
+`sessionId` carries a conversation from turn to turn. Without one, or with one that has ended, the
+turn opens a new session; the id to send next is in the answer. `turnId`, a UUID the client chose,
+makes sending a turn again safe: a turn that ran to its end is answered as it was, not run twice.
+
+With `Accept: text/event-stream` each sentence is sent as soon as the gate has decided it, then one
+`done`. The ids are also in the headers X-Voice-Session and X-Voice-Turn, which arrive before the
+first sentence, so that a client that stops a reply can go on in the same session. A client that
+disconnects stops the reply. Without it the answer is one JSON object when the turn is over.
+
+    event: sentence   {"index": 0, "text": "...", "decision": "pass", "category": "ok"}
+    event: done       {"turnId", "sessionId", "route", "policyVersion", "endSession", "runId"?}
+
+`decision` is `pass`, or `replace` when a scripted line of the engine's stands in the sentence's
+place. `route` says what answered: reminder, clock, calculator (and the other tools of
+turns/local_tools.py), cancel, delegate, delivery, llm, closing, repeat, length, stop,
+readback_lost, gate_fault, or `control.<name>` (slower, faster, volume_up,
+volume_down, hold), which has no sentence and is for the client's own voice to act on.
 
 Nothing the person said or the model wrote is logged here: the log records counts and outcomes only.
 """
 
 from __future__ import annotations
 
+import json
 import logging
+from collections.abc import AsyncIterator
+from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Request
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from voxscribe.session.ports import GATE_PASS
 
 from app.local.errors import InvalidRequestError
-from app.local.gate import refusal_phrase
-from app.local.reply_chain import talker_sentences
-from app.local.voice.adapters.gate_policy import (
-    CorePolicyGate,
-    TurnGate,
-    resolve_mode,
-    session_policy,
-)
+from app.local.turns.client_sessions import Done, RunningTurn, client_sessions
+from app.local.turns.text_reply import Sentence
 
 router = APIRouter(prefix="/v1/voice", tags=["voice"])
 log = logging.getLogger("app.local.routers.voice_turns")
 
-# A reply is a few sentences. More than this is cut and not spoken: a bounded reply bounds the gate's work.
-MAX_SENTENCES = 12
 # What the person said is bounded like a chat message; the same bound applies to the words heard.
 MAX_TEXT_CHARS = 2000
 
-DECISION_PASS = "pass"
-DECISION_REPLACE = "replace"
+EVENT_STREAM = "text/event-stream"
 
 
 class VoiceTurnRequest(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
+    sessionId: Annotated[str, Field(max_length=64)] | None = None
+    turnId: UUID | None = None
 
 
 class SpokenSentence(BaseModel):
@@ -49,51 +64,72 @@ class SpokenSentence(BaseModel):
     decision: str     # "pass": speak the sentence as it is; "replace": speak this text instead
     category: str
 
+    @classmethod
+    def of(cls, sentence: Sentence) -> SpokenSentence:
+        return cls(text=sentence.text, decision=sentence.decision, category=sentence.category)
 
-class VoiceTurnResponse(BaseModel):
-    sentences: list[SpokenSentence]
+
+class VoiceTurnDone(BaseModel):
+    """The `done` event."""
+
+    turnId: str
+    sessionId: str      # send it with the next turn
+    route: str
     policyVersion: str
+    endSession: bool    # the conversation is over: the next turn needs the wake phrase
+    runId: str | None = None
+
+    @classmethod
+    def fields_of(cls, done: Done) -> dict:
+        return dict(turnId=done.turn_id, sessionId=done.session_id, route=done.route,
+                    policyVersion=done.policy_version, endSession=done.end_session,
+                    runId=done.run_id)
 
 
-def _replace(text: str, category: str) -> SpokenSentence:
-    return SpokenSentence(text=text, decision=DECISION_REPLACE, category=category)
+class VoiceTurnResponse(VoiceTurnDone):
+    sentences: list[SpokenSentence]
 
 
-@router.post("/turns", response_model=VoiceTurnResponse)
-async def voice_turn(request: Request, body: VoiceTurnRequest) -> VoiceTurnResponse:
+async def _client_gone(request: Request) -> None:
+    """Returns when the client has disconnected. (Request.is_disconnected() never says so behind an
+    http middleware: it only looks at a message that is there already.)"""
+    while (await request.receive())["type"] != "http.disconnect":
+        pass
+
+
+def _frame(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+async def _frames(turn: RunningTurn, request: Request) -> AsyncIterator[str]:
+    index = 0
+    async for sentence in turn.follow(lambda: _client_gone(request)):
+        yield _frame("sentence", {"index": index, **SpokenSentence.of(sentence).model_dump()})
+        index += 1
+    if turn.done is not None:
+        yield _frame("done", VoiceTurnDone(**VoiceTurnDone.fields_of(turn.done))
+                     .model_dump(exclude_none=True))
+
+
+@router.post("/turns", response_model=VoiceTurnResponse, response_model_exclude_none=True,
+             responses={200: {"content": {EVENT_STREAM: {"schema": {"type": "string"}}}}})
+async def voice_turn(request: Request, body: VoiceTurnRequest):
     """The reply to one heard turn, as gate-approved sentences ready to speak in order."""
     heard = body.text.strip()
     if not heard:
         raise InvalidRequestError("the words heard are empty")
 
-    app = request.app
-    policy = session_policy(app)
-    mode = resolve_mode(getattr(app.state, "profile", None), getattr(app.state, "settings", None))
-    inner = CorePolicyGate(policy)
-    gate = TurnGate(inner)
-    fail_closed = inner.fail_closed_phrase
+    turn = await client_sessions(request.app).start(
+        heard, session_id=body.sessionId, turn_id=str(body.turnId) if body.turnId else None,
+        tenant=getattr(request.state, "tenant", None),
+        identity=getattr(request.state, "identity", None))
 
-    spoken: list[SpokenSentence] = []
-    try:
-        source = talker_sentences(app, None, heard)
-        async for sentence in source.sentences:
-            if len(spoken) >= MAX_SENTENCES:
-                break
-            verdict = gate.check(sentence, (), user_text=heard)
-            if verdict.decision == GATE_PASS:
-                spoken.append(SpokenSentence(text=sentence, decision=DECISION_PASS, category="ok"))
-            else:
-                spoken.append(_replace(refusal_phrase(verdict.category, mode), verdict.category))
-    except Exception as exc:  # noqa: BLE001 - fail closed: the model's text is not returned
-        log.error("voice turn: reply failed, fail-closed line used error=%s", type(exc).__name__)
-        text, _decision, category = gate.fallback(fail_closed)
-        return VoiceTurnResponse(sentences=[_replace(text, category or "gate_error")],
-                                 policyVersion=inner.policy_version)
+    if EVENT_STREAM in request.headers.get("accept", ""):
+        return StreamingResponse(_frames(turn, request), media_type=EVENT_STREAM, headers={
+            "Cache-Control": "no-store", "X-Voice-Session": turn.session_id,
+            "X-Voice-Turn": turn.turn_id})
 
-    if not spoken:
-        text, _decision, category = gate.fallback(fail_closed)
-        spoken = [_replace(text, category)] if text else []
-
-    log.info("voice turn: %d sentence(s), %d replaced", len(spoken),
-             sum(1 for s in spoken if s.decision == DECISION_REPLACE))
-    return VoiceTurnResponse(sentences=spoken, policyVersion=inner.policy_version)
+    sentences = [s async for s in turn.follow(lambda: _client_gone(request))]
+    done = turn.done or Done(turn.turn_id, turn.session_id, turn.route, "", False)
+    return VoiceTurnResponse(sentences=[SpokenSentence.of(s) for s in sentences[turn.stands_from:]],
+                             **VoiceTurnDone.fields_of(done))
