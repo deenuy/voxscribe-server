@@ -18,7 +18,7 @@ from app.local.voice.adapters import tts_kokoro
 from app.local.voice.adapters.delegate_ollama import OllamaDelegate
 from app.local.voice.adapters.gate_policy import CorePolicyGate, resolve_mode, session_policy
 from app.local.voice.adapters.store_postgres import PostgresSessionStore
-from app.local.voice.delegate_lane import TALKER_DELEGATE_INSTRUCTION
+from app.local.voice.delegate_lane import NATURAL_DELEGATE_INSTRUCTION, TALKER_DELEGATE_INSTRUCTION
 from app.local.voice.expression import (
     NATURAL,
     PLAIN,
@@ -143,7 +143,7 @@ def test_natural_keeps_what_the_prompt_must_carry():
     assert prompt.startswith(current_date_line(_settings()) + "\nYour name is Nova.")
     assert current_context_header(_settings()) not in prompt
     assert "Your name is Nova." in prompt and "I'm Nova" not in prompt.split("How you sound")[0]
-    assert TALKER_DELEGATE_INSTRUCTION in prompt
+    assert NATURAL_DELEGATE_INSTRUCTION in prompt
     assert prompt.endswith(owner_preferences_block(owner))
     assert "under 30 words" in prompt                      # the length bound
     assert "You're an AI" in prompt and "You don't make up a body or a life story" in prompt

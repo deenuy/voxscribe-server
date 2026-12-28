@@ -43,6 +43,10 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
 - Stopping playback in the middle of a clause drops the rest of that clause's audio, including pieces not made yet.
 
 ### Bug Fixes
+- Fixed a plain question getting "I'm sorry, I didn't catch that" a few turns into a conversation in the natural style (VOX-RPL-001, VOX-RPL-005). The reply model put plain facts in the marker that hands a question to the search helper, and the rule that removes stage directions took the marker for one, so nothing was left to say. The marker is now read before that rule, only a question about something that changes from day to day is handed on, the instructions say so, and a reply with nothing to say is asked for once more. The log names the rule that left nothing, never the words.
+- Fixed the times of a turn not being stored, and with them the end of the turn and of the reply, on a machine that had been running for more than 24 days.
+- Fixed the clock and the date the reply model is given being in UTC when no time zone was set. They now use the machine's own zone, as reminders and timers already did. `VOX_TIMEZONE` still wins.
+- Fixed the first reply to a voice client elsewhere being slow after a start. The reply model is loaded with its instructions when the engine starts and kept ready (`VOXSCRIBE_VOICE_KEEP_WARM_S`).
 - Fixed a web page being able to end the marked block its text was placed in and speak to the reply model as if it were the engine. Search results are now a message of their own after the instructions, never part of them, and nothing in them can read as the closing marker.
 - Fixed the reply model being asked at a fixed address whatever `OLLAMA_HOST` said.
 - Fixed `POST /v1/voice/turns` going on after a refused sentence. A refused or replaced sentence now ends the reply, as on the engine's own microphone, and a gate that is down gives the policy's fail-closed line instead of an empty sentence.

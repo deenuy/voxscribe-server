@@ -225,6 +225,33 @@ class ClientSessions:
         self._recovered: set[str | None] = set()     # tenants whose unheard work was read back
         self._farewell: dict[str | None, str] = {}   # the last one said, per tenant
         self._jobs: set[asyncio.Task] = set()
+        self._warmer: OllamaDelegate | None = None   # set by stay_warm()
+        self._warm_task: asyncio.Task | None = None
+
+    # ------------------------------------------------------------------ the reply model
+
+    def stay_warm(self) -> None:
+        """From the start of the engine, keep the reply model loaded with the instructions a reply
+        carries, as the voice host does while it is armed: a client says nothing before its first
+        turn, and a model that has to be loaded then answers seconds late."""
+        if self._warm_task is None:
+            self._warmer = self._delegate()
+            self._warm_task = asyncio.create_task(self._stay_warm(), name="client-stay-warm")
+
+    async def _stay_warm(self) -> None:
+        every = self.config.keep_warm_s
+        while True:
+            if not any(s.turn is not None and s.turn.done is None for s in self._open.values()):
+                await self._warmer.warm()        # never while a turn is being answered
+            if every <= 0:
+                return
+            await asyncio.sleep(every)
+
+    async def _warm_for(self, s: ClientSession) -> None:
+        """Read this session's own instructions (its assistant's name), for its next turn and the
+        next session."""
+        with self._scope.bound(s.context.binding), session_in_scope(s.context):
+            await self._warmer.warm()
 
     # ------------------------------------------------------------------ turns
 
@@ -292,6 +319,9 @@ class ClientSessions:
                 self._wait_for_next(s)
             turn.finish(Done(turn.turn_id, s.id, turn.route, self._gate.policy_version,
                              turn.end_session, handed.run_id if handed is not None else None))
+            if (s.turn_n == 1 and self._warmer is not None
+                    and not self._warmer.is_warm_as(s.context)):
+                self._job(self._warm_for(s), "client-session-warm")
 
     async def _turn(self, s: ClientSession, turn: RunningTurn, text: str,
                     previous: str | None) -> None:
@@ -503,7 +533,10 @@ class ClientSessions:
         if s.delegate.lane.has_open():
             self._kept.setdefault(tenant, []).append(s.delegate)
         log.info("client session: ended session_id=%s reason=%s turns=%d", s.id, reason, s.turn_n)
-        job = asyncio.get_running_loop().create_task(self._close(s), name="client-session-close",
+        self._job(self._close(s), "client-session-close")
+
+    def _job(self, work, name: str) -> None:
+        job = asyncio.get_running_loop().create_task(work, name=name,
                                                      context=contextvars.Context())
         self._jobs.add(job)
         job.add_done_callback(self._jobs.discard)
@@ -553,6 +586,8 @@ class ClientSessions:
     async def stop(self) -> None:
         """The engine is stopping: no timer or turn outlives it. Sessions left open are closed at
         the next start (finalize.recover_unfinished), and unheard work is read back then."""
+        if self._warm_task is not None:
+            self._warm_task.cancel()
         running = [s.turn.task for s in self._open.values()
                    if s.turn is not None and not s.turn.task.done()]
         for s in self._open.values():
