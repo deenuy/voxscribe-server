@@ -1397,6 +1397,26 @@
       "title": "WakeDelegate",
       "type": "object"
     },
+    "WakeLevel": {
+      "additionalProperties": true,
+      "description": "How loud each of the two is in a voice conversation, from 0 to 1. A voice client tells its own app; the engine sends none.",
+      "properties": {
+        "vox": {
+          "title": "Vox",
+          "type": "number"
+        },
+        "you": {
+          "title": "You",
+          "type": "number"
+        }
+      },
+      "required": [
+        "you",
+        "vox"
+      ],
+      "title": "WakeLevel",
+      "type": "object"
+    },
     "WakeReply": {
       "additionalProperties": true,
       "description": "A reply in a voice session: `thinking` when the turn has closed, `speaking` once per clause handed to the speaker (with the words so far), `done` with what was spoken.",
@@ -1651,6 +1671,7 @@
     "source.update": "#/$defs/Source",
     "stream.reset": "#/$defs/StreamReset",
     "wake.delegate": "#/$defs/WakeDelegate",
+    "wake.level": "#/$defs/WakeLevel",
     "wake.reply": "#/$defs/WakeReply",
     "wake.transcript": "#/$defs/WakeTranscript",
     "wake_state": "#/$defs/WakeStatePayload"

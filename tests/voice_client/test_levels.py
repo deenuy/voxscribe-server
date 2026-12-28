@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from app.local.voice_client import levels as levels_mod
 from app.local.voice_client.levels import Levels, level
 
 RATE = 16_000
@@ -91,8 +92,10 @@ async def test_the_persons_part_is_empty_when_the_microphone_is_off_or_hears_the
     assert (await told(meter))["you"] == 0.0
 
 
-async def test_a_fault_ends_the_picture_only(meter, caplog):
+async def test_a_fault_ends_the_picture_only(meter, monkeypatch):
+    said = []
+    monkeypatch.setattr(levels_mod.log, "warning", lambda line, *args: said.append(line % args))
     meter.speaker.playback_ref = lambda: 1 / 0
     meter.speaker.is_playing = True
     await asyncio.sleep(0.05)
-    assert meter.told == [] and "voice levels: stopped error=ZeroDivisionError" in caplog.text
+    assert meter.told == [] and said == ["voice levels: stopped error=ZeroDivisionError"]
