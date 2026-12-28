@@ -43,6 +43,7 @@ class Event:
     start: datetime
     end: datetime
     all_day: bool = False
+    calendar: str = ""          # the name of the calendar it stands in
 
 
 @dataclass(frozen=True)

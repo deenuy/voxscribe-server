@@ -977,6 +977,35 @@
       "title": "NotificationChanged",
       "type": "object"
     },
+    "OccasionChanged": {
+      "additionalProperties": true,
+      "description": "Something ahead in the calendar was found, moved, is gone, was told or answered. GET /v1/occasions has it.",
+      "properties": {
+        "occasionId": {
+          "title": "Occasionid",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "found",
+            "asked",
+            "due",
+            "told",
+            "closed",
+            "withdrawn",
+            "missed"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "occasionId",
+        "state"
+      ],
+      "title": "OccasionChanged",
+      "type": "object"
+    },
     "ProjectUpdate": {
       "additionalProperties": true,
       "description": "The project record, as GET /ideas/projects/{id} returns it.",
@@ -1703,6 +1732,7 @@
     "memory.changed": "#/$defs/MemoryChanged",
     "model.progress": "#/$defs/Model",
     "notification.changed": "#/$defs/NotificationChanged",
+    "occasion.changed": "#/$defs/OccasionChanged",
     "project.update": "#/$defs/ProjectUpdate",
     "reminder.due": "#/$defs/ReminderDue",
     "reminder.line": "#/$defs/ReminderLine",

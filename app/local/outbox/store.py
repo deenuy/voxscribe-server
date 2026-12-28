@@ -17,7 +17,7 @@ import uuid
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from app.local import tenancy
 
@@ -67,6 +67,11 @@ class Try:
     began_at: datetime
 
 
+def _notice(row) -> Notice:
+    """Times in UTC: the database gives them in the zone of its session, where an hour more is an hour on the wall."""
+    return Notice(*(v.astimezone(UTC) if isinstance(v, datetime) else v for v in row))
+
+
 def _publish(kind: str, payload: dict) -> None:
     from app.local import events
 
@@ -91,7 +96,7 @@ class Outbox:
 
     @staticmethod
     async def _notices(conn, sql: str, params=()) -> list[Notice]:
-        return [Notice(*row) for row in await (await conn.execute(sql, params)).fetchall()]
+        return [_notice(row) for row in await (await conn.execute(sql, params)).fetchall()]
 
     def _tell(self, *notices: Notice) -> None:
         for n in notices:
@@ -288,7 +293,7 @@ class Outbox:
                 " FROM notifications n JOIN notification_tries t ON t.notification_id = n.id"
                 " WHERE t.channel = 'banner' AND t.state = 'asked' AND n.state IN ('open', 'taken', 'told') AND n.until_at > %s"
                 " ORDER BY n.about_at", (QUIET, now))).fetchall()
-        return [(Notice(*row[:-1]), row[-1]) for row in rows]
+        return [(_notice(row[:-1]), row[-1]) for row in rows]
 
 
 async def sweep(conn) -> int:

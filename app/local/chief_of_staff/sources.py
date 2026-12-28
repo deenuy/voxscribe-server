@@ -61,7 +61,7 @@ async def calendar(app, window: Window) -> Reading:
         return (day_or_instant.astimezone(zone) if isinstance(day_or_instant, datetime)
                 else datetime.combine(day_or_instant, time(0), zone))
 
-    return Reading(OK, tuple(Event(e.id, e.title, at(e.start), at(e.end), e.all_day) for e in out.items))
+    return Reading(OK, tuple(Event(e.id, e.title, at(e.start), at(e.end), e.all_day, e.calendar) for e in out.items))
 
 
 # The helper was never set up, or is another person's. Any other trouble is a failure to say.

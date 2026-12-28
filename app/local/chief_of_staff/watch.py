@@ -20,7 +20,7 @@ from app.local import tenancy
 
 log = logging.getLogger("app.local.chief_of_staff.watch")
 
-BRIEF, MEMORY = "brief", "memory_upkeep"
+BRIEF, MEMORY, CALENDAR = "brief", "memory_upkeep", "look_ahead"
 _DAY = timedelta(days=1)
 
 
@@ -35,6 +35,7 @@ class Watched:
 
 WATCHED = {
     BRIEF: Watched("The morning brief", timedelta(hours=26)),
+    CALENDAR: Watched("The look ahead in your calendar", timedelta(hours=26), settle=timedelta(hours=1)),
     MEMORY: Watched("The upkeep of memory", timedelta(hours=26), settle=timedelta(hours=2)),
 }
 
