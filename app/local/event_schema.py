@@ -100,6 +100,7 @@ class WakeStatePayload(_Payload):
     phrase: str | None = None
     trigger: str | None = None
     meeting_id: str | None = None
+    problem: str | None = None
 
 
 class WakeSegment(_Payload):

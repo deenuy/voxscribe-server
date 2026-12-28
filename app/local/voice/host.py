@@ -133,7 +133,10 @@ BARGE_RATIO = 2.5               # mic_rms / playback_rms above this stops playba
 MIN_PLAYBACK_RMS = 1e-6
 SPEC_MIN_WORDS = 4              # do not start the reply model early on fewer words than this
 ARMED_POLL_S = 0.25
-CRASH_RESET_S = 1.0
+CRASH_RESET_S = 1.0             # after an unhandled failure; doubles while it keeps failing
+CRASH_RESET_MAX_S = 60.0
+CRASH_FORGET_S = 60.0           # a loop that ran this long before failing starts again at 1 s
+DEVICE_RETRY_S = 3.0            # how often a missing microphone or speaker is looked for again
 TRIGGER_POLL_S = 0.1
 TRIGGER_POLL_TRIES = 20
 MUTE_HOLD_S = 300.0             # a muted session is not ended by the idle timeout for this long
@@ -176,6 +179,12 @@ MIN_AUDIO_MS = 500              # unmuted audio the turn must hold
 MAX_NO_SPEECH_PROB = 0.6        # Whisper's own no-speech threshold
 
 TRIGGER_DETECTOR = "trigger"    # wake_events.detector for the debug trigger route
+
+# Why nothing hears the person, beside the error state (`problem` in the wake state). A code: the
+# app has the words for it.
+NO_MICROPHONE = "no_microphone"   # no input device, or it could not be opened
+NO_SPEAKER = "no_speaker"         # no output device, or it could not be opened
+NO_SOUND = "no_sound"             # the microphone is open and delivers nothing (off, not allowed)
 QUIET_HOURS_REASON = "quiet_hours"
 STOP_HINT = "thank you vox"
 
@@ -907,6 +916,17 @@ class SessionTenantRequiredError(RuntimeError):
     code = "voice_tenant_unbound"
 
 
+class DeviceUnavailable(RuntimeError):
+    """AudioIn.start() could not open the audio device. `problem` is NO_MICROPHONE or NO_SPEAKER.
+
+    Expected, not a crash: a desktop machine may have no microphone at all. The host says so in
+    its state and looks again every DEVICE_RETRY_S, and asks no model for anything meanwhile."""
+
+    def __init__(self, problem: str = NO_MICROPHONE) -> None:
+        super().__init__(problem)
+        self.problem = problem
+
+
 class SessionInProgressError(RuntimeError):
     """The device cannot be bound to another tenant while a session is running."""
 
@@ -1165,7 +1185,10 @@ class VoiceHost:
             "phrase": config.wake_phrase,
             "trigger": config.trigger_phrase,
             "meeting_id": None,            # set for the duration of a session
+            "problem": None,               # why nothing hears the person (NO_MICROPHONE, ...)
         }
+        self._armed_at_start = True        # False: off until arm(), whoever it is bound to
+        self._device_missing = False       # the last AudioIn.start() found no device
 
     @classmethod
     def from_app(cls, app) -> VoiceHost:
@@ -1191,7 +1214,8 @@ class VoiceHost:
         return self._state["state"]
 
     def snapshot(self) -> dict:
-        return dict(self._state)
+        """The device's state. `problem` is in it only while there is one."""
+        return {k: v for k, v in self._state.items() if k != "problem" or v is not None}
 
     def set_state(self, s: WakeState) -> None:
         self._state["state"] = s
@@ -1258,9 +1282,27 @@ class VoiceHost:
         if not self.bound:
             raise SessionTenantRequiredError(
                 "tenant isolation is on and no tenant is bound to the voice host")
-        self.set_state(WakeState.ARMED)
+        self.set_state(self._resting_state())
         self._publish_device("wake_state", self.snapshot())
         return True
+
+    def _resting_state(self) -> WakeState:
+        """What the listener is between sessions: armed only while something hears the person."""
+        return WakeState.ERROR if self._state["problem"] else WakeState.ARMED
+
+    def _set_problem(self, problem: str | None) -> None:
+        """Record why nothing hears the person, or None when something does again, and say so once.
+        A session in progress keeps its state: it ends by itself when no audio arrives."""
+        if self._state["problem"] == problem:
+            return
+        self._state["problem"] = problem
+        if problem:
+            log.warning("voice host: nothing hears the person, problem=%s", problem)
+        else:
+            log.info("voice host: the microphone hears again")
+        if self.state in (WakeState.ARMED, WakeState.ERROR):
+            self.set_state(self._resting_state())
+            self._publish_state(self.state)
 
     def disarm(self) -> bool:
         if self.state == WakeState.OFF:
@@ -1363,30 +1405,41 @@ class VoiceHost:
         self._task = None
 
     async def run(self) -> None:
-        """Outer wrapper: any unhandled exception resets to armed after CRASH_RESET_S."""
+        """Outer wrapper: any unhandled exception resets to armed after CRASH_RESET_S, and after
+        longer each time it fails again. A missing microphone is not one (DeviceUnavailable)."""
         log.info("voice host: starting")
-        if self.bound:
+        crashes = 0
+        if self.bound and self._armed_at_start:
             self.set_state(WakeState.ARMED)
-        else:
+        elif not self.bound:
             log.info("voice host: off until a tenant is bound (tenant isolation is on)")
         try:
             while True:
                 if self.state == WakeState.OFF:
                     await asyncio.sleep(ARMED_POLL_S)
                     continue
+                began = time.monotonic()
                 try:
                     await self._armed_session_loop()
                 except asyncio.CancelledError:
                     raise
+                except DeviceUnavailable as exc:
+                    self._device_missing = True
+                    self._set_problem(exc.problem)
+                    await asyncio.sleep(DEVICE_RETRY_S)
                 except SessionTenantRequiredError as exc:
                     log.warning("voice host: not arming: %s", exc)
                     self.set_state(WakeState.OFF)
                     self._publish_device("wake_state", self.snapshot())
                 except Exception:
-                    log.exception("voice host: crashed -- resetting in %.0f s", CRASH_RESET_S)
+                    crashes = 1 if time.monotonic() - began >= CRASH_FORGET_S else crashes + 1
+                    wait_s = min(CRASH_RESET_S * 2 ** (crashes - 1), CRASH_RESET_MAX_S)
+                    log.exception("voice host: crashed -- resetting in %.0f s", wait_s)
                     self.set_state(WakeState.ERROR)
-                    await asyncio.sleep(CRASH_RESET_S)
-                    self.set_state(WakeState.ARMED)
+                    self._publish_state(WakeState.ERROR)
+                    await asyncio.sleep(wait_s)
+                    if self.state == WakeState.ERROR:
+                        self.set_state(WakeState.ARMED)
         except asyncio.CancelledError:
             log.info("voice host: stopped (cancelled)")
             self.set_state(WakeState.OFF)
@@ -1414,18 +1467,26 @@ class VoiceHost:
         binding = self._device_binding()
         self._rebound = False
         with self._scope.bound(binding):
-            self.set_state(WakeState.ARMED)
+            # The microphone first: armed is said, and a model asked for anything, only once
+            # something can hear the person. Raises DeviceUnavailable when nothing can.
+            await p.audio_in.start()
+            if self._device_missing:
+                self._device_missing = False
+                self._set_problem(None)
+            if self.state == WakeState.OFF:         # disarmed while the device opened
+                await p.audio_in.stop()
+                return
+            self.set_state(self._resting_state())
             log.info("[Vox Initialized] armed detector=%s patience=%d threshold=%.2f; say %r to "
                      "start", gate.detector.model_name, gate.detector.patience_frames,
                      gate.config.threshold, self.config.trigger_phrase)
-            self._publish_state(WakeState.ARMED)
+            self._publish_state(self.state)
 
             # Resident models before the first wake: the reply model and the talker.
             asyncio.create_task(p.delegate.warm(), name="delegate-warm")
             asyncio.create_task(p.talker.warm(), name="talker-warm")
             asyncio.create_task(self._warm_lines(p), name="lines-warm")
 
-            await p.audio_in.start()
             audio_q = p.audio_in.subscribe()
             warmer = asyncio.create_task(self._stay_warm(p), name="stay-warm")
             try:
@@ -1453,7 +1514,10 @@ class VoiceHost:
                 log.info("voice host: binding changed -- leaving the previous scope")
                 return
 
-            chunk = await audio_q.get()
+            try:
+                chunk = await asyncio.wait_for(audio_q.get(), timeout=QUEUE_POLL_S)
+            except asyncio.TimeoutError:
+                continue            # capture delivers nothing: a disarm must still be seen
             if self._capture_reset_pending:
                 self._capture_reset_pending = False
                 gate.reset()
@@ -1549,8 +1613,8 @@ class VoiceHost:
                     log.exception("voice host: session failed")
                     await out.play_file(CHIME_ERR)
                 finally:
-                    self.set_state(WakeState.ARMED)
-                    self._publish_state(WakeState.ARMED)
+                    self.set_state(self._resting_state())
+                    self._publish_state(self.state)
                     log.info("[Vox Stopped] back to armed; say %r to start a new conversation",
                              self.config.trigger_phrase)
                     _drain(audio_q)
@@ -1851,8 +1915,8 @@ class VoiceHost:
                 log.info("voice host: speculation accepted, no content drift")
 
         # T15: check for a spoken control intent before routing to the LLM.
-        from app.local.voice.controls import ControlIntent, detect_control  # lazy
-        intent = detect_control(turn_text)
+        from app.local.voice.controls import ControlIntent  # lazy
+        intent = self._control_intent(turn_text)
         if intent != ControlIntent.NONE:
             if speculation is not None:
                 speculation.cancel()
@@ -1954,6 +2018,11 @@ class VoiceHost:
             self._last_farewell = name
         log.info("voice host: farewell=%s spoken=%s turn=%d", name,
                  result.text == options[name], turn_n)
+
+    def _control_intent(self, turn_text: str):
+        """The spoken control this turn is, handled here with no model, or ControlIntent.NONE."""
+        from app.local.voice.controls import detect_control  # lazy
+        return detect_control(turn_text)
 
     async def _handle_control(self, p: VoicePorts, intent, control_state, last_reply: list[str]) -> bool:
         """Execute a spoken control intent. Returns True (keep session open) always."""
@@ -2807,7 +2876,7 @@ class VoiceHost:
             raise RuntimeError("voice host is not ready")
         p = self.ports
         binding = self._device_binding()    # refused here, before a task or a subscription
-        resume = WakeState.OFF if self.state == WakeState.OFF else WakeState.ARMED
+        off = self.state == WakeState.OFF
         audio_q = p.audio_in.subscribe()
         # Taken now, not when the task below first runs: a bind landing in between would give
         # the device to someone else while this session opens for `binding`. Released when the
@@ -2823,7 +2892,7 @@ class VoiceHost:
                 # The trigger path never goes through the armed loop, so reset here, to what the
                 # wake listener was before: armed stays armed, off stays off.
                 self._claimed = False
-                self.set_state(resume)
+                self.set_state(WakeState.OFF if off else self._resting_state())
                 self._publish_device("wake_state", self.snapshot())
                 p.audio_in.unsubscribe(audio_q)
 
@@ -2836,7 +2905,15 @@ class VoiceHost:
 
     def on_capture_health(self, event) -> None:
         """CaptureHealth from the capture watchdog. After a reopen the gate is reset on the next
-        frame, since the detector still holds features from before the gap."""
+        frame, since the detector still holds features from before the gap. A reopen that failed,
+        and a stream that stalled or went silent, mean nothing hears the person: the state says so
+        until the watchdog reports sound again ("restored")."""
+        if event.action == "restored":
+            self._set_problem(None)
+        elif event.action == "reopen_failed":
+            self._set_problem(NO_MICROPHONE)
+        elif event.action == "reopened" and event.issue in ("stall", "silence"):
+            self._set_problem(NO_SOUND)
         if event.action == "reopened":
             self._capture_reset_pending = True
             log.info("voice host: capture recovered issue=%s; wake gate reset on next frame",

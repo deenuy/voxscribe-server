@@ -70,6 +70,14 @@ def monotonic_ms() -> int:
     return int((time.monotonic() - _EPOCH) * 1000)
 
 
+class AudioDeviceError(RuntimeError):
+    """A stream could not be opened. `kind` is "input" (no microphone) or "output" (no speaker)."""
+
+    def __init__(self, kind: str) -> None:
+        super().__init__(f"no usable {kind} device")
+        self.kind = kind
+
+
 def _offer_drop_oldest(q: asyncio.Queue, chunk) -> None:
     # Runs on the loop thread: the full check and the put must not be split across threads.
     if q.full():
@@ -444,6 +452,7 @@ class AudioEngine:
         self._clauses_open = 0                   # clauses whose audio is still arriving
         self._clause_gen = 0                     # the cancel generation they were opened in
         self._started = False
+        self._stale_devices = False              # a start failed: read the device list again
         self._capture_cb = None                  # set by start(), reused by reopen_stream()
         self._reopen_lock = asyncio.Lock()
         self.reopen_count = 0
@@ -584,7 +593,15 @@ class AudioEngine:
     # ------------------------------------------------------------------
     # lifecycle
 
+    @property
+    def started(self) -> bool:
+        """True between a start() that succeeded and stop()."""
+        return self._started
+
     async def start(self) -> None:
+        """Open both streams. Raises AudioDeviceError when one has no device; nothing is left open
+        then, and start() may be called again: it reads the device list afresh, so a microphone
+        plugged in meanwhile is found."""
         if self._started:
             return
         try:
@@ -598,6 +615,8 @@ class AudioEngine:
             self._aec = AcousticEchoCanceller(capture_rate=self.capture_rate,
                                               playback_rate=self.playback_rate,
                                               **self._aec_options)
+        else:
+            self._aec.reset()       # started again: the echo path is new
         aec = self._aec
 
         def _capture_cb(indata, frames, t, status):
@@ -619,7 +638,15 @@ class AudioEngine:
                     pass
 
         self._capture_cb = _capture_cb
-        self._open_streams(sd)
+        if self._stale_devices:
+            self._refresh_devices(sd)
+        try:
+            self._open_streams(sd)
+        except Exception:
+            self._stale_devices = True
+            self._close_streams(abort=True)
+            raise
+        self._stale_devices = False
 
         self._playback_task = asyncio.create_task(self._playback_loop(np), name="audio-engine-playback")
         self._started = True
@@ -634,6 +661,7 @@ class AudioEngine:
                 await self._playback_task
             except asyncio.CancelledError:
                 pass
+        self.cancel_playback()          # nothing left in the queue may play at the next start()
         self._close_streams(abort=False)
         log.info("audio_engine: stopped")
 
@@ -656,11 +684,7 @@ class AudioEngine:
             self._close_streams(abort=True)
             if self._aec is not None:
                 self._aec.reset()  # aborted output and possibly a new device: the echo path is new
-            try:
-                sd._terminate()
-                sd._initialize()
-            except Exception:
-                log.warning("audio_engine: device list refresh failed; reopening with the old list")
+            self._refresh_devices(sd)
             try:
                 self._open_streams(sd)
             except Exception:
@@ -673,7 +697,26 @@ class AudioEngine:
     # ------------------------------------------------------------------
     # internal
 
+    @staticmethod
+    def _refresh_devices(sd) -> None:
+        """PortAudio reads the device list once, at initialisation. Only with no stream open."""
+        try:
+            sd._terminate()
+            sd._initialize()
+        except Exception:
+            log.warning("audio_engine: device list refresh failed; using the old list")
+
     def _open_streams(self, sd) -> None:
+        try:
+            self._open_capture(sd)
+        except Exception as exc:
+            raise AudioDeviceError("input") from exc
+        try:
+            self._open_playback(sd)
+        except Exception as exc:
+            raise AudioDeviceError("output") from exc
+
+    def _open_capture(self, sd) -> None:
         capture_kw = {}
         if self.capture_device is not None:
             capture_kw["device"] = _resolve_device(self.capture_device, kind="input")
@@ -690,6 +733,7 @@ class AudioEngine:
         log.info("audio_engine: capture open device=%r rate=%d chunk=%d",
                  self.capture_device or "default", self.capture_rate, self.chunk_frames)
 
+    def _open_playback(self, sd) -> None:
         playback_kw = {}
         if self.playback_device is not None:
             playback_kw["device"] = _resolve_device(self.playback_device, kind="output")
