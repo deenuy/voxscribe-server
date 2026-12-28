@@ -15,6 +15,8 @@ from app.local.store import Store
 from tests.agents.helpers import MARKER, NOW, Clock
 from tests.conftest import _DB_URL
 
+# A question that shares a word with every item these tests write.
+EVERY_WORD = ("everyone ann bob talk mine finding fact Oslo Bergen note letters city")
 RESEARCHER, WRITER = r.Reader("researcher", person="ann", session_id="s1"), r.Reader("writer", person="ann")
 
 
@@ -46,7 +48,7 @@ def fact(content, source="turn", **kw) -> r.NewItem:
 
 
 async def _seen(memory, reader) -> set[str]:
-    return {i.content for i in await memory.visible(reader)}
+    return {i.content for i in (await memory.recall(reader, EVERY_WORD)).trusted}
 
 
 # ── trust ────────────────────────────────────────────────────────────────────────────────
@@ -64,7 +66,7 @@ def test_trust_comes_from_the_kind_of_source_alone(source, trust):
 
 @pytest.mark.parametrize("bad,code", [
     ({"source_kind": "owner"}, "source_mismatch"),                          # a role speaking as the owner
-    ({"source_kind": "book"}, "book_text"),
+    ({"source_kind": "books"}, "book_text"),
     ({"scope": "agent", "agent": "writer"}, "scope_mismatch"),              # into another role's items
     ({"scope": "session"}, "scope_mismatch"),
     ({"scope": "tenant", "person": "ann"}, "scope_mismatch"),
@@ -90,7 +92,8 @@ def test_an_item_in_the_wrong_place_is_refused(bad, code):
 async def test_what_may_be_used_and_what_waits_for_the_owner(memory, item, flagged, state):
     stored = await memory.write(item, flagged=flagged)
     assert stored.state == state
-    assert (stored.content in await _seen(memory, RESEARCHER)) == (state == "active")
+    found = await memory.recall(RESEARCHER, EVERY_WORD)
+    assert (stored.id in {i.id for i in (*found.trusted, *found.untrusted)}) == (state == "active")
 
 
 # ── superseding ──────────────────────────────────────────────────────────────────────────
@@ -166,7 +169,7 @@ async def test_a_grant_shares_until_it_ends(memory, clock):
 
 
 async def test_only_the_coordinator_grants_and_a_routine_needs_the_owner(memory):
-    routine = await memory.write(new("do it so", scope="agent", agent="researcher", type="procedural"),
+    routine = await memory.write(new("fold the letters", scope="agent", agent="researcher", type="procedural"),
                                  flagged=False)
     await memory.confirm(routine.id)
     soon = NOW + timedelta(hours=1)
@@ -180,7 +183,7 @@ async def test_only_the_coordinator_grants_and_a_routine_needs_the_owner(memory)
     await memory.grant(**base)                                  # every type, without the owner
     assert await _seen(memory, WRITER) == set()
     await memory.grant(**base, type="procedural", owner_approved=True)
-    assert await _seen(memory, WRITER) == {"do it so"}
+    assert await _seen(memory, WRITER) == {"fold the letters"}
 
 
 # ── the owner's controls ─────────────────────────────────────────────────────────────────
@@ -246,7 +249,7 @@ async def test_every_step_leaves_an_event_with_no_word_in_it(memory, db, caplog)
         item = await memory.correct(item.id, f"{MARKER} again")
         grant = await memory.grant(grantor="coordinator", grantee="writer", agent="researcher",
                                    expires_at=NOW + timedelta(hours=1))
-        await memory.visible(RESEARCHER)
+        await memory.recall(RESEARCHER, MARKER)
         await memory.items()
         await memory.export()
         await memory.revoke(grant.id)

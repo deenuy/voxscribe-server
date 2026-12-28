@@ -183,7 +183,7 @@ class ReminderLine(_Payload):
 
 
 class AgentStateChanged(_Payload):
-    """The owner paused, resumed or stopped an agent. Like the four below: identifiers and states only."""
+    """The owner paused, resumed or stopped an agent. Like the five below: identifiers and states only."""
 
     agent: str
     state: Literal["running", "paused", "stopped"]
@@ -212,6 +212,12 @@ class RunResultReady(_Payload):
     """A run finished; GET /v1/runs/{id}/result has its sentences."""
 
     runId: str
+
+
+class MemoryChanged(_Payload):
+    """A remembered item was added, changed, settled or removed. GET /v1/memory says what is there now."""
+
+    itemId: str
 
 
 class StreamReset(_Payload):
@@ -245,6 +251,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "run.result": RunResultReady,
     "approval.waiting": ApprovalWaiting,
     "approval.decided": ApprovalDecided,
+    "memory.changed": MemoryChanged,
     RESET: StreamReset,
 }
 
