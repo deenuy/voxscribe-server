@@ -8,7 +8,9 @@
   2. the registry     the session's product mode and, for a remote tool, the network decision
                       (PL41); a tool that is not offered is refused, so calling it directly
                       runs nothing either
-  3. confirmation     a tool that asks first runs only with the turn that confirmed it
+  3. confirmation     a tool that asks first runs only with the turn that confirmed it; in a run,
+                      every write runs only with the unused approval of exactly this call, taken
+                      after step 4 (app/local/tools/approvals.py)
   4. the arguments    checked strictly against the record; any miss is invalid_args, 0 calls
   5. the executor     bounded by the record's timeout_ms: executed, failed, timed_out, cancelled.
                       A tool served by a connector (app/local/connectors/executor.py) is one more
@@ -46,8 +48,17 @@ log = logging.getLogger("app.local.tools.runtime")
 
 UNKNOWN_TOOL_LINE = "I can't do that here."
 REASON_NEEDS_CONFIRMATION = "needs_confirmation"
+REASON_NO_READ_BACK = "no_read_back"
 REASON_BAD_RESULT = "bad_result"
 REASON_RECEIPT_UNWRITTEN = "receipt_unwritten"
+
+
+@dataclass(frozen=True)
+class RunCall:
+    """The run a call belongs to and the role that asked for it (VOX-AGT-005)."""
+
+    run_id: str
+    agent: str
 
 
 @dataclass(frozen=True)
@@ -56,6 +67,8 @@ class CallContext:
     turn_id: str | None
     task_id: str | None = None
     confirm_turn_id: str | None = None
+    run: RunCall | None = None
+    call_id: str | None = None       # the audit row's id, when the caller has already written it down
 
 
 @dataclass(frozen=True)
@@ -98,6 +111,7 @@ class ToolOutcome:
     receipt: audit.Receipt | None = None
     error_code: str | None = None
     row_written: bool = False
+    call_id: str = ""
     spec: ToolSpec | None = field(default=None, repr=False)
 
     @property
@@ -166,11 +180,15 @@ async def preflight(app, name: str, ctx: CallContext) -> ToolOutcome | None:
                          error_code=refusal[0], called_at=_now_z(), started=time.monotonic())
 
 
-async def propose(app, name: str, raw_args: Any, ctx: CallContext) -> ToolOutcome:
+async def propose(app, name: str, raw_args: Any, ctx: CallContext, *,
+                  read_back: str | None = None) -> ToolOutcome:
     """Offer a read-back for a tool that asks first (confirm: ask). The registry and the schema
     check it exactly as call() would; then one `proposed` row is written and nothing runs. The
     outcome's line is the record's read-back, filled only from the validated arguments. Its
-    status is `proposed`, or refused / invalid_args with that row instead."""
+    status is `proposed`, or refused / invalid_args with that row instead.
+
+    A run also proposes a call held back because its text would leave the device. That tool has no
+    read-back of its own, so the run gives one."""
     registry = tool_registry(app)
     spec = registry.get(name)
     pool = _audit_pool(app)
@@ -182,7 +200,8 @@ async def propose(app, name: str, raw_args: Any, ctx: CallContext) -> ToolOutcom
 
     if spec is None:
         return await done(audit.REFUSED, UNKNOWN_TOOL_LINE, error_code=REASON_UNKNOWN_TOOL)
-    if spec.confirm not in ("ask", "ask_strict"):
+    asks = spec.confirm in ("ask", "ask_strict")
+    if not asks and ctx.run is None:
         raise ValueError(f"{name} does not ask before it runs")
     refusal = await _refusal(app, registry, spec)
     if refusal is not None:
@@ -193,20 +212,24 @@ async def propose(app, name: str, raw_args: Any, ctx: CallContext) -> ToolOutcom
         return await done(audit.INVALID_ARGS, spec.templates["invalid"],
                           error_code=f"{exc.code}:{exc.field}" if exc.field else exc.code,
                           raw_args=raw_args)
-    return await done(audit.PROPOSED, spec.render("readback", args), args=args)
+    if read_back is None and not asks:
+        return await done(audit.REFUSED, spec.templates["refused"], args=args,
+                          error_code=REASON_NO_READ_BACK)
+    return await done(audit.PROPOSED, read_back or spec.render("readback", args), args=args)
 
 
-_RECORDED = (audit.DECLINED, audit.REFUSED, audit.INVALID_ARGS)
+_RECORDED = (audit.DECLINED, audit.REFUSED, audit.INVALID_ARGS, audit.CANCELLED)
 
 
 async def record(app, name: str, ctx: CallContext, *, status: str, reason: str,
-                 args: Mapping[str, Any] | None = None) -> ToolOutcome:
+                 args: Mapping[str, Any] | None = None, line: str = "") -> ToolOutcome:
     """One row for a step that runs nothing, with its reason code:
 
       declined      a read-back that ended without a yes (no, silence, another turn, a
                     correction that replaced it); `args` are the proposal's
       refused       a read-back the engine will not offer (the gate would refuse its words)
       invalid_args  the words gave no valid arguments, and the parser asks its one question
+      cancelled     a run's call that was under way when the engine stopped and is not made again
 
     `args`, when given, are checked against the record again and kept as its audit list says."""
     if status not in _RECORDED:
@@ -215,7 +238,7 @@ async def record(app, name: str, ctx: CallContext, *, status: str, reason: str,
     if spec is None:
         raise ValueError(f"unknown tool {name}")
     checked = spec.validate_args(args) if args is not None else None
-    return await _finish(app, _audit_pool(app), spec, name, ctx, status=status, line="",
+    return await _finish(app, _audit_pool(app), spec, name, ctx, status=status, line=line,
                          called_at=_now_z(), started=time.monotonic(), error_code=reason,
                          args=checked)
 
@@ -248,7 +271,7 @@ async def call(app, name: str, raw_args: Any, ctx: CallContext,
     refusal = await _refusal(app, registry, spec)
     if refusal is not None:
         return await done(audit.REFUSED, refusal[1], error_code=refusal[0])
-    if spec.confirm in ("ask", "ask_strict") and not ctx.confirm_turn_id:
+    if ctx.run is None and spec.confirm in ("ask", "ask_strict") and not ctx.confirm_turn_id:
         return await done(audit.REFUSED, spec.templates["refused"],
                           error_code=REASON_NEEDS_CONFIRMATION)
     try:
@@ -257,6 +280,14 @@ async def call(app, name: str, raw_args: Any, ctx: CallContext,
         return await done(audit.INVALID_ARGS, spec.templates["invalid"],
                           error_code=f"{exc.code}:{exc.field}" if exc.field else exc.code,
                           raw_args=raw_args)
+    approval = None
+    if ctx.run is not None:
+        from app.local.tools import approvals  # lazy: no import cycle
+
+        refused, approval = await approvals.take(app, spec, args, ctx.run)
+        if refused is not None:
+            return await done(audit.REFUSED, spec.templates["refused"], args=args,
+                              error_code=refused)
 
     timeout_s = (timeout_ms or spec.timeout_ms) / 1000
     try:
@@ -289,8 +320,11 @@ async def call(app, name: str, raw_args: Any, ctx: CallContext,
     except ArgsError as exc:
         return await done(audit.FAILED, spec.render("failure", args), args=args,
                           error_code=f"{REASON_BAD_RESULT}:{exc.field or exc.code}")
-    return await done(audit.EXECUTED, spec.render("success", {**args, **result}), args=args,
-                      result=result, ref=out.ref, items=out.items)
+    outcome = await done(audit.EXECUTED, spec.render("success", {**args, **result}), args=args,
+                         result=result, ref=out.ref, items=out.items)
+    if approval is not None and outcome.receipt is not None:
+        await approvals.executed(app, approval, outcome.call_id)
+    return outcome
 
 
 async def _finish(app, pool, spec: ToolSpec | None, name: str, ctx: CallContext, *,
@@ -309,7 +343,7 @@ async def _finish(app, pool, spec: ToolSpec | None, name: str, ctx: CallContext,
     if result is not None:
         count = next((result[k] for k in ("result_count", "count") if k in result), None)
     row = audit.AuditRow(
-        id=audit.new_id(), meeting_id=ctx.session_id, turn_id=ctx.turn_id, task_id=ctx.task_id,
+        id=ctx.call_id or audit.new_id(), meeting_id=ctx.session_id, turn_id=ctx.turn_id, task_id=ctx.task_id,
         tool=name, tool_version=spec.version if spec else None,
         side_effect=spec.side_effect if spec else None, connector=connector, status=status,
         args=kept, args_hash=digest, confirm_turn_id=ctx.confirm_turn_id, result_count=count,
@@ -330,7 +364,8 @@ async def _finish(app, pool, spec: ToolSpec | None, name: str, ctx: CallContext,
     log.info("tools: call tool=%s status=%s duration_ms=%d error=%s receipt=%s", name, status,
              duration_ms, error_code or "none", receipt is not None)
     return ToolOutcome(tool=name, status=status, line=line, result=result, items=items,
-                       receipt=receipt, error_code=error_code, row_written=written, spec=spec)
+                       receipt=receipt, error_code=error_code, row_written=written,
+                       call_id=row.id, spec=spec)
 
 
 def _raw_digest(raw: Any) -> str | None:

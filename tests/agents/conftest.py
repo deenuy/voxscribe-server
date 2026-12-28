@@ -26,3 +26,21 @@ async def db(throwaway_schema):
 @pytest.fixture
 def store(db, clock, published):
     return AgentStore(db.pool, clock=clock, publish=lambda kind, data: published.append((kind, data)))
+
+
+@pytest.fixture
+async def eng(throwaway_schema, throwaway_data_dir):
+    """An engine that executes runs (tests/agents/run_fakes.py)."""
+    pytest.importorskip("langgraph")
+    from tests.agents.run_fakes import engine
+
+    async with engine(throwaway_schema, throwaway_data_dir) as made:
+        yield made
+
+
+@pytest.fixture
+def published_events(monkeypatch):
+    """Every event an agent store sends, as (kind, data)."""
+    seen = []
+    monkeypatch.setitem(AgentStore.__init__.__kwdefaults__, "publish", lambda kind, data: seen.append((kind, data)))
+    return seen

@@ -25,6 +25,8 @@ import httpx
 if TYPE_CHECKING:
     pass
 
+from app.local.voice.replying import while_replying
+
 log = logging.getLogger("app.local.llm_adapter")
 
 _CHAT_URL     = "http://localhost:11434/api/chat"
@@ -68,6 +70,7 @@ def chat_messages(user_text: str, system_prompt: str | None = None,
     return messages
 
 
+@while_replying
 async def stream_reply(
     user_text: str,
     *,

@@ -112,3 +112,21 @@ in the current build, with the measured number and the reason.
 **Resolution path:** expose the step count when core's Caramel package offers it on the streaming
   path.
 **Round added:** Caramel-2 voice provider (Unreleased)
+
+## Background runs: what they do not do yet
+
+**Bar:** VOX-AGT in voxscribe-core `docs/PRD/`
+**Current:**
+  - A proposal is answered through `/v1/approvals` only. A spoken yes or no is not connected (VOX-AGT-006 items 3, 4, 8).
+  - In a turn, a confirmed reminder is bound to the turn that said yes and not to a digest of its arguments
+    (VOX-TLS-004 item 10). A run's calls are bound to the digest.
+  - A result that is ready while a conversation is open but silent is said after the next turn, not before it
+    (VOX-AGT-010 item 2): the host says a waiting line only when a turn ends.
+  - A spoken result that names a change ("Reminder set.") is said as "What you asked for is done. The details are
+    in the app.", because the host's own gate check has no receipt of a run.
+  - One change per run, and no revision by the reviewer (VOX-AGT-007 item 3). No schedules (VOX-AGT-012).
+  - Text a run read cannot add a tool or cause a change, but a model that may choose tools could still let it
+    influence the words of a further read with a tool the request already permits. The evaluation gate
+    measures that (VOX-OBS-007); until it has a pass, no model chooses a tool.
+  - Without a token limit runs are unavailable with a reason, instead of stopping the engine at start-up
+    (VOX-AGT-004 item 1): every engine that does not use runs would stop.

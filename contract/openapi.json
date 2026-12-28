@@ -2685,6 +2685,10 @@
       },
       "RunResult": {
         "properties": {
+          "alreadyDelivered": {
+            "title": "Alreadydelivered",
+            "type": "boolean"
+          },
           "policyVersion": {
             "title": "Policyversion",
             "type": "string"
@@ -2699,7 +2703,8 @@
         },
         "required": [
           "sentences",
-          "policyVersion"
+          "policyVersion",
+          "alreadyDelivered"
         ],
         "title": "RunResult",
         "type": "object"
@@ -8435,7 +8440,7 @@
     },
     "/v1/runs/{run_id}/result": {
       "get": {
-        "description": "The run's result as sentences, each decided by the gate. 409 conflict while there is none.",
+        "description": "The run's result as sentences, each decided by the gate. 409 conflict while there is none.\nAsking for it is receiving it: the first answer marks the run delivered.",
         "operationId": "get_result_v1_runs__run_id__result_get",
         "parameters": [
           {
