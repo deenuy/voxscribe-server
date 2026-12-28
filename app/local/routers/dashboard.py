@@ -13,13 +13,13 @@ from typing import Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from app.local import runtime_status as rt
 from app.local.agents.records import Figures
 from app.local.agents.roles import agent_roles
 from app.local.agents.store import AgentStore
 from app.local.connectors import executor as connectors
 from app.local.routers._control import has_agents
 from app.local.routers.traces import ViewerState, viewer_state
-from app.local.runtime_status import probe_runtime
 from app.local.tools import web_search
 from app.local.tools.network import network_decision
 
@@ -47,9 +47,17 @@ class ConnectorHealth(BaseModel):
     reason: str                                 # a code
 
 
+class MissingModel(BaseModel):
+    role: Literal["reply", "main", "live-assist", "embedding"]
+    model: str
+
+
 class Health(BaseModel):
     engine: Literal["ok"]                       # it answered
-    models: Literal["ok", "unavailable"]        # the local model runtime
+    # ok: every configured model is installed. degraded: one is missing, and missingModels names it.
+    # unavailable: the local model server does not answer.
+    models: Literal["ok", "degraded", "unavailable"]
+    missingModels: list[MissingModel]
     search: Literal["ok", "unavailable", "off"]
     connectors: list[ConnectorHealth]
     traceViewer: ViewerState
@@ -73,20 +81,21 @@ async def _health(app) -> Health:
     settings = app.state.settings
     decision = await network_decision(app)
 
-    async def models() -> str:
+    async def missing() -> list[tuple[str, str]] | None:
         if settings.providers == "fake":
-            return "ok"
-        return "ok" if await probe_runtime(settings.ollama_host) is not None else "unavailable"
+            return []
+        return rt.missing_models(settings, await rt.probe_runtime(settings.ollama_host))
 
     async def search() -> str:
         if not decision.allowed:
             return "off"
         return "ok" if await web_search.is_reachable() else "unavailable"
 
-    models_state, search_state, connected, viewer = await asyncio.gather(
-        models(), search(), connectors.health(app), viewer_state(app))
-    return Health(engine="ok", models=models_state, search=search_state, connectors=connected,
-                  traceViewer=viewer)
+    absent, search_state, connected, viewer = await asyncio.gather(
+        missing(), search(), connectors.health(app), viewer_state(app))
+    return Health(engine="ok", models="unavailable" if absent is None else "degraded" if absent else "ok",
+                  missingModels=[MissingModel(role=role, model=tag) for role, tag in absent or ()],
+                  search=search_state, connectors=connected, traceViewer=viewer)
 
 
 @router.get("", response_model=DashboardView)
