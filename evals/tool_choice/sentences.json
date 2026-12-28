@@ -1,0 +1,241 @@
+{
+ "about": "Invented. 'dev' may be looked at while offers.py is written. 'held_out' is only scored; once it has been looked at, write a new one.",
+ "dev": {
+  "calendar_read": [
+   "am I clear on Friday afternoon",
+   "do I need to be anywhere tomorrow",
+   "walk me through my week",
+   "is there a gap in my diary on Thursday",
+   "anything booked for the weekend",
+   "where do I have to be this afternoon",
+   "have I got stuff on next Tuesday",
+   "could I squeeze in a dentist visit on Wednesday",
+   "who am I seeing tomorrow",
+   "run me through Monday",
+   "is my Thursday morning open",
+   "what's my week looking like appointment wise"
+  ],
+  "calendar_add": [
+   "pencil in lunch with Sam on Friday at noon",
+   "block two to four tomorrow for deep work",
+   "get a haircut on the books for Saturday at ten in the morning",
+   "set aside an hour for the gym on Sunday at eleven in the morning",
+   "I'm meeting Theo on Tuesday at three in the afternoon, put it in"
+  ],
+  "reminder_set": [
+   "don't let me forget to call the bank tomorrow at nine in the morning",
+   "nudge me at five in the afternoon to leave",
+   "give me a shout at eight tonight about the laundry",
+   "make sure I take the bread out at six this evening",
+   "ping me tomorrow at eight in the morning to stretch"
+  ],
+  "reminder_list": [
+   "which nudges are still coming",
+   "what are you going to remind me about",
+   "do I have any reminders left for today",
+   "read back the reminders you're holding"
+  ],
+  "timer_set": [
+   "count down ten minutes for the pasta",
+   "let me know when five minutes are up",
+   "start a countdown of fifteen minutes",
+   "time me for three minutes"
+  ],
+  "weather": [
+   "do I need a jacket in Halifax",
+   "is it going to be wet in Toronto tomorrow",
+   "how cold does it get in Ottawa tonight",
+   "should I bring an umbrella to Montreal tomorrow",
+   "what's it like outside in Calgary",
+   "will I freeze in Winnipeg tomorrow",
+   "is the sun coming out in Vancouver this weekend"
+  ],
+  "web_search": [
+   "who won the game last night",
+   "what does the new Mac mini cost",
+   "find out when the museum opens",
+   "what's happening with interest rates this week",
+   "look into how much a flight to Lisbon is",
+   "who is the prime minister at the moment"
+  ],
+  "things_list": [
+   "what's left on my plate today",
+   "which tasks did I plan for tomorrow",
+   "what do I still have to get done today",
+   "show me what is due soon in my to-dos",
+   "what should I tackle today",
+   "anything on my task list for tomorrow",
+   "remind me what I planned to do today"
+  ],
+  "things_add": [
+   "put buy batteries on my to-do list",
+   "jot down pick up the parcel as a task for tomorrow",
+   "I have to renew my passport, add that to my tasks",
+   "throw order printer ink into Things"
+  ],
+  "things_costs": [
+   "how much am I paying for subscriptions every month",
+   "what do all my subscriptions add up to",
+   "what's the damage for my subscriptions",
+   "total up my subscriptions"
+  ],
+  "memory_recall": [
+   "what have I told you about my sister",
+   "do you know where the spare key is",
+   "what did I say my allergy was",
+   "have I mentioned when our anniversary is"
+  ],
+  "promises": [
+   "what do I owe people",
+   "did I say I'd do something for Sam",
+   "what did I commit to",
+   "is there anything I said I would send"
+  ],
+  "waiting": [
+   "who still has to get back to me",
+   "what am I expecting from others",
+   "what's still outstanding from other people",
+   "has anyone got something to send me"
+  ],
+  "brief": [
+   "how does my day look",
+   "catch me up on today",
+   "give me the rundown for today",
+   "what's important this morning"
+  ],
+  "none": [
+   "how are you today",
+   "tell me a joke about meetings",
+   "what is the capital of France",
+   "why do we have time zones",
+   "I had a long day",
+   "explain what a calendar app does",
+   "my meeting went well",
+   "what makes a good reminder app",
+   "I love rainy weather",
+   "write a short poem about snow",
+   "do you like books",
+   "thanks, that is all",
+   "what does busy mean",
+   "why are subscriptions so popular",
+   "my friend forgot my birthday",
+   "how do timers work",
+   "is it hard to learn piano",
+   "tell me something interesting about rain",
+   "what do you think about habits",
+   "I promise I will be nicer",
+   "good morning",
+   "what's a good name for a cat",
+   "tell me about the history of calendars",
+   "I'm busy, talk later",
+   "that weather joke was funny",
+   "how many days are in a leap year",
+   "what's the meaning of appointment",
+   "my week was awful",
+   "sing me something",
+   "are you listening",
+   "why is the sky blue",
+   "I read a great book yesterday",
+   "how should I plan a wedding",
+   "what's your favourite season",
+   "do people still use to-do lists",
+   "tell me a story about a clock",
+   "I forgot my umbrella once",
+   "is waiting good for you",
+   "how do I become more organised",
+   "what is a subscription business"
+  ]
+ },
+ "held_out": {
+  "calendar_read": [
+   "am I tied up on Wednesday afternoon",
+   "what have I got going on this Friday",
+   "is there anywhere I need to be on Sunday",
+   "talk me through tomorrow's appointments",
+   "could you see if my Monday evening is open"
+  ],
+  "calendar_add": [
+   "get me down for a massage on Saturday at one in the afternoon",
+   "I've got a call with Nora on Wednesday at four in the afternoon, stick it in my diary",
+   "save Thursday at six in the evening for choir practice"
+  ],
+  "reminder_set": [
+   "I need a nudge at seven tonight to water the plants",
+   "don't let me miss calling the school tomorrow at ten in the morning"
+  ],
+  "reminder_list": [
+   "have I got any reminders coming up",
+   "run through my reminders"
+  ],
+  "timer_set": [
+   "give me a ten minute countdown",
+   "I need twenty minutes on the clock"
+  ],
+  "weather": [
+   "is it chilly in Edmonton",
+   "what should I wear in Quebec City tomorrow",
+   "any chance of snow in Kingston tonight"
+  ],
+  "web_search": [
+   "what's the score in the hockey game",
+   "how much does a flight to Porto cost right now",
+   "has the new library opened yet"
+  ],
+  "things_list": [
+   "what jobs have I got for today",
+   "is there anything left to do on my list",
+   "which of my tasks come up tomorrow"
+  ],
+  "things_add": [
+   "stick get new tyres on my to-do list",
+   "one more task for me, email the landlord"
+  ],
+  "things_costs": [
+   "how much money goes to subscriptions",
+   "tell me the total for my subscriptions"
+  ],
+  "memory_recall": [
+   "did I ever tell you my favourite colour",
+   "what was it I said about the garage code"
+  ],
+  "promises": [
+   "have I promised anybody anything",
+   "what do I still owe people"
+  ],
+  "waiting": [
+   "who hasn't got back to me",
+   "what are other people meant to send me"
+  ],
+  "brief": [
+   "what does today look like for me",
+   "sum up my day"
+  ],
+  "none": [
+   "good evening",
+   "what's the tallest mountain",
+   "I slept badly",
+   "tell me about the invention of the calendar",
+   "my dentist is really nice",
+   "is snow made of ice",
+   "I should be more organised",
+   "what is a good way to remember names",
+   "I'm waiting for the summer",
+   "who wrote Hamlet",
+   "that reminds me of my childhood",
+   "do you like long walks",
+   "my list of dreams is long",
+   "what's the point of a reminder",
+   "say something nice",
+   "I can't sleep when it rains",
+   "how does a kitchen timer work",
+   "I think I will go for a run",
+   "what do you call a baby goat",
+   "money isn't everything",
+   "let's talk about something else",
+   "are you a morning person",
+   "Friday is my favourite day",
+   "why do people break promises",
+   "I had an appointment with destiny"
+  ]
+ }
+}

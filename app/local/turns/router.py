@@ -69,7 +69,8 @@ from app.local.observability import trace as traces
 from app.local.tool_graphs.desk import Found, ToolDesk
 from app.local.tools.network import product_mode
 from app.local.tools.runtime import CallContext
-from app.local.turns import background, local_tools
+from app.local.turns import background, local_tools, offers
+from app.local.turns.offers import OfferDesk
 from app.local.voice import delegate_lane as dl
 from app.local.voice import expression, remind_me
 from app.local.voice import reminder_store as rs
@@ -167,6 +168,7 @@ class TurnRouter:
         self.approvals = ApprovalDialog(app, clock=clock)
         self.recall = recall.RecallDialog(app)
         self.tools = ToolDesk(app)
+        self.offers = OfferDesk(app)
 
     @property
     def _settings(self):
@@ -185,6 +187,18 @@ class TurnRouter:
         self.handed = None
         trace, started = traces.current(), traces.now_ms()
 
+        # A yes to an offered tool makes this turn the request in words the rules below know (offers.py).
+        asked, refused = self.offers.answered(text, session_id)
+        if refused:
+            if (cancel := getattr(speculation, "cancel", None)) is not None:
+                cancel()
+            if trace is not None:
+                trace.routed(offers.ROUTE, since_ms=started)
+            return ReplyStream(sentences=_each([offers.LEAVE_IT]), source=offers.ROUTE, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
+        if asked != text and speculation is not None:       # it was asked about the yes
+            speculation.cancel()
+            speculation = None
+        text = asked
         # "Remind me what's on tomorrow" wants to be told; "add a reminder" is a task (voice/remind_me.py).
         # The person's own assistant only: elsewhere "remind me about my pills" keeps asking for the time.
         if (product_mode(self._app) == "personal" and not self.awaiting_answer(session_id)
@@ -238,6 +252,8 @@ class TurnRouter:
         offered, self._offered = self._offered, None
         fixed, source, deliver = await self._route(
             text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id))
+        if fixed is None and (question := await self.offers.make(text, session_id)) is not None:
+            fixed, source, deliver = [question], offers.ROUTE, False
         if fixed is None:
             remembered = await recall.for_reply(self._app, text)
             if remembered and speculation is not None:      # it was asked without what is remembered
@@ -474,7 +490,7 @@ class TurnRouter:
     def awaiting_answer(self, session_id: str) -> bool:
         """True while a read-back or a question of a dialog waits for this session's next turn, so
         the host lets a one-word "yes" or "no" through its speech guard."""
-        return any(d.has_pending(session_id) for d in (self.reminders, self.apple, self.things, self.approvals))
+        return any(d.has_pending(session_id) for d in (self.reminders, self.apple, self.things, self.approvals, self.offers))
 
     async def session_closed(self, session_id: str) -> None:
         """The host closed the session: a read-back still waiting for its yes is declined."""
@@ -484,6 +500,7 @@ class TurnRouter:
         await self.approvals.session_closed(session_id)
         self.recall.session_closed(session_id)
         self.tools.session_closed(session_id)
+        self.offers.session_closed(session_id)
 
 
 async def _prepend_then(prefix: list[str],

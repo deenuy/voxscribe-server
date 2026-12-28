@@ -17,6 +17,7 @@ OTHER = "other"
 # Add a feature here before the code that asks a model for it. The second part is what a person reads.
 FEATURES: Mapping[str, str] = {
     "reply": "Answering you",
+    "tool_choice": "Finding the tool you mean",
     "warm_up": "Keeping the voice model ready",
     "web_search": "Answers from the web",
     "added_connector": "Answers from a connector you added",
