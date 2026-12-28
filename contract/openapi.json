@@ -5684,6 +5684,9 @@
             "title": "Group",
             "type": "string"
           },
+          "guide": {
+            "$ref": "#/components/schemas/ToolGuide"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -5781,6 +5784,7 @@
           "needsSecret",
           "connectorId",
           "actions",
+          "guide",
           "connection",
           "settings",
           "steps",
@@ -5788,6 +5792,81 @@
           "checkAsks"
         ],
         "title": "ToolDetail",
+        "type": "object"
+      },
+      "ToolExample": {
+        "properties": {
+          "effect": {
+            "enum": [
+              "read",
+              "ask",
+              "does"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "effect"
+        ],
+        "title": "ToolExample",
+        "type": "object"
+      },
+      "ToolGuide": {
+        "properties": {
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/ToolExample"
+            },
+            "title": "Examples",
+            "type": "array"
+          },
+          "limits": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limits"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/ToolPart"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "runsOn": {
+            "title": "Runson",
+            "type": "string"
+          },
+          "setup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolSetup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "runsOn",
+          "parts",
+          "setup",
+          "examples",
+          "limits"
+        ],
+        "title": "ToolGuide",
         "type": "object"
       },
       "ToolItem": {
@@ -5924,6 +6003,44 @@
         "title": "ToolList",
         "type": "object"
       },
+      "ToolPart": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "working",
+              "running",
+              "not_answering",
+              "not_installed",
+              "not_running",
+              "not_available",
+              "granted",
+              "not_asked",
+              "denied",
+              "restricted",
+              "write_only",
+              "allowed",
+              "off",
+              "saved",
+              "needed",
+              "refused",
+              "yes",
+              "unknown"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "state"
+        ],
+        "title": "ToolPart",
+        "type": "object"
+      },
       "ToolSetting": {
         "properties": {
           "choices": {
@@ -5967,6 +6084,54 @@
           "choices"
         ],
         "title": "ToolSetting",
+        "type": "object"
+      },
+      "ToolSetup": {
+        "description": "The next thing the person has to do.",
+        "properties": {
+          "badge": {
+            "title": "Badge",
+            "type": "string"
+          },
+          "command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "badge",
+          "title",
+          "text",
+          "command",
+          "note"
+        ],
+        "title": "ToolSetup",
         "type": "object"
       },
       "ToolStep": {

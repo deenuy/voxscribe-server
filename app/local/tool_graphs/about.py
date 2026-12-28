@@ -1,5 +1,5 @@
-"""What a tool's own page shows beside its entry in the list (VOX-CTL-006): how it is connected, how it is set, the
-steps it takes, how it has done lately, and a check that asks it for something real.
+"""What a tool's own page shows beside its entry in the list (VOX-CTL-006): how to use it (guide.py), how it is
+connected and set, the steps it takes, how it has done lately, and a check that asks it for something real.
 
     about(app, tool_id)     everything but the check; it starts nothing and sends nothing
     check(app, tool_id)     one real call with a fixed, public question. It goes through the tool runtime, so the
@@ -21,6 +21,7 @@ from app.local.connectors import executor
 from app.local.connectors.added import Added, AddedConnectors
 from app.local.people import People
 from app.local.tool_graphs import added as added_graph
+from app.local.tool_graphs import guide
 from app.local.tools import builtin, calc, firecrawl, listing, runtime, web_search
 from app.local.tools.runtime import CallContext, ToolOutcome
 
@@ -118,11 +119,13 @@ async def about(app, tool_id: str) -> dict[str, Any] | None:
     if row is None:
         return None
     if (own := await _added(app, tool_id)) is not None:
-        return {**row, "connection": Connection(MCP, HTTP if own.local else HTTPS, None, own.host, own.title, "somebody_else" if own.local else "nobody"),
+        return {**row, "guide": await guide.guide(app, row, own.host),
+                "connection": Connection(MCP, HTTP if own.local else HTTPS, None, own.host, own.title, "somebody_else" if own.local else "nobody"),
                 "settings": [Setting("Tools the assistant may use", ", ".join(t.name for t in own.tools if t.enabled) or None)],
                 "steps": [{"name": n, "next": list(after)} for n, after in _in_order(added_graph.GRAPH.edges)],
                 "lately": await lately(app, [builtin.ADDED_CALL], connector=own.id), "checkAsks": None}
-    return {**row, "connection": connection(app, tool_id), "settings": await settings(app, tool_id),
+    reached = connection(app, tool_id)
+    return {**row, "guide": await guide.guide(app, row, reached.provider), "connection": reached, "settings": await settings(app, tool_id),
             "steps": [{"name": name, "next": list(after)} for name, after in _in_order(steps(tool_id))],
             "lately": await lately(app, [a["name"] for a in row["actions"]]), "checkAsks": _ASKS.get(tool_id)}
 

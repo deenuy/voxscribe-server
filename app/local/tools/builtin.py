@@ -97,7 +97,7 @@ TOOLS: dict[str, Tool] = {
     "added": Tool("added_connectors", "Added connectors", "Tools of MCP servers you added yourself.", "added",
                   sends="What you ask of it, to the server you added"),
     "apple": Tool("apple-calendar-and-reminders", "Apple Calendar and Reminders",
-                  "Reads your calendar and Apple Reminders, and adds to them when you say yes.", "calendar"),
+                  "Checks your plans, and adds events or reminders with your approval.", "calendar"),
 }
 
 

@@ -8,6 +8,7 @@ None of them holds a secret, or an argument or a result of the person's.
 """
 from __future__ import annotations
 
+from dataclasses import asdict
 from datetime import datetime
 from typing import Literal
 
@@ -89,7 +90,37 @@ class Lately(BaseModel):
     last: LastCall | None
 
 
+class ToolPart(BaseModel):
+    label: str
+    state: Literal["working", "running", "not_answering", "not_installed", "not_running", "not_available", "granted", "not_asked", "denied",
+                   "restricted", "write_only", "allowed", "off", "saved", "needed", "refused", "yes", "unknown"]
+
+
+class ToolSetup(BaseModel):
+    """The next thing the person has to do."""
+
+    badge: str
+    title: str
+    text: str
+    command: str | None             # to copy; the engine never runs it
+    note: str | None
+
+
+class ToolExample(BaseModel):
+    text: str
+    effect: Literal["read", "ask", "does"]      # it only reads; it asks before it adds; it does it at once
+
+
+class ToolGuide(BaseModel):
+    runsOn: str                     # the machine or the provider
+    parts: list[ToolPart]
+    setup: ToolSetup | None         # null: nothing to do, or `state` and `reasonCode` say it
+    examples: list[ToolExample]     # words the assistant answers with this tool
+    limits: str | None              # what it never does
+
+
 class ToolDetail(ToolItem):
+    guide: ToolGuide
     connection: ToolConnection
     settings: list[ToolSetting]
     steps: list[ToolStep]           # empty for a tool that answers in one call
@@ -109,7 +140,7 @@ async def one_tool(request: Request, tool_id: str) -> ToolDetail:
     found = await about.about(request.app, tool_id)
     if found is None:
         raise NotFoundError("there is no tool with that id")
-    return ToolDetail(**{**found, "connection": vars(found["connection"]),
+    return ToolDetail(**{**found, "guide": asdict(found["guide"]), "connection": vars(found["connection"]),
                          "settings": [{**vars(s), "choices": list(s.choices)} for s in found["settings"]]})
 
 
