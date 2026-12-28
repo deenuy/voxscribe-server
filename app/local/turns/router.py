@@ -62,14 +62,18 @@ from datetime import timedelta
 from voxscribe.session.ports import ReplyStream
 
 from app.local import cards, reply_chain
+from app.local.agents import rules
 from app.local.agents import turns as runs
 from app.local.agents.approval_dialog import ApprovalDialog
+from app.local.agents.library import recent
 from app.local.memory_store import recall
 from app.local.observability import trace as traces
+from app.local.tool_graphs import added as added_graph
 from app.local.tool_graphs.desk import Found, ToolDesk
-from app.local.tools.builtin import APPLE_EVENTS
+from app.local.tools.builtin import APPLE_EVENTS, MEMORY_RECALL, WEB_SEARCH
 from app.local.tools.network import product_mode
 from app.local.tools.runtime import CallContext
+from app.local.turns import about as page_of
 from app.local.turns import background, local_tools
 from app.local.voice import delegate_lane as dl
 from app.local.voice import expression, remind_me
@@ -184,8 +188,9 @@ class TurnRouter:
     async def reply(self, turn_text: str, session_id: str, *, turn_id: str | None = None,
                     history: Sequence[dict] | None = None, speculation=None,
                     system_note: str | None = None,
-                    system_prefix: str | None = None, screen: bool = False) -> ReplyStream:
-        """`screen`: the answer is read there and not heard, so a long one is given whole."""
+                    system_prefix: str | None = None, screen: bool = False, about: str | None = None) -> ReplyStream:
+        """`screen`: the answer is read there and not heard, so a long one is given whole.
+        `about`: the tool whose page the words were typed on (turns/about.py). Nothing else answers them."""
         text = turn_text.strip()
         hist = list(history) if history else None
         self.handed = None
@@ -208,6 +213,15 @@ class TurnRouter:
             if speculation is not None:         # it was asked with the words before
                 speculation.cancel()
                 speculation = None
+
+        if about is not None:
+            sentences, source = await self._only(about, text, session_id, turn_id, hist, system_prefix, screen=screen)
+            if trace is not None:
+                trace.routed(source, since_ms=started)
+            log.info("voice delegate: route=%s about=page session_id=%s", source, session_id)
+            own = _each(sentences) if isinstance(sentences, list) else sentences
+            return ReplyStream(sentences=self._with_delivery(own, True, screen=screen, only_asked=True), source=source,
+                               cue=None, fallback=reply_chain.FALLBACK_PHRASE)
 
         # Reminders, timers and new calendar entries: deterministic, no model, every step through the
         # tool runtime (PL45, PL88). The read-back is spoken on one turn and acted on at the next.
@@ -274,10 +288,11 @@ class TurnRouter:
                            cue=_cue(text),
                            fallback=reply_chain.FALLBACK_PHRASE)
 
-    def _submitter(self, said: str, session_id: str, turn_id: str | None, hist: list[dict] | None) -> Submit:
+    def _submitter(self, said: str, session_id: str, turn_id: str | None, hist: list[dict] | None,
+                   about: str | None = None) -> Submit:
         async def submit(request: str) -> str | None:
             self.handed = handed = await background.hand_over(
-                self._app, self.lane, request, said=said, session_id=session_id, turn_id=turn_id)
+                self._app, self.lane, request, said=said, session_id=session_id, turn_id=turn_id, about=about)
             if handed.refusal is not None:
                 log.info("voice delegate: background work refused session_id=%s", session_id)
                 return handed.refusal
@@ -285,6 +300,40 @@ class TurnRouter:
                 self._contexts[handed.task.task_id] = hist
             return None
         return submit
+
+    async def _only(self, about: str, text: str, session_id: str, turn_id: str | None, hist: list[dict] | None,
+                    facts: str | None, *, screen: bool) -> tuple[list[str] | AsyncIterator[str], str]:
+        """The answer of one tool, by its own rules, and the route: (sentences, source). A read-back that waits is
+        answered first, by the dialog that asked. Whatever the tool cannot answer goes nowhere else."""
+        ctx, owns = CallContext(session_id=session_id, turn_id=turn_id), page_of.owns(about)
+        dialogs = {"things": self.things, "apple": self.apple, "reminders": self.reminders}
+        waiting = next((name for name, dialog in dialogs.items() if dialog.has_pending(session_id)), None)
+        before: list[str] = []
+        for said in page_of.wordings(about, text):
+            for name, dialog in dialogs.items():
+                record = page_of.RECORDS[name](said)
+                if name != waiting and (record is None or not owns(record)):
+                    continue
+                out = await dialog.handle(said, session_id=session_id, turn_id=turn_id, history=hist, waited=_waited())
+                waiting = None if name == waiting else waiting
+                before += out.sentences if out is not None else ()
+                if out is not None and not out.answer_normally:
+                    return before, out.route
+            if (found := local_tools.find(self._app, said, owns)) is not None:
+                tool, args = found
+                return [*before, *await local_tools.answer(self._app, tool, args, ctx, said)], tool.route
+            if (graph := self.tools.find_only(said, session_id, owns)) is not None:
+                return [*before, *await self.tools.answer(graph, said, ctx)], graph.graph.route
+        if owns(MEMORY_RECALL) and (known := await self.recall.handle(text, session_id=session_id, turn_id=turn_id, history=hist,
+                                                                      facts=facts)) is not None:
+            return known, recall.ROUTE
+        if (added := await page_of.connector(self._app, about)) is not None and product_mode(self._app) == "personal":
+            found = Found(added_graph.GRAPH, added_graph.match(text, [added]) or {"connector": added, "words": text})
+            return self._first_then(found, text, ctx), added_graph.GRAPH.route
+        if owns(WEB_SEARCH) or rules.plan(text, recent=recent.here(), about=about) is not None:
+            refusal = await self._submitter(text, session_id, turn_id, hist, about)(text)
+            return [refusal or dl.DELEGATING_PHRASE], "delegate"
+        return [*before, *page_of.cannot(about, added)], page_of.ROUTE
 
     async def _talk(self, text: str, first: reply_chain.ReplySource,
                     again: Callable[[], reply_chain.ReplySource],
@@ -411,9 +460,10 @@ class TurnRouter:
             return True
         return await runs.cancel_newest(self._app)
 
-    async def _with_delivery(self, own: AsyncIterator[str], deliver: bool, *, screen: bool = False) -> AsyncIterator[str]:
+    async def _with_delivery(self, own: AsyncIterator[str], deliver: bool, *, screen: bool = False,
+                             only_asked: bool = False) -> AsyncIterator[str]:
         """The turn's own sentences, then what the lane has waiting. On a `screen` nobody listens to a silence, so what
-        this turn asked for is waited for until it ends.
+        this turn asked for is waited for until it ends. `only_asked`: nothing that an earlier turn asked for.
 
         A task is marked delivered as its first sentence is pulled, so a reply the gate stops
         early leaves later results waiting for the next turn. At most one stale result is
@@ -439,6 +489,8 @@ class TurnRouter:
                 raise
         stale: DelegateTask | None = None
         for task in lane.get_pending():
+            if only_asked and task is not asked:
+                continue
             if lane.is_stale(task):
                 stale = stale or task
                 continue

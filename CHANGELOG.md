@@ -10,6 +10,7 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
 - What a spoken answer looks like goes to the app with its first words: `show` on `POST /v1/voice/turns`, and `look` in the voice
   client's `wake.reply`, with who answered and how long the first sentence took. An appointment that stands in two calendars with the same title and times is told, shown and counted once.
 - An answer is shown as what it is (VOX-RPL-014): besides an agenda, a checklist and a preview there are cards for books, passages, chapters, the weather, pages on the web, one figure, and a tool that did not answer. They are made by rule from what the tool returned, and every word from outside is put to the gate. `GET /v1/runs/{id}/result` has them too. See `docs/tools/README.md`.
+- On a tool's own page a question is about that tool: `about` of `POST /v1/voice/turns`. "Who wrote Hamlet?" is then looked up in the library. It only narrows; what the tool cannot answer is told and goes nowhere else.
 - A sentence of `POST /v1/voice/turns` says with `progress` that the work has only begun ("I'm looking that up"), so that a screen does not show it as the answer. A web search asked on a screen is answered in the turn that asked it.
 - The guide of a tool has the words of its empty field (`placeholder`), and a small mark for each example (`icon`).
 - A voice that is chosen in the app is taken up by a voice client within three seconds, and no longer within a minute.

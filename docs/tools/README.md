@@ -124,6 +124,12 @@ card is sent: a title that may not be said becomes "something I can't read out",
 a limit. A turn's cards come with `screen: true` and are not stored. A run's cards come with `GET /v1/runs/{id}/result`; they are in
 the run's working state beside what the run read, for seven days at most, and never in its row, the journal, an audit row, a trace or a log.
 
+## A tool's own page
+
+`about` of `POST /v1/voice/turns` is the id of the tool whose page the words were typed on (`app/local/turns/about.py`). On the
+library's page "Who wrote Hamlet?" is about a book, and on the weather's a town is a question. It only narrows: the same rules
+and permissions hold, that tool answers or nothing does, and nothing goes to the web in its place.
+
 ## A built-in tool and an MCP server
 
 | | Built-in tool | MCP server |

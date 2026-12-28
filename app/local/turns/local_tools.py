@@ -74,13 +74,14 @@ LOCAL_TOOLS: tuple[LocalTool, ...] = (
 )
 
 
-def find(app, text: str) -> tuple[LocalTool, dict] | None:
+def find(app, text: str, only: Callable[[str], bool] | None = None) -> tuple[LocalTool, dict] | None:
     """The first local tool whose question this is, with its arguments. A tool the product mode
-    does not have is no route there, and the turn goes on as if it did not exist."""
+    does not have is no route there, and the turn goes on as if it did not exist. `only` says of a
+    record whether it may be thought of at all."""
     mode = canonical_mode(product_mode(app))
     for local in LOCAL_TOOLS:
         spec = tool_registry(app).get(local.tool)
-        if spec is None or mode not in spec.modes:
+        if spec is None or mode not in spec.modes or only is not None and not only(local.tool):
             continue
         args = local.match(app, text)
         if args is not None:

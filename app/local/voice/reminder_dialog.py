@@ -153,6 +153,15 @@ def match_intent(text: str) -> str | None:
     return None
 
 
+_RECORDS = {SET_REMINDER: builtin.REMINDER_CREATE, LIST_REMINDERS: builtin.REMINDER_LIST, CANCEL_REMINDER: builtin.REMINDER_CANCEL,
+            SET_TIMER: builtin.TIMER_START, TIMER_STATUS: builtin.TIMER_STATUS, CANCEL_TIMER: builtin.TIMER_CANCEL}
+
+
+def record_of(text: str) -> str | None:
+    """The tool's record that a turn asks for."""
+    return _RECORDS.get(match_intent(text) or "")
+
+
 # ── helpers ───────────────────────────────────────────────────────────────────────────────
 
 _PERIODS = {"morning": "in the morning", "afternoon": "in the afternoon",

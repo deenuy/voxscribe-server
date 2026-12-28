@@ -187,3 +187,11 @@ def test_a_server_that_gives_no_numbers_gives_no_card():
     from types import SimpleNamespace
     for forecast in ({}, {"forecast": "not json"}, {"forecast": '{"place": "Oslo", "days": [{"day": "x"}]}'}, {"forecast": "[]"}):
         assert weather.card_of(SimpleNamespace(result={"summary": "x", "source": "y", **forecast})) is None
+
+
+async def test_on_its_page_a_town_is_a_question(running, provider):
+    _app, http = running
+    answer = (await http.post("/v1/voice/turns", json={"text": "Toronto", "about": "weather"})).json()
+    assert answer["route"] == "weather" and provider.asked == [("Toronto", "today")]
+    answer = (await http.post("/v1/voice/turns", json={"text": "how are you", "about": "weather"})).json()
+    assert answer["route"] == "about" and len(provider.asked) == 1

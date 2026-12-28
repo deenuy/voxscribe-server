@@ -1,6 +1,8 @@
 """What a person asks of their own books, read from the words by rule. Pure: no model, no I/O and no log.
 
     read(request, recent=None)      an Ask, or None: these words are not for the library
+    read(request, here=True)        the same for words said on the library's own page: they are about books, so a title needs no
+                                    capitals and no word "book". What is no question for a library is still None
 
 It is a small grammar and not a list of sentences. What surrounds a question is taken off ("Hey Vox, could you
 please tell me ..."), then "in my library". What is left is a form with a book in it, and a subject, an author or
@@ -127,6 +129,8 @@ _FORMS: tuple[tuple[str, re.Pattern[str], int], ...] = tuple((kind, re.compile(s
     (TITLE, rf"(?:(?:find|open|show|get)(?:\s+(?:me|us))?|look\s+up|look\s+for|search\s+for|is\s+there|{_HAVE})\s+(?:a\s+copy\s+of\s+)?{_B}", CALLED),
 ))
 
+_TITLE_FORM = _FORMS[-1][1]
+
 _MANY = r"(?:what|which|how\s+many)"
 _SOME = r"(?:(?:any|some|all|a|an|other|more|the|my)\s+)*"
 _AUTHOR = r"(?P<subject>.+?)"
@@ -156,6 +160,15 @@ _ON_SUBJECT_MINE = tuple(re.compile(p, re.IGNORECASE) for p in (
     rf".*?\b(?:{_WORK}|anything|something)\s+(?:{_ON}|called|titled|for|by)\s+{_S}",
     rf"(?:find|look\s+up|look\s+for|search\s+for|search)\s+(?:me\s+)?{_S}",
 ))
+_THE_LIBRARY = re.compile(r"\b(?:the|this)\s+(?:book\s+)?(?:library|books)\b", re.IGNORECASE)
+_DO_YOU = re.compile(r"\bdo\s+you\s+(?:have|recommend|suggest)\b", re.IGNORECASE)
+# On the library's page too, these ask for a calendar, a reminder or the web.
+_ANOTHER_TOOL = re.compile(r"\b(?:my|our)\s+(?:calendar|schedule|agenda|reminders?|meetings?|appointments?|to-?dos?|mails?|e-?mails?|inbox|day|week)\b"
+                           r"|^(?:search|look|browse|google|check)\b.*\b(?:the\s+(?:web|internet)|online|google)\b", re.IGNORECASE)
+MAX_ALONE = 8                   # words of a title or a subject said with nothing around it
+_IS_A_SENTENCE = re.compile(r"(?:what|which|who|whom|whose|when|where|why|how|is|are|am|was|were|do|does|did|can|could|will|would|shall|should|may|might"
+                            r"|have|has|had|i|you|he|she|it|we|they|there|add|set|remind|remember|forget|cancel|delete|create|make|put|send|call|turn|start|stop|play"
+                            r"|open|close|book\s+(?:a|an|the|me)|buy|order|write|translate|tell|say|thanks?|yes|no|hello|hi)\b", re.IGNORECASE)
 _IS_HERE = re.compile(rf"is\s+{_B}(?:\s+there)?", re.IGNORECASE)
 _OUR = re.compile(r"\b(?:my|our)\b", re.IGNORECASE)              # "the library" may be the one in town
 _PASSAGES = tuple(re.compile(p, re.IGNORECASE) for p in (
@@ -264,18 +277,23 @@ def _bare(request: str) -> tuple[str, bool]:
     return rest, rest != said
 
 
-def read(request: str, recent: Any = None) -> Ask | None:
+def read(request: str, recent: Any = None, *, here: bool = False) -> Ask | None:
     """`recent`: what the last answer of this conversation was about (recent.py), when it was a moment ago."""
     if len(request) > MAX_ASKED:
         return None
+    if here:
+        request = _DO_YOU.sub("do I have", _THE_LIBRARY.sub("my books", request))
     said, mine = _bare(request)
     if not said:
         return None
     if recent is not None and (following := _following(said, recent)) is not None:
         return following
+    if here and not mine and _ANOTHER_TOOL.search(said):
+        return None
+    mine = mine or here
     if m := _fits(_PASSAGES, said) or mine and _fits(_PASSAGES_MINE, said):
         return _on(PASSAGES, m)
-    if (ask := _one_book(said, mine, recent)) is not None:
+    if (ask := _one_book(said, mine, recent, here=here)) is not None:
         return ask
     if mine and (m := _IS_HERE.fullmatch(said)) and (title := _named(m["book"], ANY if _OUR.search(request) else LOOKS, frozenset())):
         return Ask(TITLE, book=title, yes_no=True)
@@ -287,7 +305,18 @@ def read(request: str, recent: Any = None) -> Ask | None:
         if not mine and _DAY.fullmatch(re.sub(r"^the\s+", "", subject)):
             return None                             # "do I have a book on Friday"
         return _on(FIND, m)
-    return None
+    return _named_alone(said) if here else None
+
+
+def _named_alone(said: str) -> Ask | None:
+    """On the library's page: "do I have Dune", or a title or a subject with nothing around it."""
+    if (m := _TITLE_FORM.fullmatch(said)) and (title := _named(m["book"], ANY, frozenset())):
+        return Ask(TITLE, book=title, yes_no=re.match(rf"(?:{_HAVE}|is\s+there)\b", said, re.IGNORECASE) is not None)
+    if len(said.split()) > MAX_ALONE or _IS_A_SENTENCE.match(said) or _DAY.search(said):
+        return None
+    if title := _named(said, CALLED, frozenset()) or looks_like_title(said) and said:
+        return Ask(TITLE, book=title)
+    return Ask(FIND, subject=_subject(said)) if telling(said) else None
 
 
 def _on(kind: str, m: re.Match[str]) -> Ask | None:
@@ -295,7 +324,15 @@ def _on(kind: str, m: re.Match[str]) -> Ask | None:
     return Ask(kind, subject=subject, yes_no=bool(m.groupdict().get("yes"))) if telling(subject) else None
 
 
-def _one_book(said: str, mine: bool, recent: Any) -> Ask | None:
+def _sure(kind: str, sure: int, mine: bool, here: bool) -> int:
+    """How sure the words have to be that they name a book. On the library's page a fact ("who wrote ...") is about one, and
+    "find leadership" is still a subject."""
+    if here and (kind in (AUTHOR, YEAR, LENGTH) or sure == LOOKS):
+        return ANY
+    return min(sure, LOOKS) if mine else sure
+
+
+def _one_book(said: str, mine: bool, recent: Any, *, here: bool = False) -> Ask | None:
     known = frozenset(recent.titles) if recent is not None else frozenset()
     for kind, form, sure in _FORMS:
         m = form.fullmatch(said)
@@ -303,7 +340,7 @@ def _one_book(said: str, mine: bool, recent: Any) -> Ask | None:
             continue
         parts = m.groupdict()
         # "Find the ferry in my library" is a subject, "find AI-Powered Search in my library" a title.
-        title = _named(parts.get("book") or parts.get("read") or "", min(sure, LOOKS) if mine else sure, known)
+        title = _named(parts.get("book") or parts.get("read") or "", _sure(kind, sure, mine, here), known)
         if title is None:
             continue
         document = None

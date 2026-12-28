@@ -16,7 +16,9 @@ Answers from the person's own books in a Bookhound library. It can only read. Pe
 | "What does AI-Powered Search say about reranking?" | find the title, then passages, and only those of that book | one |
 | just after an answer: "who wrote it", "read that page", "show me more", "next page" | the same, for the book or the list just given | as above |
 
-A title of three words or more is known by its capitals. For a shorter one, or a title in small letters, say "the book":
+On the library's own page every question is about books (`about: "book_library"`): "who wrote hamlet", "find leadership" and a bare
+title are understood there, and a library that does not answer is not replaced by the web. Everywhere else a title of three words
+or more is known by its capitals. For a shorter one, or a title in small letters, say "the book":
 "what is the book Dune about". "What is Dune about" and "who wrote Hamlet" are not taken for the library.
 
 ## How it works

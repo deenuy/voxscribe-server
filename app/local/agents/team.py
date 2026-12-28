@@ -197,7 +197,10 @@ class Team:
         role = self._roles[COORDINATOR]
         st.agent, st.path = COORDINATOR, [COORDINATOR]
         if st.plan is None and not st.results:
-            plan = rules.plan(self._run.request, search=await self._search_by_rule(), recent=self._recent())
+            plan = rules.plan(self._run.request, search=await self._search_by_rule(), recent=self._recent(), about=st.about)
+            if plan is None and st.about is not None:       # what "it" was is forgotten by now, and nobody else is asked
+                st.answer, st.next = NOT_AVAILABLE, REVIEWER
+                return
             if plan is not None:
                 st.plan = plan.kind
                 if plan.ask is not None:            # its calls are chosen one by one, from what came back
@@ -392,7 +395,7 @@ class Team:
         outcome = await self._call(st, spec, call)
         st.pending, st.next = None, st.agent
         if st.library is not None:
-            if desk.on_the_web(st.library, outcome):
+            if st.about is None and desk.on_the_web(st.library, outcome):
                 await self._on_the_web(st)          # nothing private was read, so the question may leave
             else:
                 desk.took(st.library, call["tool"], call["args"], outcome)

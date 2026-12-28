@@ -8381,6 +8381,18 @@
       },
       "VoiceTurnRequest": {
         "properties": {
+          "about": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "About"
+          },
           "answers": {
             "anyOf": [
               {

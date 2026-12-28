@@ -123,7 +123,7 @@ class RunningTurn:
     """One turn, running in a task of its own so that it can be stopped whoever is reading it."""
 
     def __init__(self, session_id: str, turn_id: str, *, screen: bool = False, show: bool = False,
-                 answers: str | None = None) -> None:
+                 answers: str | None = None, about: str | None = None) -> None:
         self.session_id = session_id
         self.turn_id = turn_id
         self.screen = screen             # the answer is read on a screen: it comes with cards
@@ -133,6 +133,7 @@ class RunningTurn:
         self.source = ""                 # who answers, known before the first sentence
         self.first_ms: int | None = None # from the request to the first sentence
         self._began = time.monotonic()
+        self.about = about               # the tool whose page they were typed on
         self.cards: tuple[Card, ...] = ()
         self.task: asyncio.Task | None = None
         self.route = ""
@@ -280,7 +281,7 @@ class ClientSessions:
 
     async def start(self, text: str, *, session_id: str | None = None, turn_id: str | None = None,
                     tenant: str | None = None, identity=None, screen: bool = False, show: bool = False,
-                    answers: str | None = None) -> RunningTurn:
+                    answers: str | None = None, about: str | None = None) -> RunningTurn:
         """Start the turn whose words are `text`. A session id that is unknown, has ended or is
         another tenant's starts a new session, and the caller cannot tell which it was.
 
@@ -311,7 +312,7 @@ class ClientSessions:
                         continue
                 if session.idle is not None:
                     session.idle.cancel()
-                turn = session.turn = RunningTurn(session.id, turn_id or str(uuid.uuid4()), screen=screen, show=show, answers=answers)
+                turn = session.turn = RunningTurn(session.id, turn_id or str(uuid.uuid4()), screen=screen, show=show, answers=answers, about=about)
                 previous = session_id if session.id != session_id else None
                 turn.task = asyncio.create_task(self._run(session, turn, text, previous),
                                                 name="client-turn")
@@ -441,7 +442,8 @@ class ClientSessions:
             if (trace := traces.current()) is not None:
                 trace.route = turn.route
             await self._keep(s, record, reply, text, started, started_ms, ended)
-        if s.owes_lines and not turn.end_session and not s.delegate.awaiting_answer(s.id):     # never between a question and its answer
+        # Never between a question and its answer, and never beside the answer on a tool's page: a conversation tells it.
+        if s.owes_lines and turn.about is None and not turn.end_session and not s.delegate.awaiting_answer(s.id):
             s.owes_lines = False
             await self._say_owed(turn)
         log.info("turn: route=%s sentences=%d replaced=%d ended=%s session_id=%s turn=%d ms=%d",
@@ -469,7 +471,8 @@ class ClientSessions:
         note = interruption_note(ctx.played_text) if interrupted else None
         return await s.delegate.reply(text, s.id, turn_id=record.turn_id,
                                       history=ctx.history or None, system_note=note,
-                                      system_prefix=prefix, screen=s.turn is not None and s.turn.screen)
+                                      system_prefix=prefix, screen=s.turn is not None and s.turn.screen,
+                                      about=s.turn.about if s.turn is not None else None)
 
     @staticmethod
     def _scripted(*lines: str) -> Callable[[], Awaitable[ReplyStream]]:
