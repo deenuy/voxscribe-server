@@ -149,6 +149,10 @@ _CHANGES = {
 }
 
 
+def asks_change(text: str) -> bool:
+    return any(shape.search(text) for shape in _CHANGES.values())
+
+
 def _score(request: str, spec: ToolSpec) -> int:
     family, action = spec.name.split(".", 1)[0], spec.name.rsplit(".", 1)[-1]
     shape = _FAMILIES.get(family) or _words(re.escape(family))
