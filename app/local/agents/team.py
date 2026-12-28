@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
@@ -66,9 +67,15 @@ NOTHING_FOUND = {rules.LIBRARY: "I didn't find that in your library. Some of you
                  rules.WEB: "I found nothing about that on the web."}
 
 
-def _names_it(outcome: ToolOutcome) -> bool:
-    """Whether a book was found by its title or author. One found by subject is another book, with other authors."""
-    return any(row.get("matched_by") == "name" for row in json.loads(outcome.result["text"])["documents"])
+def _plain(title: str) -> str:
+    return " ".join(re.findall(r"\w+", title.casefold()))
+
+
+def _names_it(outcome: ToolOutcome, title: str) -> bool:
+    """Whether a book was found by its title or author, or bears the title that was asked for. Any other one found by subject is another
+    book, with other authors."""
+    return any(row.get("matched_by") == "name" or f" {_plain(title)} " in f" {_plain(row['title'])} "
+               for row in json.loads(outcome.result["text"])["documents"])
 
 
 CUT_SHORT = "I had to stop there, so this may not be complete."
@@ -372,7 +379,7 @@ class Team:
         named = st.plan == rules.LIBRARY and rules.titled(self._run.request)
         if named and not outcome.executed:
             await self._on_the_web(st)              # nothing private was read, so the question may leave
-        elif named and not _names_it(outcome):
+        elif named and not _names_it(outcome, named):
             st.answer, st.next = NO_SUCH_TITLE, REVIEWER
         elif outcome.executed:
             self._took(st, spec, call, outcome)

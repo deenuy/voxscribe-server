@@ -7,7 +7,9 @@ import pytest
 from app.local.agents import records as r
 from app.local.agents import team
 from app.local.agents.verify import verify
+from app.local.tools.builtin import FIRST_PARTY
 from tests.agents.run_fakes import MAIL_TOOLS, MARKER, record
+from tests.connectors.library_service import BOOKS
 
 SPLIT = "work out 18 percent of 240 and split it three ways"
 
@@ -58,6 +60,20 @@ async def test_a_named_book_is_answered_from_the_library(eng, library):
     run = await eng.ask("who is the author of Notes on Fog?")
     assert run.result == "Bo Mist wrote Notes on Fog."
     assert [row[0] for row in await eng.tool_rows(run.id)] == ["books.find"]
+
+
+async def test_the_title_counts_even_when_the_library_calls_it_a_match_by_subject(eng, library):
+    library.attach(eng.app)
+    library.answer = {"documents": [{**book, "matched_by": "subject"} for book in BOOKS.values()], "next_offset": None}
+    eng.model("Bo Mist wrote Notes on Fog.", "Bo Mist wrote Notes on Fog.", "x", "x")
+    assert (await eng.ask("who is the author of notes on fog?")).result == "Bo Mist wrote Notes on Fog."
+    assert (await eng.ask("who is the author of Notes?")).result != team.NO_SUCH_TITLE
+    assert (await eng.ask("who is the author of Dry Rivers?")).result == team.NO_SUCH_TITLE
+
+
+def test_a_slow_library_is_waited_for():
+    """A search of the pages has taken 7.7 seconds."""
+    assert all(t["timeout_ms"] >= 12_000 for t in FIRST_PARTY if t["name"] in ("books.find", "books.passages"))
 
 
 async def test_a_named_book_that_is_not_there_is_said_and_no_word_leaves(eng, library):
