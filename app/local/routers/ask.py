@@ -105,6 +105,13 @@ class Unsupported(BaseModel):
     reason: str
 
 
+class Rest(BaseModel):
+    """The answer shows a part of what its first source has: GET .../sources/1 gives all of it."""
+
+    label: str
+    open: bool                      # true: show it at once, such as the page that was asked for
+
+
 class Checks(BaseModel):
     answered: bool = False
     claims: int = 0
@@ -113,6 +120,7 @@ class Checks(BaseModel):
     unsure: list[Unsupported] = []  # they cite a passage that was cut, and its page could not be read
     complete: bool = False          # false: the check did not finish
     byCode: bool = False            # the answer is a list read out by code: no model wrote or judged it
+    rest: Rest | None = None
     gapsChecked: bool = True        # false: whether something is missing was not checked to the end
     unchecked: int = 0              # short sentences with no citation and no number
 

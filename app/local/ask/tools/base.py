@@ -45,6 +45,8 @@ class Look:
     limit: int = MOST_PASSAGES
     # tool id -> reason: what turned out not to work while it was used. It is not asked again for this question.
     failed: dict[str, str] = field(default_factory=dict)
+    told: list[tuple[str, str]] = field(default_factory=list)       # (code, sentence): said beside the answer
+    asks: list[str] = field(default_factory=list)      # what the writer is asked instead, when the passages are of another thing than was asked about
     spent: Counter = field(default_factory=Counter)     # characters of book text, for this question
     only: frozenset[str] = frozenset()      # the sources the person narrowed to; empty: everything
     project: Project | None = None          # the project of this session

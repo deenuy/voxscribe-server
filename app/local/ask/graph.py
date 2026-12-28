@@ -109,7 +109,7 @@ def only_a_list(question: Question) -> Survey | None:
     nothing else is asked how it does. Held to its project a question looks at no list of the person's."""
     if projects.ONLY in question.sources:
         return None
-    wanted = rules.lists(question.text)
+    wanted = rules.lists(question.text) or rules.records(question.text)
     if wanted is None or not wanted.whole:
         return None
     source = TOOLS[wanted.call.tool].source

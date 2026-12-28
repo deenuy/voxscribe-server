@@ -2235,6 +2235,16 @@
             "title": "Gapschecked",
             "type": "boolean"
           },
+          "rest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "supported": {
             "default": 0,
             "title": "Supported",
@@ -8108,6 +8118,25 @@
           "items"
         ],
         "title": "ReminderList",
+        "type": "object"
+      },
+      "Rest": {
+        "description": "The answer shows a part of what its first source has: GET .../sources/1 gives all of it.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "open": {
+            "title": "Open",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label",
+          "open"
+        ],
+        "title": "Rest",
         "type": "object"
       },
       "ResultSentence": {

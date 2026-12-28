@@ -28,12 +28,22 @@ async def _read(look: Look, start: datetime, end: datetime, words: str) -> dict:
     args = {"start": start.astimezone(UTC).isoformat(), "end": end.astimezone(UTC).isoformat()}
     outcome = await through_the_runtime(look, builtin.APPLE_EVENTS, args, apple.executor(look.app, builtin.APPLE_EVENTS))
     tz, lines, days = look.now.tzinfo, [], []
+    one_day = (end - timedelta(microseconds=1)).astimezone(tz).date() == start.astimezone(tz).date()    # the question said which
     for e in outcome.items:
         begins = e.start.astimezone(tz).date() if isinstance(e.start, datetime) else e.start
         days.append(max(begins, start.astimezone(tz).date()))
-        lines.append(f"{when(e.start, tz)}{_until(e, tz)}: {e.title or 'no title'} ({e.calendar})")
-    return listed("calendar", TOOL.source, f"Calendar {words}", lines, _UNIT, where=f"on your calendar {words}", days=days, more=outcome.result["more"],
+        lines.append(f"{_at(e, tz) if one_day else f'{when(e.start, tz)}{_until(e, tz)}'}: {e.title or 'an entry without a title'} ({e.calendar})")
+    return listed("calendar", TOOL.source, f"Calendar {words}", lines, _UNIT, some=f"You have {{count}} on your calendar {words}.", none=f"There is nothing on your calendar {words}.", days=days, more=outcome.result["more"],
                   toolId=TOOL.source, start=start.isoformat(), end=end.isoformat(), words=words)
+
+
+def _at(e: apple.Event, tz) -> str:
+    if e.all_day:
+        return "all day"
+    begins, ends = e.start.astimezone(tz), e.end.astimezone(tz)
+    if begins.date() != ends.date() and ends - begins > timedelta(hours=12):        # it goes on into another day, so the day is told
+        return f"{when(e.start, tz)} to {when(e.end, tz)}"
+    return f"{begins:%H:%M}" + (f" to {ends:%H:%M}" if ends != begins else "")
 
 
 def _until(e: apple.Event, tz) -> str:
@@ -50,7 +60,7 @@ async def run(c: Call, look: Look) -> Found:
 
 
 async def again(look: Look, ref: dict) -> str:
-    return (await _read(look, datetime.fromisoformat(ref["start"]), datetime.fromisoformat(ref["end"]), ref["words"]))["text"]
+    return (await _read(look, datetime.fromisoformat(ref["start"]), datetime.fromisoformat(ref["end"]), ref["words"]))["full"]
 
 
 TOOL = Tool("read_calendar", "read the events of the person's calendar. Put the time in query in the person's words, such as 'next week' or 'on Friday'", run,

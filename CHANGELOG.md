@@ -5,6 +5,7 @@
 Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`. Migration 028 adds the table `connector_secrets`. Migrations 029 to 033 and the one for `run_states` add the tables for agents, runs, the run journal, proposals, shared memory, traces and evaluation results, and let a tool call be recorded without a voice session.
 
 ### New Features
+- Ask answers what the library's own records know (chapters, authors, pages, books by an author or on a subject) by the assistant's rules, whole and without a model, and looks inside a book that is named before it looks elsewhere. Lists show ten lines and offer the rest (`checks.rest`). What the person only asked before is no evidence.
 - Ask is quicker. A question that one list answers whole (calendar, reminders, to-dos, promises) is answered by code without a model. A question that stands alone needs no plan of a model and is looked for everywhere at once. Models answer in short lines, and the page says what is being done from the first moment (`doing`). `checks.byCode` says that no model wrote an answer.
 - What the assistant tells by itself is written down before it is told (VOX-NTF, `app/local/outbox/`): reminders, timers and the morning
   brief. A reminder that nobody received stays open: it is said in the next conversation, and `GET /v1/notifications` has it for an app

@@ -19,6 +19,8 @@ A model here writes 13 to 30 words a second, so what it does not have to write i
 | Question | Plan | Is something missing | Answer | Check |
 |---|---|---|---|---|
 | one list answers it whole: "what do I have tomorrow", "what did I promise" (`rules.py`) | code | | code reads the list out | code: every line is an entry of the list |
+| the library's records answer it: chapters, authors, pages, "do I have", books by or on (`shelf.py`, with the assistant's own rules) | code | | code writes the list | code |
+| what one book says | code: that book first, then others, named as others | | model | model |
 | something in one list: "when is my dentist appointment" | code | | model | model |
 | it stands alone: "what is a data race and how do I find one" | code: every place that holds text at once, for each part | code, when a passage has 60% of a part's words; else one call for all open parts | model | model, all sentences in one call |
 | all others: a word such as "my", a time, or something said before | model, up to 4 short lines. The question itself is looked for meanwhile | the same | model | model |
@@ -79,6 +81,16 @@ The connector gives a key 30 calls a minute and 100,000 characters of text in 24
 A search is made once in a conversation. Past 60,000 characters a day a call asks for two passages, near the end for
 as many as still fit, and whole pages are read for a check only. Two passages that say the same take one place. When the service says that the day's text is used up, it is not asked again for an hour and the answer says so.
 
+## What an answer may not do
+
+- Show a part as the whole. A list is counted; an answer has ten of its lines (25 chapters), says how many more there are, and the page
+  reads all of it again on request (`checks.rest`, `GET .../sources/1`). A page of a book is shown the same way and not kept.
+- Drop the word that was asked about. Words such as "book" or "say" find nothing by themselves (`own.py`).
+- Take a question for evidence. What the person only asked or asked for is left out of their conversations, and those are searched
+  only for a question about themselves.
+- Speak of "the passages". Code takes such a sentence out and tells what it names as not found.
+- Say that no book is on a subject when a page speaks of it: then those pages are named.
+
 ## What is kept
 
 `ask_runs`: question, answer, steps, checks, gaps, notices, and for each source its kind, number, title, page and section. Not the text
@@ -98,8 +110,10 @@ seconds while the assistant is answering somebody.
 
 ## How it does
 
-`python -m evals.ask --models <address>` asks 22 questions about an invented town, with passages cut at 330 characters. On a home
+`python -m evals.ask --models <address>` asks 29 questions about an invented town, with passages cut at 330 characters. On a home
 server that others use too, `gemma4:12b`, 2026-12-28:
+
+The first 22 of them:
 
 | | Before (22 questions, once) | After (11 of them, once) |
 |---|---|---|

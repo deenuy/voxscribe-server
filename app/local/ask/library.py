@@ -115,16 +115,30 @@ async def page_for_check(look: Look, document_id: int, page: int) -> str | None:
 
 
 async def passages(look: Look, query: str, limit: int) -> list[dict]:
-    spent, limit = await used(look.pool), min(limit, SEARCH_PASSAGES)
-    if spent >= THRIFTY_FROM:
-        # Never none: the service may have begun its count again, and only it knows.
-        limit = min(limit, THRIFTY_PASSAGES, max(1, (DAY_LIMIT - spent) // PASSAGE_MOST))
-    limit = min(limit, (QUESTION_MOST - look.spent["books"]) // PASSAGE_MOST)
+    limit = await _affords(look, min(limit, SEARCH_PASSAGES))
     if limit < 1:
         return []
     query = " ".join(query.split())[:300]
     found = await _read(look, builtin.BOOKS_PASSAGES, {"query": query, "limit": limit}, tuple(sorted(set(terms(query)))) or (query,), limit)
     return found["passages"][:limit]
+
+
+async def _affords(look: Look, limit: int) -> int:
+    spent = await used(look.pool)
+    if spent >= THRIFTY_FROM:
+        # Never none: the service may have begun its count again, and only it knows.
+        limit = min(limit, THRIFTY_PASSAGES, max(1, (DAY_LIMIT - spent) // PASSAGE_MOST))
+    return min(limit, (QUESTION_MOST - look.spent["books"]) // PASSAGE_MOST)
+
+
+INSIDE_ONE = 6              # passages, when one book is asked about: the library cannot search in one, so some are of others
+
+
+async def call(look: Look, tool: str, args: dict) -> dict:
+    """One call that the librarian's rules chose (shelf.py), within the day's text like any other of Ask."""
+    if tool == builtin.BOOKS_PASSAGES:
+        args = args | {"limit": max(1, await _affords(look, min(args["limit"], INSIDE_ONE)))}
+    return await _read(look, tool, args, tuple(f"{k}={v}" for k, v in sorted(args.items())))
 
 
 async def books(look: Look, query: str, limit: int) -> list[dict]:

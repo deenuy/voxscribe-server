@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from app.local.ask import library, marks, own
 from app.local.ask.survey import survey
 from app.local.ask.tools import (
+    ask_library,
     read_apple_reminders,
     read_calendar,
     read_promises,
@@ -42,7 +43,7 @@ async def opened(app, run: dict, n: int) -> dict | None:
 
 
 # A list is told as it is now: an entry that was added or done since is in it, or gone.
-_LISTS = {"calendar": read_calendar, "apple_reminders": read_apple_reminders, "todos": read_things, "reminders": read_reminders, "promises": read_promises, "memory": recall_memory}
+_LISTS = {"library": ask_library, "calendar": read_calendar, "apple_reminders": read_apple_reminders, "todos": read_things, "reminders": read_reminders, "promises": read_promises, "memory": recall_memory}
 _READ = {
     "document": ("SELECT text FROM source_chunks WHERE id = %s", "chunkId"),
     "idea": ("SELECT concat_ws(E'\\n', summary, 'Status: ' || status) FROM ideas WHERE id = %s", "ideaId"),

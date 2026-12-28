@@ -43,6 +43,7 @@ def a_model_plans(monkeypatch):
     """What code can tell by itself is left to the script, so that a test can say what a plan and a reflection hold."""
     monkeypatch.setattr(rules, "parts", lambda _text: None)
     monkeypatch.setattr(rules, "lists", lambda _text: None)
+    monkeypatch.setattr(rules, "records", lambda _text: None)
     monkeypatch.setattr(nodes, "_has_its_words", lambda _part, _evidence: [1] if SIMPLE.get("now") else [])
     monkeypatch.setattr(nodes, "begin_early", lambda *_: None)
 

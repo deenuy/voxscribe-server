@@ -4,19 +4,20 @@ from app.local.ask.tools.base import Call, Found, Look, Tool, through_the_runtim
 from app.local.tools import apple, builtin
 
 
-async def _read(look: Look) -> dict:
+async def read(look: Look) -> dict:
     outcome = await through_the_runtime(look, builtin.APPLE_REMINDERS, {}, apple.executor(look.app, builtin.APPLE_REMINDERS))
-    lines = [f"{r.title or 'no title'} ({r.list}){f', due {when(r.due, look.now.tzinfo)}' if r.due else ''}" for r in outcome.items]
-    return listed("apple_reminders", TOOL.source, "Open in Apple Reminders", lines, ("reminder", "reminders"), where="open in Apple Reminders", more=outcome.result["more"], toolId=TOOL.source)
+    lines = [f"{r.title or 'a reminder without a title'} ({r.list}){f', due {when(r.due, look.now.tzinfo)}' if r.due else ''}" for r in outcome.items]
+    return listed("apple_reminders", TOOL.source, "Open in Apple Reminders", lines, ("reminder", "reminders"),
+                  some="You have {count} open in Apple Reminders.", none="You have nothing open in Apple Reminders.", more=outcome.result["more"], toolId=TOOL.source)
 
 
 async def run(_c: Call, look: Look) -> Found:
-    place = await _read(look)
+    place = await read(look)
     return [place], place["text"].splitlines()[0]
 
 
 async def again(look: Look, _ref: dict) -> str:
-    return (await _read(look))["text"]
+    return (await read(look))["full"]
 
 
 TOOL = Tool("read_apple_reminders", "read the open entries of the person's Apple Reminders", run, "apple-calendar-and-reminders", "Looking in Apple Reminders",

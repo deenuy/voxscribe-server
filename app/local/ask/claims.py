@@ -48,8 +48,31 @@ def without_last_line(reply: str, *, a_subject: bool) -> tuple[str, list[int], l
     return (reply, [], []) if a_subject else (reply[: found.start()].rstrip(), [], [x.strip() for x in said.split(";") if x.strip()])
 
 
-_LACKING = re.compile(r"(?:^|(?<=[.!?\]])[ \t]+|(?<=\n))(?:however, |but )?(?:the|these|my)?\s*(?:provided |given |available )?(?:passages|sources|documents|texts?)\s+"
-                      r"(?:do|does) not (?:contain|mention|say|provide|specify|state|include|give)\b[^.!?\n]*[.!?]?(?![ \t]*\[)", re.I)
+_LEADING = re.compile(r"((?:\[\d+(?:,\s*\d+)*\]\s*)+)(?=\S)([^\[\n]*?[.!?])(?=\s|$)")
+
+
+def citations_last(reply: str) -> str:
+    """Each citation after its sentence. A writer now and then puts all of them in front, and a citation after a full stop
+    belongs to the sentence before it: every one would then be read with the wrong sentence."""
+    if not re.match(r"\s*(?:[-*]\s+)?\[\d", reply):
+        return reply
+    return _LEADING.sub(lambda m: f"{m[2][:-1]} {m[1].strip()}{m[2][-1]}", reply)
+
+
+_THEM = r"(?:the|these|my|your)?\s*(?:provided |given |available |cited )*(?:passages?|sources|documents|texts?|excerpts?)(?: provided| given| here)?"
+_LACKING = re.compile(rf"(?:^|(?<=[.!?\]])[ \t]+|(?<=\n))(?:however, |but |unfortunately, )?{_THEM}\s+(?:do|does|did) not\s+(?:explicitly |directly |specifically )?"
+                      r"(?:contain|mention|say|provide|specify|state|include|give|discuss|cover|address|describe)\b(?P<what>[^.!?\n]*)[.!?]?(?![ \t]*\[)", re.I)
+_BY_THEM = re.compile(rf"(?:^|(?<=[.!?\]] )|(?<=\n))(?:according to|based on|as stated in|in) {_THEM},? (?P<first>\w)", re.I)
+_ABOUT_WHAT = re.compile(r"^\s*(?:any |enough |the |specific |further |more )*(?:(?:information|details?|anything|data|answers?|mention)\s+(?:about|on|regarding|for|of|to)\s+|whether |that )?", re.I)
+
+
+def without_passages(reply: str) -> tuple[str, list[str]]:
+    """(the answer, what it says is missing). The passages are between the writer and us: a reader sees sources. A
+    sentence that only says what they do not have is taken out, and what it names is told as not found."""
+    missing = [w for m in _LACKING.finditer(reply) if (w := _ABOUT_WHAT.sub("", m["what"]).strip(" ,"))]
+    reply = _BY_THEM.sub(lambda m: m["first"].upper(), _LACKING.sub("", reply))
+    reply = reply.replace("\\$", "$")      # an amount, as it is read: no escape of a layout is kept
+    return re.sub(r"\n{3,}", "\n\n", reply).strip(), missing
 
 
 def without_note(reply: str, gaps: list[str]) -> str:

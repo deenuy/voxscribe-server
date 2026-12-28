@@ -55,6 +55,18 @@ def lists(text: str) -> Lists | None:
     return Lists(Call(tool=tool, query=query, why="read the list"), _whole(said))
 
 
+def records(text: str) -> Lists | None:
+    """A question that the library's own records answer, or that is about what one book says."""
+    from app.local.ask import shelf  # lazy: it uses the parts of a question from here
+
+    return Lists(Call(tool="ask_library", query=text[:300], why="ask the library"), True) if shelf.asks(text) else None
+
+
+def personal(text: str) -> bool:
+    """Whether the question is about the person, and not about a book or the world."""
+    return _OWN.search(_ANYBODY.sub("", re.sub(r"\bmy\s+(?:own\s+)?(?:books?|library)\b", "", text, flags=_I))) is not None
+
+
 def _asked(said: str) -> tuple[str, str] | None:
     if (wanted := things_dialog.match(said)) is not None:
         if wanted.tool == builtin.THINGS_LIST and "list" in wanted.args and not wanted.cost:
@@ -76,7 +88,7 @@ _ANYBODY = re.compile(r"\bhow\s+(?:do|can|should|could|would)\s+i\b|\b(?:what|wh
                       r"|\b(?:does|will|would)\s+it\s+take\b|\bis\s+it\s+(?:possible|safe|better|worth|true)\b", _I)
 _TIME = re.compile(r"\b(?:today|tonight|tomorrow|yesterday|now|recent(?:ly)?|last|next|this|ago|(?:mon|tues|wednes|thurs|fri|satur|sun)day|latest|week|month)\b", _I)
 _LEANS = re.compile(r"^(?:and|but|so|then|also|or|it|they|he|she|that|those|these|more|why not|what about|how about|tell me more|go on)\b", _I)
-_SPLIT = re.compile(r"\?\s+(?=\w)|;\s+|(?:,\s+|,?\s+and\s+)(?=(?:how|what|why|when|where|who|which|is|are|was|were|does|do|did|can|may|should)\b)", _I)
+SPLIT = re.compile(r"\?\s+(?=\w)|;\s+|(?:,\s+|,?\s+and\s+)(?=(?:how|what|why|when|where|who|which|is|are|was|were|does|do|did|can|may|should)\b)", _I)
 _POINTS = re.compile(r"\b(?:one|it|its|them|they|their|that|those|these|this|each|he|she|him|her|his)\b", _I)
 MOST_PARTS = 3
 
@@ -86,7 +98,7 @@ def parts(text: str) -> list[tuple[str, str]] | None:
     said = " ".join(text.split())
     if len(said.split()) > 40 or _OWN.search(_ANYBODY.sub("", said)) or _TIME.search(said) or _LEANS.match(said):
         return None
-    pieces = [p.strip(" ?.!,") for p in _SPLIT.split(said) if p.strip(" ?.!,")]
+    pieces = [p.strip(" ?.!,") for p in SPLIT.split(said) if p.strip(" ?.!,")]
     if not 1 <= len(pieces) <= MOST_PARTS or any(len(p.split()) < 2 for p in pieces):
         return None
     # "How is it made?" points to something said before; "how do I moor a boat so that it does not hang" to its own boat.

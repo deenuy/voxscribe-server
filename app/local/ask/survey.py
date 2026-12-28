@@ -86,8 +86,8 @@ class Survey:
 
     def told(self) -> tuple[str, str]:
         """The two lists of the plan step."""
-        # A book's number is not known before it was found, so the two that need one are not offered.
-        can = "\n".join(f"{name}: {TOOLS[name].about}" for name in self.usable() if name not in ("read_pages", "get_outline"))
+        # A book's number is not known before it was found, so those that need one are not offered; ask_library finds it itself.
+        can = "\n".join(f"{name}: {TOOLS[name].about}" for name in self.usable() if name not in ("read_pages", "get_outline", "search_library"))
         cannot = "\n".join(f"{name}: {s.name}" for name, s in self.unusable().items())
         return can, cannot or "none"
 

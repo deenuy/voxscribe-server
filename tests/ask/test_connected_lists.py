@@ -164,7 +164,7 @@ async def test_a_list_takes_one_place_and_leaves_the_others_theirs(running, help
     models = Script(plan(call("read_calendar", "tomorrow"), call("search_documents", "pier plan plank")))
     result, _ = await asked(app, "What about the pier tomorrow?", models)
     assert [s["kind"] for s in result["sources"]].count("calendar") == 1 and 3 <= len(result["sources"]) <= nodes.MAX_EVIDENCE
-    assert "60 events" in models.saw("write")[0] and "are not shown here" in models.saw("write")[0]
+    assert "60 events" in models.saw("write")[0] and "Meeting 59" in models.saw("write")[0]
 
 
 async def test_without_a_model_the_named_source_is_read(running, helper):

@@ -196,9 +196,9 @@ async def plan(d: Desk, s: State) -> State:
              "gaps": [], "unfinished": False, "rule": False}
     if _CHANGE.search(q):
         return _only_reads(d, empty)
-    if (wanted := rules.lists(q)) is not None and wanted.call.tool in survey.usable():
+    if (wanted := rules.lists(q) or rules.records(q)) is not None and wanted.call.tool in survey.usable():
         d.counted = {"of": "code"}
-        d.step("plan", "A list answers this" if wanted.whole else "Looking in one list for this", parts=[q])
+        d.step("plan", "Your library can tell that" if wanted.call.tool == "ask_library" else "A list answers this" if wanted.whole else "Looking in one list for this", parts=[q])
         # A list is the whole answer in a project too. A question about something in it may be answered by the project.
         return {**empty, "calls": [wanted.call] if wanted.whole else _project_first(d, q, [wanted.call]), "rule": wanted.whole}
     begin_recall(d, q)
@@ -338,7 +338,7 @@ async def act(d: Desk, s: State) -> State:
         if tools.TOOLS[call.tool].source == projects.ONLY:      # the project comes first, and never takes all of it
             share = max(share, -(-left // (2 * sum(tools.TOOLS[c.tool].source == projects.ONLY for _, c in free_ones[k:]))))
         if (share := min(MOST_PASSAGES, share)) > 0:
-            place(n, call, share, await look(call, share))
+            place(n, call, share, await look(call, MOST_PASSAGES))      # what is there already takes none of its places
     left, sharing, asked = room - _taken(evidence), sum(not tools.TOOLS[c.tool].alone for _, c in paid), []
     for n, call in paid:
         alone = tools.TOOLS[call.tool].alone
@@ -355,11 +355,15 @@ async def act(d: Desk, s: State) -> State:
         source, _, part = key.partition("/")
         if (known := next((x for x in d.survey.sources if x.id == source), None)) is not None:
             d.tell(known.notice(code, part))
+    for code, text in d.look.told:
+        d.tell(Notice(code, text))
     d.counted = {"items": len(evidence)}
     d.emit({"type": "sources", "sources": sources_of(evidence)})
     after = {"evidence": evidence, "notes": notes, "dry": sorted(set(dry)), "rounds": s["rounds"] + 1, "tried": s.get("tried", []) + done}
     if not evidence and d.look.failed and not _looked(d, after):
         after["fixed"] = ""             # all that the plan asked for could not be used: that is the answer, and nothing stands in for it
+    if s["rule"]:                       # the passages of a book have no answer in them: those a writer reads
+        after |= {"rule": bool(evidence) and all("answer" in e for e in evidence), "judged": list(range(len(s["parts"])))}
     return after
 
 
@@ -472,7 +476,9 @@ async def write(d: Desk, s: State) -> State:
     gaps = gaps if len(gaps) < len(s["parts"]) else []          # all of them: then the writer judges for itself
     subject = any(claims.MARKER in e["text"] for e in s["evidence"])
     wishes, still = d.wishes
-    prompt = f"Question: {s['question']}\n\nToday is {d.look.now:%A, %d %B %Y}." + (f"\n\n{wishes}" if wishes else "")
+    prompt = f"Question: {d.look.asks[-1] if d.look.asks else s['question']}\n\nToday is {d.look.now:%A, %d %B %Y}."
+    prompt += "\nWrite about the subject, never about the passages." + (_OTHER_BOOKS if any(code == "other_books" for code, _ in d.look.told) else "")
+    prompt += f"\n\n{wishes}" if wishes else ""
     if gaps:
         prompt += f"\n\n{_LEAVE_OUT}\n" + "\n".join(f"- {g}" for g in gaps)
     elif len(s["parts"]) > 1:
@@ -501,7 +507,8 @@ async def write(d: Desk, s: State) -> State:
     text, numbers, names = claims.without_last_line(text, a_subject=subject)
     gaps += [s["parts"][n - 1] for n in numbers if 0 < n <= len(s["parts"])] if len(set(numbers)) < len(s["parts"]) else []
     answer, labels = claims.without_marker(claims.without_note(text, gaps), a_subject=subject)
-    labels += names
+    answer, unsaid = claims.without_passages(claims.citations_last(answer))
+    labels += names + unsaid
     if not answer:
         return {"kept": True} if critique and not (numbers or names) else {"answer": NOT_FOUND, "cut": False, "gaps": []}
     # What the writer found no answer for, in the words of the plan where it is one of its parts.
@@ -513,6 +520,7 @@ async def write(d: Desk, s: State) -> State:
 
 # Told to the writer, not to the reader: claims.without_note takes it out where a model repeats it.
 _LAST_LINE = f"If the passages say nothing about a part, write nothing about it, and end with a last line {claims.MARKER}: and the numbers of those parts."
+_OTHER_BOOKS = " The book that was asked about says nothing of this, and the reader is told so. These are other books: name each one that you use."
 _LEAVE_OUT = "The reader is already told that these parts were not found. Say nothing about them:"
 
 
@@ -581,7 +589,7 @@ async def verify(d: Desk, s: State) -> State:
         n = len(split_claims(s["answer"]))
         d.counted |= {"of": "code", "cases": n, "passed": n}
         d.step("verify", "Read from the list itself")
-        return {"checks": {"answered": True, "claims": n, "supported": n, "unsupported": [], "unsure": [], "complete": True, "unchecked": 0, "gapsChecked": True, "byCode": True},
+        return {"checks": {"answered": True, "claims": n, "supported": n, "unsupported": [], "unsure": [], "complete": True, "unchecked": 0, "gapsChecked": True, "byCode": True, "rest": s["evidence"][0].get("rest")},
                 "checked": d.clock(), "revisions": s["revisions"] + 1}
     s = {**s, "evidence": list(s["evidence"])}
     evidence, short = s["evidence"], []
