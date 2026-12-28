@@ -24,6 +24,7 @@ import httpx
 from app.local.config import Config
 from app.local.tools.apple import without_titles
 from app.local.usage import meter
+from app.local.usage.answers import Answer
 from app.local.voice.replying import while_replying
 
 log = logging.getLogger("app.local.llm_adapter")
@@ -45,6 +46,11 @@ def configure(host: str) -> None:
 
 def chat_url() -> str:
     return f"{_host}/api/chat"
+
+
+def _seconds(nanoseconds: object) -> float | None:
+    known = isinstance(nanoseconds, (int, float)) and not isinstance(nanoseconds, bool) and nanoseconds >= 0
+    return nanoseconds / 1e9 if known else None
 
 
 def _build_system_prompt() -> str:
@@ -89,6 +95,8 @@ async def stream_reply(
     system_prompt: str | None = None,
     history: list[dict] | None = None,
     recency_note: str | None = None,
+    options: dict | None = None,
+    answer: Answer | None = None,
 ) -> AsyncIterator[str]:
     """Stream reply tokens from Ollama using the chat endpoint.
 
@@ -97,6 +105,9 @@ async def stream_reply(
 
     Pass `history` as [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}]
     to maintain multi-turn conversation context. Bounded to _HISTORY_TURNS pairs.
+
+    `options` are the model server's own (a limit on the length, for one). `answer` is filled with how the answer was
+    written; without it the meter still keeps that of the newest reply.
 
     Raises RuntimeError if Ollama is not available. When the person's own limit holds back a model outside their
     machine, the line that says so comes in place of an answer (app/local/usage/meter.py).
@@ -109,12 +120,14 @@ async def stream_reply(
         "stream": True,
         "keep_alive": _KEEP_ALIVE,
     }
+    if options:
+        payload["options"] = options
 
     log.info("llm_adapter: request model=%s history_turns=%d prompt_len=%d", model,
              len(history) // 2 if history else 0, len(user_text))
     try:
         with meter.Call(provider="ollama", model=model, own_machine=meter.on_own_machine(_host, model), feature="reply",
-                        chars_in=sum(len(m["content"]) for m in messages)) as call:
+                        chars_in=sum(len(m["content"]) for m in messages), answer=answer or Answer(model)) as call:
             await call.permit()
             async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT) as client:
                 async with client.stream("POST", chat_url(), json=payload) as resp:
@@ -133,7 +146,8 @@ async def stream_reply(
                             call.wrote(token)
                             yield token
                         if obj.get("done"):
-                            call.counted(obj.get("prompt_eval_count"), obj.get("eval_count"))
+                            call.counted(obj.get("prompt_eval_count"), obj.get("eval_count"),
+                                         writing_s=_seconds(obj.get("eval_duration")), loading_s=_seconds(obj.get("load_duration")))
                             break
                     else:
                         call.cut_off()

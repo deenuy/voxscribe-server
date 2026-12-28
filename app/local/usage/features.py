@@ -18,6 +18,7 @@ OTHER = "other"
 FEATURES: Mapping[str, str] = {
     "reply": "Answering you",
     "warm_up": "Keeping the voice model ready",
+    "speed_test": "Testing the speed",
     "web_search": "Answers from the web",
     "added_connector": "Answers from a connector you added",
     "background_run": "Work done by the agents",

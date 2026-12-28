@@ -111,6 +111,8 @@ _ERRORS: list[dict] = [
     {"code": "voice_session_in_progress", "status": 409, "detail": "a voice session is already running"},
     {"code": "voice_unavailable", "status": 409, "detail": "this engine was started without the voice assistant"},
     {"code": "session_in_progress",  "status": 409, "detail": "a session is already in progress"},
+    # the local AI
+    {"code": "test_in_progress",     "status": 409, "detail": "somebody else on this engine is testing the speed of the reply model"},
     # summary and tasks (the steps after Stop)
     {"code": "summary_edited",       "status": 409, "detail": "the summary was edited by hand; regenerating needs overwriteEdits: true"},
     {"code": "model_timeout",        "status": 504, "detail": "the on-device AI did not answer in time; try again"},

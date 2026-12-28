@@ -9,8 +9,9 @@ import pytest
 
 pytest.importorskip("langgraph")
 
+from app.local import machine  # noqa: E402
 from app.local.tool_pages import apple as apple_page  # noqa: E402
-from app.local.tool_pages import machine, page  # noqa: E402
+from app.local.tool_pages import page  # noqa: E402
 from app.local.tools import web_search  # noqa: E402
 from app.local.tools.builtin import TOOLS  # noqa: E402
 from app.local.tools.registry import default_registry  # noqa: E402

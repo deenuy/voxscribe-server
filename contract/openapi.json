@@ -1,6 +1,36 @@
 {
   "components": {
     "schemas": {
+      "Activity": {
+        "properties": {
+          "reply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "reply",
+          "test"
+        ],
+        "title": "Activity",
+        "type": "object"
+      },
       "AddedConnector": {
         "properties": {
           "addedAt": {
@@ -390,6 +420,128 @@
           "blocked"
         ],
         "title": "AgentTool",
+        "type": "object"
+      },
+      "AnswerView": {
+        "description": "How one answer was written. What was not measured is null.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "coldStart": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coldstart"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "firstTokenMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firsttokenms"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "loadMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loadms"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "modelName": {
+            "title": "Modelname",
+            "type": "string"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/Sample"
+            },
+            "title": "Samples",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "writing",
+              "done",
+              "stopped",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          },
+          "tokensPerSecond": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokenspersecond"
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "modelName",
+          "state",
+          "errorCode",
+          "at",
+          "firstTokenMs",
+          "tokens",
+          "tokensPerSecond",
+          "loadMs",
+          "coldStart",
+          "samples"
+        ],
+        "title": "AnswerView",
         "type": "object"
       },
       "Approval-Input": {
@@ -2558,6 +2710,32 @@
           "day"
         ],
         "title": "DayFigures",
+        "type": "object"
+      },
+      "Device": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "mac-mini",
+              "mac-studio",
+              "mac-pro",
+              "macbook",
+              "imac",
+              "computer"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind"
+        ],
+        "title": "Device",
         "type": "object"
       },
       "DeviceAnswer": {
@@ -4828,6 +5006,151 @@
         "title": "ModelFigures",
         "type": "object"
       },
+      "ModelServer": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reachable": {
+            "title": "Reachable",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "reachable"
+        ],
+        "title": "ModelServer",
+        "type": "object"
+      },
+      "ModelView": {
+        "properties": {
+          "contextMostTokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contextmosttokens"
+          },
+          "contextTokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contexttokens"
+          },
+          "fileBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filebytes"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "memoryBytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Memorybytes"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parameters": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameters"
+          },
+          "quantization": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantization"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "not_installed",
+                  "runtime_down",
+                  "speech_missing"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "roles": {
+            "items": {
+              "enum": [
+                "reply",
+                "transcription",
+                "main",
+                "live-assist",
+                "embedding"
+              ],
+              "type": "string"
+            },
+            "title": "Roles",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "loaded",
+              "loading",
+              "on_demand",
+              "unavailable",
+              "error"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "roles",
+          "state"
+        ],
+        "title": "ModelView",
+        "type": "object"
+      },
       "NewCommitment": {
         "properties": {
           "direction": {
@@ -5650,6 +5973,59 @@
         "title": "RunsSwitch",
         "type": "object"
       },
+      "RuntimeView": {
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/Device"
+          },
+          "loaded": {
+            "title": "Loaded",
+            "type": "integer"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelView"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "runtime": {
+            "$ref": "#/components/schemas/ModelServer"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "title": "Updatedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device",
+          "runtime",
+          "models",
+          "loaded",
+          "updatedAt"
+        ],
+        "title": "RuntimeView",
+        "type": "object"
+      },
+      "Sample": {
+        "properties": {
+          "ms": {
+            "title": "Ms",
+            "type": "integer"
+          },
+          "pieces": {
+            "title": "Pieces",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ms",
+          "pieces"
+        ],
+        "title": "Sample",
+        "type": "object"
+      },
       "SendMessageRequest": {
         "properties": {
           "text": {
@@ -5871,6 +6247,37 @@
           "jobId"
         ],
         "title": "SummaryJobResponse",
+        "type": "object"
+      },
+      "TestView": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "measured": {
+            "$ref": "#/components/schemas/AnswerView"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "running",
+              "done",
+              "cancelled",
+              "gave_way",
+              "timed_out",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "measured"
+        ],
+        "title": "TestView",
         "type": "object"
       },
       "TicketRequest": {
@@ -13476,6 +13883,89 @@
         "summary": "Get Result",
         "tags": [
           "runs"
+        ]
+      }
+    },
+    "/v1/runtime": {
+      "get": {
+        "operationId": "get_runtime_v1_runtime_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Runtime",
+        "tags": [
+          "runtime"
+        ]
+      }
+    },
+    "/v1/runtime/activity": {
+      "get": {
+        "operationId": "get_activity_v1_runtime_activity_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Activity",
+        "tags": [
+          "runtime"
+        ]
+      }
+    },
+    "/v1/runtime/test": {
+      "delete": {
+        "operationId": "stop_test_v1_runtime_test_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stop Test",
+        "tags": [
+          "runtime"
+        ]
+      },
+      "post": {
+        "description": "Safe to repeat: a second request gets the test that is under way.",
+        "operationId": "start_test_v1_runtime_test_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Start Test",
+        "tags": [
+          "runtime"
         ]
       }
     },

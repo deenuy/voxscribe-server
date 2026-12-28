@@ -1,7 +1,8 @@
 """The one place that measures a call of a model.
 
 A call is wrapped in `Call`. When it is over, however it ended, one object writes both records of it: the row of the
-ledger and the `model_call` step of the trace, so the two cannot disagree. What goes through here:
+ledger and the `model_call` step of the trace, so the two cannot disagree. A reply also leaves how it was written
+(answers.py), from the same clock. What goes through here:
 
     llm_adapter.stream_reply        the reply model
     agents/models.py LocalModel     the models of a run (whose trace step is the run's own, from the same counts)
@@ -16,9 +17,11 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import logging
+import threading
 import time
 import urllib.error
 import uuid
+from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -31,7 +34,7 @@ from voxscribe.knowledge.llm_stream import ProviderUnavailable
 from app.local import tenancy
 from app.local.observability import spans
 from app.local.observability import trace as traces
-from app.local.usage import features
+from app.local.usage import answers, features
 from app.local.usage.rates import Price
 
 log = logging.getLogger("app.local.usage")
@@ -89,6 +92,7 @@ class Keeper(Protocol):
     def price(self, **call: Any) -> Price: ...
     def add(self, row: Row) -> None: ...
     def erased_since(self, tenant: str | None, began: float) -> bool: ...
+    def follow(self, tenant: str | None, answer: answers.Answer) -> None: ...
     async def allows(self, tenant: str | None, feature: str) -> bool: ...
     def allows_from_a_thread(self, tenant: str | None, feature: str) -> bool: ...
 
@@ -100,6 +104,16 @@ def use(keeper: Keeper | None) -> None:
     """Where the rows go, set when the engine is made. None keeps none (senior care, classroom)."""
     global _keeper
     _keeper = keeper
+
+
+_silent: Counter[str] = Counter()      # calls that wait for their first word, by model
+_counting = threading.Lock()
+
+
+def waited_for() -> set[str]:
+    """The models that somebody waits for at this moment. One of them that is not in memory is being loaded."""
+    with _counting:
+        return set(_silent)
 
 
 def on_own_machine(address: str, model: str) -> bool:
@@ -143,15 +157,17 @@ class Call:
 
     timeout_s   how long the caller waits: a call cancelled after that has timed out, one cancelled before was stopped
     step        False when the caller writes the trace's step itself, from the same counts
+    answer      filled with how the answer was written; a reply is then the person's newest one
     """
 
     def __init__(self, *, provider: str, model: str, own_machine: bool, chars_in: int, kind: str = CHAT,
-                 feature: str | None = None, timeout_s: float | None = None, step: bool = True) -> None:
+                 feature: str | None = None, timeout_s: float | None = None, step: bool = True,
+                 answer: answers.Answer | None = None) -> None:
         self.provider, self.model, self.own_machine, self.kind = provider, model, own_machine, kind
         self.feature = features.current(feature or features.OTHER)
         self.code: str | None = None            # a caller that knows better why it failed says so
         self._chars_in, self._chars_out, self._counts = chars_in, 0, (None, None, None)
-        self._cut_off = False
+        self._cut_off, self._waits, self._answer, self._server_s = False, False, answer, (None, None)
         self._timeout_s, self._step, self._first_ms = timeout_s, step, None
         self._keeper, self._trace, self._tenant = _keeper, traces.current(), tenancy.current_tenant()
         self._at, self._began = datetime.now(UTC), time.monotonic()
@@ -169,12 +185,19 @@ class Call:
 
     def wrote(self, text: str) -> None:
         """A piece of the answer came. Its length is taken, not the piece."""
-        if self._first_ms is None:
-            self._first_ms = self._ms()
+        if self._first_ms is None or self._answer is not None:
+            ms = self._ms()
+            if self._first_ms is None:
+                self._first_ms = ms
+                self._waiting(False)
+            if self._answer is not None:
+                self._answer.piece(ms)
         self._chars_out += len(text)
 
-    def counted(self, tokens_in: Any, tokens_out: Any, cached: Any = None) -> None:
-        """What the model server says it read and wrote."""
+    def counted(self, tokens_in: Any, tokens_out: Any, cached: Any = None, *, writing_s: float | None = None,
+                loading_s: float | None = None) -> None:
+        """What the model server says it read and wrote, and how long it wrote and loaded the model, where it says so."""
+        self._server_s = (writing_s, loading_s)
         self._counts = tuple(n if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else None
                              for n in (tokens_in, tokens_out, cached))
 
@@ -185,13 +208,35 @@ class Call:
     # ── the end ──────────────────────────────────────────────────────────────
 
     def __enter__(self) -> Call:
+        self._waiting(True)
+        if self._answer is not None and self._keeper is not None and self.feature in answers.FEATURES:
+            self._keeper.follow(self._tenant, self._answer)
         return self
 
     def __exit__(self, kind, exc, _tb) -> None:
+        self._waiting(False)
         try:
+            self._answered(exc)
             self._over(exc)
         except Exception as wrong:  # noqa: BLE001 - measuring never changes what it measures
             log.warning("usage: a call was not recorded error=%s", type(wrong).__name__)
+
+    def _waiting(self, waits: bool) -> None:
+        if waits == self._waits:
+            return
+        self._waits = waits
+        with _counting:
+            _silent[self.model] += 1 if waits else -1
+            if _silent[self.model] <= 0:
+                del _silent[self.model]
+
+    def _answered(self, exc: BaseException | None) -> None:
+        if self._answer is None:
+            return
+        status, code = self._ending(exc)
+        state = {OK: answers.DONE, STOPPED: answers.STOPPED}.get(status, answers.FAILED)
+        writing_s, loading_s = self._server_s
+        self._answer.over(state, error_code=code, tokens=self._counts[1], writing_s=writing_s, loading_s=loading_s)
 
     def _ms(self) -> int:
         return min(int((time.monotonic() - self._began) * 1000), _MOST)

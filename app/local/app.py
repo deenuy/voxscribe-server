@@ -190,6 +190,8 @@ async def lifespan(app: FastAPI):
         _retention_task.cancel()
         await asyncio.gather(_retention_task, return_exceptions=True)
     log.info("engine shutdown: stopping components")
+    from app.local import speed_test
+    await speed_test.stop(app)
     if getattr(app.state, "due_scheduler", None) is not None:
         await app.state.due_scheduler.stop()
     if hasattr(app.state.agent_runner, "stop"):
