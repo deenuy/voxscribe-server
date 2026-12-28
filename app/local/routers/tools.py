@@ -28,6 +28,7 @@ class ToolItem(BaseModel):
     group: Literal["everyday", "knowledge", "calendar", "mail", "places", "web", "developer"]
     kind: Literal["builtin", "mcp"]
     network: Literal["none", "local", "remote"]
+    sends: str | None        # in plain words, what leaves the machine and to whom; null when nothing does
     state: Literal["ready", "off", "needs_setup", "degraded", "not_available"]
     reasonCode: str | None
     needsSecret: bool

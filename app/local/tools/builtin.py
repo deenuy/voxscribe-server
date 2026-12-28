@@ -56,18 +56,22 @@ class Tool(NamedTuple):
     name: str
     summary: str
     group: str
+    sends: str | None = None    # what leaves the machine and to whom; None: nothing does
 
 
 GROUPS = ("everyday", "knowledge", "calendar", "mail", "places", "web", "developer")
 
 # What GET /v1/tools lists, by the first part of a record's name. A record whose first part is not
-# here stops the engine at start-up. Each tool has a page in docs/tools/, named after its id.
+# here stops the engine at start-up. Each tool has a page in docs/tools/, named after its id, and the
+# index there repeats `sends` word for word (tests/test_tool_docs.py).
 TOOLS: dict[str, Tool] = {
     "calc": Tool("calculator", "Calculator", "Works out sums exactly.", "everyday"),
-    "weather": Tool("weather", "Weather", "The weather for a town or city.", "everyday"),
+    "weather": Tool("weather", "Weather", "The weather for a town or city.", "everyday",
+                    sends="The place you ask about, to Open-Meteo"),
     "reminder": Tool("reminders", "Reminders", "Reminds you at the time you say.", "everyday"),
     "timer": Tool("timers", "Timers", "Counts down a length of time.", "everyday"),
-    "web": Tool("web_search", "Web search", "Looks up current facts on the web.", "web"),
+    "web": Tool("web_search", "Web search", "Looks up current facts on the web.", "web",
+                sends="The words you ask to look up, to web search engines"),
     "books": Tool("book_library", "Book library", "Answers from your own books. Read only.",
                   "knowledge"),
 }

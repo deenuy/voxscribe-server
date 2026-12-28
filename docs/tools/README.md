@@ -106,7 +106,8 @@ as untrusted first. The executor bounds it and does not wrap it.
    and the labels `untrusted_result`, `private_result` and `sends_composed_text`. A missing field stops the
    engine at start-up and names the field.
 2. If the first part of the name is new, add a line to `TOOLS` in the same file: id, name, summary and group.
-   This is what `GET /v1/tools` shows. There is no other list to update.
+   For a tool that leaves the machine, `sends` says in plain words what leaves and to whom; the index below
+   repeats it. This is what `GET /v1/tools` shows. There is no other list to update.
 3. Write the executor: an async function that takes the checked arguments and returns the result's fields. It
    raises `ToolFailed("a_code")` when it cannot. Codes only, never a person's words.
 4. Decide what calls it. In a voice turn a rule does: write a matcher that takes only what it is sure of.
@@ -196,8 +197,8 @@ In the engine's log, look for lines that start with `tools: call` and `connector
 | Tool | Runs | Leaves the machine |
 |---|---|---|
 | [Calculator](calculator.md) | in the engine, and as a tool server | nothing |
-| [Weather](weather.md) | tool server | the place asked about |
-| [Book library](book_library.md) | tool server | nothing beyond the library's own database |
+| [Weather](weather.md) | tool server | The place you ask about, to Open-Meteo |
+| [Book library](book_library.md) | tool server | nothing |
 | [Reminders](reminders.md) | in the engine | nothing |
 | [Timers](timers.md) | in the engine | nothing |
-| [Web search](web_search.md) | in the engine | the search words |
+| [Web search](web_search.md) | in the engine | The words you ask to look up, to web search engines |

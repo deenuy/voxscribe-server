@@ -40,12 +40,39 @@ def problems(records: list[str], connectors: dict[str, tuple[list[str], tuple[st
     return found
 
 
+def sending_problems(networks: dict[str, set[str]], tools: dict = TOOLS, docs: Path = DOCS) -> list[str]:
+    """Where a tool's `sends`, its records' network class ({key: classes}) and the index disagree."""
+    found = []
+    rows = dict(re.findall(r"^\| \[[^]]+\]\((\w+)\.md\) \|[^|]*\| ([^|]+?) \|$",
+                           (docs / "README.md").read_text(), re.MULTILINE))
+    for key, classes in networks.items():
+        tool = tools[key]
+        if ("remote" in classes) != bool(tool.sends):
+            found.append(f"{tool.id}: network {sorted(classes)} and sends {tool.sends!r} disagree")
+        if rows.get(tool.id) != (tool.sends or "nothing"):
+            found.append(f"{tool.id}: the index says {rows.get(tool.id)!r}, not {tool.sends or 'nothing'!r}")
+    return found
+
+
 RECORDS = [s.name for s in default_registry().specs()]
+NETWORKS: dict[str, set[str]] = {}
+for _spec in default_registry().specs():
+    NETWORKS.setdefault(tool_key(_spec.name), set()).add(_spec.network)
 SERVED = {c.name: ([t.name for t in c.tools], c.env) for c in CONNECTORS}
 
 
 def test_every_tool_and_connector_has_a_complete_page_in_the_index():
     assert problems(RECORDS, SERVED) == []
+
+
+def test_what_a_tool_sends_is_said_where_and_only_where_something_leaves():
+    assert sending_problems(NETWORKS) == []
+    silent = {**TOOLS, "weather": TOOLS["weather"]._replace(sends=None)}
+    assert any("weather" in p and "disagree" in p for p in sending_problems(NETWORKS, silent))
+    chatty = {**TOOLS, "books": TOOLS["books"]._replace(sends="Your books, to somebody")}
+    assert any("book_library" in p and "disagree" in p for p in sending_problems(NETWORKS, chatty))
+    reworded = {**TOOLS, "web": TOOLS["web"]._replace(sends="Everything")}
+    assert [p for p in sending_problems(NETWORKS, reworded) if "the index says" in p]
 
 
 def test_what_is_missing_is_found(tmp_path):

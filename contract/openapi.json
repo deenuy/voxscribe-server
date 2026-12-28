@@ -1588,6 +1588,17 @@
             ],
             "title": "Reasoncode"
           },
+          "sends": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sends"
+          },
           "state": {
             "enum": [
               "ready",
@@ -1611,6 +1622,7 @@
           "group",
           "kind",
           "network",
+          "sends",
           "state",
           "reasonCode",
           "needsSecret",

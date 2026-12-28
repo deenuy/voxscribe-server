@@ -1,6 +1,6 @@
 """The tools as a person sees them, for GET /v1/tools: one entry per tool, with its actions.
 
-Everything is derived: the name, summary and group from builtin.TOOLS, the actions from the
+Everything is derived: the name, summary, group and what it sends from builtin.TOOLS, the actions from the
 registry's records, the server from the connector catalog, and the state from the same checks a
 call goes through. Adding a tool to those two places is what adds it here.
 
@@ -59,7 +59,7 @@ async def tools(app) -> list[dict[str, Any]]:
             "id": known.id, "name": known.name, "summary": known.summary, "group": known.group,
             "kind": "builtin" if builtin else "mcp",
             "network": max((s.network for s in specs), key=NETWORKS.index),
-            "state": state, "reasonCode": why,
+            "sends": known.sends, "state": state, "reasonCode": why,
             "needsSecret": server is not None and server.needs_secret,
             "connectorId": server.name if server is not None else None,
             "actions": [{"name": s.name, "summary": s.summary, "sideEffect": s.side_effect,

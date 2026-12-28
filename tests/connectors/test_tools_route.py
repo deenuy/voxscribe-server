@@ -67,6 +67,12 @@ async def test_one_entry_per_tool_with_every_action_of_the_registry(tools):
         "book_library": ("mcp", "local", "knowledge", "books", True)}
 
 
+async def test_what_leaves_the_machine_is_said_in_plain_words(tools):
+    assert {i: r["sends"] for i, r in (await tools()).items() if r["sends"] is not None} == {
+        "weather": "The place you ask about, to Open-Meteo",
+        "web_search": "The words you ask to look up, to web search engines"}
+
+
 async def test_the_states_of_a_new_engine(tools):
     assert states(await tools()) == {
         "web_search": ("ready", None), "reminders": ("ready", None), "timers": ("ready", None),
