@@ -18,6 +18,7 @@ import re
 from app.local.connectors import added
 from app.local.tool_graphs.shape import CHECK, DO, END, SAY, UNDERSTAND, Graph, Talk
 from app.local.tools import builtin
+from app.local.usage.features import doing
 
 WRITE, WRITE_S = "write", 8.0
 LATE = "That connector took too long."
@@ -93,7 +94,8 @@ async def write(talk: Talk) -> str:
     writer = reply_chain.results_writer(talk.app, talk.args["words"], source=builtin.ADDED_CALL)
     try:
         async with asyncio.timeout(WRITE_S):
-            talk.args["answer"] = await writer(talk.outcome.result["text"])
+            with doing("added_connector"):
+                talk.args["answer"] = await writer(talk.outcome.result["text"])
     except TimeoutError:
         talk.args["busy"] = True
     return SAY

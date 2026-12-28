@@ -419,7 +419,6 @@ def results_writer(app, request: str, *, source: str, history: list[dict] | None
     given as data. It may answer with NO_ANSWER."""
     from app.local.context import _local_now, device_zone
     from app.local.tool_graphs.web_search import NO_ANSWER
-    from app.local.tools import builtin
     from app.local.turns.untrusted import RULE, wrap_untrusted
 
     settings = getattr(app.state, "settings", None)
@@ -441,10 +440,9 @@ def results_writer(app, request: str, *, source: str, history: list[dict] | None
 
     async def write(found: str) -> list[str]:
         results = {"role": "user", "content": wrap_untrusted(found, source=source)}
-        with doing("web_search" if source == builtin.WEB_SEARCH else "added_connector"):
-            return [s async for s in _sentence_stream(request, model, _OLLAMA_TIMEOUT_S,
-                                                      history=[*(history or []), results],
-                                                      system_prompt=search_system, recency_note=late)]
+        return [s async for s in _sentence_stream(request, model, _OLLAMA_TIMEOUT_S,
+                                                  history=[*(history or []), results],
+                                                  system_prompt=search_system, recency_note=late)]
 
     return write
 
@@ -475,8 +473,9 @@ async def search_answer(app, meeting_id: str | None, request: str, query: str, *
     scoped_pool(app)
     log.info("reply_chain: thinker search task_id=%s meeting_id=%s", task_id, meeting_id)
     write = results_writer(app, request, source=builtin.WEB_SEARCH, history=history, persona=persona, expressiveness=expressiveness)
-    return await look_up(app, request=request, query=query, write=write, today=_local_now(device_zone(settings)),
-                         ctx=runtime.CallContext(session_id=meeting_id, turn_id=turn_id, task_id=task_id))
+    with doing("web_search"):
+        return await look_up(app, request=request, query=query, write=write, today=_local_now(device_zone(settings)),
+                             ctx=runtime.CallContext(session_id=meeting_id, turn_id=turn_id, task_id=task_id))
 
 
 _DAY_MS = 24 * 3600 * 1000
