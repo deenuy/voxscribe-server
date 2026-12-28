@@ -38,5 +38,5 @@ HELPER_SIGN_IDENTITY="name of the certificate" helper/install.sh
 ```
 
 To give the app to anybody else it needs a Developer ID Application certificate, the hardened runtime
-(`codesign --options runtime`) with the entitlements `com.apple.security.personal-information.calendars` and
-`com.apple.security.personal-information.reminders`, and notarization by Apple. None of that is set up here.
+(`codesign --options runtime`) with the entitlement `com.apple.security.personal-information.calendars` (check
+Apple's current list for reminders), and notarization by Apple. None of that is set up or tried here.
