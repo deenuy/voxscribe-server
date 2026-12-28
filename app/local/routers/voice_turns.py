@@ -1,6 +1,6 @@
 """A voice turn for a client elsewhere (VOX-RPL-013, VOX-WAK-013, VOX-SAF; IDS-DSK-011).
 
-    POST /v1/voice/turns   {text, sessionId?, turnId?}
+    POST /v1/voice/turns   {text, sessionId?, turnId?, screen?, answers?}
 
 A voice client on another machine sends the words it heard and speaks back only the sentences this
 route returns, in order. The turn is a turn of a voice session (app/local/turns/client_sessions.py):
@@ -11,13 +11,17 @@ here: the answer is text.
 turn opens a new session; the id to send next is in the answer. `turnId`, a UUID the client chose,
 makes sending a turn again safe: a turn that ran to its end is answered as it was, not run twice.
 
+With `screen: true` the answer also comes with `cards` (app/local/cards.py): an agenda, a checklist, or a preview of something that
+is done only after a yes. A person who answers a preview on the screen sends their yes with `answers`, the `turnId` of
+the preview, within its `expiresAt`. A yes to any other preview does nothing.
+
 With `Accept: text/event-stream` each sentence is sent as soon as the gate has decided it, then one
 `done`. The ids are also in the headers X-Voice-Session and X-Voice-Turn, which arrive before the
 first sentence, so that a client that stops a reply can go on in the same session. A client that
 disconnects stops the reply. Without it the answer is one JSON object when the turn is over.
 
     event: sentence   {"index": 0, "text": "...", "decision": "pass", "category": "ok"}
-    event: done       {"turnId", "sessionId", "route", "policyVersion", "endSession", "runId"?}
+    event: done       {"turnId", "sessionId", "route", "policyVersion", "endSession", "runId"?, "cards"?}
 
 `decision` is `pass`, or `replace` when a scripted line of the engine's stands in the sentence's
 place. `route` says what answered: reminder, clock, calculator (and the other tools of
@@ -40,6 +44,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from app.local.cards import Card
 from app.local.errors import InvalidRequestError
 from app.local.turns.client_sessions import Done, RunningTurn, client_sessions
 from app.local.turns.text_reply import Sentence
@@ -57,6 +62,8 @@ class VoiceTurnRequest(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
     sessionId: Annotated[str, Field(max_length=64)] | None = None
     turnId: UUID | None = None
+    screen: bool = False
+    answers: UUID | None = None
 
 
 class SpokenSentence(BaseModel):
@@ -78,12 +85,13 @@ class VoiceTurnDone(BaseModel):
     policyVersion: str
     endSession: bool    # the conversation is over: the next turn needs the wake phrase
     runId: str | None = None
+    cards: list[Annotated[Card, Field(discriminator="kind")]] | None = None    # the answer for a screen
 
     @classmethod
     def fields_of(cls, done: Done) -> dict:
         return dict(turnId=done.turn_id, sessionId=done.session_id, route=done.route,
                     policyVersion=done.policy_version, endSession=done.end_session,
-                    runId=done.run_id)
+                    runId=done.run_id, cards=list(done.cards) or None)
 
 
 class VoiceTurnResponse(VoiceTurnDone):
@@ -108,7 +116,7 @@ async def _frames(turn: RunningTurn, request: Request) -> AsyncIterator[str]:
         index += 1
     if turn.done is not None:
         yield _frame("done", VoiceTurnDone(**VoiceTurnDone.fields_of(turn.done))
-                     .model_dump(exclude_none=True))
+                     .model_dump(mode="json", exclude_none=True))
 
 
 @router.post("/turns", response_model=VoiceTurnResponse, response_model_exclude_none=True,
@@ -120,7 +128,7 @@ async def voice_turn(request: Request, body: VoiceTurnRequest):
         raise InvalidRequestError("the words heard are empty")
 
     turn = await client_sessions(request.app).start(
-        heard, session_id=body.sessionId, turn_id=str(body.turnId) if body.turnId else None,
+        heard, screen=body.screen, answers=str(body.answers) if body.answers else None, session_id=body.sessionId, turn_id=str(body.turnId) if body.turnId else None,
         tenant=getattr(request.state, "tenant", None),
         identity=getattr(request.state, "identity", None))
 

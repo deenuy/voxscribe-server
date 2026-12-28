@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from app.local import tenancy
+from app.local import cards, tenancy
 from app.local.observability import trace as traces
 from app.local.tools import audit
 from app.local.tools.network import network_decision, product_mode
@@ -217,7 +217,10 @@ async def propose(app, name: str, raw_args: Any, ctx: CallContext, *,
     if read_back is None and not asks:
         return await done(audit.REFUSED, spec.templates["refused"], args=args,
                           error_code=REASON_NO_READ_BACK)
-    return await done(audit.PROPOSED, read_back or spec.render("readback", args), args=args)
+    proposed = await done(audit.PROPOSED, read_back or spec.render("readback", args), args=args)
+    if ctx.run is None and proposed.status == audit.PROPOSED:
+        cards.show(cards.Preview(tool=name, title=args.get("title") or args.get("text"), when=args.get("when")))
+    return proposed
 
 
 _RECORDED = (audit.DECLINED, audit.REFUSED, audit.INVALID_ARGS, audit.CANCELLED)

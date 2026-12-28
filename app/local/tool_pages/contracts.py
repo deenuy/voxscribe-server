@@ -1,0 +1,133 @@
+"""The types of a tool's page. No tool is named here."""
+from __future__ import annotations
+
+import time
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from app.local.connectors.services import KEY_LOST, NO_SECRET, REFUSED
+from app.local.tools.network import REASON_PRIVACY
+from app.local.tools.runtime import ToolOutcome
+
+Kind = Literal["mcp", "built_in", "helper", "http_api"]
+Transport = Literal["stdio", "http", "https", "socket"]
+# It only reads; it asks before it does anything; it does it at once and says so.
+Effect = Literal["read", "ask", "does"]
+PartState = Literal[
+    "working", "not_answering", "not_available", "unknown",             # a server, or the tool itself
+    "running", "not_installed", "not_running", "untrusted", "outdated",  # a helper app
+    "granted", "not_asked", "denied", "restricted", "write_only",       # a permission of macOS
+    "allowed", "off", "yes", "saved", "needed", "refused"]              # the internet, a key
+
+
+@dataclass(frozen=True)
+class Connection:
+    type: Kind = "built_in"
+    transport: Transport | None = None      # None inside the engine
+    server: str | None = None               # what answers
+    address: str | None = None              # host and port, never a path, a name or a key
+    provider: str | None = None             # who the data comes from
+    startedBy: Literal["engine", "somebody_else", "nobody"] | None = None   # nobody: it runs on the internet
+
+
+@dataclass(frozen=True)
+class Setting:
+    label: str
+    value: str | None                       # None: not set
+    name: str | None = None                 # the engine's setting; None for one that is changed in the app
+    choices: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Example:
+    text: str
+    effect: Effect = "read"
+    uses: str | None = None                 # the record it needs, when the tool can work in part
+
+
+@dataclass(frozen=True)
+class Part:
+    """Something that has to work, by itself."""
+
+    label: str
+    state: PartState
+
+
+@dataclass(frozen=True)
+class Step:
+    """The next thing the person has to do."""
+
+    badge: str                              # in two words
+    title: str
+    text: str
+    command: str | None = None              # to copy. The engine never runs it
+    note: str | None = None
+
+
+@dataclass(frozen=True)
+class Health:
+    """What can be told without using the tool."""
+
+    parts: list[Part]
+    next: Step | None = None
+    blocked: Mapping[str, str] = field(default_factory=dict)    # a record that cannot be used, and the code why
+
+
+@dataclass(frozen=True)
+class Verified:
+    """One real, harmless use."""
+
+    label: str
+    ok: bool
+    reasonCode: str | None
+    sample: str | None                      # never something of the person's: a count, or the answer to a public question
+    durationMs: int
+
+
+Row = Mapping[str, Any]                     # an entry of tools/listing.py
+
+
+def health_of(row: Row) -> Health:
+    """For a tool with no parts of its own to look at: from its state in the list."""
+    why, works = row["reasonCode"], row["state"] == "ready"
+    if row["network"] == "none":
+        return Health([Part("Built in", "working" if works else "not_available"), Part("Works offline", "yes")])
+    offline = why == REASON_PRIVACY
+    parts = [Part("Internet", "off" if offline else "allowed")] if row["network"] == "remote" else []
+    waits = offline or why in (NO_SECRET, KEY_LOST, REFUSED)
+    parts.append(Part("Server", "working" if works else "unknown" if waits else "not_answering"))
+    if row["needsSecret"]:
+        parts.append(Part("Key", "needed" if why in (NO_SECRET, KEY_LOST) else "refused" if why == REFUSED else "saved"))
+    return Health(parts)
+
+
+async def used(label: str, call: Awaitable[ToolOutcome], sample: Callable[[ToolOutcome], str | None]) -> Verified:
+    """One call through the tool runtime, which is what bounds, permits and records it."""
+    began = time.monotonic()
+    out = await call
+    return Verified(label, out.executed, out.error_code, sample(out) if out.executed else out.line, int((time.monotonic() - began) * 1000))
+
+
+async def _plain(_app, row: Row) -> Health:
+    return health_of(row)
+
+
+async def _no_settings(_app) -> list[Setting]:
+    return []
+
+
+@dataclass(frozen=True)
+class Profile:
+    """One tool. Only the first four have to be given."""
+
+    id: str
+    can: Mapping[str, str]                  # record -> what it does, in three words
+    limits: str                             # what it never does
+    examples: tuple[Example, ...] = ()
+    connection: Callable[[Any], Connection] = lambda _app: Connection()
+    settings: Callable[[Any], Awaitable[list[Setting]]] = _no_settings
+    steps: Callable[[], Mapping[str, tuple[str, ...]]] = dict
+    health: Callable[[Any, Row], Awaitable[Health]] = _plain
+    verify: Callable[[Any], Awaitable[list[Verified]]] | None = None     # None: its state is all there is to check
+    asks: str | None = None                 # what `verify` asks, as the page says before it is pressed

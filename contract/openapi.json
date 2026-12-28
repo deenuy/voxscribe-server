@@ -72,6 +72,96 @@
         "title": "AddedList",
         "type": "object"
       },
+      "Agenda": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AgendaItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "agenda",
+            "default": "agenda",
+            "title": "Kind",
+            "type": "string"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "timeZone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timeZone",
+          "items",
+          "more"
+        ],
+        "title": "Agenda",
+        "type": "object"
+      },
+      "AgendaItem": {
+        "properties": {
+          "allDay": {
+            "title": "Allday",
+            "type": "boolean"
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "format": "date",
+                "type": "string"
+              }
+            ],
+            "title": "End"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "format": "date",
+                "type": "string"
+              }
+            ],
+            "title": "Start"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "start",
+          "end",
+          "allDay",
+          "calendar"
+        ],
+        "title": "AgendaItem",
+        "type": "object"
+      },
       "Agent": {
         "properties": {
           "counts": {
@@ -1317,6 +1407,133 @@
           }
         },
         "title": "ChatScope",
+        "type": "object"
+      },
+      "CheckedPart": {
+        "description": "One real, harmless use. `sample` is a count, or the answer to a public question.",
+        "properties": {
+          "durationMs": {
+            "title": "Durationms",
+            "type": "integer"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "sample": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample"
+          }
+        },
+        "required": [
+          "label",
+          "ok",
+          "reasonCode",
+          "sample",
+          "durationMs"
+        ],
+        "title": "CheckedPart",
+        "type": "object"
+      },
+      "Checklist": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ChecklistItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "checklist",
+            "default": "checklist",
+            "title": "Kind",
+            "type": "string"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "timeZone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timeZone",
+          "items",
+          "more"
+        ],
+        "title": "Checklist",
+        "type": "object"
+      },
+      "ChecklistItem": {
+        "properties": {
+          "due": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due"
+          },
+          "list": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "List"
+          },
+          "overdue": {
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "due",
+          "overdue",
+          "list"
+        ],
+        "title": "ChecklistItem",
         "type": "object"
       },
       "ChiefSettings": {
@@ -4724,6 +4941,62 @@
         "title": "PowerEvent",
         "type": "object"
       },
+      "Preview": {
+        "description": "Something that will be done after a yes, and has not been. The next turn answers it with `answers`, the id of the\nturn it came with, until `expiresAt`.",
+        "properties": {
+          "expiresAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expiresat"
+          },
+          "kind": {
+            "const": "preview",
+            "default": "preview",
+            "title": "Kind",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          },
+          "when": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "When"
+          }
+        },
+        "required": [
+          "tool",
+          "title",
+          "when"
+        ],
+        "title": "Preview",
+        "type": "object"
+      },
       "ProviderFigures": {
         "properties": {
           "calls": {
@@ -5465,6 +5738,48 @@
         "title": "TicketResponse",
         "type": "object"
       },
+      "ToolAbility": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "available",
+          "reasonCode"
+        ],
+        "title": "ToolAbility",
+        "type": "object"
+      },
       "ToolAction": {
         "properties": {
           "confirm": {
@@ -5514,6 +5829,13 @@
             "title": "Ok",
             "type": "boolean"
           },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/CheckedPart"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
           "reasonCode": {
             "anyOf": [
               {
@@ -5539,6 +5861,7 @@
         },
         "required": [
           "ok",
+          "parts",
           "reasonCode",
           "sample",
           "durationMs"
@@ -5684,6 +6007,9 @@
             "title": "Group",
             "type": "string"
           },
+          "guide": {
+            "$ref": "#/components/schemas/ToolGuide"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -5781,6 +6107,7 @@
           "needsSecret",
           "connectorId",
           "actions",
+          "guide",
           "connection",
           "settings",
           "steps",
@@ -5788,6 +6115,88 @@
           "checkAsks"
         ],
         "title": "ToolDetail",
+        "type": "object"
+      },
+      "ToolExample": {
+        "description": "Words the assistant answers with this tool, for POST /v1/voice/turns.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "effect": {
+            "enum": [
+              "read",
+              "ask",
+              "does"
+            ],
+            "title": "Effect",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "effect",
+          "available"
+        ],
+        "title": "ToolExample",
+        "type": "object"
+      },
+      "ToolGuide": {
+        "properties": {
+          "can": {
+            "items": {
+              "$ref": "#/components/schemas/ToolAbility"
+            },
+            "title": "Can",
+            "type": "array"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/ToolExample"
+            },
+            "title": "Examples",
+            "type": "array"
+          },
+          "limits": {
+            "title": "Limits",
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/ToolPart"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "runsOn": {
+            "title": "Runson",
+            "type": "string"
+          },
+          "setup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ToolSetup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "runsOn",
+          "parts",
+          "setup",
+          "can",
+          "examples",
+          "limits"
+        ],
+        "title": "ToolGuide",
         "type": "object"
       },
       "ToolItem": {
@@ -5924,6 +6333,47 @@
         "title": "ToolList",
         "type": "object"
       },
+      "ToolPart": {
+        "description": "Something that has to work, by itself. `state` is a code.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "working",
+              "not_answering",
+              "not_available",
+              "unknown",
+              "running",
+              "not_installed",
+              "not_running",
+              "untrusted",
+              "outdated",
+              "granted",
+              "not_asked",
+              "denied",
+              "restricted",
+              "write_only",
+              "allowed",
+              "off",
+              "yes",
+              "saved",
+              "needed",
+              "refused"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "state"
+        ],
+        "title": "ToolPart",
+        "type": "object"
+      },
       "ToolSetting": {
         "properties": {
           "choices": {
@@ -5967,6 +6417,54 @@
           "choices"
         ],
         "title": "ToolSetting",
+        "type": "object"
+      },
+      "ToolSetup": {
+        "description": "The next thing the person has to do.",
+        "properties": {
+          "badge": {
+            "title": "Badge",
+            "type": "string"
+          },
+          "command": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "badge",
+          "title",
+          "text",
+          "command",
+          "note"
+        ],
+        "title": "ToolSetup",
         "type": "object"
       },
       "ToolStep": {
@@ -6573,6 +7071,23 @@
       },
       "VoiceTurnRequest": {
         "properties": {
+          "answers": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answers"
+          },
+          "screen": {
+            "default": false,
+            "title": "Screen",
+            "type": "boolean"
+          },
           "sessionId": {
             "anyOf": [
               {
@@ -6612,6 +7127,38 @@
       },
       "VoiceTurnResponse": {
         "properties": {
+          "cards": {
+            "anyOf": [
+              {
+                "items": {
+                  "discriminator": {
+                    "mapping": {
+                      "agenda": "#/components/schemas/Agenda",
+                      "checklist": "#/components/schemas/Checklist",
+                      "preview": "#/components/schemas/Preview"
+                    },
+                    "propertyName": "kind"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Agenda"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Checklist"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Preview"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cards"
+          },
           "endSession": {
             "title": "Endsession",
             "type": "boolean"

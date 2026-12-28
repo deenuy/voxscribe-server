@@ -40,6 +40,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 
+from app.local import cards
 from app.local.tools import apple, audit, builtin
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.runtime import CallContext, ToolOutcome
@@ -358,18 +359,23 @@ def say_reminders(items: Sequence[apple.Reminder], *, more: bool, now: datetime,
         return (NO_REMINDERS_LINE,)
     count = _count(len(items), "reminder")
     lines = [apple.REMINDERS_INTRO.format(count=AT_LEAST.format(count=count) if more else count)]
-    today = now.astimezone(tz).date()
     for item in items[:MAX_SPOKEN]:
         title, due = item.title or NO_TITLE, item.due
         if due is None:
             lines.append(f"{_capital(title)}.")
-        elif due < now if isinstance(due, datetime) else due < today:
+        elif _overdue(item, now, tz):
             lines.append(f"Overdue, {title}.")
         elif isinstance(due, datetime):
             lines.append(f"{_capital(st.say_moment(due, now=now, tz=tz))}, {title}.")
         else:
             lines.append(f"{_capital(_say_day(due, now, tz))}, {title}.")
     return tuple(lines + _and_more(len(items)))
+
+
+def _overdue(item: apple.Reminder, now: datetime, tz: tzinfo) -> bool:
+    if item.due is None:
+        return False
+    return item.due < now if isinstance(item.due, datetime) else item.due < now.astimezone(tz).date()
 
 
 def _and_more(total: int) -> list[str]:
@@ -450,9 +456,13 @@ class AppleDialog(ReminderDialog):
     # ── reading ──
 
     def _sayable(self, items: Sequence) -> list:
-        """The items, with a neutral name for any whose title the gate would refuse."""
-        return [i if n >= MAX_SPOKEN or self.speakable(f"At noon, {i.title}.") else replace(i, title=UNSAYABLE)
+        """The items that can be said or shown, with a neutral name for any whose title the gate would refuse."""
+        return [i if n >= cards.MOST or self.speakable(f"At noon, {i.title}.") else replace(i, title=UNSAYABLE)
                 for n, i in enumerate(items)]
+
+    def _name(self, name: str) -> str | None:
+        """A calendar's or a list's name for a card. It comes from outside too."""
+        return name if name and self.speakable(f"At noon, {name}.") else None
 
     async def _call(self, tool: str, args: dict, ctx: CallContext, key: str | None = None) -> ToolOutcome:
         return await tool_runtime.call(self.app, tool, args, ctx, apple.executor(self.app, tool, key=key))
@@ -467,8 +477,15 @@ class AppleDialog(ReminderDialog):
             return [self._line(outcome)]
         now, tz, more = self.now(), rs.zone(self.zone_name()), outcome.result["more"]
         items = self._sayable(outcome.items)
+        shown, over = items[:cards.MOST], more or len(items) > cards.MOST
         if outcome.tool == READ_REMINDERS:
+            cards.show(cards.Checklist(timeZone=self.zone_name(), more=over, items=[
+                cards.ChecklistItem(title=i.title or NO_TITLE, due=i.due, overdue=_overdue(i, now, tz), list=self._name(i.list))
+                for i in shown]))
             return list(say_reminders(items, more=more, now=now, tz=tz))
+        cards.show(cards.Agenda(timeZone=self.zone_name(), more=over, items=[
+            cards.AgendaItem(title=i.title or NO_TITLE, start=i.start, end=i.end, allDay=i.all_day, calendar=self._name(i.calendar))
+            for i in shown]))
         return list(say_events(items, question_range(text, now=now, tz=tz), more=more, now=now, tz=tz))
 
     async def _my_reminders_list(self, text: str, ctx: CallContext) -> DialogReply | None:

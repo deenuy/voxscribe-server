@@ -1,0 +1,67 @@
+"""The tools that ask somebody on the internet."""
+from __future__ import annotations
+
+from urllib.parse import urlsplit
+
+from app.local.chief_of_staff.store import ChiefStore
+from app.local.connectors import executor
+from app.local.people import People
+from app.local.tool_graphs import weather as weather_graph
+from app.local.tool_graphs import web_search as search_graph
+from app.local.tool_pages.contracts import Connection, Example, Profile, Setting, Verified, used
+from app.local.tools import builtin, firecrawl, runtime, web_search
+from app.local.tools.runtime import CallContext, ToolOutcome
+
+_NOBODY = CallContext(session_id=None, turn_id=None)
+_TOWER = "Height of the CN Tower"
+
+
+def host(address: str) -> str:
+    return urlsplit(address).netloc.rpartition("@")[2]
+
+
+async def _weather_settings(app) -> list[Setting]:
+    env = getattr(app.state.settings, "connector_env", None) or {}
+    return [Setting("Provider", env.get("VOXSCRIBE_WEATHER_PROVIDER") or None, "VOXSCRIBE_WEATHER_PROVIDER", ("open-meteo",)),
+            Setting("Your town, when you name none", (await ChiefStore.for_app(app).settings()).place
+                    or getattr(await People.for_app(app).read(), "lives_in", None))]
+
+
+async def _ask_the_weather(app) -> list[Verified]:
+    call = executor.run(app, builtin.WEATHER, {"place": "Toronto", "period": "today"}, _NOBODY)
+    return [await used("Weather", call, lambda out: out.line)]
+
+
+def _search_connection(_app) -> Connection:
+    if web_search.provider() == "firecrawl":
+        return Connection("mcp", "https", "firecrawl-mcp-server", host(firecrawl.ADDRESS), "Firecrawl", "nobody")
+    return Connection("http_api", "http", "SearXNG", host(web_search.address()), "The search engines SearXNG is set up with", "somebody_else")
+
+
+async def _search_settings(app) -> list[Setting]:
+    found = [Setting("Provider", web_search.provider(), "VOXSCRIBE_SEARCH_PROVIDER", ("firecrawl", "searxng")),
+             Setting("How long an answer is waited for", f"{app.state.settings.voice_lookup_wait_s:g} seconds", "VOXSCRIBE_LOOKUP_WAIT_S")]
+    if web_search.provider() == "searxng":
+        found.append(Setting("Address", host(web_search.address()), "VOX_SEARXNG_URL"))
+    return found
+
+
+def _first(out: ToolOutcome) -> str:
+    return out.result["text"].splitlines()[0].partition(". ")[2][:160] if out.result["result_count"] else "Nothing was found."
+
+
+async def _search(app) -> list[Verified]:
+    call = runtime.call(app, builtin.WEB_SEARCH, {"query": _TOWER}, _NOBODY, web_search.execute)
+    return [await used("Web search", call, _first)]
+
+
+PROFILES = (
+    Profile("weather", {builtin.WEATHER: "Say the weather for a place"}, "Only the name of the place is sent.",
+            (Example("What's the weather in Toronto?"), Example("Will it rain in Halifax tomorrow?")),
+            connection=lambda _app: Connection("mcp", "stdio", "voxscribe-weather", None, "Open-Meteo", "engine"),
+            settings=_weather_settings, steps=lambda: weather_graph.GRAPH.edges, verify=_ask_the_weather, asks="The weather in Toronto today"),
+    Profile("web_search", {builtin.WEB_SEARCH: "Look something up"},
+            "Vox sends only the words to look up, and never signs in to a page for you.",
+            (Example("Search the web for the latest version of Python"), Example("Look up the height of the CN Tower")),
+            connection=_search_connection, settings=_search_settings, steps=lambda: search_graph.GRAPH.edges, verify=_search, asks=_TOWER),
+)

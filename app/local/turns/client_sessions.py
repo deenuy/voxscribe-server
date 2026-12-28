@@ -42,6 +42,7 @@ from datetime import UTC, datetime, timedelta
 from voxscribe.session.ports import ReplyOutcome, ReplyStream, TranscriptSegment, TurnRecord
 
 from app.local import gate as floor
+from app.local.cards import Card, Preview, collecting
 from app.local.gate_records import ENDED_CATEGORY
 from app.local.observability import trace as traces
 from app.local.tools import audit
@@ -86,6 +87,7 @@ CLIENT_DELAY_S = 2.0
 # The client ends its own wait at the profile's idle limit, measured in listening. The engine keeps
 # the session this much longer, for a turn that was already being spoken then.
 IDLE_GRACE_S = 30.0
+SCREEN_ANSWER_S = 120.0          # how long a preview on a screen waits for its yes. By voice it is the read-back window
 MAX_OPEN_SESSIONS = 8            # per tenant; past it the one unused longest is closed
 
 READBACK_LOST_LINE = ("I'd stopped waiting for that answer, so nothing was changed."
@@ -114,14 +116,18 @@ class Done:
     policy_version: str
     end_session: bool
     run_id: str | None = None
+    cards: tuple[Card, ...] = ()     # what the answer looks like on a screen (cards.py)
 
 
 class RunningTurn:
     """One turn, running in a task of its own so that it can be stopped whoever is reading it."""
 
-    def __init__(self, session_id: str, turn_id: str) -> None:
+    def __init__(self, session_id: str, turn_id: str, *, screen: bool = False, answers: str | None = None) -> None:
         self.session_id = session_id
         self.turn_id = turn_id
+        self.screen = screen             # the answer is read on a screen: it comes with cards
+        self.answers = answers           # the turn whose preview these words answer
+        self.cards: tuple[Card, ...] = ()
         self.task: asyncio.Task | None = None
         self.route = ""
         self.end_session = False
@@ -182,6 +188,7 @@ class ClientSession:
     owes_lines: bool = True              # what came due before it is still to be said
     ended: bool = False
     turn: RunningTurn | None = None      # the last one, running or not
+    preview: tuple[str, float] | None = None     # the turn whose preview waits on the screen, and until when
     idle: asyncio.TimerHandle | None = None
     admission: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -257,12 +264,16 @@ class ClientSessions:
     # ------------------------------------------------------------------ turns
 
     async def start(self, text: str, *, session_id: str | None = None, turn_id: str | None = None,
-                    tenant: str | None = None, identity=None) -> RunningTurn:
+                    tenant: str | None = None, identity=None, screen: bool = False, answers: str | None = None) -> RunningTurn:
         """Start the turn whose words are `text`. A session id that is unknown, has ended or is
         another tenant's starts a new session, and the caller cannot tell which it was.
 
         `turn_id` lets a client send a turn again when it did not get the answer: a turn that ran
-        to its end is not run twice, its sentences are returned as they were decided."""
+        to its end is not run twice, its sentences are returned as they were decided.
+
+        `screen`: the answer is read and not heard, so it has cards, and a preview waits longer for its yes.
+        `answers` is the turn whose preview the person answered on the screen. A yes to any other, or one that
+        comes too late, does nothing and says so."""
         again = self._sent_before(tenant, turn_id)
         if again is not None:
             await asyncio.wait({again.task})
@@ -284,7 +295,7 @@ class ClientSessions:
                         continue
                 if session.idle is not None:
                     session.idle.cancel()
-                turn = session.turn = RunningTurn(session.id, turn_id or str(uuid.uuid4()))
+                turn = session.turn = RunningTurn(session.id, turn_id or str(uuid.uuid4()), screen=screen, answers=answers)
                 previous = session_id if session.id != session_id else None
                 turn.task = asyncio.create_task(self._run(session, turn, text, previous),
                                                 name="client-turn")
@@ -299,8 +310,9 @@ class ClientSessions:
     async def _run(self, s: ClientSession, turn: RunningTurn, text: str,
                    previous: str | None) -> None:
         try:
-            with self._scope.bound(s.context.binding), session_in_scope(s.context):
+            with self._scope.bound(s.context.binding), session_in_scope(s.context), collecting() as cards:
                 await self._turn(s, turn, text, previous)
+            turn.cards = self._to_show(s, turn, cards)
             turn.complete = True
         except asyncio.CancelledError:
             log.info("turn: stopped session_id=%s turn=%d", s.id, s.turn_n)
@@ -319,7 +331,7 @@ class ClientSessions:
             else:
                 self._wait_for_next(s)
             turn.finish(Done(turn.turn_id, s.id, turn.route, self._gate.policy_version,
-                             turn.end_session, handed.run_id if handed is not None else None))
+                             turn.end_session, handed.run_id if handed is not None else None, turn.cards))
             if (s.turn_n == 1 and self._warmer is not None
                     and not self._warmer.is_warm_as(s.context)):
                 self._job(self._warm_for(s), "client-session-warm")
@@ -334,6 +346,10 @@ class ClientSessions:
         ctx.reply_ended_mono = s.quiet_at
         ctx.speech_onset_mono = (started - speaking_s(text) - CLIENT_DELAY_S
                                  - self.config.end_of_turn_pause_s)
+        waiting, s.preview = s.preview, None
+        seen = turn.answers is not None and waiting is not None and waiting[0] == turn.answers and started <= waiting[1]
+        if seen:                         # they read it on the screen: how long that took is not silence
+            ctx.reply_ended_mono = ctx.speech_onset_mono
         interrupted, ctx.barge_in = ctx.barge_in, False
         if interrupted and is_stop_speaking(text):
             turn.settling, turn.route = True, ROUTE_STOP
@@ -378,7 +394,8 @@ class ClientSessions:
                  else s.control.apply_longer)()
                 if (ack := await reply.scripted(ACK_CUE)) is not None:
                     turn.emit(ack)
-            elif previous is not None and await self._answers_lost_readback(previous, text):
+            elif (turn.answers is not None and not seen
+                  or previous is not None and await self._answers_lost_readback(previous, text)):
                 turn.route, source = ROUTE_LOST, self._scripted(READBACK_LOST_LINE)
                 in_history = True
             else:
@@ -413,6 +430,16 @@ class ClientSessions:
                  turn.route, len(turn.sentences),
                  sum(1 for x in turn.sentences if x.decision == "replace"), turn.end_session,
                  s.id, s.turn_n, int(self._now() * 1000) - started_ms)
+
+    def _to_show(self, s: ClientSession, turn: RunningTurn, cards: list[Card]) -> tuple[Card, ...]:
+        """The turn's cards, for a screen. None when the gate put a line of its own in the place of any sentence."""
+        if not turn.screen or any(x.decision != "pass" for x in turn.sentences):
+            return ()
+        if not any(isinstance(c, Preview) for c in cards) or turn.end_session:
+            return tuple(cards)
+        s.preview = (turn.turn_id, self._now() + SCREEN_ANSWER_S)
+        until = datetime.now(UTC) + timedelta(seconds=SCREEN_ANSWER_S)
+        return tuple(c.model_copy(update={"expiresAt": until}) if isinstance(c, Preview) else c for c in cards)
 
     async def _ask(self, s: ClientSession, record: TurnRecord, text: str,
                    interrupted: bool) -> ReplyStream:
@@ -523,6 +550,8 @@ class ClientSessions:
         """End the session when no turn comes. The client's own wait is the profile's idle limit
         from the end of the reply; past it, it needs the wake phrase again."""
         limit = s.quiet_at - s.used_at + self.config.conv_idle_s + IDLE_GRACE_S
+        if s.preview is not None:
+            limit = max(limit, SCREEN_ANSWER_S + CLIENT_DELAY_S)
         s.idle = asyncio.get_running_loop().call_later(
             limit, self._end, s, "idle", context=contextvars.Context())
 
