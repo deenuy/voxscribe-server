@@ -61,7 +61,7 @@ def test_only_one_module_imports_the_library():
                      else [node.module or ""] if isinstance(node, ast.ImportFrom) else [])
             if any(n.split(".")[0] in LIBRARY for n in names):
                 holders.add(str(path.relative_to(APP)))
-    assert holders == {"local/agents/graph.py"}
+    assert holders == {"local/graph_library.py"}
 
 
 _NO_NETWORK = """

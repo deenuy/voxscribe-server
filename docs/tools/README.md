@@ -71,6 +71,33 @@ asyncio.run(main())
 EOF
 ```
 
+## The graph of a tool
+
+A tool whose question can miss a detail, or that may need a second try, has a graph (LangGraph). They all have one shape,
+in `app/local/tool_graphs/shape.py`:
+
+```
+understand ──> do ──> check ──> say
+    │           ^       │
+    │           └───────┤  once more, another way
+    └──> ask <──────────┘  one missing detail, asked once
+```
+
+- Each step is a function of the tool. By default none asks a model; a tool that does says so on its page.
+- `do` calls the tool runtime, so a graph can never do what the tool's record does not allow.
+- The number of steps and the time are bounded. Whatever fails, the person hears a sentence.
+- A question that waits for its answer is dropped by any other words and never holds the conversation up.
+- LangGraph is imported in one module, `app/local/graph_library.py`, with its hosted tracing forced off.
+
+To add one: write `tool_graphs/<tool>.py` with a `GRAPH`, add it to `GRAPHS` in `tool_graphs/desk.py`, and draw its steps on
+the tool's page. A tool may add steps of its own with `more`.
+
+| Tool | Graph |
+|---|---|
+| Weather | [weather.md](weather.md) |
+
+The other tools still answer in one call (`app/local/turns/local_tools.py`).
+
 ## A built-in tool and an MCP server
 
 | | Built-in tool | MCP server |
