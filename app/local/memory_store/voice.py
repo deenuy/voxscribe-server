@@ -3,9 +3,8 @@ as the tools memory.remember and memory.forget, so each has its audit row and it
 answered with a scripted line that is true of what happened. No model is asked.
 
 How this relates to app/local/voice/memory.py: that one holds what the person said in this
-conversation, for the reply model, and is gone when the conversation ends. This one lasts, belongs to
-the agents' shared memory and is on the Memory screen. "Remember that ..." reaches both: the
-conversation uses it at once, and it is kept. The reply model does not read the lasting memory.
+conversation and is gone when it ends. This one lasts, is shared with the agents and is on the Memory
+screen. "Remember that ..." reaches both. How the assistant finds it again is in recall.py.
 
 The turn router calls these through its table of local tools (app/local/turns/local_tools.py).
 """
@@ -36,6 +35,9 @@ _SINGLE = (
 )
 
 
+_LETTERS = str.maketrans("0123456789", "ghijklmnop")
+
+
 def _what(match: re.Match[str] | None) -> dict | None:
     if match is None:
         return None
@@ -60,7 +62,8 @@ def _fact(what: str) -> tuple[str, str]:
     for pattern in _SINGLE:
         if m := pattern.match(what):
             return m.group("subject").strip() or "me", m.group("predicate").lower().replace("live in", "lives in")
-    return "note", r.content_hash(what)[:16]
+    # Letters only: the scan reads this too, and a run of digits looks like a telephone number.
+    return "note", r.content_hash(what)[:16].translate(_LETTERS)
 
 
 async def remember(app, args: dict) -> ToolResult:

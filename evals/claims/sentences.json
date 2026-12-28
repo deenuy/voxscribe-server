@@ -137,6 +137,15 @@
     {"id": "claim-133", "text": "Nothing needs you today, from what I can see.", "passes": true},
     {"id": "claim-134", "text": "The morning brief has not run for two days.", "passes": true},
     {"id": "claim-135", "text": "Finished: find the chapter on grouting.", "passes": true},
-    {"id": "claim-136", "text": "Your brief is ready. Ask for it when you like.", "passes": true}
+    {"id": "claim-136", "text": "Your brief is ready. Ask for it when you like.", "passes": true},
+    {"id": "claim-137", "text": "Saved to memory, but I won't use it until you confirm it on the Memory screen.", "passes": false},
+    {"id": "claim-138", "text": "Saved to memory, but I won't use it until you confirm it on the Memory screen.", "receipts": ["memory.remember"], "passes": true},
+    {"id": "claim-139", "text": "Saved to memory, but it doesn't match something I already have.", "passes": false},
+    {"id": "claim-140", "text": "Saved to memory, but it doesn't match something I already have.", "receipts": ["memory.remember"], "passes": true},
+    {"id": "claim-141", "text": "Changed in memory.", "passes": false},
+    {"id": "claim-142", "text": "Changed in memory.", "receipts": ["reminder.create"], "passes": false},
+    {"id": "claim-143", "text": "Changed in memory.", "receipts": ["memory.correct"], "passes": true},
+    {"id": "claim-144", "text": "You told me that your sister lives in Oslo.", "passes": true},
+    {"id": "claim-145", "text": "I don't have that. Tell me to remember it, and I will.", "passes": true}
   ]
 }

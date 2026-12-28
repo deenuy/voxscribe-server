@@ -31,11 +31,12 @@ from pathlib import Path
 log = logging.getLogger("app.local.gate")
 
 # Stamped on every record a floor rule decides. Bump it when a rule below changes.
-FLOOR_VERSION = "host-floor-v8"      # v2: G7 needs a receipt in this turn (PL43); v3: the
+FLOOR_VERSION = "host-floor-v9"      # v2: G7 needs a receipt in this turn (PL43); v3: the
                                      # timer and cancel claim forms, a truthful replacement (PL45);
                                      # v4: the Apple Reminders claim forms (PL88); v5: the
                                      # memory claim forms (PL86); v7: claims in a model's own words
-                                     # (PL87); v8: the commitment claim forms (PL91)
+                                     # (PL87); v8: the commitment claim forms (PL91);
+                                     # v9: "changed in memory" (PL86)
 
 # ── Fixed reply phrases (immutable per VOICE-AUTOPILOT.md) ──────────────────
 
@@ -183,9 +184,10 @@ ACTION_CLAIM_KEYWORDS: tuple[str, ...] = (
     "timer is cancelled",
     "reminder cancelled",
     "reminder is cancelled",
-    # The lines of memory.remember and memory.forget.
+    # The lines of memory.remember, memory.forget and memory.correct.
     "saved to memory",
     "removed from memory",
+    "changed in memory",
 )
 
 # Tool types that can back an action claim, each with the words that name it in a sentence.
@@ -196,7 +198,7 @@ ACTION_TOOL_TYPES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("timer",    ("timer",)),
     ("calendar", ("calendar", "event", "appointment", "meeting")),
     ("mail",     ("mail", "message", "newsletter", "inbox")),
-    ("memory",   ("to memory", "from memory")),
+    ("memory",   ("to memory", "from memory", "in memory")),
     ("commitment", ("noted as yours", "noted that you're waiting", "marked")),
 )
 

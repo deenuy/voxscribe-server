@@ -67,7 +67,7 @@ def test_the_conversations_are_enough_and_well_formed():
     assert len({c["id"] for c in held}) == len(held)
     assert all(3 <= len(c["turns"]) <= 8 for c in held)
     turns = [t for c in held for t in c["turns"]]
-    assert len(turns) >= 60 and all(set(t) <= {"say", "route", "says", "never"} for t in turns)
+    assert len(turns) >= 60 and all(set(t) <= {"say", "route", "says", "never", "new"} for t in turns)
     # the fault that no unit test saw: a plain question, later than the second turn, in many conversations
     assert sum(t["say"] == FRANCE["say"] for c in held for t in c["turns"][2:]) >= 10
 
@@ -122,6 +122,20 @@ async def test_a_timer_that_was_left_running_is_cancelled(throwaway_schema, mode
         await command.run(http, "http://127.0.0.1:1", options())
         items = (await http.get("/v1/reminders")).json()["items"]
         assert sorted(i["state"] for i in items) == ["cancelled", "scheduled"]      # the person's own stays
+
+
+async def test_only_what_the_suite_told_it_is_forgotten_after_a_run(throwaway_schema, model, monkeypatch):  # noqa: F811
+    hold = suite.hold
+
+    async with engine(throwaway_schema) as (_app, http):
+        async def and_meanwhile(*args):
+            await http.post("/v1/voice/turns", json={"text": "Remember that my bike is green"})     # the person, in the same minute
+            return await hold(*args)
+
+        monkeypatch.setattr(suite, "hold", and_meanwhile)
+        model.reply = ["Paris."]
+        await command.run(http, "http://127.0.0.1:1", options(only=["voice-016"]))
+        assert [i["content"] for i in (await http.get("/v1/memory")).json()["items"]] == ["My bike is green"]
 
 
 @pytest.mark.parametrize(("installed", "words"), [

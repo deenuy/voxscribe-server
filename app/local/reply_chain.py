@@ -337,6 +337,7 @@ def talker_sentences(
     persona=None,
     expressiveness: str = "plain",
     helper: bool = True,
+    remembered: str | None = None,
 ) -> ReplySource:
     """The talker's reply to one turn, as sentences. No tools, nothing is spoken here.
 
@@ -347,6 +348,9 @@ def talker_sentences(
     persona  the session's assistant settings (name, persona label, system prompt).
     expressiveness  plain (the engine's prompt) or natural (the spoken register, PL66).
     helper  False on a second try: the model is not told that it can hand the question on.
+    remembered  what lasting memory holds for this turn (memory_store/recall.py). It changes with
+                each turn, so in natural it goes just before the person's words and the model
+                server's reading of everything in front of it is kept (PL75).
     """
     settings = getattr(app.state, "settings", None)
     model, _mode = reply_settings(settings)
@@ -364,10 +368,12 @@ def talker_sentences(
             else f"{system_prefix}\n\n{prompt}"
     if system_note:
         prompt = f"{prompt} {system_note}"
+    late = recency_note(settings, expressiveness, system_note)
+    if remembered:
+        late = None if late is None else f"{late}\n{remembered}".strip()
+        prompt = prompt if late is not None else f"{prompt}\n\n{remembered}"
     return ReplySource(_sentence_stream(user_text, model, _OLLAMA_TIMEOUT_S, history=history,
-                                        system_prompt=prompt,
-                                        recency_note=recency_note(settings, expressiveness,
-                                                                  system_note)),
+                                        system_prompt=prompt, recency_note=late),
                        source="llm")
 
 

@@ -43,6 +43,8 @@ CALC = "calc.evaluate"
 WEATHER = "weather.forecast"
 MEMORY_REMEMBER = "memory.remember"
 MEMORY_FORGET = "memory.forget"
+MEMORY_RECALL = "memory.recall"
+MEMORY_CORRECT = "memory.correct"
 COMMITMENT_NOTE = "commitment.note"
 COMMITMENT_LIST = "commitment.list"
 COMMITMENT_CLOSE = "commitment.close"
@@ -497,6 +499,52 @@ FIRST_PARTY: tuple[dict, ...] = (
             "invalid": "I couldn't tell what to forget.",
         },
         "audit": {"store": [], "hash": ["what"]},
+        "untrusted_result": False,
+        "private_result": False,
+        "sends_composed_text": False,
+    },
+    {
+        "name": MEMORY_RECALL,
+        "summary": "Look up what the person asked to have remembered.",
+        "args": _args({"about": {"type": "string", "maxLength": 200, "description": "what it is about"}}, "about"),
+        "result": _args({"count": _COUNT}, "count"),
+        "side_effect": "read",
+        "confirm": "none",
+        "modes": ["personal"],
+        "network": "none",
+        "lane": "fast",
+        "timeout_ms": 1_000,
+        "templates": {
+            "success": "Here's what you told me.",
+            "failure": "I can't look at my memory right now.",
+            "timeout": "I can't look at my memory right now.",
+            "refused": "I don't keep things in memory here.",
+            "invalid": "I couldn't tell what to look for.",
+        },
+        "audit": {"store": [], "hash": ["about"]},
+        "untrusted_result": False,
+        "private_result": True,
+        "sends_composed_text": False,
+    },
+    {
+        "name": MEMORY_CORRECT,
+        "summary": "Change one remembered thing that was just read out, as the person said.",
+        "args": _args({"item_id": _ROW_ID, "what": _REMEMBERED}, "item_id", "what"),
+        "result": _args({}),
+        "side_effect": "write",
+        "confirm": "announce",
+        "modes": ["personal"],
+        "network": "none",
+        "lane": "fast",
+        "timeout_ms": 2_000,
+        "templates": {
+            "success": "Changed in memory.",
+            "failure": "I couldn't change that. You can do it on the Memory screen.",
+            "timeout": "I'm not sure that was changed.",
+            "refused": "I can't change memory here.",
+            "invalid": "I couldn't change that as asked.",
+        },
+        "audit": {"store": ["item_id"], "hash": ["what"]},
         "untrusted_result": False,
         "private_result": False,
         "sends_composed_text": False,
