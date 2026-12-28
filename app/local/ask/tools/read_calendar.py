@@ -1,0 +1,57 @@
+"""The person's calendar on the engine's own Mac. The model gives words such as "next week"; code makes the days."""
+from datetime import UTC, date, datetime, timedelta
+
+from app.local.ask.lists import listed, when
+from app.local.ask.tools.base import Call, Found, Look, Tool, Unavailable, through_the_runtime
+from app.local.tools import apple, builtin
+from app.local.voice.apple_dialog import question_range
+from app.local.voice.spoken_time import DayRange
+
+AHEAD_DAYS = 30
+_UNIT = ("event", "events")
+
+
+def _days(look: Look, *said: str) -> DayRange:
+    """The days that the words name, those of the call before those of the question. The next month when nothing names any."""
+    for words in filter(None, said):
+        found = question_range(words, now=look.now, tz=look.now.tzinfo)
+        if found is None:                                   # it names a stretch that no rule here reads
+            continue
+        if found.words != "today" or "today" in words.lower():
+            return found
+    if all(question_range(w, now=look.now, tz=look.now.tzinfo) is None for w in filter(None, said)):
+        raise Unavailable("time_not_read")
+    return DayRange(look.now, look.now + timedelta(days=AHEAD_DAYS), f"in the next {AHEAD_DAYS} days", (0, 0))
+
+
+async def _read(look: Look, start: datetime, end: datetime, words: str) -> dict:
+    args = {"start": start.astimezone(UTC).isoformat(), "end": end.astimezone(UTC).isoformat()}
+    outcome = await through_the_runtime(look, builtin.APPLE_EVENTS, args, apple.executor(look.app, builtin.APPLE_EVENTS))
+    tz, lines, days = look.now.tzinfo, [], []
+    for e in outcome.items:
+        begins = e.start.astimezone(tz).date() if isinstance(e.start, datetime) else e.start
+        days.append(max(begins, start.astimezone(tz).date()))
+        lines.append(f"{when(e.start, tz)}{_until(e, tz)}: {e.title or 'no title'} ({e.calendar})")
+    return listed("calendar", TOOL.source, f"Calendar {words}", lines, _UNIT, days=days, more=outcome.result["more"],
+                  toolId=TOOL.source, start=start.isoformat(), end=end.isoformat(), words=words)
+
+
+def _until(e: apple.Event, tz) -> str:
+    if not e.all_day:
+        return f" to {e.end.astimezone(tz):%H:%M}" if e.end != e.start else ""
+    last: date = e.end - timedelta(days=1)
+    return ", all day" if last <= e.start else f" to {when(last, tz)}, all day"
+
+
+async def run(c: Call, look: Look) -> Found:
+    found = _days(look, c.query, look.question)
+    place = await _read(look, found.start, found.end, found.words)
+    return [place], place["text"].splitlines()[0]
+
+
+async def again(look: Look, ref: dict) -> str:
+    return (await _read(look, datetime.fromisoformat(ref["start"]), datetime.fromisoformat(ref["end"]), ref["words"]))["text"]
+
+
+TOOL = Tool("read_calendar", "read the events of the person's calendar. Put the time in query in the person's words, such as 'next week' or 'on Friday'", run,
+            "apple-calendar-and-reminders", "Looking in your calendar", (builtin.APPLE_EVENTS,), part="Apple Calendar")

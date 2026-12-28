@@ -202,6 +202,8 @@ async def lifespan(app: FastAPI):
         log.info("voice-host: stopping")
         await app.state.voice_host.stop()
         log.info("voice-host: stopped")
+    from app.local.ask.live import Answers
+    await Answers.of(app).close()
     from app.local.connectors import executor as connectors
     await connectors.close(app)
     if hasattr(app.state, "ingestion_worker"):

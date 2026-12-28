@@ -121,9 +121,10 @@ def running(app, run_id: str):
 
 
 @contextlib.asynccontextmanager
-async def job(app, name: str):
-    """Scheduled work with a trace of its own. What it raises goes on; the trace says that it failed."""
-    sink, of, status = tracer(app), str(uuid.uuid4()), "ok"
+async def job(app, name: str, *, of: str | None = None):
+    """Work with a trace of its own: scheduled, or a question to Ask, whose identifier is `of`. What it raises goes on;
+    the trace says that it failed."""
+    sink, of, status = tracer(app), of or str(uuid.uuid4()), "ok"
     trace = None if isinstance(sink, NoTracer) else Trace(sink.emit, of)
     token, began, started = _current.set(trace), now_ms(), datetime.now(UTC)
     try:

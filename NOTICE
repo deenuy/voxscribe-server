@@ -1,0 +1,11 @@
+voxscribe-server
+Copyright 2026 Deenu Gengiti and contributors
+Licensed under the Apache License, Version 2.0.
+
+This product includes software copied and adapted from Bookhound (https://github.com/deenuy/Bookhound, commit 59ac5ed)
+Copyright 2026 Deenu Gengiti and contributors
+Created and maintained by Deenu Gengiti.
+Licensed under the Apache License, Version 2.0. A copy is in app/local/ask/LICENSE.
+
+What comes from there is in app/local/ask/ and tests/ask/. The head of each file that was copied says so, and says what
+was changed.

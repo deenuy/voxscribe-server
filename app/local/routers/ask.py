@@ -1,0 +1,313 @@
+"""Ask VoxScribe (app/local/ask/, docs/ask.md).
+
+    GET    /v1/ask                          where it can look now, and why not elsewhere; first questions
+    POST   /v1/ask                          a question. The answer comes as server-sent events and goes on without a reader
+    GET    /v1/ask/runs/{id}/live           the same events again from the first one; 404 when it is not being made now
+    POST   /v1/ask/runs/{id}/stop           end it. Leaving the page does not
+    PUT    /v1/ask/runs/{id}/feedback       the person's thumb, with reasons
+    GET    /v1/ask/runs/{id}/sources/{n}    what a citation opens, read again from where it is kept
+    GET    /v1/ask/threads/{id}             a conversation; `answer` is null while one is made, or when it was cut off
+    GET    /v1/ask/recent                   the newest questions and searches; PUT pins one, DELETE removes it for good
+    POST   /v1/ask/search                   the same places without a model
+
+The events: `started` {id, threadId, ms}, `step`, `sources`, `notice`, `reset` (a draft begins), `token`, `done` (the
+whole run), `error` {code, text}. A step with the name `suggest` comes after `done`.
+"""
+from __future__ import annotations
+
+import logging
+import uuid
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field, field_validator
+
+from app.local.agents.models import ModelFailed
+from app.local.ask import graph, opened, search
+from app.local.ask import start as first_page
+from app.local.ask.live import Answers, Live
+from app.local.ask.store import AskStore
+from app.local.errors import EngineError, InvalidRequestError, NotFoundError
+from app.local.routers._control import may_change
+from app.local.tools.network import product_mode
+
+log = logging.getLogger(__name__)
+
+MODES = ("personal", "ideascribe")
+
+
+def in_this_product(request: Request) -> None:
+    if product_mode(request.app) not in MODES:
+        raise EngineError("mode_not_allowed", "Ask is not part of this product", 403)
+
+
+router = APIRouter(prefix="/v1/ask", tags=["ask"], dependencies=[Depends(in_this_product)])
+_CHANGES = [Depends(may_change)]
+
+
+class AskSource(BaseModel):
+    id: str
+    name: str
+    own: bool                       # VoxScribe's own data; else a tool of GET /v1/tools with this id
+    state: Literal["ready", "off", "needs_setup", "degraded", "not_available", "not_in_ask"]
+    reasonCode: str | None
+    reason: str | None              # why it is not looked at, in a sentence
+    configured: bool
+
+
+class AskStart(BaseModel):
+    sources: list[AskSource]
+    questions: list[str]
+
+
+class AskRequest(BaseModel):
+    question: str = Field(max_length=2000)
+    threadId: uuid.UUID | None = None
+    sources: list[str] = Field(default=[], max_length=40)       # ids of GET /v1/ask; empty: everything that is connected
+
+    @field_validator("question")
+    @classmethod
+    def _said(cls, value: str) -> str:
+        value = value.replace("\x00", "").strip()
+        if len(value) < 2:
+            raise ValueError("a question is needed")
+        return value
+
+
+class Notice(BaseModel):
+    """What the person is told beside the answer. `tool` is the id of a page to open."""
+
+    code: str
+    text: str
+    name: str | None
+    tool: str | None
+
+
+class PlaceCited(BaseModel):
+    n: int
+    kind: str                       # book, document, recording, idea, prd, project, conversation
+    source: str
+    title: str
+    page: int | None
+    section: str
+    locator: str
+    docType: str
+    ref: dict[str, Any]
+    cited: bool = False
+
+
+class Unsupported(BaseModel):
+    text: str
+    reason: str
+
+
+class Checks(BaseModel):
+    answered: bool = False
+    claims: int = 0
+    supported: int = 0
+    unsupported: list[Unsupported] = []
+    unsure: list[Unsupported] = []  # they cite a passage that was cut, and its page could not be read
+    complete: bool = False          # false: the check did not finish
+    gapsChecked: bool = True        # false: whether something is missing was not checked to the end
+    unchecked: int = 0              # short sentences with no citation and no number
+
+
+class AskRun(BaseModel):
+    id: str
+    threadId: str
+    question: str
+    answer: str | None              # null: it is being made, or it was stopped or cut off
+    askedOf: list[str]
+    sources: list[PlaceCited]
+    steps: list[dict[str, Any]]
+    checks: Checks
+    gaps: list[str]                 # parts of the question that nothing was found for
+    notices: list[Notice]
+    ms: int | None
+    good: bool | None
+    createdAt: str
+
+
+class AskThread(BaseModel):
+    runs: list[AskRun]
+
+
+class RecentItem(BaseModel):
+    kind: Literal["ask", "search"]
+    id: str
+    text: str
+    pinned: bool
+    at: str
+
+
+class RecentList(BaseModel):
+    items: list[RecentItem]
+
+
+class Pin(BaseModel):
+    pinned: bool
+
+
+class Stopped(BaseModel):
+    ok: bool
+
+
+class Verdict(BaseModel):
+    good: bool | None               # null takes it back
+    reasons: list[Literal["out_of_date", "inaccurate", "wrong_sources", "too_long", "too_short"]] = Field(default=[], max_length=5)
+    comment: str = Field(default="", max_length=1000)
+
+
+class Mark(BaseModel):
+    start: int
+    end: int
+
+
+class Opened(PlaceCited):
+    text: str                       # text from outside: show it as plain text
+    mark: Mark | None               # where the passage stands in it
+    cut: bool
+    problem: str | None             # why it could not be read
+
+
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=300)
+    sources: list[str] = Field(default=[], max_length=40)
+
+
+class SearchHit(BaseModel):
+    page: int | None
+    section: str
+    locator: str
+    text: str
+    ref: dict[str, Any]
+
+
+class SearchGroup(BaseModel):
+    source: str
+    kind: str
+    title: str
+    about: str
+    ref: dict[str, Any]
+    hits: list[SearchHit]
+
+
+class SearchResult(BaseModel):
+    id: str
+    groups: list[SearchGroup]
+    notices: list[Notice]
+
+
+def _store(request: Request) -> AskStore:
+    return AskStore(request.app.state.store.pool)
+
+
+def _events(live: Live) -> StreamingResponse:
+    return StreamingResponse(live.read(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@router.get("", response_model=AskStart)
+async def where_it_looks(request: Request) -> AskStart:
+    return AskStart.model_validate(await first_page.start(request.app))
+
+
+@router.post("", dependencies=_CHANGES)
+async def ask(request: Request, body: AskRequest) -> StreamingResponse:
+    app = request.app
+    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources))
+
+    async def work(live: Live) -> None:
+        try:
+            await graph.ask(app, question, live.emit)
+        except Exception as exc:  # noqa: BLE001 - the stream has started: the error goes in it
+            # The exception's text can carry a prompt or a model's words: only its type is logged or sent.
+            code = exc.code if isinstance(exc, ModelFailed) else "internal_error"
+            log.error("ask: failed run=%s error=%s code=%s", live.id, type(exc).__name__, code)
+            live.emit({"type": "error", "code": code, "text": _WRONG.get(code, _WRONG_LINE)})
+    return _events(Answers.of(app).begin(question.id, work))
+
+
+_WRONG_LINE = "The answer could not be made. The question is kept, so you can ask it again."
+_WRONG = {"unreachable": "The AI on the engine's computer does not answer. The question is kept, so you can ask it again.",
+          "not_installed": "The AI model for Ask is not installed on the engine's computer.",
+          "timed_out": "The AI took too long to answer. The question is kept, so you can ask it again.",
+          "not_local": "The AI model for Ask is not on the engine's own computer, and what you keep is not sent to another one."}
+
+
+@router.get("/runs/{run}/live")
+async def read_along(request: Request, run: uuid.UUID) -> StreamingResponse:
+    live = Answers.of(request.app).find(str(run))
+    if live is None:
+        raise NotFoundError("this answer is not being made now")
+    return _events(live)
+
+
+@router.post("/runs/{run}/stop", response_model=Stopped, dependencies=_CHANGES)
+async def stop(request: Request, run: uuid.UUID) -> Stopped:
+    return Stopped(ok=await Answers.of(request.app).stop(str(run)))
+
+
+@router.put("/runs/{run}/feedback", status_code=204, dependencies=_CHANGES)
+async def feedback(request: Request, run: uuid.UUID, body: Verdict) -> Response:
+    if not await _store(request).feedback(str(run), body.good, body.reasons, body.comment):
+        raise NotFoundError("there is no answer with that id")
+    return Response(status_code=204)
+
+
+@router.get("/runs/{run}/sources/{n}", response_model=Opened)
+async def open_source(request: Request, run: uuid.UUID, n: int) -> Opened:
+    kept = await _store(request).run(str(run))
+    found = await opened.opened(request.app, kept, n) if kept else None
+    if found is None:
+        raise NotFoundError("this answer has no such source")
+    return Opened.model_validate(found)
+
+
+@router.get("/threads/{thread}", response_model=AskThread)
+async def one_thread(request: Request, thread: uuid.UUID) -> AskThread:
+    runs = await _store(request).thread(str(thread))
+    if not runs:
+        raise NotFoundError("there is no conversation with that id")
+    return AskThread.model_validate({"runs": runs})
+
+
+@router.get("/recent", response_model=RecentList)
+async def recent(request: Request) -> RecentList:
+    return RecentList.model_validate({"items": await _store(request).recent()})
+
+
+@router.put("/recent/{kind}/{item}", status_code=204, dependencies=_CHANGES)
+async def pin(request: Request, kind: Literal["ask", "search"], item: uuid.UUID, body: Pin) -> Response:
+    if not await _store(request).pin(kind, str(item), body.pinned):
+        raise NotFoundError("there is no such entry")
+    return Response(status_code=204)
+
+
+@router.delete("/recent/{kind}/{item}", status_code=204, dependencies=_CHANGES)
+async def remove(request: Request, kind: Literal["ask", "search"], item: uuid.UUID) -> Response:
+    """Gone for good, its answers included. An answer that is being made is stopped first. Idempotent."""
+    store = _store(request)
+    if kind == "ask":
+        for run in await store.thread(str(item)):
+            await Answers.of(request.app).stop(run["id"])
+    await store.remove(kind, str(item))
+    return Response(status_code=204)
+
+
+@router.post("/search", response_model=SearchResult, dependencies=_CHANGES)
+async def search_places(request: Request, body: SearchRequest) -> SearchResult:
+    query = " ".join(body.query.replace("\x00", "").split())
+    if not query:
+        raise InvalidRequestError("words to search for are needed")
+    found = await search.search(request.app, query, body.sources)
+    kept = await _store(request).searched(query, sum(len(g["hits"]) or 1 for g in found["groups"]))
+    return SearchResult.model_validate({"id": kept, **found})
+
+
+@router.get("/searches/{item}")
+async def one_search(request: Request, item: uuid.UUID) -> dict[str, str]:
+    query = await _store(request).search(str(item))
+    if query is None:
+        raise NotFoundError("there is no such search")
+    return {"query": query}

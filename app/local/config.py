@@ -114,6 +114,10 @@ class Config:
     llm_timeout_s: int = 120
     llm_keep_alive: str = "30m"
 
+    # Ask VoxScribe: empty is the main model. The one that checks an answer may be another than the one that wrote it
+    ask_model: str = ""
+    ask_check_model: str = ""
+
     # Live LLM (for live voice and live assistance)
     live_model: str = "gemma4:e4b"
     live_temperature: float = 0.3
@@ -394,6 +398,9 @@ class Config:
         if llm_keep_alive:
             config_dict["llm_keep_alive"] = llm_keep_alive
 
+        config_dict["ask_model"] = env_vars.get("VOXSCRIBE_ASK_MODEL", "").strip()
+        config_dict["ask_check_model"] = env_vars.get("VOXSCRIBE_ASK_CHECK_MODEL", "").strip()
+
         # Live LLM
         live_model = env_vars.get("VOXSCRIBE_LIVE_MODEL", "").strip()
         if live_model:
@@ -559,8 +566,10 @@ class Config:
             config_dict["voice_reply_model"] = voice_reply_model
         if config_dict.get("providers", cls.providers) != "fake":
             reply = config_dict.get("voice_reply_model", cls.voice_reply_model)
-            for env_name, field in (("VOXSCRIBE_LLM_MODEL", "llm_model"), ("VOXSCRIBE_LIVE_MODEL", "live_model")):
-                if same_model(config_dict.get(field, getattr(cls, field)), reply):
+            for env_name, field in (("VOXSCRIBE_LLM_MODEL", "llm_model"), ("VOXSCRIBE_LIVE_MODEL", "live_model"),
+                                    ("VOXSCRIBE_ASK_MODEL", "ask_model"), ("VOXSCRIBE_ASK_CHECK_MODEL", "ask_check_model")):
+                model = config_dict.get(field, getattr(cls, field))
+                if model and same_model(model, reply):
                     _fail(env_name, f"{reply} answers the person and is reserved for that "
                                     "(VOXSCRIBE_VOICE_REPLY_MODEL). Other work on it would make every answer wait")
 
