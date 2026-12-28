@@ -19,7 +19,7 @@ it, an open gap. A gap is told to the writer and shown to the reader ("Not found
 |---|---|---|
 | Recordings | `search_recordings` | what was said, 30 seconds around it; notes and summaries |
 | Documents | `search_documents` | the index of the sources, by words and by meaning |
-| Ideas and projects | `search_ideas` | ideas, their PRDs, descriptions of projects |
+| Ideas and projects | `search_ideas` | ideas, descriptions of projects |
 | Conversations | `search_conversations` | what the person said to the assistant. Its answers are not evidence |
 | all four | `search_own` | the default. It costs nothing, so code adds it to a plan that has none of them |
 | Book library | `search_passages`, `search_library`, `get_outline`, `read_pages` | through the connector's four tools only |

@@ -53,7 +53,7 @@ async def get_vocabulary():
             {"key": "raw", "label": "Raw", "min": 0, "max": 39},
             {"key": "needs_discovery", "label": "Needs Discovery", "min": 40, "max": 59},
             {"key": "promising", "label": "Promising", "min": 60, "max": 74},
-            {"key": "prd_candidate", "label": "PRD Candidate", "min": 75, "max": 84},
+            {"key": "prd_candidate", "label": "Strong", "min": 75, "max": 84},
             {"key": "delivery_ready", "label": "Delivery Ready", "min": 85, "max": 100},
         ],
         "rubric": [
@@ -388,83 +388,8 @@ async def extract_ideas(request: Request, meeting_id: str, body: ExtractIdeasReq
 
 
 # ============================================================================
-# PRD and handoff
+# Export and handoff
 # ============================================================================
-
-
-@router.post("/ideas/{idea_id}/prd", status_code=202)
-async def generate_prd(request: Request, idea_id: str):
-    """Generate a PRD for an idea."""
-    store = IdeaStore(request.app.state.store.pool)
-    try:
-        idea = await store.get_idea(idea_id)
-    except NotFoundError:
-        return JSONResponse(status_code=404, content={"error": "not_found", "detail": "not found"})
-
-    # Check if idea is prd_candidate or delivery_ready
-    if idea["status"] not in ["prd_candidate", "delivery_ready"]:
-        return JSONResponse(
-            status_code=409,
-            content={
-                "error": "not_ready",
-                "detail": f"Idea status is {idea['status']}, must be prd_candidate or delivery_ready",
-                "score": idea["score"],
-                "threshold": 75,
-            },
-        )
-
-    runner = get_runner()
-
-    async def do_prd_generation():
-        """Generate PRD for the idea."""
-        # TODO: call the main model to generate PRD
-        # For now, create a placeholder
-        markdown = f"# {idea['title']}\n\n## Problem\n{idea['summary']}\n"
-
-        async with request.app.state.store.pool.connection() as conn:
-            await conn.execute(
-                """
-                INSERT INTO idea_prds (idea_id, markdown, status, generated_at)
-                VALUES (%s, %s, %s, NOW())
-                ON CONFLICT (idea_id) DO UPDATE SET
-                    markdown = EXCLUDED.markdown,
-                    status = EXCLUDED.status,
-                    generated_at = NOW()
-                """,
-                (idea_id, markdown, "ready"),
-            )
-            await conn.commit()
-
-        events.publish("idea.update", {"idea": await store.get_idea(idea_id)})
-
-    job_id = await runner.submit(
-        kind="generate_prd",
-        work_fn=do_prd_generation,
-        detail={"ideaId": idea_id},
-    )
-    return {"jobId": job_id}
-
-
-@router.get("/ideas/{idea_id}/prd")
-async def get_prd(request: Request, idea_id: str):
-    """Get PRD status and markdown."""
-    async with request.app.state.store.pool.connection() as conn:
-        cursor = await conn.execute(
-            "SELECT status, markdown, generated_at FROM idea_prds WHERE idea_id = %s",
-            (idea_id,),
-        )
-        row = await cursor.fetchone()
-        if not row:
-            return {
-                "status": "none",
-                "markdown": None,
-                "generatedAt": None,
-            }
-        return {
-            "status": row[0],
-            "markdown": row[1],
-            "generatedAt": _iso_datetime(row[2]),
-        }
 
 
 @router.get("/ideas/{idea_id}/export")
@@ -505,16 +430,6 @@ async def export_idea(request: Request, idea_id: str, format: str = "markdown"):
             lines.append("\n## Assumptions")
             for assumption in idea["assumptions"]:
                 lines.append(f"\n- {assumption}")
-
-        # Get PRD if available
-        async with request.app.state.store.pool.connection() as conn:
-            cursor = await conn.execute(
-                "SELECT markdown FROM idea_prds WHERE idea_id = %s AND status = %s",
-                (idea_id, "ready"),
-            )
-            prd = await cursor.fetchone()
-            if prd:
-                lines.append(f"\n\n## Product Requirements Document\n\n{prd[0]}")
 
         return {"kind": "file", "content": "\n".join(lines)}
     except NotFoundError:

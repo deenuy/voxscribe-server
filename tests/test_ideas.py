@@ -1,5 +1,8 @@
 """Tests for ideas endpoints."""
 
+import io
+import json
+import tarfile
 
 import pytest
 from httpx import AsyncClient
@@ -213,21 +216,20 @@ async def test_list_features(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_get_prd(client: AsyncClient):
-    """Test getting PRD status."""
-    # Create an idea
-    create_response = await client.post(
-        "/v1/ideas",
-        json={"title": "Test", "summary": "Test"},
-    )
-    idea_id = create_response.json()["id"]
-
-    response = await client.get(f"/v1/ideas/{idea_id}/prd")
-    assert response.status_code == 200
-
-    data = response.json()
-    assert data["status"] == "none"
-    assert data["markdown"] is None
+async def test_requirements_documents_are_gone_and_saved_ones_are_kept(client: AsyncClient):
+    """No route makes or shows one, and no word names one. What was saved stays, in the export too."""
+    idea = (await client.post("/v1/ideas", json={"title": "Test", "summary": "Test"})).json()
+    pool = client._transport.app.state.store.pool
+    async with pool.connection() as conn:
+        await conn.execute("INSERT INTO idea_prds (idea_id, markdown, status) VALUES (%s, '# Saved', 'ready')", (idea["id"],))
+        await conn.commit()
+    for method in ("GET", "POST"):
+        assert (await client.request(method, f"/v1/ideas/{idea['id']}/prd")).status_code in (404, 405)
+    assert "Saved" not in (await client.get(f"/v1/ideas/{idea['id']}/export")).json()["content"]
+    assert "PRD" not in str([s["label"] for s in (await client.get("/v1/ideas/vocabulary")).json()["statuses"]])
+    archive = (await client.get("/v1/data/export", headers={"X-Confirm": "export"})).content
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        assert json.loads(tar.extractfile("tables/idea_prds.jsonl").read())["markdown"] == "# Saved"
 
 
 @pytest.mark.asyncio

@@ -38,7 +38,7 @@ async def test_each_kind_of_what_is_kept_is_found_and_named(running):
     meeting = await recording(app, "Pier planning", "We start the meeting.", "The lantern budget is nine hundred euros.", summary="The lantern budget was agreed.")
     await document(app, "Lantern manual", "Trim the lantern wick before the budget runs out.")
     await do(app, "INSERT INTO ideas (id, title, summary) VALUES ('i1', 'Lantern festival', 'A lantern walk with a small budget.')")
-    await do(app, "INSERT INTO idea_prds (idea_id, markdown, status) VALUES ('i1', '# Lantern PRD\n\nThe lantern budget covers paper.', 'ready')")
+    await do(app, "INSERT INTO idea_prds (idea_id, markdown, status) VALUES ('i1', 'The lantern budget covers paper.', 'ready')")
     await do(app, "INSERT INTO projects (id, name, description) VALUES ('p1', 'Lantern project', 'Lantern budget for the pier.')")
     talk = await recording(app, "Conversation", origin="wake")
     for n, (said, reply) in enumerate((("My lantern budget is at most forty euros.", "Your lantern budget is a million."), ("What is my lantern budget?", "A million."))):
@@ -47,11 +47,12 @@ async def test_each_kind_of_what_is_kept_is_found_and_named(running):
     models = Script(plan(call("search_recordings", "lantern budget"), call("search_documents", "lantern budget"), call("search_ideas", "lantern budget"),
                          call("search_conversations", "lantern budget"), simple=True))
     result, _ = await asked(app, "What is the lantern budget?", models)
-    assert kinds(result) == {"recording", "document", "idea", "prd", "project", "conversation"}
+    assert kinds(result) == {"recording", "document", "idea", "project", "conversation"}
     spoken = next(s for s in result["sources"] if s["section"] == "Transcript")
     assert spoken["ref"]["meetingId"] == meeting and spoken["ref"]["startMs"] == 100_000 and spoken["locator"] == "1:40"
     seen = models.saw("write")[0]
     assert "[1:40] Ana: The lantern budget is nine hundred euros." in seen and "The person said: My lantern budget is at most forty euros." in seen
+    assert "covers paper" not in seen           # a requirements document from before is kept and not searched
     assert "million" not in seen and "The person said: What is" not in seen      # what the assistant answered is no evidence, nor is a question
 
 
