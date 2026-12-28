@@ -80,12 +80,21 @@ class OpenMeteo:
         self._transport = transport
 
     async def find(self, place: str) -> Place | None:
-        body = await self._get(self.PLACES, {"name": place, "count": 1, "language": "en"})
+        """The best known place of that name. With a region after a comma ("London, Ontario"), only one that
+        lies there: a forecast for the other London would be believed."""
+        name, _, region = (part.strip() for part in place.partition(","))
+        body = await self._get(self.PLACES, {"name": name, "count": 20 if region else 1, "language": "en"})
         found = body.get("results")
-        if not isinstance(found, list) or not found:
+        if not isinstance(found, list):
+            return None
+        if region:
+            found = [p for p in found if region.casefold() in {
+                str(p.get(key) or "").casefold() for key in ("admin1", "admin2", "country", "country_code")}]
+        if not found:
             return None
         first = found[0]
-        return Place(_name(first["name"]), _number(first["latitude"]), _number(first["longitude"]))
+        said = f"{_name(first['name'])}, {_name(region)}" if region else _name(first["name"])
+        return Place(said, _number(first["latitude"]), _number(first["longitude"]))
 
     async def forecast(self, latitude: float, longitude: float, days: int) -> Forecast:
         body = await self._get(self.FORECAST, {

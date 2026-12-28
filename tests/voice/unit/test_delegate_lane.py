@@ -317,7 +317,7 @@ async def test_web_search_delegated(delegate, thinker, talker_calls):
 @pytest.mark.parametrize("text", [
     "Look up the population of Canada", "What's the latest on the election?",
     "Any news about the launch?", "Find me a good ramen place",
-    "What's the weather in Toronto?",                 # a pre-router search route, no signal word
+    "What's the news in Toronto?",                 # a pre-router search route, no signal word
 ])
 async def test_each_signal_goes_to_the_thinker(delegate, talker_calls, text):
     assert await _say(delegate, text) == [dl.DELEGATING_PHRASE]

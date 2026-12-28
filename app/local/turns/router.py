@@ -29,6 +29,8 @@ Routing, in order, all before the reply model is called (T14/T16):
            submitted, one `refused` tool row is written and the scripted refusal is spoken.
            In the personal product with runs turned on the request becomes a run, and so do words a
            rule knows as one: several sums in a row, a search of the person's library
+  tools    a question a rule gives to one tool: the weather, from its graph (tool_graphs/), which may ask for a
+           missing detail; the brief, a sum and the others in one call (local_tools.py)
   recall   "what do you remember about me", "what did I tell you about the dentist", "when is my pottery
            class": answered from what the person asked to have remembered, and "no, it's Tuesday now"
            after it (memory_store/recall.py). Asked after the dialogs above. Personal only
@@ -63,6 +65,7 @@ from app.local import reply_chain
 from app.local.agents import turns as runs
 from app.local.agents.approval_dialog import ApprovalDialog
 from app.local.memory_store import recall
+from app.local.tool_graphs.desk import ToolDesk
 from app.local.tools.runtime import CallContext
 from app.local.turns import background, local_tools
 from app.local.voice import delegate_lane as dl
@@ -159,6 +162,7 @@ class TurnRouter:
         self.apple = AppleDialog(app, clock=clock, gate=reminder_gate)
         self.approvals = ApprovalDialog(app, clock=clock)
         self.recall = recall.RecallDialog(app)
+        self.tools = ToolDesk(app)
 
     @property
     def _settings(self):
@@ -308,13 +312,15 @@ class TurnRouter:
         kind = intent.kind if intent is not None else None
         route = reply_chain.route_turn(self._settings, text)
         is_clock = route is not None and route[0] == "clock"
-        local = None if is_clock else local_tools.find(
-            self._app, intent.request if kind is IntentKind.CHANGE else text)
+        asked = intent.request if kind is IntentKind.CHANGE else text
+        graph = self.tools.find(asked, ctx.session_id)
+        graph = None if is_clock else graph
+        local = None if is_clock or graph is not None else local_tools.find(self._app, asked)
         open_task = lane.latest_open()
 
         if kind is IntentKind.CANCEL and await self._cancel(open_task):
             return [dl.CANCELLED_PHRASE], "cancel", False
-        if (kind is IntentKind.CHANGE and not is_clock and local is None
+        if (kind is IntentKind.CHANGE and not is_clock and local is None and graph is None
                 and await self._cancel(open_task)):
             refusal = await submit(intent.request)
             return [refusal or dl.CHANGED_PHRASE], "delegate", True
@@ -337,6 +343,8 @@ class TurnRouter:
 
         if is_clock:
             return [route[1]], "clock", True
+        if graph is not None:
+            return await self.tools.answer(graph, asked, ctx), graph.graph.route, True
         if local is not None:
             tool, args = local
             return await local_tools.answer(self._app, tool, args, ctx, text), tool.route, True
@@ -414,6 +422,7 @@ class TurnRouter:
         self.apple.forget()
         self.approvals.forget()
         self.recall.forget()
+        self.tools.forget()
         with contextlib.suppress(RuntimeError):         # no running loop: nothing runs either
             ending = asyncio.get_running_loop().create_task(runs.forget(self._app), name="runs-forget")
             self._writes.add(ending)
@@ -439,6 +448,7 @@ class TurnRouter:
         await self.apple.session_closed(session_id)
         await self.approvals.session_closed(session_id)
         self.recall.session_closed(session_id)
+        self.tools.session_closed(session_id)
 
 
 async def _prepend_then(prefix: list[str],
