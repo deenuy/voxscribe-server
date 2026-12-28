@@ -7,24 +7,19 @@ journal record. A result is returned only as sentences the response gate decided
 """
 from __future__ import annotations
 
-import logging
 from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
-from voxscribe.session.ports import GATE_PASS
 
-from app.local.agents import records
+from app.local.agents import delivery, records
 from app.local.agents.port import agent_runner
 from app.local.agents.store import AgentStore
 from app.local.errors import ConflictError, EngineError, InvalidRequestError, NotFoundError
-from app.local.reply_chain import split_sentences
 from app.local.routers._control import cursor_for, may_change, personal_only, read_cursor
-from app.local.voice.adapters.gate_policy import CorePolicyGate, TurnGate, session_policy
 
 router = APIRouter(prefix="/v1/runs", tags=["runs"], dependencies=[Depends(personal_only)])
-log = logging.getLogger("app.local.routers.runs")
 
 MAX_REQUEST_CHARS = 2000
 
@@ -35,9 +30,6 @@ _REFUSALS = {
     "runs_disabled": "background work is turned off",
     "queue_full": "three requests are already waiting",
 }
-
-# What is said for a run with no result to give. Scripted, and gated like any other sentence.
-_ENDED_LINES = {records.FAILED: "I couldn't finish that.", records.CANCELLED: "That was cancelled."}
 
 
 class RunCounts(BaseModel):
@@ -100,6 +92,7 @@ class ResultSentence(BaseModel):
 class RunResult(BaseModel):
     sentences: list[ResultSentence]
     policyVersion: str
+    alreadyDelivered: bool      # shown or said before, or being said now: show it, do not say it again
 
 
 def _view(run: records.Run) -> Run:
@@ -160,34 +153,14 @@ async def get_journal(request: Request, run_id: str) -> Journal:
 
 @router.get("/{run_id}/result", response_model=RunResult)
 async def get_result(request: Request, run_id: str) -> RunResult:
-    """The run's result as sentences, each decided by the gate. 409 conflict while there is none."""
-    store = AgentStore.for_app(request.app)
-    run = _found(await store.run(run_id))
+    """The run's result as sentences, each decided by the gate. 409 conflict while there is none.
+    Asking for it is receiving it: the first answer marks the run delivered."""
+    run = _found(await AgentStore.for_app(request.app).run(run_id))
     if run.state in records.OPEN_STATES:
         raise ConflictError("the run has no result yet")
-    text = _ENDED_LINES.get(run.state) or run.result or _ENDED_LINES[records.FAILED]
-    return _gated(request.app, text, await store.write_receipts(run.id))
-
-
-def _gated(app, text: str, receipts: list[str]) -> RunResult:
-    """Every sentence through the gate a spoken turn uses. One it refuses is replaced by the gate's
-    own line; a gate that fails replaces everything with the policy's fail-closed line."""
-    inner = CorePolicyGate(session_policy(app))
-    gate = TurnGate(inner)
-    sentences: list[ResultSentence] = []
-    try:
-        for sentence in split_sentences(text):
-            verdict = gate.check(sentence, receipts)
-            if verdict.decision == GATE_PASS:
-                sentences.append(ResultSentence(text=sentence, decision="pass", category="ok"))
-            else:
-                sentences.append(ResultSentence(text=verdict.replacement or inner.fail_closed_phrase,
-                                                decision="replace", category=verdict.category))
-    except Exception as exc:  # noqa: BLE001 - fail closed: what a model wrote is not returned
-        log.error("run result: the gate failed, fail-closed line used error=%s", type(exc).__name__)
-        line, _, category = gate.fallback(inner.fail_closed_phrase)
-        sentences = [ResultSentence(text=line, decision="replace", category=category or "gate_error")] if line else []
-    return RunResult(sentences=sentences, policyVersion=inner.policy_version)
+    given = await delivery.result(request.app, run)
+    return RunResult(policyVersion=given.policy_version, alreadyDelivered=not given.first, sentences=[
+        ResultSentence(text=x.text, decision=x.decision, category=x.category) for x in given.sentences])
 
 
 @router.post("/{run_id}/cancel", response_model=Run, dependencies=[Depends(may_change)])
