@@ -17,7 +17,7 @@ sys.path.insert(0, os.getcwd())
 from app.local.config import Config  # noqa: E402
 from app.local.models import Block, Segment  # noqa: E402
 from app.local.store import Store  # noqa: E402
-from app.local.store_ideas import ProjectStore  # noqa: E402
+from app.local.store_projects import ProjectStore  # noqa: E402
 from app.local.store_meetings import MeetingStore  # noqa: E402
 
 NOTE = "Sample data for demonstration. Written on the topic of the video, not its transcript."

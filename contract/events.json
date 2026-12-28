@@ -939,7 +939,7 @@
     },
     "ProjectUpdate": {
       "additionalProperties": true,
-      "description": "The project record, as GET /ideas/projects/{id} returns it.",
+      "description": "The project record, as GET /v1/projects/{id} returns it, or its id and `deleted` when it is gone.",
       "properties": {
         "id": {
           "title": "Id",
