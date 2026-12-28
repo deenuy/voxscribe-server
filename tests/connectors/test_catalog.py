@@ -29,7 +29,8 @@ async def test_every_first_party_tool_matches_the_definition_that_was_approved(c
     async with Client(SERVERS[connector.name], mode="legacy") as session:
         listed = {t.name: t.model_dump(by_alias=True, exclude_none=True, mode="json")
                   for t in (await session.list_tools()).tools}
-    assert {t.remote: catalog.problem(t, listed) for t in connector.tools} == dict.fromkeys(listed)
+    assert {t.remote: catalog.problem(t, listed) for t in connector.tools} == dict.fromkeys(listed), (
+        f"read what changed, then approve: { {n: catalog.definition_digest(d) for n, d in listed.items()} }")
 
 
 @pytest.mark.parametrize("connector", catalog.CONNECTORS, ids=lambda c: c.name)

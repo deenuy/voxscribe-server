@@ -279,6 +279,11 @@ cannot be replaced: every stored secret then has to be entered again.
 
 Errors return `{ error, detail }` with correct HTTP status. The database name, internal paths, and stack traces are never included.
 
+### Tools
+
+- `GET /v1/tools` lists what the assistant can use, with states and actions
+- How each tool works, and how to add one: [docs/tools](docs/tools/README.md)
+
 ## Database
 
 PostgreSQL 16. The engine manages its own schema via numbered migration scripts.

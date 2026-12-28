@@ -1,0 +1,204 @@
+# Tools: a runbook for developers
+
+What the assistant can do besides talk: work out a sum, set a reminder, look something up. One page per
+tool is listed in [the index](#index). This page is what they have in common.
+
+Every command here runs from the root of a clean checkout after:
+
+```bash
+uv sync --extra dev
+```
+
+Some need a local PostgreSQL. Those use the test database, which this creates (safe to repeat; it uses
+`VOXSCRIBE_TEST_DATABASE_URL` when that is set):
+
+```bash
+make test-db
+```
+
+## How a tool call travels
+
+```
+ the person's words
+        |
+        v
+ a matcher, by rule             app/local/voice/reminder_dialog.py, app/local/pre_router.py,
+ (no model picks a tool         app/local/tools/calc.py ...
+  in a voice turn)
+        |  tool name + arguments
+        v
++------ the tool runtime ------------------------------ app/local/tools/runtime.py ------+
+| 1 the record      is this tool known?                 builtin.py, spec.py, registry.py  |
+| 2 may it run?     product mode, then the network decision for a remote tool  network.py |
+| 3 confirmation    a tool that asks runs only on the turn that said yes                  |
+| 4 arguments       checked strictly; nothing is repaired                                 |
+| 5 the executor    bounded by the time limit                                             |
+|       |                                                                                 |
+|       +-- in the engine: a function                                                     |
+|       +-- a tool server: a process of its own         app/local/connectors/             |
+| 6 the result      checked against the record's result schema                            |
+| 7 the audit row   one per call, whatever happened     audit.py, table tool_calls        |
++--------|--------------------------------------------------------------------------------+
+         v
+ a scripted line, filled from the checked arguments and the result
+         |
+         v
+ the response gate, then the voice. A line that claims something was done passes only when
+ this turn has a receipt: an `executed` row of a write.
+```
+
+A refusal at any step runs nothing, writes a row with the reason, and has its own scripted line. An error
+message, a log line and an audit row never hold what the person said or what came back.
+
+See the whole path for one sum, with the audit row it leaves. The database is a fake in memory:
+
+```bash
+uv run --extra dev python - <<'EOF'
+import asyncio
+from app.local.tools import builtin, calc, runtime
+from tests.voice.unit.tool_fakes import ToolPool, load_profile, make_app
+
+async def main():
+    pool = ToolPool()
+    app = make_app(pool, profile=load_profile("personal"))
+    context = runtime.CallContext(session_id="s1", turn_id="t1")
+    expression = calc.match("what is 18 percent of 240")
+    done = await runtime.call(app, builtin.CALC, {"expression": expression}, context, calc.execute)
+    print(done.status, "|", done.line)
+    print({k: pool.tool_calls[0][k] for k in ("tool", "status", "args", "error_code", "duration_ms")})
+
+asyncio.run(main())
+EOF
+```
+
+## A built-in tool and an MCP server
+
+| | Built-in tool | MCP server |
+|---|---|---|
+| Runs | as a function inside the engine | as a process of its own, started by the engine |
+| Used for | what a voice turn needs at once | what reads another system, or what a background run calls |
+| Talks to the engine by | a function call | the Model Context Protocol over standard input and output; no port is opened |
+| Sees | the engine's memory | only the variables its connector names, never the engine's token or database |
+| When it fails | the call fails | the process is stopped and started again after a delay that grows; the engine carries on |
+| Code | `app/local/tools/` or `app/local/voice/` | `app/local/connectors/servers/` |
+
+Both have the same record, and both go through the same runtime. A server is only another way to run step 5.
+The calculator is both: a function for a voice turn, a server for a background run.
+
+How the engine treats a server (`app/local/connectors/`):
+
+- `catalog.py` names each server, its tools and a digest of each tool's definition as it was approved. A tool
+  the catalog does not name is never offered. One whose name, description or schema changed is disabled.
+- `supervisor.py` starts one process per connector and tenant at the first call, checks the server's list
+  before every call, stops an idle process after five minutes, and leaves none when the engine stops.
+- `client.py` starts the process with exactly the variables named, throws its error output away, and ends it
+  when one message is larger than one mebibyte.
+- `executor.py` joins that to the runtime. `run()` makes a call, `offered()` lists what may be used,
+  `health()` gives each connector's state.
+
+A result marked `untrusted_result` in the record is text from outside. Whoever puts it before a model wraps it
+as untrusted first. The executor bounds it and does not wrap it.
+
+## Add a tool
+
+1. Write the record in `app/local/tools/builtin.py`: name (`family.action`), summary, arguments, result, side
+   effect, confirmation, products, network class, lane, time limit, scripted lines, what the audit row keeps,
+   and the labels `untrusted_result`, `private_result` and `sends_composed_text`. A missing field stops the
+   engine at start-up and names the field.
+2. If the first part of the name is new, add a line to `TOOLS` in the same file: id, name, summary and group.
+   For a tool that leaves the machine, `sends` says in plain words what leaves and to whom; the index below
+   repeats it. This is what `GET /v1/tools` shows. There is no other list to update.
+3. Write the executor: an async function that takes the checked arguments and returns the result's fields. It
+   raises `ToolFailed("a_code")` when it cannot. Codes only, never a person's words.
+4. Decide what calls it. In a voice turn a rule does: write a matcher that takes only what it is sure of.
+5. For a tool server instead of a function: put the server in `app/local/connectors/servers/`, and add a
+   `Connector` to `catalog.py` with its module, its tools, the variables it needs, and the codes its errors
+   stand for. `tests/connectors/test_catalog.py` prints the digest to approve when the one there is wrong.
+   A new variable is read by `Config` with no other change.
+6. Write `docs/tools/<id>.md` with the headings every page here has, and add it to the index.
+   `tests/test_tool_docs.py` fails until you do.
+7. Test at least: a refusal in each product that may not use it, bad arguments, a failure, a timeout, and that
+   no argument or result reaches a log. Then export the contract if a route changed:
+
+```bash
+uv run python -m contract.export
+```
+
+## Debug a tool
+
+What is configured, and which tool each server serves. It starts nothing:
+
+```bash
+uv run python -m app.local.connectors.probe
+```
+
+One call to a real server process, without the engine:
+
+```bash
+uv run python -m app.local.connectors.probe calc.evaluate '{"expression": "240 + 18%"}'
+```
+
+The probe skips the runtime: no product mode, no network decision, no audit row. Use it to tell a broken
+server from a refused call.
+
+The engine by itself, on a database made for this, with no models:
+
+```bash
+createdb vox_try
+VOXSCRIBE_DATABASE_URL=postgresql://localhost:5432/vox_try VOXSCRIBE_PROVIDERS=fake \
+  uv run python -m app.local.engine --port 8123 --no-auth --data-dir /tmp/vox_try > /tmp/vox_try.log 2>&1 &
+curl -s --retry 40 --retry-delay 1 --retry-all-errors http://127.0.0.1:8123/v1/tools
+```
+
+`--no-auth` is for this machine and this moment. A real engine wants `Authorization: Bearer <token>` on every
+route except health.
+
+Each call's row says what happened and why. Read codes and durations, not contents:
+
+```bash
+psql postgresql://localhost:5432/vox_try -c "SELECT called_at, tool, connector, status, error_code, duration_ms
+  FROM tool_calls ORDER BY called_at DESC LIMIT 20"
+```
+
+With tenant isolation on, each person's rows are in a schema of their own. Clean up:
+
+```bash
+pkill -f "app.local.engine --port 8123"
+sleep 5
+dropdb vox_try
+rm -r /tmp/vox_try /tmp/vox_try.log
+```
+
+| `status` | What it means |
+|---|---|
+| `executed` | it ran. For a write, this row is the receipt |
+| `proposed`, `declined` | it was read back; it got no yes |
+| `refused` | not in this product, not on this network setting, or the tool is disabled. `error_code` says which |
+| `invalid_args` | an argument was missing, unknown or out of range. `error_code` names the field |
+| `failed`, `timed_out`, `cancelled` | the executor did not finish. `error_code` has its code |
+
+| `reasonCode` in `GET /v1/tools`, or `reason` in health | What to do |
+|---|---|
+| `mode_not_allowed`, `mode_restricted` | nothing: this product does not have the tool |
+| `profile_network_off` | the product profile turns the network off |
+| `privacy_offline` | the person turns on connectors in Settings |
+| `not_configured` | set the variable that the tool's page names, and start the engine again |
+| `not_installed` | `uv sync --extra connectors` |
+| `not_started` | nothing has called it yet, or its first start is still going on |
+| `unreachable` | what the tool depends on does not answer |
+| `failed_to_start`, `start_timeout` | run it alone with the probe |
+| `stopped_answering`, `timeout`, `result_too_large` | the process crashed, hung or said too much, and was replaced |
+| `tool_changed`, `tool_missing` | the server no longer matches the approved digest. Read the change first |
+
+In the engine's log, look for lines that start with `tools: call` and `connectors:`.
+
+## Index
+
+| Tool | Runs | Leaves the machine |
+|---|---|---|
+| [Calculator](calculator.md) | in the engine, and as a tool server | nothing |
+| [Weather](weather.md) | tool server | The place you ask about, to Open-Meteo |
+| [Book library](book_library.md) | tool server | nothing |
+| [Reminders](reminders.md) | in the engine | nothing |
+| [Timers](timers.md) | in the engine | nothing |
+| [Web search](web_search.md) | in the engine | The words you ask to look up, to web search engines |
