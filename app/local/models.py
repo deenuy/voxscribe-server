@@ -696,6 +696,7 @@ class WakeStateResponse(BaseModel):
     meeting_id: str | None = None
     bound_to_caller: bool = False
     muted: bool = False         # the running session is muted (POST /v1/wake/mute); false for anyone else
+    problem: str | None = None  # why nothing hears the person: no_microphone | no_speaker | no_sound
 
 
 class WakeArmResponse(BaseModel):

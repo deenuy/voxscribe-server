@@ -1,9 +1,12 @@
 """AudioIn and AudioOut over the process AudioEngine (sounddevice / PortAudio).
 
 The AudioEngine's lifetime belongs to the app (app.py starts and stops it, the capture watchdog
-reopens it), so with an engine `start()` and `stop()` do nothing. When the engine could not
-start, `PortAudioIn` opens its own capture stream between `start()` and `stop()` (the old wake
-loop's fallback) and `PortAudioOut` is unavailable: replies are not synthesised, cues still play.
+reopens it), so with an engine that runs `start()` and `stop()` do nothing. An engine whose device
+was missing when the app started is started here: the host calls `start()` again until a microphone
+appears, and DeviceUnavailable says which device is missing. With `owned=True` (the voice client)
+the microphone is open only between `start()` and `stop()`. Without an engine, `PortAudioIn` opens
+its own capture stream between `start()` and `stop()` (the old wake loop's fallback) and
+`PortAudioOut` is unavailable: replies are not synthesised, cues still play.
 `monotonic_ms` is the engine's clock, shared with the echo guard; the host's Clock uses it.
 
 Barge-in (T13): `PortAudioIn.echo_cancelled` tells the host whether capture is cleaned against
@@ -22,7 +25,8 @@ import wave
 
 import numpy as np
 
-from app.local.audio_engine import monotonic_ms
+from app.local.audio_engine import AudioDeviceError, monotonic_ms
+from app.local.voice.host import NO_MICROPHONE, NO_SPEAKER, DeviceUnavailable
 
 __all__ = ["PortAudioIn", "PortAudioOut", "monotonic_ms"]
 
@@ -154,13 +158,25 @@ def _extended(b: bytes) -> float:
 class PortAudioIn:
     sample_rate = CAPTURE_RATE
 
-    def __init__(self, engine=None) -> None:
+    def __init__(self, engine=None, *, owned: bool = False) -> None:
         self._engine = engine
+        self._owned = owned
         self._direct_qs: list[asyncio.Queue] = []
         self._stream = None
 
+    @property
+    def engine(self):
+        """The AudioEngine behind this port, or None."""
+        return self._engine
+
     async def start(self) -> None:
-        if self._engine is None and self._stream is None:
+        if self._engine is not None:
+            try:
+                await self._engine.start()          # does nothing when it runs already
+            except AudioDeviceError as exc:
+                raise DeviceUnavailable(NO_MICROPHONE if exc.kind == "input"
+                                        else NO_SPEAKER) from exc
+        elif self._stream is None:
             import sounddevice as sd
 
             loop = asyncio.get_running_loop()
@@ -170,12 +186,18 @@ class PortAudioIn:
                 for q in list(self._direct_qs):
                     loop.call_soon_threadsafe(_offer, q, chunk)
 
-            self._stream = sd.InputStream(samplerate=CAPTURE_RATE, channels=1, dtype="float32",
-                                          blocksize=CHUNK_FRAMES, callback=_cb)
-            self._stream.start()
+            try:
+                stream = sd.InputStream(samplerate=CAPTURE_RATE, channels=1, dtype="float32",
+                                        blocksize=CHUNK_FRAMES, callback=_cb)
+                stream.start()
+            except sd.PortAudioError as exc:
+                raise DeviceUnavailable(NO_MICROPHONE) from exc
+            self._stream = stream
             log.info("voice audio: mic open (direct stream)")
 
     async def stop(self) -> None:
+        if self._engine is not None and self._owned:
+            await self._engine.stop()
         if self._stream is not None:
             self._stream.stop()
             self._stream.close()

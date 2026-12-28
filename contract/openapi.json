@@ -3783,6 +3783,17 @@
             ],
             "title": "Phrase"
           },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
           "state": {
             "enum": [
               "armed",

@@ -89,6 +89,32 @@ make logs           # follows all logs
 make stop
 ```
 
+## The voice client: the engine on another machine
+
+When the engine runs on another machine, `voxscribe-voice-client` hears and speaks on this one. It is
+the same voice host with ports that need no database: the microphone, the wake phrase, the recognizer
+and the Caramel voice are here, and every reply comes from the engine as text. Audio never leaves this
+machine, and nothing is said that the engine did not send, except one fixed line when the engine
+cannot be reached. The desktop app starts it, watches it and stops it.
+
+```bash
+uv sync --extra all --extra caramel       # and the Caramel weights, see "Choose the voice"
+export VOXSCRIBE_ENGINE_URL=https://...   # https, or http on a loopback address only
+read -rs VOXSCRIBE_ENGINE_TOKEN && export VOXSCRIBE_ENGINE_TOKEN   # never an argument
+.venv/bin/voxscribe-voice-client          # then type {"id": 1, "cmd": "arm"}; Ctrl-D ends it
+```
+
+It starts with the microphone closed and opens it when it is told to arm. Its state is one line of JSON
+on stdout: `starting`, `off`, `ready`, `listening`, `no_microphone`, `no_speaker`, `no_sound`,
+`engine_unreachable`, `engine_refused`, `no_voice` or `failed`. When the Caramel voice cannot load it
+does not listen: there is no second voice. `app/local/voice_client/main.py` has the whole protocol.
+
+The voice settings below apply to it, with two defaults of its own: a turn ends after a pause of 0.9
+seconds, and `~/.voxscribe/caramel/voices` is used for added voices when it exists.
+
+`tools/voice_bench/client_replay.py` replays recorded callers through the whole client, with no
+microphone and no speaker, and reports the time from the end of speech to the first sound.
+
 ## Key configuration
 
 ```bash
@@ -134,6 +160,10 @@ VOXSCRIBE_CARAMEL_WEIGHTS_DIR=            # unset: ~/.voxscribe/caramel/<revisio
 VOXSCRIBE_CARAMEL_VOICE=caramel-2-female  # or caramel-2-male, or an added voice's name
 VOXSCRIBE_CARAMEL_VOICES_DIR=             # a folder of added voice profiles; unset: none
 VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB=6       # GPU memory the Caramel engine may use
+
+# The voice client's engine (voxscribe-voice-client only)
+VOXSCRIBE_ENGINE_URL=                     # https, or http on loopback
+VOXSCRIBE_ENGINE_TOKEN=
 
 # Clause streaming
 MIN_CLAUSE_WORDS=4
@@ -405,6 +435,7 @@ app/
       memory.py            Session memory (MemoryStore, 7 extraction patterns)
       reminder_store.py    Reminders and timers
       profile_store.py     AssistantProfileStore (thread-safe)
+    voice_client/          The voice host on a machine without the engine (see above)
     routers/
       assistant.py         GET/PATCH /v1/assistant/profile, GET /v1/assistant/voices
       wake.py              GET /v1/wake/state, POST /v1/wake/power, POST /v1/wake/trigger
