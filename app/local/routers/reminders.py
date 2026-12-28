@@ -41,9 +41,11 @@ class ReminderItem(BaseModel):
 
 
 class ReminderLineResponse(BaseModel):
-    """`sentences` is empty when the gate passed neither the reminder's words nor the time."""
+    """`sentences` is empty when the gate passed neither the reminder's words nor the time. `notificationId` is where to
+    report whether the line was played to its end (POST /v1/notifications/{id}/receipts): fetching it says nothing."""
 
     sentences: list[SpokenSentence]
+    notificationId: str | None = None
     policyVersion: str
 
 
@@ -91,7 +93,7 @@ async def reminder_line(request: Request, reminder_id: str) -> ReminderLineRespo
         if await store.get(reminder_id) is None:
             raise NotFoundError(f"reminder {reminder_id} not found")
         raise ConflictError(f"reminder {reminder_id} has no line waiting to be said")
-    sentence = await due.say_line(request.app, store, item, _now(request))
+    sentence, notice_id = await due.say_line(request.app, store, item, _now(request))
     return ReminderLineResponse(
-        sentences=[SpokenSentence.of(sentence)] if sentence is not None else [],
+        sentences=[SpokenSentence.of(sentence)] if sentence is not None else [], notificationId=notice_id,
         policyVersion=session_policy(request.app).stamp.policy_version)

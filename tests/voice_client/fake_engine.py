@@ -45,6 +45,8 @@ class FakeEngine:
         self.happened: list[dict] = []      # what /v1/events sends each connection after Last-Event-ID
         self.resumed: list[str | None] = []     # Last-Event-ID of each connection to it
         self.due: dict[str, str] = {}       # reminder id -> its line, given once
+        self.receipts: list[tuple[str, dict]] = []      # (notification, what the client reported)
+        self.receipt_status = 200
         self._server: asyncio.Server | None = None
         self._open: set[asyncio.StreamWriter] = set()
         self.port = 0
@@ -98,7 +100,12 @@ class FakeEngine:
                     line = self.due.pop(path.split("/")[3], None)
                     self._reply(writer, 200 if line else 409, {
                         "sentences": [{"text": line, "decision": "pass", "category": "ok"}],
+                        "notificationId": f"n-{path.split('/')[3]}",
                         "policyVersion": "v"} if line else {"error": "conflict"})
+                elif path.endswith("/receipts"):
+                    if self.receipt_status == 200:
+                        self.receipts.append((path.split("/")[3], json.loads(body)))
+                    self._reply(writer, self.receipt_status, {})
                 elif path == "/v1/assistant/profile":
                     self._reply(writer, 200, {"assistant": self.assistant})
                 else:

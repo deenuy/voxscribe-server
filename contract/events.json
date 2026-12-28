@@ -937,6 +937,46 @@
       "title": "NoteUpdated",
       "type": "object"
     },
+    "NotificationChanged": {
+      "additionalProperties": true,
+      "description": "Something to tell came into the outbox, was told, seen, withdrawn or missed. Identifiers and a state only: GET\n/v1/notifications and /v1/notifications/banners have the rest.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "reminder",
+            "timer",
+            "brief",
+            "interview",
+            "appointment"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "notificationId": {
+          "title": "Notificationid",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "taken",
+            "told",
+            "seen",
+            "withdrawn",
+            "missed"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "notificationId",
+        "kind",
+        "state"
+      ],
+      "title": "NotificationChanged",
+      "type": "object"
+    },
     "ProjectUpdate": {
       "additionalProperties": true,
       "description": "The project record, as GET /v1/projects/{id} returns it, or its id and `deleted` when it is gone.",
@@ -1662,6 +1702,7 @@
     "meeting.update": "#/$defs/Meeting",
     "memory.changed": "#/$defs/MemoryChanged",
     "model.progress": "#/$defs/Model",
+    "notification.changed": "#/$defs/NotificationChanged",
     "project.update": "#/$defs/ProjectUpdate",
     "reminder.due": "#/$defs/ReminderDue",
     "reminder.line": "#/$defs/ReminderLine",

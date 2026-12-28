@@ -42,6 +42,7 @@ SESSION_HEADER = "X-Voice-Session"      # the conversation's id, before the firs
 PROFILE_PATH = "/v1/assistant/profile"
 EVENTS_PATH = "/v1/events"
 DUE_LINE_PATH = "/v1/reminders/{id}/line"
+RECEIPT_PATH = "/v1/notifications/{id}/receipts"
 
 CONNECT_TIMEOUT_S = 3.0
 CHECK_TIMEOUT_S = 3.0
@@ -52,6 +53,8 @@ REPLY_LIMIT_S = 60.0            # the longest wait for the next sentence of a re
 CHECK_EVERY_S = 15.0
 CHECK_AGAIN_S = 5.0             # while the engine does not answer
 KEEPALIVE_S = 20.0
+REPORT_FOR_S = 110.0            # how long a receipt is kept for an engine that does not answer (it waits two minutes)
+REPORT_AGAIN_S = 2.0
 EVENTS_SILENCE_S = 45.0         # the event stream sends a comment every 15 s; past this it is dead
 
 # Whether the engine answers.
@@ -107,6 +110,18 @@ class Done:
     session_id: str | None = None
     end_session: bool = False
     route: str = ""
+    told: tuple[str, ...] = ()              # notifications whose lines are in this reply
+
+
+class Line(str):
+    """Words the engine wants said by itself, and the notification to report on once they were."""
+
+    notification: str | None
+
+    def __new__(cls, text: str, notification: str | None = None) -> Line:
+        line = super().__new__(cls, text)
+        line.notification = notification
+        return line
 
 
 async def end_task(task: asyncio.Task) -> None:
@@ -235,7 +250,7 @@ class EngineLink:
             return None
         return found if isinstance(found, dict) else None
 
-    async def due_line(self, reminder_id: str) -> str | None:
+    async def due_line(self, reminder_id: str) -> Line | None:
         """The line of a reminder or timer that has come due, decided by the engine's gate. The
         engine gives it once: ask when it can be said. None when there is nothing to say."""
         try:
@@ -243,11 +258,31 @@ class EngineLink:
                                               headers=self._headers()))
             if not self._answered(res.status_code):
                 return None
-            said = [e.text for e in _whole_answer(_json(res.text)) if isinstance(e, Sentence)]
+            answer = _json(res.text)
+            said = [e.text for e in _whole_answer(answer) if isinstance(e, Sentence)]
         except (httpx.HTTPError, RuntimeError) as exc:
             log.warning("engine: a due line was not given: %s", type(exc).__name__)
             return None
-        return " ".join(said) or None
+        return Line(" ".join(said), _text(answer, "notificationId")) if said else None
+
+    async def report(self, notification_id: str, state: str, reason: str | None = None) -> bool:
+        """What became of a line, by voice. An engine that is away for a moment gets it when it is back:
+        without it a line that was heard is shown once more."""
+        until = time.monotonic() + REPORT_FOR_S
+        while True:
+            try:
+                res = await apart(self._http.post(
+                    RECEIPT_PATH.format(id=quote(notification_id, safe="")), headers=self._headers(),
+                    json={"channel": "voice", "state": state} | ({"reason": reason} if reason else {})))
+                self._answered(res.status_code)
+                if res.status_code < 500:
+                    return res.is_success
+            except (httpx.HTTPError, RuntimeError):
+                pass
+            if time.monotonic() >= until:
+                log.warning("engine: a receipt was not taken state=%s", state)
+                return False
+            await asyncio.sleep(REPORT_AGAIN_S)
 
     async def events(self) -> AsyncIterator[tuple[str, dict]]:
         """The engine's events, for ever: a stream that ends is opened again where it stopped."""
@@ -424,9 +459,14 @@ def _sentence(data: dict) -> Sentence:
 
 
 def _done(data: dict) -> Done:
-    session, route = data.get("sessionId"), data.get("route")
-    return Done(session if isinstance(session, str) and session else None,
-                data.get("endSession") is True, route if isinstance(route, str) else "")
+    route, told = data.get("route"), data.get("told")
+    return Done(_text(data, "sessionId"), data.get("endSession") is True, route if isinstance(route, str) else "",
+                tuple(t for t in told if isinstance(t, str)) if isinstance(told, list) else ())
+
+
+def _text(data: dict, name: str) -> str | None:
+    found = data.get(name)
+    return found if isinstance(found, str) and found else None
 
 
 def _whole_answer(data: dict) -> list[Sentence | Done]:

@@ -31,64 +31,6 @@
         "title": "Activity",
         "type": "object"
       },
-      "AddContext": {
-        "description": "What there is already by its `id`; a new source by `sourceKind` and `uri`, as POST /v1/sources takes them.",
-        "properties": {
-          "id": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Id"
-          },
-          "kind": {
-            "default": "file",
-            "enum": [
-              "file",
-              "recording",
-              "idea"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "sourceKind": {
-            "anyOf": [
-              {
-                "enum": [
-                  "file",
-                  "folder",
-                  "url",
-                  "drive"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sourcekind"
-          },
-          "uri": {
-            "anyOf": [
-              {
-                "maxLength": 4000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Uri"
-          }
-        },
-        "title": "AddContext",
-        "type": "object"
-      },
       "AddedConnector": {
         "properties": {
           "addedAt": {
@@ -750,18 +692,6 @@
       },
       "AskRequest": {
         "properties": {
-          "projectId": {
-            "anyOf": [
-              {
-                "maxLength": 200,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Projectid"
-          },
           "question": {
             "maxLength": 2000,
             "title": "Question",
@@ -861,17 +791,6 @@
             },
             "title": "Notices",
             "type": "array"
-          },
-          "projectId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Projectid"
           },
           "question": {
             "title": "Question",
@@ -1333,6 +1252,65 @@
         "title": "BackupHealth",
         "type": "object"
       },
+      "Banner": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "reminder",
+              "timer",
+              "brief",
+              "interview",
+              "appointment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "neutral": {
+            "$ref": "#/components/schemas/Words"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "silent": {
+            "title": "Silent",
+            "type": "boolean"
+          },
+          "words": {
+            "$ref": "#/components/schemas/Words"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "ref",
+          "words",
+          "neutral",
+          "silent"
+        ],
+        "title": "Banner",
+        "type": "object"
+      },
+      "BannerList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Banner"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BannerList",
+        "type": "object"
+      },
       "Block": {
         "properties": {
           "blockId": {
@@ -1358,112 +1336,6 @@
           "offsetMs"
         ],
         "title": "Block",
-        "type": "object"
-      },
-      "Book": {
-        "properties": {
-          "authors": {
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 10,
-            "title": "Authors",
-            "type": "array"
-          },
-          "pages": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pages"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "year": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Year"
-          }
-        },
-        "required": [
-          "title",
-          "authors",
-          "year",
-          "pages"
-        ],
-        "title": "Book",
-        "type": "object"
-      },
-      "Books": {
-        "properties": {
-          "asked": {
-            "anyOf": [
-              {
-                "enum": [
-                  "authors",
-                  "year",
-                  "pages"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Asked"
-          },
-          "closest": {
-            "default": false,
-            "title": "Closest",
-            "type": "boolean"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/Book"
-            },
-            "maxItems": 30,
-            "title": "Items",
-            "type": "array"
-          },
-          "kind": {
-            "const": "books",
-            "default": "books",
-            "title": "Kind",
-            "type": "string"
-          },
-          "more": {
-            "default": false,
-            "title": "More",
-            "type": "boolean"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "Books",
         "type": "object"
       },
       "BriefLine": {
@@ -2087,11 +1959,6 @@
           "timeZone": {
             "title": "Timezone",
             "type": "string"
-          },
-          "toDo": {
-            "default": true,
-            "title": "Todo",
-            "type": "boolean"
           }
         },
         "required": [
@@ -2154,11 +2021,6 @@
           "answered": {
             "default": false,
             "title": "Answered",
-            "type": "boolean"
-          },
-          "byCode": {
-            "default": false,
-            "title": "Bycode",
             "type": "boolean"
           },
           "claims": {
@@ -2697,115 +2559,6 @@
           "state"
         ],
         "title": "ConnectorState",
-        "type": "object"
-      },
-      "ContextItem": {
-        "properties": {
-          "addedAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Addedat"
-          },
-          "bytes": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bytes"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "file",
-              "recording",
-              "idea"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "passages": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Passages"
-          },
-          "sourceKind": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sourcekind"
-          },
-          "state": {
-            "title": "State",
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "id",
-          "name",
-          "sourceKind",
-          "state",
-          "error",
-          "passages",
-          "bytes",
-          "addedAt"
-        ],
-        "title": "ContextItem",
-        "type": "object"
-      },
-      "ContextList": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ContextItem"
-            },
-            "title": "Items",
-            "type": "array"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "ContextList",
         "type": "object"
       },
       "ContextPerson": {
@@ -3807,37 +3560,6 @@
         "title": "Figures",
         "type": "object"
       },
-      "Forgotten": {
-        "properties": {
-          "versions": {
-            "title": "Versions",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "versions"
-        ],
-        "title": "Forgotten",
-        "type": "object"
-      },
-      "FromSession": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title"
-        ],
-        "title": "FromSession",
-        "type": "object"
-      },
       "GoogleAccount": {
         "properties": {
           "email": {
@@ -4275,39 +3997,6 @@
         "title": "JournalEntry",
         "type": "object"
       },
-      "KindCounts": {
-        "properties": {
-          "decision": {
-            "title": "Decision",
-            "type": "integer"
-          },
-          "fact": {
-            "title": "Fact",
-            "type": "integer"
-          },
-          "preference": {
-            "title": "Preference",
-            "type": "integer"
-          },
-          "question": {
-            "title": "Question",
-            "type": "integer"
-          },
-          "waiting": {
-            "title": "Waiting",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "fact",
-          "decision",
-          "preference",
-          "question",
-          "waiting"
-        ],
-        "title": "KindCounts",
-        "type": "object"
-      },
       "LastCall": {
         "properties": {
           "at": {
@@ -4608,93 +4297,6 @@
           "limits"
         ],
         "title": "LimitsWanted",
-        "type": "object"
-      },
-      "Link": {
-        "properties": {
-          "site": {
-            "title": "Site",
-            "type": "string"
-          },
-          "text": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Text"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          },
-          "url": {
-            "maxLength": 2000,
-            "pattern": "^https://",
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "title",
-          "site",
-          "url"
-        ],
-        "title": "Link",
-        "type": "object"
-      },
-      "Links": {
-        "description": "Pages on the web. `answer` was written from them.",
-        "properties": {
-          "answer": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Answer"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/Link"
-            },
-            "maxItems": 5,
-            "title": "Items",
-            "type": "array"
-          },
-          "kind": {
-            "const": "links",
-            "default": "links",
-            "title": "Kind",
-            "type": "string"
-          },
-          "more": {
-            "default": false,
-            "title": "More",
-            "type": "boolean"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "Links",
         "type": "object"
       },
       "Location": {
@@ -5433,42 +5035,13 @@
             "title": "Id",
             "type": "string"
           },
-          "kind": {
-            "anyOf": [
-              {
-                "enum": [
-                  "fact",
-                  "decision",
-                  "preference",
-                  "question"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Kind"
-          },
-          "projectId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Projectid"
-          },
           "scope": {
             "enum": [
               "person",
               "tenant",
               "agent",
               "shared",
-              "session",
-              "project"
+              "session"
             ],
             "title": "Scope",
             "type": "string"
@@ -5569,9 +5142,7 @@
           "supersedesId",
           "state",
           "versions",
-          "conflictsWith",
-          "projectId",
-          "kind"
+          "conflictsWith"
         ],
         "title": "MemoryItem",
         "type": "object"
@@ -6090,52 +5661,6 @@
         "title": "NewConnector",
         "type": "object"
       },
-      "NewItem": {
-        "properties": {
-          "content": {
-            "maxLength": 400,
-            "minLength": 1,
-            "title": "Content",
-            "type": "string"
-          },
-          "kind": {
-            "default": "fact",
-            "enum": [
-              "fact",
-              "decision",
-              "preference",
-              "question"
-            ],
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "required": [
-          "content"
-        ],
-        "title": "NewItem",
-        "type": "object"
-      },
-      "NewReminder": {
-        "properties": {
-          "dueAt": {
-            "format": "date-time",
-            "title": "Dueat",
-            "type": "string"
-          },
-          "text": {
-            "maxLength": 200,
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "text",
-          "dueAt"
-        ],
-        "title": "NewReminder",
-        "type": "object"
-      },
       "Note": {
         "properties": {
           "kind": {
@@ -6226,6 +5751,96 @@
           "tool"
         ],
         "title": "Notice",
+        "type": "object"
+      },
+      "NotificationItem": {
+        "properties": {
+          "aboutAt": {
+            "format": "date-time",
+            "title": "Aboutat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "reminder",
+              "timer",
+              "brief",
+              "interview",
+              "appointment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "taken",
+              "told",
+              "seen",
+              "withdrawn",
+              "missed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "toldAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Toldat"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "ref",
+          "text",
+          "aboutAt",
+          "state",
+          "toldAt"
+        ],
+        "title": "NotificationItem",
+        "type": "object"
+      },
+      "NotificationList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "NotificationList",
         "type": "object"
       },
       "Offered": {
@@ -6375,167 +5990,6 @@
           "problem"
         ],
         "title": "Opened",
-        "type": "object"
-      },
-      "Outline": {
-        "description": "The chapters of one book.",
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/OutlineItem"
-            },
-            "maxItems": 60,
-            "title": "Items",
-            "type": "array"
-          },
-          "kind": {
-            "const": "outline",
-            "default": "outline",
-            "title": "Kind",
-            "type": "string"
-          },
-          "more": {
-            "default": false,
-            "title": "More",
-            "type": "boolean"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "title",
-          "items"
-        ],
-        "title": "Outline",
-        "type": "object"
-      },
-      "OutlineItem": {
-        "properties": {
-          "page": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Page"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "title",
-          "page"
-        ],
-        "title": "OutlineItem",
-        "type": "object"
-      },
-      "Passage": {
-        "properties": {
-          "page": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Page"
-          },
-          "section": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Section"
-          },
-          "text": {
-            "title": "Text",
-            "type": "string"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "title",
-          "text"
-        ],
-        "title": "Passage",
-        "type": "object"
-      },
-      "Passages": {
-        "description": "What a book says, with where it stands. `answer` was written from it; without one, the text is the answer.",
-        "properties": {
-          "answer": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Answer"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/Passage"
-            },
-            "maxItems": 5,
-            "title": "Items",
-            "type": "array"
-          },
-          "kind": {
-            "const": "passages",
-            "default": "passages",
-            "title": "Kind",
-            "type": "string"
-          },
-          "more": {
-            "default": false,
-            "title": "More",
-            "type": "boolean"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "Passages",
         "type": "object"
       },
       "Pin": {
@@ -6755,489 +6209,6 @@
         "title": "Preview",
         "type": "object"
       },
-      "Project": {
-        "properties": {
-          "archivedAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Archivedat"
-          },
-          "counts": {
-            "$ref": "#/components/schemas/ProjectCounts"
-          },
-          "createdAt": {
-            "title": "Createdat",
-            "type": "string"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Description"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "ideaCount": {
-            "title": "Ideacount",
-            "type": "integer"
-          },
-          "instructions": {
-            "title": "Instructions",
-            "type": "string"
-          },
-          "lastActivityAt": {
-            "title": "Lastactivityat",
-            "type": "string"
-          },
-          "learns": {
-            "title": "Learns",
-            "type": "boolean"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "parentId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parentid"
-          },
-          "pinned": {
-            "title": "Pinned",
-            "type": "boolean"
-          },
-          "updatedAt": {
-            "title": "Updatedat",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "description",
-          "parentId",
-          "createdAt",
-          "updatedAt",
-          "lastActivityAt",
-          "pinned",
-          "archivedAt",
-          "ideaCount",
-          "instructions",
-          "learns",
-          "counts"
-        ],
-        "title": "Project",
-        "type": "object"
-      },
-      "ProjectCounts": {
-        "properties": {
-          "files": {
-            "title": "Files",
-            "type": "integer"
-          },
-          "ideas": {
-            "title": "Ideas",
-            "type": "integer"
-          },
-          "memory": {
-            "title": "Memory",
-            "type": "integer"
-          },
-          "recordings": {
-            "title": "Recordings",
-            "type": "integer"
-          },
-          "reminders": {
-            "title": "Reminders",
-            "type": "integer"
-          },
-          "sessions": {
-            "title": "Sessions",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "sessions",
-          "files",
-          "recordings",
-          "ideas",
-          "reminders",
-          "memory"
-        ],
-        "title": "ProjectCounts",
-        "type": "object"
-      },
-      "ProjectItem": {
-        "properties": {
-          "archivedAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Archivedat"
-          },
-          "createdAt": {
-            "title": "Createdat",
-            "type": "string"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Description"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "ideaCount": {
-            "title": "Ideacount",
-            "type": "integer"
-          },
-          "lastActivityAt": {
-            "title": "Lastactivityat",
-            "type": "string"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "parentId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parentid"
-          },
-          "pinned": {
-            "title": "Pinned",
-            "type": "boolean"
-          },
-          "updatedAt": {
-            "title": "Updatedat",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "description",
-          "parentId",
-          "createdAt",
-          "updatedAt",
-          "lastActivityAt",
-          "pinned",
-          "archivedAt",
-          "ideaCount"
-        ],
-        "title": "ProjectItem",
-        "type": "object"
-      },
-      "ProjectList": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ProjectItem"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Nextcursor"
-          }
-        },
-        "required": [
-          "items",
-          "nextCursor"
-        ],
-        "title": "ProjectList",
-        "type": "object"
-      },
-      "ProjectMemoryItem": {
-        "properties": {
-          "agent": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Agent"
-          },
-          "conflictsWith": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Contradicted"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "content": {
-            "title": "Content",
-            "type": "string"
-          },
-          "createdAt": {
-            "format": "date-time",
-            "title": "Createdat",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "kind": {
-            "anyOf": [
-              {
-                "enum": [
-                  "fact",
-                  "decision",
-                  "preference",
-                  "question"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Kind"
-          },
-          "projectId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Projectid"
-          },
-          "scope": {
-            "enum": [
-              "person",
-              "tenant",
-              "agent",
-              "shared",
-              "session",
-              "project"
-            ],
-            "title": "Scope",
-            "type": "string"
-          },
-          "session": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FromSession"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "sourceKind": {
-            "title": "Sourcekind",
-            "type": "string"
-          },
-          "sourceRef": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sourceref"
-          },
-          "state": {
-            "enum": [
-              "active",
-              "quarantined",
-              "conflict",
-              "superseded"
-            ],
-            "title": "State",
-            "type": "string"
-          },
-          "supersedesId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Supersedesid"
-          },
-          "trust": {
-            "enum": [
-              "owner_asserted",
-              "user_stated",
-              "agent_inferred",
-              "external_untrusted"
-            ],
-            "title": "Trust",
-            "type": "string"
-          },
-          "type": {
-            "enum": [
-              "episodic",
-              "semantic",
-              "procedural",
-              "pinned_profile"
-            ],
-            "title": "Type",
-            "type": "string"
-          },
-          "validFrom": {
-            "format": "date-time",
-            "title": "Validfrom",
-            "type": "string"
-          },
-          "validTo": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Validto"
-          },
-          "versions": {
-            "items": {
-              "$ref": "#/components/schemas/MemoryVersion"
-            },
-            "title": "Versions",
-            "type": "array"
-          }
-        },
-        "required": [
-          "id",
-          "content",
-          "trust",
-          "agent",
-          "createdAt",
-          "validFrom",
-          "validTo",
-          "scope",
-          "type",
-          "sourceKind",
-          "sourceRef",
-          "supersedesId",
-          "state",
-          "versions",
-          "conflictsWith",
-          "projectId",
-          "kind",
-          "session"
-        ],
-        "title": "ProjectMemoryItem",
-        "type": "object"
-      },
-      "ProjectMemoryView": {
-        "properties": {
-          "counts": {
-            "$ref": "#/components/schemas/KindCounts"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/ProjectMemoryItem"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "learns": {
-            "title": "Learns",
-            "type": "boolean"
-          },
-          "most": {
-            "title": "Most",
-            "type": "integer"
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Nextcursor"
-          },
-          "summary": {
-            "title": "Summary",
-            "type": "string"
-          },
-          "toForget": {
-            "items": {
-              "$ref": "#/components/schemas/ProjectMemoryItem"
-            },
-            "title": "Toforget",
-            "type": "array"
-          }
-        },
-        "required": [
-          "learns",
-          "summary",
-          "counts",
-          "most",
-          "items",
-          "nextCursor",
-          "toForget"
-        ],
-        "title": "ProjectMemoryView",
-        "type": "object"
-      },
       "ProviderFigures": {
         "properties": {
           "calls": {
@@ -7392,6 +6363,48 @@
         "title": "ProviderStatus",
         "type": "object"
       },
+      "Receipt": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "voice",
+              "banner",
+              "list"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z_]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "state": {
+            "enum": [
+              "said",
+              "shown",
+              "seen",
+              "refused",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "state"
+        ],
+        "title": "Receipt",
+        "type": "object"
+      },
       "RecentItem": {
         "properties": {
           "at": {
@@ -7413,28 +6426,6 @@
           "pinned": {
             "title": "Pinned",
             "type": "boolean"
-          },
-          "projectId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Projectid"
-          },
-          "projectName": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Projectname"
           },
           "text": {
             "title": "Text",
@@ -7518,8 +6509,19 @@
         "type": "object"
       },
       "ReminderLineResponse": {
-        "description": "`sentences` is empty when the gate passed neither the reminder's words nor the time.",
+        "description": "`sentences` is empty when the gate passed neither the reminder's words nor the time. `notificationId` is where to\nreport whether the line was played to its end (POST /v1/notifications/{id}/receipts): fetching it says nothing.",
         "properties": {
+          "notificationId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notificationid"
+          },
           "policyVersion": {
             "title": "Policyversion",
             "type": "string"
@@ -8009,62 +7011,6 @@
         "title": "SendMessageRequest",
         "type": "object"
       },
-      "Session": {
-        "properties": {
-          "at": {
-            "title": "At",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "questions": {
-            "title": "Questions",
-            "type": "integer"
-          },
-          "title": {
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "questions",
-          "at"
-        ],
-        "title": "Session",
-        "type": "object"
-      },
-      "SessionList": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/Session"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Nextcursor"
-          }
-        },
-        "required": [
-          "items",
-          "nextCursor"
-        ],
-        "title": "SessionList",
-        "type": "object"
-      },
       "SetupDone": {
         "properties": {
           "ok": {
@@ -8087,11 +7033,6 @@
           "decision": {
             "title": "Decision",
             "type": "string"
-          },
-          "progress": {
-            "default": false,
-            "title": "Progress",
-            "type": "boolean"
           },
           "text": {
             "title": "Text",
@@ -8863,28 +7804,6 @@
             "title": "Effect",
             "type": "string"
           },
-          "icon": {
-            "anyOf": [
-              {
-                "enum": [
-                  "person",
-                  "books",
-                  "page",
-                  "list",
-                  "calendar",
-                  "clock",
-                  "sum",
-                  "weather",
-                  "web"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Icon"
-          },
           "text": {
             "title": "Text",
             "type": "string"
@@ -8893,8 +7812,7 @@
         "required": [
           "text",
           "effect",
-          "available",
-          "icon"
+          "available"
         ],
         "title": "ToolExample",
         "type": "object"
@@ -8926,10 +7844,6 @@
             "title": "Parts",
             "type": "array"
           },
-          "placeholder": {
-            "title": "Placeholder",
-            "type": "string"
-          },
           "runsOn": {
             "title": "Runson",
             "type": "string"
@@ -8951,7 +7865,6 @@
           "setup",
           "can",
           "examples",
-          "placeholder",
           "limits"
         ],
         "title": "ToolGuide",
@@ -9099,16 +8012,9 @@
                 "discriminator": {
                   "mapping": {
                     "agenda": "#/components/schemas/Agenda",
-                    "books": "#/components/schemas/Books",
                     "checklist": "#/components/schemas/Checklist",
-                    "links": "#/components/schemas/Links",
                     "note": "#/components/schemas/Note",
-                    "outline": "#/components/schemas/Outline",
-                    "passages": "#/components/schemas/Passages",
-                    "preview": "#/components/schemas/Preview",
-                    "trouble": "#/components/schemas/Trouble",
-                    "value": "#/components/schemas/Value",
-                    "weather": "#/components/schemas/Weather"
+                    "preview": "#/components/schemas/Preview"
                   },
                   "propertyName": "kind"
                 },
@@ -9124,27 +8030,6 @@
                   },
                   {
                     "$ref": "#/components/schemas/Note"
-                  },
-                  {
-                    "$ref": "#/components/schemas/Books"
-                  },
-                  {
-                    "$ref": "#/components/schemas/Passages"
-                  },
-                  {
-                    "$ref": "#/components/schemas/Outline"
-                  },
-                  {
-                    "$ref": "#/components/schemas/Weather"
-                  },
-                  {
-                    "$ref": "#/components/schemas/Links"
-                  },
-                  {
-                    "$ref": "#/components/schemas/Value"
-                  },
-                  {
-                    "$ref": "#/components/schemas/Trouble"
                   }
                 ]
               },
@@ -9566,33 +8451,6 @@
         "title": "Traces",
         "type": "object"
       },
-      "Trouble": {
-        "description": "The tool did not answer: the sentences say why, and `reasonCode` is why as a code. It stands alone: when something\ndid come back, that is shown.",
-        "properties": {
-          "kind": {
-            "const": "trouble",
-            "default": "trouble",
-            "title": "Kind",
-            "type": "string"
-          },
-          "reasonCode": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reasoncode"
-          }
-        },
-        "required": [
-          "reasonCode"
-        ],
-        "title": "Trouble",
-        "type": "object"
-      },
       "Unsupported": {
         "properties": {
           "reason": {
@@ -9805,17 +8663,6 @@
       },
       "UpdateProjectRequest": {
         "properties": {
-          "archived": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Archived"
-          },
           "description": {
             "anyOf": [
               {
@@ -9828,29 +8675,6 @@
             ],
             "title": "Description"
           },
-          "instructions": {
-            "anyOf": [
-              {
-                "maxLength": 8000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Instructions"
-          },
-          "learns": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Learns"
-          },
           "name": {
             "anyOf": [
               {
@@ -9862,17 +8686,6 @@
               }
             ],
             "title": "Name"
-          },
-          "pinned": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pinned"
           }
         },
         "title": "UpdateProjectRequest",
@@ -10056,31 +8869,6 @@
         "title": "ValidationError",
         "type": "object"
       },
-      "Value": {
-        "description": "One figure: a sum, or how long is left.",
-        "properties": {
-          "kind": {
-            "const": "value",
-            "default": "value",
-            "title": "Kind",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "value": {
-            "title": "Value",
-            "type": "string"
-          }
-        },
-        "required": [
-          "label",
-          "value"
-        ],
-        "title": "Value",
-        "type": "object"
-      },
       "Verdict": {
         "properties": {
           "comment": {
@@ -10125,18 +8913,6 @@
       },
       "VoiceTurnRequest": {
         "properties": {
-          "about": {
-            "anyOf": [
-              {
-                "maxLength": 80,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "About"
-          },
           "answers": {
             "anyOf": [
               {
@@ -10205,16 +8981,9 @@
                   "discriminator": {
                     "mapping": {
                       "agenda": "#/components/schemas/Agenda",
-                      "books": "#/components/schemas/Books",
                       "checklist": "#/components/schemas/Checklist",
-                      "links": "#/components/schemas/Links",
                       "note": "#/components/schemas/Note",
-                      "outline": "#/components/schemas/Outline",
-                      "passages": "#/components/schemas/Passages",
-                      "preview": "#/components/schemas/Preview",
-                      "trouble": "#/components/schemas/Trouble",
-                      "value": "#/components/schemas/Value",
-                      "weather": "#/components/schemas/Weather"
+                      "preview": "#/components/schemas/Preview"
                     },
                     "propertyName": "kind"
                   },
@@ -10230,27 +8999,6 @@
                     },
                     {
                       "$ref": "#/components/schemas/Note"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Books"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Passages"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Outline"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Weather"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Links"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Value"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Trouble"
                     }
                   ]
                 },
@@ -10295,6 +9043,20 @@
           "sessionId": {
             "title": "Sessionid",
             "type": "string"
+          },
+          "told": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Told"
           },
           "turnId": {
             "title": "Turnid",
@@ -10587,113 +9349,22 @@
         "title": "WakeTriggerResponse",
         "type": "object"
       },
-      "Weather": {
+      "Words": {
         "properties": {
-          "days": {
-            "items": {
-              "$ref": "#/components/schemas/WeatherDay"
-            },
-            "maxItems": 7,
-            "title": "Days",
-            "type": "array"
-          },
-          "kind": {
-            "const": "weather",
-            "default": "weather",
-            "title": "Kind",
+          "body": {
+            "title": "Body",
             "type": "string"
           },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note"
-          },
-          "now": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Now"
-          },
-          "place": {
-            "title": "Place",
-            "type": "string"
-          },
-          "sky": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sky"
-          },
-          "source": {
-            "title": "Source",
+          "title": {
+            "title": "Title",
             "type": "string"
           }
         },
         "required": [
-          "place",
-          "now",
-          "sky",
-          "days",
-          "source"
+          "title",
+          "body"
         ],
-        "title": "Weather",
-        "type": "object"
-      },
-      "WeatherDay": {
-        "properties": {
-          "day": {
-            "format": "date",
-            "title": "Day",
-            "type": "string"
-          },
-          "high": {
-            "title": "High",
-            "type": "integer"
-          },
-          "low": {
-            "title": "Low",
-            "type": "integer"
-          },
-          "sky": {
-            "title": "Sky",
-            "type": "string"
-          },
-          "wet": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wet"
-          }
-        },
-        "required": [
-          "day",
-          "sky",
-          "high",
-          "low",
-          "wet"
-        ],
-        "title": "WeatherDay",
+        "title": "Words",
         "type": "object"
       },
       "app__local__routers__added_connectors__Look": {
@@ -10764,63 +9435,6 @@
             "title": "Alreadydelivered",
             "type": "boolean"
           },
-          "cards": {
-            "items": {
-              "discriminator": {
-                "mapping": {
-                  "agenda": "#/components/schemas/Agenda",
-                  "books": "#/components/schemas/Books",
-                  "checklist": "#/components/schemas/Checklist",
-                  "links": "#/components/schemas/Links",
-                  "note": "#/components/schemas/Note",
-                  "outline": "#/components/schemas/Outline",
-                  "passages": "#/components/schemas/Passages",
-                  "preview": "#/components/schemas/Preview",
-                  "trouble": "#/components/schemas/Trouble",
-                  "value": "#/components/schemas/Value",
-                  "weather": "#/components/schemas/Weather"
-                },
-                "propertyName": "kind"
-              },
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/Agenda"
-                },
-                {
-                  "$ref": "#/components/schemas/Checklist"
-                },
-                {
-                  "$ref": "#/components/schemas/Preview"
-                },
-                {
-                  "$ref": "#/components/schemas/Note"
-                },
-                {
-                  "$ref": "#/components/schemas/Books"
-                },
-                {
-                  "$ref": "#/components/schemas/Passages"
-                },
-                {
-                  "$ref": "#/components/schemas/Outline"
-                },
-                {
-                  "$ref": "#/components/schemas/Weather"
-                },
-                {
-                  "$ref": "#/components/schemas/Links"
-                },
-                {
-                  "$ref": "#/components/schemas/Value"
-                },
-                {
-                  "$ref": "#/components/schemas/Trouble"
-                }
-              ]
-            },
-            "title": "Cards",
-            "type": "array"
-          },
           "policyVersion": {
             "title": "Policyversion",
             "type": "string"
@@ -10836,8 +9450,7 @@
         "required": [
           "sentences",
           "policyVersion",
-          "alreadyDelivered",
-          "cards"
+          "alreadyDelivered"
         ],
         "title": "RunResult",
         "type": "object"
@@ -13887,6 +12500,86 @@
         ]
       }
     },
+    "/v1/ideas/{idea_id}/prd": {
+      "get": {
+        "description": "Get PRD status and markdown.",
+        "operationId": "get_prd_v1_ideas__idea_id__prd_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "idea_id",
+            "required": true,
+            "schema": {
+              "title": "Idea Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Prd",
+        "tags": [
+          "ideas"
+        ]
+      },
+      "post": {
+        "description": "Generate a PRD for an idea.",
+        "operationId": "generate_prd_v1_ideas__idea_id__prd_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "idea_id",
+            "required": true,
+            "schema": {
+              "title": "Idea Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Prd",
+        "tags": [
+          "ideas"
+        ]
+      }
+    },
     "/v1/ideas/{idea_id}/rescore": {
       "post": {
         "description": "Rescore an idea (creates a job).",
@@ -15567,7 +14260,7 @@
     },
     "/v1/memory": {
       "get": {
-        "description": "Newest first. `q` finds items that hold all its words. Without `state`, every item but earlier\nversions, which come under the item that replaced them. What projects remember is on their own pages, and\nhere only with `scope=project`. A full page has a cursor; the page after the\nlast item is empty.",
+        "description": "Newest first. `q` finds items that hold all its words. Without `state`, every item but earlier\nversions, which come under the item that replaced them. A full page has a cursor; the page after the\nlast item is empty.",
         "operationId": "list_memory_v1_memory_get",
         "parameters": [
           {
@@ -15582,8 +14275,7 @@
                     "tenant",
                     "agent",
                     "shared",
-                    "session",
-                    "project"
+                    "session"
                   ],
                   "type": "string"
                 },
@@ -16134,8 +14826,103 @@
         ]
       }
     },
+    "/v1/notifications": {
+      "get": {
+        "operationId": "list_notifications_v1_notifications_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Notifications",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/v1/notifications/banners": {
+      "get": {
+        "operationId": "list_banners_v1_notifications_banners_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BannerList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Banners",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/v1/notifications/{notification_id}/receipts": {
+      "post": {
+        "operationId": "take_receipt_v1_notifications__notification_id__receipts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "title": "Notification Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Receipt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Take Receipt",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
     "/v1/projects": {
       "get": {
+        "description": "List projects.",
         "operationId": "list_projects_v1_projects_get",
         "parameters": [
           {
@@ -16153,51 +14940,8 @@
             "name": "cursor",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Cursor"
-            }
-          },
-          {
-            "in": "query",
-            "name": "query",
-            "required": false,
-            "schema": {
-              "default": "",
-              "maxLength": 200,
-              "title": "Query",
+              "title": "Cursor",
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sort",
-            "required": false,
-            "schema": {
-              "default": "recent",
-              "enum": [
-                "recent",
-                "name",
-                "created"
-              ],
-              "title": "Sort",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "archived",
-            "required": false,
-            "schema": {
-              "default": false,
-              "title": "Archived",
-              "type": "boolean"
             }
           }
         ],
@@ -16205,9 +14949,7 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProjectList"
-                }
+                "schema": {}
               }
             },
             "description": "Successful Response"
@@ -16225,10 +14967,11 @@
         },
         "summary": "List Projects",
         "tags": [
-          "projects"
+          "ideas"
         ]
       },
       "post": {
+        "description": "Create a project.",
         "operationId": "create_project_v1_projects_post",
         "requestBody": {
           "content": {
@@ -16244,9 +14987,7 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Project"
-                }
+                "schema": {}
               }
             },
             "description": "Successful Response"
@@ -16264,13 +15005,13 @@
         },
         "summary": "Create Project",
         "tags": [
-          "projects"
+          "ideas"
         ]
       }
     },
     "/v1/projects/{project_id}": {
       "delete": {
-        "description": "For good. An answer that is being made in it is stopped first.",
+        "description": "Delete a project.",
         "operationId": "delete_project_v1_projects__project_id__delete",
         "parameters": [
           {
@@ -16300,10 +15041,11 @@
         },
         "summary": "Delete Project",
         "tags": [
-          "projects"
+          "ideas"
         ]
       },
       "get": {
+        "description": "One project, with its idea count.",
         "operationId": "get_project_v1_projects__project_id__get",
         "parameters": [
           {
@@ -16320,9 +15062,7 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Project"
-                }
+                "schema": {}
               }
             },
             "description": "Successful Response"
@@ -16340,11 +15080,11 @@
         },
         "summary": "Get Project",
         "tags": [
-          "projects"
+          "ideas"
         ]
       },
       "patch": {
-        "description": "Only what is sent changes. An empty description or null takes it away.",
+        "description": "Update a project.",
         "operationId": "update_project_v1_projects__project_id__patch",
         "parameters": [
           {
@@ -16371,9 +15111,7 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Project"
-                }
+                "schema": {}
               }
             },
             "description": "Successful Response"
@@ -16391,158 +15129,7 @@
         },
         "summary": "Update Project",
         "tags": [
-          "projects"
-        ]
-      }
-    },
-    "/v1/projects/{project_id}/context": {
-      "get": {
-        "operationId": "list_context_v1_projects__project_id__context_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContextList"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Context",
-        "tags": [
-          "projects"
-        ]
-      },
-      "post": {
-        "description": "A file or link that VoxScribe has already is not added twice: the one that is there becomes part of the project.",
-        "operationId": "add_context_v1_projects__project_id__context_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AddContext"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ContextList"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Add Context",
-        "tags": [
-          "projects"
-        ]
-      }
-    },
-    "/v1/projects/{project_id}/context/{kind}/{item_id}": {
-      "delete": {
-        "operationId": "remove_context_v1_projects__project_id__context__kind___item_id__delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "kind",
-            "required": true,
-            "schema": {
-              "enum": [
-                "file",
-                "recording",
-                "idea"
-              ],
-              "title": "Kind",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "item_id",
-            "required": true,
-            "schema": {
-              "title": "Item Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Remove Context",
-        "tags": [
-          "projects"
+          "ideas"
         ]
       }
     },
@@ -16633,414 +15220,6 @@
         "summary": "Create Feature",
         "tags": [
           "ideas"
-        ]
-      }
-    },
-    "/v1/projects/{project_id}/memory": {
-      "delete": {
-        "description": "Every item and every version, now. The sessions, files and instructions stay.",
-        "operationId": "forget_all_v1_projects__project_id__memory_delete",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Forgotten"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Forget All",
-        "tags": [
-          "projects"
-        ]
-      },
-      "get": {
-        "operationId": "view_memory_v1_projects__project_id__memory_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "kind",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "fact",
-                    "decision",
-                    "preference",
-                    "question"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Kind"
-            }
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 200,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Q"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "cursor",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Cursor"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProjectMemoryView"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "View Memory",
-        "tags": [
-          "projects"
-        ]
-      },
-      "post": {
-        "description": "The person's own words. They replace what VoxScribe worked out about the same thing.",
-        "operationId": "add_item_v1_projects__project_id__memory_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewItem"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProjectMemoryItem"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Add Item",
-        "tags": [
-          "projects"
-        ]
-      }
-    },
-    "/v1/projects/{project_id}/memory/{item_id}/keep": {
-      "post": {
-        "operationId": "keep_item_v1_projects__project_id__memory__item_id__keep_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "item_id",
-            "required": true,
-            "schema": {
-              "title": "Item Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Keep Item",
-        "tags": [
-          "projects"
-        ]
-      }
-    },
-    "/v1/projects/{project_id}/reminders": {
-      "get": {
-        "operationId": "list_reminders_v1_projects__project_id__reminders_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReminderList"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Reminders",
-        "tags": [
-          "projects"
-        ]
-      },
-      "post": {
-        "description": "An ordinary reminder of the person's, told like every other one and cancelled with DELETE /v1/reminders/{id}. The\nbutton on the screen, with the words and the time beside it, is the yes.",
-        "operationId": "set_reminder_v1_projects__project_id__reminders_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewReminder"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReminderItem"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Set Reminder",
-        "tags": [
-          "projects"
-        ]
-      }
-    },
-    "/v1/projects/{project_id}/sessions": {
-      "get": {
-        "operationId": "list_sessions_v1_projects__project_id__sessions_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "title": "Project Id",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 20,
-              "maximum": 100,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "cursor",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Cursor"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SessionList"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "List Sessions",
-        "tags": [
-          "projects"
         ]
       }
     },

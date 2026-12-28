@@ -17,7 +17,7 @@ What differs from the host on the engine's own machine, and why:
     instant the phrase is recognised, in the middle of "hey vox, how are you", it covered the rest
     of the question.
   - A reminder or timer that comes due is said here when the room allows it. The engine gives its
-    line once, so it is asked for only at that moment.
+    line once, so it is asked for only at that moment, and is told whether it was played to its end.
   - The host starts off and opens the microphone when it is armed or a conversation is started by
     hand, and closes it afterwards. Armed is said once the microphone is open, never before.
 """
@@ -125,7 +125,8 @@ class ClientScope(SessionScope):
 
 class ClientHost(VoiceHost):
     def __init__(self, config: VoiceConfig, ports: VoicePorts, *,
-                 publish: Callable[[str, dict], None], scope: ClientScope | None = None) -> None:
+                 publish: Callable[[str, dict], None], scope: ClientScope | None = None,
+                 report: Callable[[str, str, str | None], None] | None = None) -> None:
         def tell(kind: str, data: dict) -> None:
             # The words are said one after another; what they look like goes to the app with the first of them.
             if kind == "wake.reply" and data.get("phase") != "thinking" and data.get("text") and (look := getattr(ports.delegate, "look", None)):
@@ -134,6 +135,7 @@ class ClientHost(VoiceHost):
 
         super().__init__(replace(config, expressiveness=PLAIN), ports=ports, publish=tell,
                          scope=scope or ClientScope())
+        self._report = report or (lambda _notification, _state, _reason: None)
         self._armed_at_start = False
         self._by_hand = False           # the microphone is open for one conversation only
 
@@ -232,6 +234,14 @@ class ClientHost(VoiceHost):
             await self.ports.audio_out.play_file(CHIME_ACK if done else CHIME_ERR)
         return goes_on and not self.ports.delegate.end_session
 
+    async def _reply(self, *args, **kw):
+        result = await super()._reply(*args, **kw)
+        told, self.ports.delegate.told = self.ports.delegate.told, ()
+        for notification in told:           # what came due before is said after a reply: heard with it, or not
+            cut = result.interruption is not None
+            self._report(notification, "refused" if cut else "said", "interrupted" if cut else None)
+        return result
+
     def _control_intent(self, turn_text: str):
         intent = super()._control_intent(turn_text)
         return intent if intent is ControlIntent.HOLD else ControlIntent.NONE
@@ -261,8 +271,13 @@ class ClientHost(VoiceHost):
     async def _say_initiated(self, p: VoicePorts, u: Initiated, **kw):
         line = await p.delegate.due_line(u.item_id)
         if line is None:
-            return InitiatedResult(False, False, "nothing_to_say"), None
-        return await super()._say_initiated(p, replace(u, line=line), **kw)
+            return InitiatedResult(False, False, "nothing_to_say", whole=False), None
+        result, pre_roll = await super()._say_initiated(p, replace(u, line=line), **kw)
+        if (notification := line.notification) is not None:
+            whole = result.spoken and result.whole
+            self._report(notification, "said" if whole else "refused",
+                         None if whole else "interrupted" if result.spoken else result.reason)
+        return result, pre_roll
 
     async def _warm_lines(self, p: VoicePorts) -> None:
         """This client has no lines of its own to prepare."""

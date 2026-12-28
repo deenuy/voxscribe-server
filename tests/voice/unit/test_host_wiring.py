@@ -92,7 +92,7 @@ def test_production_adapters_satisfy_their_ports():
 
 # Host stages split into their own module: they import only stdlib, numpy and the engine, like
 # the host itself, so the host still reaches no server code at import time.
-HOST_STAGE_MODULES = {"app.local.voice.barge_in"}
+HOST_STAGE_MODULES = {"app.local.voice.barge_in", "app.local.voice.initiated"}
 
 
 def _top_level_imports(path: Path) -> list[str]:
@@ -123,6 +123,7 @@ def test_host_imports_adapters_only_inside_builders():
         "app.local.voice.voice_provider",   # CA04
         "app.local.voice.clause_splitter",  # T11
         "app.local.voice.barge_in",         # T13
+        "app.local.voice.initiated",        # a line of the device's own, and whether it was played to its end
         "app.local.voice.controls",         # T15
         "app.local.voice.memory",           # T19
         "app.local.voice.expression",       # PL66

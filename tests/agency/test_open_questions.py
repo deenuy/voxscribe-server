@@ -1,7 +1,7 @@
-"""What the assistant does not do yet, each as the test that will show it.
+"""What the assistant did not do when it was audited, each as the test that shows it.
 
-Every test here fails today, for the reason it names, and is marked so (`strict`): the day the behaviour is there, the
-mark is wrong, the suite says so, and the mark goes. No test is ever changed to make it pass.
+A test that still fails is marked so, with its reason (`strict`): the day the behaviour is there, the mark is wrong, the
+suite says so, and the mark goes. No test is ever changed to make it pass.
 """
 from __future__ import annotations
 
@@ -54,7 +54,6 @@ async def _say(client, text: str) -> dict:
 # ── told, once, and known to be told ─────────────────────────────────────────
 
 
-@still_open("an item that fell due while no app was connected is written down as given, and nobody was told")
 async def test_what_nobody_received_is_still_owed(app, clock, reminders):
     from app.local import events
 
@@ -64,10 +63,9 @@ async def test_what_nobody_received_is_still_owed(app, clock, reminders):
     await scheduler.settle()
     after = await reminders.get(item.id)
     assert after.status == rs.FIRED and after.spoken is False
-    assert after.speak_owed                         # false today: no list, screen or conversation brings it up again
+    assert after.speak_owed
 
 
-@still_open("the telling comes before the row that says so, so a stop in between tells it again")
 async def test_a_stop_between_telling_and_writing_it_down_does_not_tell_twice(app, clock, reminders, heard, monkeypatch):
     item, before = await _due_now(reminders, clock), _scheduler(app, clock)
 
@@ -85,7 +83,6 @@ async def test_a_stop_between_telling_and_writing_it_down_does_not_tell_twice(ap
     assert [data["id"] for kind, data in heard if kind == EVENT_KIND] == [item.id]
 
 
-@still_open("the day is taken before the brief is made, and nothing gives it back")
 async def test_a_brief_that_a_stop_cut_off_is_made_after_the_restart(client, app, clock):
     clock.forward(hours=-1)
     (await client.put("/v1/chief-of-staff/settings", json={"enabled": True, "time": "07:00"})).raise_for_status()

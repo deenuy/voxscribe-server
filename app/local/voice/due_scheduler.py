@@ -39,6 +39,11 @@ Delivering one item:
   5. For a client's item, the event `reminder.line` {reminderId, sessionId} says that its line can
      be fetched (app/local/turns/due.py).
 
+In the personal product all of it goes through the outbox (app/local/outbox/): the item is written down
+first, and each way of telling before it is used. So a stop in between tells nothing twice, and an item
+that nobody received stays open and is owed to the next conversation. `spoken` is true only when the
+line was played to its end. The other products tell as they did before.
+
 Logs carry ids, kinds, tenants (their keys), outcomes and counts, never a reminder's words.
 """
 from __future__ import annotations
@@ -55,6 +60,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from app.local import tenancy
+from app.local.outbox import store as o
+from app.local.tools.network import product_mode
 from app.local.voice import due_lines
 from app.local.voice import reminder_store as rs
 from app.local.voice.reminder_dialog import QUIET_DUE_NOTIFY, in_quiet_hours, quiet_hours_policy
@@ -97,7 +104,7 @@ class Speaker(Protocol):
 
 
 class AlsoDue(Protocol):
-    """Something else that comes due by the clock (the morning brief). Asked in each tenant's scope."""
+    """Something else that comes due by the clock (the morning brief, a calendar entry). Asked in each tenant's scope."""
 
     async def due(self) -> Callable[[], Awaitable[None]] | None:
         """The work when it is due now, taken in hand so that nobody else gets it."""
@@ -214,6 +221,21 @@ class DueScheduler:
             for task in pending:
                 self._deliveries.pop(task, None)
 
+    # ── the outbox ──
+
+    def _outbox(self) -> o.Outbox | None:
+        """None in the products that keep their own way of telling."""
+        return o.Outbox.for_app(self._app) if product_mode(self._app) == "personal" else None
+
+    async def _lapse(self, now: datetime) -> None:
+        outbox = self._outbox()
+        if outbox is None:
+            return
+        try:
+            await outbox.lapse(now)
+        except Exception:
+            log.exception("due scheduler: the outbox was not looked through")
+
     # ── tenants ──
 
     async def _tenants(self) -> list[str | None]:
@@ -260,8 +282,9 @@ class DueScheduler:
                 self._spawn(item, tenant, missed=False)
             count += len(due)
             with self._scope(tenant):
-                work = await self._ask_also("due")
-            if work is not None:
+                await self._lapse(now)
+                wanted = await self._ask_also("due")
+            for work in wanted:
                 self._track(asyncio.create_task(self._do(work, tenant), name="due-work",
                                                 context=contextvars.Context()), tenant)
         return count
@@ -271,19 +294,23 @@ class DueScheduler:
         for tenant in await self._tenants():
             with self._scope(tenant):
                 times.append(await self._store().next_due_at())
-                times.append(await self._ask_also("next_at"))
+                times += await self._ask_also("next_at")
         times = [at for at in times if at is not None]
         return min(times) if times else None
 
-    async def _ask_also(self, question: str):
-        """An answer of the other thing that comes due. Its trouble never keeps a reminder waiting."""
-        if self.also is None:
-            return None
-        try:
-            return await getattr(self.also, question)()
-        except Exception:
-            log.exception("due scheduler: %s not answered", question)
-            return None
+    async def _ask_also(self, question: str) -> list:
+        """The answers of the others that come due: the one it was given, and those in app.state.also_due.
+        The trouble of one never keeps a reminder, or another one, waiting."""
+        found = []
+        for other in (self.also, *getattr(self._app.state, "also_due", ())):
+            try:
+                answer = await getattr(other, question)() if other is not None else None
+            except Exception:
+                log.exception("due scheduler: %s not answered", question)
+            else:
+                if answer is not None:
+                    found.append(answer)
+        return found
 
     async def _do(self, work: Callable[[], Awaitable[None]], tenant: str | None) -> None:
         with self._scope(tenant):
@@ -329,26 +356,27 @@ class DueScheduler:
                        if item.kind == rs.KIND_REMINDER else None)
             shown = item.subject if item.subject and self._passes(line) else None
             window, policy = quiet_hours_policy(self._app)
-            spoken, owed, reason = False, False, "no_voice"
+            quiet = policy == QUIET_DUE_NOTIFY and in_quiet_hours(window, now.astimezone(item.tz))
+            outbox, notice = self._outbox(), None
+            if outbox is not None:
+                notice, _new = await outbox.put(
+                    key=f"{o.REMINDER}:{item.id}", kind=item.kind, ref=item.id, text=shown, now=now,
+                    about_at=item.fire_at, until_at=max(now, item.fire_at) + self.missed_window)
+            spoken, owed, reason = False, notice is not None, "no_voice"
             client_session = None
-            if policy == QUIET_DUE_NOTIFY and in_quiet_hours(window, now.astimezone(item.tz)):
+            if quiet:
                 owed, reason = True, "quiet_hours"
             elif self.clients is not None \
                     and (client_session := await self.clients.session_of(item.id)) is not None:
                 owed, reason = True, "client"
+                if notice is not None:
+                    await outbox.begin(notice.id, o.VOICE, now)
             elif self.speaker is not None:
-                from app.local.voice.host import Initiated
-
-                try:
-                    result = await self.speaker.speak_initiated(
-                        Initiated(item.id, tenant, line, neutral))
-                    spoken, owed, reason = result.spoken, result.owed, result.reason
-                except Exception:
-                    log.exception("due scheduler: speaking failed id=%s", item.id)
-                    owed, reason = True, "failed"
+                spoken, owed, reason = await self._speak(item.id, tenant, line, neutral, notice)
             payload = {"id": item.id, "kind": item.kind, "text": shown, "dueAt": item.due_at,
                        "missed": missed, "spoken": spoken}
-            self._tell(EVENT_KIND, payload, item.id)
+            if notice is None or await outbox.begin(notice.id, o.LIST, now):
+                self._tell(EVENT_KIND, payload, item.id)
             try:
                 await self._store().mark_delivered(item.id, at=self.clock.now(),
                                                    spoken=spoken, owed=owed, missed=missed)
@@ -358,9 +386,37 @@ class DueScheduler:
                 if client_session is not None:      # after the row, so a fetch finds it owed
                     self._tell(LINE_EVENT, {"reminderId": item.id,
                                             "sessionId": client_session}, item.id)
+                if notice is not None:              # after the row too: a banner that is seen settles it
+                    await outbox.ask_banner(notice, now, quiet=quiet)
         self.delivered.append(Delivery(item.id, tenant, spoken, owed, missed, reason, payload))
         log.info("due scheduler: delivered id=%s kind=%s tenant=%s missed=%s spoken=%s owed=%s"
                  " reason=%s", item.id, item.kind, tenant, missed, spoken, owed, reason)
+
+    async def _speak(self, item_id: str, tenant: str | None, line: str, neutral: str | None,
+                     notice: o.Notice | None) -> tuple[bool, bool, str]:
+        """(played to its end, still owed, why). A line that went out before a stop, with nobody to say
+        how far it got, is not said again: it is on the screen."""
+        from app.local.voice.host import Initiated
+
+        outbox = self._outbox()
+        if notice is not None and not await outbox.give(notice.id, self.clock.now()):
+            return False, False, "unknown"
+        try:
+            result = await self.speaker.speak_initiated(Initiated(item_id, tenant, line, neutral))
+            cut = notice is not None and result.spoken and not getattr(result, "whole", True)
+            if cut:
+                spoken, owed, reason = False, True, "interrupted"
+            elif result.spoken:
+                spoken, owed, reason = True, False, getattr(result, "reason", "spoken")
+            else:
+                spoken, owed, reason = False, result.owed, result.reason
+        except Exception:
+            log.exception("due scheduler: speaking failed id=%s", item_id)
+            spoken, owed, reason = False, True, "failed"
+        if notice is not None:
+            await outbox.receipt(notice.id, o.VOICE, o.SAID if spoken else o.REFUSED, self.clock.now(),
+                                 reason=None if spoken else reason)
+        return spoken, owed, reason
 
     def _tell(self, kind: str, payload: dict, item_id: str) -> None:
         try:
@@ -377,8 +433,6 @@ class DueScheduler:
             self._speak_owed(tenant), name="due-owed", context=contextvars.Context()), tenant)
 
     async def _speak_owed(self, tenant: str | None) -> None:
-        from app.local.voice.host import Initiated
-
         with self._scope(tenant):
             now = self.clock.now()
             store = self._store()
@@ -391,20 +445,18 @@ class DueScheduler:
                 line = due_lines.line(item, now=now, how=due_lines.OWED)
                 neutral = (due_lines.neutral(item, now=now, how=due_lines.OWED)
                            if item.kind == rs.KIND_REMINDER else None)
-                try:
-                    result = await self.speaker.speak_initiated(
-                        Initiated(item.id, tenant, line, neutral))
-                    if result.spoken:
-                        await store.mark_spoken(item.id)
-                except Exception:
-                    log.exception("due scheduler: owed line failed id=%s", item.id)
+                outbox = self._outbox()
+                notice = await outbox.about(item.kind, item.id) if outbox is not None else None
+                spoken, _owed, _why = await self._speak(item.id, tenant, line, neutral, notice)
+                if spoken:
+                    await store.mark_spoken(item.id)
                 log.info("due scheduler: owed line id=%s tenant=%s", item.id, tenant)
         await self._greet(tenant)
 
     async def _greet(self, tenant: str | None) -> None:
         """After a while, if the conversation is still open: a person who opened it to ask for the
         very thing has heard it by then, and nothing is owed."""
-        from app.local.voice.host import Initiated, WakeState
+        from app.local.voice.host import WakeState
 
         if self.also is None:
             return
@@ -416,8 +468,10 @@ class DueScheduler:
                 greeting = await self.also.greeting()
                 if greeting is None:
                     return
-                said = await self.speaker.speak_initiated(Initiated(greeting[0], tenant, greeting[1]))
-                if not said.spoken:
+                outbox = self._outbox()
+                notice = await outbox.about(o.BRIEF, greeting[0]) if outbox is not None else None
+                spoken, _owed, _why = await self._speak(greeting[0], tenant, greeting[1], None, notice)
+                if not spoken:
                     await self.also.not_heard(greeting[0])
             except Exception:
                 log.exception("due scheduler: greeting failed")

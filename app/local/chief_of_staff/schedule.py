@@ -7,21 +7,30 @@ one more thing it asks, inside each tenant's scope and never while that tenant i
     due()           today's brief is due now: take it in hand, once, and return the work
     greeting()      a conversation opened: the one sentence that says the brief is ready
 
-Nothing is spoken when the brief is made. The app gets the event `brief.ready` with an identifier.
+Nothing is spoken when the brief is made. The app gets the event `brief.ready` with an identifier, and
+the person's Mac shows a banner.
+
+A brief is taken in hand with a lease (the outbox, app/local/outbox/) and the day is only closed when it is
+there. A stop in between gives it back once the lease has run out, at most MOST_TRIES times.
 """
 from __future__ import annotations
 
 import logging
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from functools import partial
 
 from app.local.chief_of_staff import brief, watch
 from app.local.chief_of_staff.store import DAY, SCHEDULE, ChiefStore
 from app.local.observability import trace as traces
+from app.local.outbox import store as o
 from app.local.routers._control import has_agents
 from app.local.voice.reminder_dialog import in_quiet_hours, quiet_hours_policy
 
 log = logging.getLogger("app.local.chief_of_staff.schedule")
+
+LEASE = timedelta(minutes=4)            # far longer than a brief takes: each source has its own time limit
+MOST_TRIES = 3
 
 READY = "Your brief is ready. Ask for it when you like."
 
@@ -59,20 +68,34 @@ class BriefSchedule:
         if today is None or today[0] < today[1]:
             return None
         local, at = today
-        if not await ChiefStore.for_app(self._app).claim_day(local.date()):
-            return None
+        store, outbox, day = ChiefStore.for_app(self._app), o.Outbox.for_app(self._app), local.date()
         if local - at > self._missed_window:
-            log.info("brief: today's is skipped, its time passed long ago")
+            if await store.claim_day(day):
+                log.info("brief: today's is skipped, its time passed long ago")
             return None
-        return self._make
+        notice, _new = await outbox.put(key=f"{o.BRIEF}:{day}", kind=o.BRIEF, ref=str(day), now=local, about_at=at,
+                                        until_at=at + self._missed_window)
+        if await outbox.take(notice.id, local, LEASE, most=MOST_TRIES) is not None:
+            return partial(self._make, day, notice)
+        if notice.attempts >= MOST_TRIES and notice.lease_until is not None and notice.lease_until <= local:
+            await store.claim_day(day)              # it does not work today, and the watch says so
+        return None
 
-    async def _make(self) -> None:
-        ok = False
+    async def _make(self, day: date, notice: o.Notice) -> None:
+        """Make it, close the day, and have the person told. Each step may be done again after a stop."""
+        store, outbox, ok = ChiefStore.for_app(self._app), o.Outbox.for_app(self._app), False
         try:
-            async with traces.job(self._app, "morning_brief"):
-                made = await brief.make(self._app, kind=DAY, origin=SCHEDULE)
+            made = await store.latest(DAY)
+            if made is None or made.origin != SCHEDULE or made.for_day != day:
+                async with traces.job(self._app, "morning_brief"):
+                    made = await brief.make(self._app, kind=DAY, origin=SCHEDULE)
             # A brief with nothing in it but sources that failed produced nothing.
             ok = bool(made.body["lines"] or made.body["sentence"])
+            await store.claim_day(day)
+            await outbox.let_go(notice.id, ref=made.id)
+            now, tz = brief.now_and_zone(self._app)
+            window, _ = quiet_hours_policy(self._app)
+            await outbox.ask_banner(notice, now, quiet=in_quiet_hours(window, now.astimezone(tz)))
         finally:
             await watch.done(self._app, watch.BRIEF, ok)
 

@@ -11,6 +11,7 @@ from datetime import UTC, date, datetime, time
 from typing import Any
 
 from app.local import tenancy
+from app.local.outbox.store import BRIEF, LIST, SEEN, Outbox
 
 log = logging.getLogger("app.local.chief_of_staff.store")
 
@@ -98,7 +99,11 @@ class ChiefStore:
         await self._rows("UPDATE briefs SET offered_at = NULL WHERE id = %s", (brief_id,))
 
     async def heard(self, brief_id: str) -> None:
-        await self._rows("UPDATE briefs SET heard_at = %s WHERE id = %s", (self._clock(), brief_id))
+        now = self._clock()
+        await self._rows("UPDATE briefs SET heard_at = %s WHERE id = %s", (now, brief_id))
+        outbox = Outbox(self._pool, publish=self._publish)
+        if (notice := await outbox.about(BRIEF, brief_id)) is not None:
+            await outbox.receipt(notice.id, LIST, SEEN, now)
 
     async def told_until(self, today: date) -> datetime | None:
         """Up to when the person knows what happened: the last brief they heard, or the last one of an
