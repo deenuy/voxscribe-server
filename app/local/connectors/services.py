@@ -23,7 +23,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.local.connectors.catalog import Connector, ConnectorTool, problem
+from app.local.connectors.catalog import TOOL_CHANGED, Connector, ConnectorTool, problem
 from app.local.connectors.supervisor import (
     DEGRADED,
     NOT_INSTALLED,
@@ -55,6 +55,8 @@ class _Known:
     checked_at: float | None = None
     failures: int = 0
     disabled: dict[str, str] = field(default_factory=dict)
+    changed: dict[str, dict] = field(default_factory=dict)      # our name -> what the server says of it now
+    remembered: bool = False                              # the approved versions were kept, for a later comparison
     waits: dict[str | None, tuple[str, float]] = field(default_factory=dict)     # tool, or None for all
 
     def waiting(self, tool: str | None = None) -> str | None:
@@ -67,9 +69,9 @@ class _Known:
 
 class Services:
     def __init__(self, connectors: Iterable[Connector], addresses: Mapping[str, str],
-                 read_secret: ReadSecret) -> None:
+                 read_secret: ReadSecret, approvals: Any = None) -> None:
         self.connectors = {c.name: c for c in connectors}
-        self._addresses, self._read_secret = addresses, read_secret
+        self._addresses, self._read_secret, self._approvals = addresses, read_secret, approvals
         self._known: dict[tuple[str, str | None], _Known] = {}
 
     # -- what is known -------------------------------------------------------
@@ -92,6 +94,14 @@ class Services:
         except ConnectorError:
             return False
         return known.waiting(tool) is None and tool not in known.disabled
+
+    async def disabled(self, name: str, tenant: str | None) -> tuple[dict[str, str], dict[str, dict]]:
+        """(our tools that are not called, and why; what the changed ones say of themselves now). No request."""
+        try:
+            known = self._of(name, tenant, await self._credential(name))
+        except ConnectorError:
+            return {}, {}
+        return dict(known.disabled), dict(known.changed)
 
     async def stale(self, name: str, tenant: str | None) -> bool:
         """True when check() would tell something new: never asked, asked long ago, or a wait is over."""
@@ -144,8 +154,11 @@ class Services:
             async with open_service(self._addresses[name], credential) as session:
                 link = session.process
                 listed = await session.list_tools()
+                approved = await self._approvals.digests(name) if self._approvals is not None else {}
                 known.disabled = {t.name: why for t in self.connectors[name].tools
-                                  if (why := problem(t, listed))}
+                                  if (why := problem(t, listed, approved))}
+                known.changed = {t.name: dict(listed[t.remote]) for t in self.connectors[name].tools
+                                 if known.disabled.get(t.name) == TOOL_CHANGED}
                 disabled = known.disabled.get(tool.name) if tool else None
                 if tool is not None and disabled is None:
                     answer = await session.call(tool.remote, args)
@@ -159,6 +172,9 @@ class Services:
             self._fail(name, known, reason)
             raise ConnectorError(reason) from None
         known.checked_at, known.failures = time.monotonic(), 0
+        if self._approvals is not None and not known.remembered:
+            known.remembered = True
+            await self._approvals.keep(name, [listed[t.remote] for t in self.connectors[name].tools if t.name not in known.disabled])
         log.info("connectors: visited connector=%s disabled=%d duration_ms=%d", name,
                  len(known.disabled), (time.monotonic() - began) * 1000)
         if disabled is not None:

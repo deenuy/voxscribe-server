@@ -7,7 +7,13 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from app.local.cards import Card
-from app.local.connectors.services import KEY_LOST, NO_SECRET, REFUSED
+from app.local.connectors.services import (
+    ALLOWANCE_USED,
+    KEY_LOST,
+    NO_SECRET,
+    REFUSED,
+    TOO_MANY_CALLS,
+)
 from app.local.tools.network import REASON_PRIVACY
 from app.local.tools.runtime import ToolOutcome
 
@@ -19,7 +25,8 @@ PartState = Literal[
     "working", "not_answering", "not_available", "unknown",             # a server, or the tool itself
     "running", "not_installed", "not_running", "untrusted", "outdated",  # a helper app
     "granted", "not_asked", "denied", "restricted", "write_only",       # a permission of macOS
-    "allowed", "off", "yes", "saved", "needed", "refused"]              # the internet, a key
+    "allowed", "off", "yes", "saved", "needed", "refused",              # the internet, a key
+    "approved", "changed"]                                              # what the server says of its tools
 
 
 @dataclass(frozen=True)
@@ -66,6 +73,7 @@ class Step:
     note: str | None = None
     action: str | None = None               # what a button says that has the engine do its part (Profile.act)
     done: str | None = None                 # what to say once it did
+    review: bool = False                    # there is a change to look at and approve (GET /v1/tools/{id}/changes)
 
 
 @dataclass(frozen=True)
@@ -98,18 +106,22 @@ class Now:
     reasonCode: str | None = None
 
 
+_ANSWERED = (REFUSED, TOO_MANY_CALLS, ALLOWANCE_USED, "tool_changed", "tool_missing", "bad_answer")
+
 Row = Mapping[str, Any]                     # an entry of tools/listing.py
 
 
 def health_of(row: Row) -> Health:
     """For a tool with no parts of its own to look at: from its state in the list."""
     why, works = row["reasonCode"], row["state"] == "ready"
+    # Refused, busy or changed is an answer too: only silence is "not answering".
+    answers = works or why in _ANSWERED
     if row["network"] == "none":
         return Health([Part("Built in", "working" if works else "not_available"), Part("Works offline", "yes")])
     offline = why == REASON_PRIVACY
     parts = [Part("Internet", "off" if offline else "allowed")] if row["network"] == "remote" else []
     waits = offline or why in (NO_SECRET, KEY_LOST, REFUSED)
-    parts.append(Part("Server", "working" if works else "unknown" if waits else "not_answering"))
+    parts.append(Part("Server", "working" if answers else "unknown" if waits else "not_answering"))
     if row["needsSecret"]:
         parts.append(Part("Key", "needed" if why in (NO_SECRET, KEY_LOST) else "refused" if why == REFUSED else "saved"))
     return Health(parts)

@@ -15,6 +15,8 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
+from app.local.connectors import approval, executor
+from app.local.connectors.catalog import definition_digest
 from app.local.tool_pages import added, apple, books, everyday, online, things
 from app.local.tool_pages.contracts import Now, Profile, Verified
 from app.local.tool_pages.machine import machine
@@ -118,3 +120,36 @@ async def act(app, tool_id: str) -> bool | None:
         return await tool.act(app)
     except (OSError, TimeoutError):
         return False
+
+
+# ── a tool that its server changed ───────────────────────────────────────────
+
+
+async def changes(app, tool_id: str) -> list[dict[str, Any]] | None:
+    """Each changed tool: what it said when it was approved, what it says now, and the digest that an approval names."""
+    found = await _find(app, tool_id)
+    if found is None:
+        return None
+    connector = executor.connector_of(next(iter(found[1].can), ""))
+    if connector is None:
+        return []
+    _held, changed = await executor.held_back(app, connector)
+    remote, store = {t.name: t.remote for t in connector.tools}, approval.Approvals.for_app(app)
+    rows = []
+    for name, now_ in changed.items():
+        before = await store.last(connector.name, remote[name])
+        rows.append({"tool": name, "title": found[1].can.get(name), "remote": remote[name], "digest": definition_digest(now_),
+                     "onlyReads": approval.only_reads(now_), "beforeKept": before is not None,
+                     "changes": approval.changes(before or {}, now_)})
+    return rows
+
+
+async def approve(app, tool_id: str, name: str, digest: str) -> None:
+    """The person's yes to one version of one tool. Raises NotApproved when it is not the version they were shown."""
+    connector = executor.connector_of(name)
+    _held, changed = await executor.held_back(app, connector) if connector is not None and name in PROFILES[tool_id].can else ({}, {})
+    tool = next((t for t in connector.tools if t.name == name), None) if name in changed else None
+    if tool is None:
+        raise approval.NotApproved("nothing_to_approve")
+    await approval.Approvals.for_app(app).approve(connector.name, tool, changed[name], digest)
+    await executor.look_again(app, connector)

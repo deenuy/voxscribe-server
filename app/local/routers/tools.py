@@ -4,6 +4,7 @@
     GET  /v1/tools/{id}         one of them: how it is connected and set, its steps, and how it did lately
     GET  /v1/tools/{id}/now     what is there at this moment, from the person's own data
     POST /v1/tools/{id}/setup   the engine's part of the next step: it opens a window on its own computer
+    GET  /v1/tools/{id}/changes what its server changed since it was approved; POST approves one version
     POST /v1/tools/{id}/check   ask it for something real, with a fixed public question (app/local/tool_pages/)
 
 None of them holds a secret. Only `now` holds entries of the person's, and it is for them.
@@ -17,7 +18,8 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, TypeAdapter
 
 from app.local.cards import Card
-from app.local.errors import NotFoundError
+from app.local.connectors.approval import NotApproved
+from app.local.errors import ConflictError, NotFoundError
 from app.local.routers._control import may_change
 from app.local.tool_pages import page
 from app.local.tool_pages.contracts import Effect, Kind, PartState, Transport
@@ -110,6 +112,7 @@ class ToolSetup(BaseModel):
     note: str | None
     action: str | None              # what a button says for POST .../setup; null: there is nothing the engine can do
     done: str | None                # what to say once it did
+    review: bool                    # there is a change to look at: GET .../changes
 
 
 class ToolExample(BaseModel):
@@ -202,6 +205,58 @@ async def set_up_tool(request: Request, tool_id: str) -> SetupDone:
     if done is None:
         raise NotFoundError("there is no tool with that id")
     return SetupDone(ok=done)
+
+
+class ToolChangeLine(BaseModel):
+    where: str
+    before: str | None              # null: it is new, or the earlier words were not kept
+    now: str | None                 # null: it is gone
+
+
+class ToolChange(BaseModel):
+    """A tool that its server changed since it was approved. It is not called until the person approves this version."""
+
+    tool: str
+    title: str | None
+    remote: str                     # what the server calls it
+    digest: str                     # of the version shown here; an approval names it
+    onlyReads: bool                 # false: it cannot be approved here
+    beforeKept: bool                # false: only a fingerprint of the approved version is known, so `now` is all of it
+    changes: list[ToolChangeLine]   # the server's words: show them as plain text
+
+
+class ToolChanges(BaseModel):
+    tools: list[ToolChange]
+
+
+class Approval(BaseModel):
+    tool: str = Field(max_length=64)
+    digest: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+_NOT_APPROVED = {"another_version": "It changed again since you looked. Look at it once more.",
+                 "not_read_only": "It no longer says that it only reads, so it cannot be approved here.",
+                 "nothing_to_approve": "There is nothing to approve."}
+
+
+@router.get("/tools/{tool_id}/changes", response_model=ToolChanges)
+async def tool_changes(request: Request, tool_id: str) -> ToolChanges:
+    found = await page.changes(request.app, tool_id)
+    if found is None:
+        raise NotFoundError("there is no tool with that id")
+    return TypeAdapter(ToolChanges).validate_python({"tools": found}, from_attributes=True)
+
+
+@router.post("/tools/{tool_id}/changes", response_model=ToolChanges, dependencies=[Depends(may_change)])
+async def approve_change(request: Request, tool_id: str, body: Approval) -> ToolChanges:
+    """The person's approval of one version of one tool. What is left to approve comes back."""
+    if tool_id not in page.PROFILES:
+        raise NotFoundError("there is no tool with that id")
+    try:
+        await page.approve(request.app, tool_id, body.tool, body.digest)
+    except NotApproved as exc:
+        raise ConflictError(_NOT_APPROVED[exc.code]) from None
+    return await tool_changes(request, tool_id)
 
 
 @router.post("/tools/{tool_id}/check", response_model=ToolCheck, dependencies=[Depends(may_change)])

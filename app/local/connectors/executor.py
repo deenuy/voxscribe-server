@@ -20,6 +20,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from app.local import tenancy
+from app.local.connectors.approval import Approvals
 from app.local.connectors.catalog import CONNECTORS, Connector, ConnectorTool
 from app.local.connectors.services import Services, secret_reader
 from app.local.connectors.supervisor import (
@@ -51,7 +52,7 @@ def services(app) -> Services:
     if found is None:
         address = getattr(getattr(app.state, "settings", None), "bookhound_url", "")
         found = app.state.connector_services = Services(
-            [c for c in CONNECTORS if c.service], {"books": address}, secret_reader(app))
+            [c for c in CONNECTORS if c.service], {"books": address}, secret_reader(app), Approvals.for_app(app))
     return found
 
 
@@ -179,6 +180,17 @@ async def health(app) -> list[dict[str, str]]:
         state, reason = (OFF, off[c.name]) if off[c.name] else await now(c)
         rows.append({"name": c.name, "state": state, "reason": reason})
     return rows
+
+
+async def held_back(app, connector: Connector) -> tuple[dict[str, str], dict[str, dict]]:
+    """(the tools of a service that are not called, and why; what the changed ones say of themselves now)."""
+    return await services(app).disabled(connector.name, tenancy.current_tenant()) if connector.service else ({}, {})
+
+
+async def look_again(app, connector: Connector) -> None:
+    """Read the tool list now, after the person changed what may be used."""
+    if connector.service:
+        await services(app).check(connector.name, tenancy.current_tenant())
 
 
 def snapshot(app) -> list[dict[str, str]]:
