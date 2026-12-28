@@ -5,7 +5,7 @@
 Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`. Migration 028 adds the table `connector_secrets`.
 
 ### New Features
-- Added a voice client, `voxscribe-voice-client`, for a machine whose engine runs elsewhere (VOX-WAK-013, VOX-RPL-013). It hears the wake phrase, recognises the words and speaks the engine's sentences with the Caramel voice, and can be interrupted. Only text leaves the machine. It opens no port and needs no database.
+- Added a voice client, `voxscribe-voice-client`, for a machine whose engine runs elsewhere (VOX-WAK-013, VOX-RPL-013). It hears the wake phrase, recognises the words and speaks the engine's sentences with the Caramel voice, and can be interrupted. Only text leaves the machine. It opens no port and needs no database. A request said after a pause ("Hey Vox", then the question) is heard whole: the end of the wake phrase is no longer taken for the first word, and the acknowledgement sound gives way to a voice. Reminders and timers set from it are said by it.
 - `GET /v1/wake/state` and the `wake_state` event now say why nothing hears the person: `problem` is `no_microphone`, `no_speaker` or `no_sound`.
 - Added `GET /v1/tools`: every tool the assistant has, with its group, its state, a reason when it is not ready, and its actions. It is derived from the tool records and the connector catalog.
 - Added a runbook for developers in `docs/tools/`, one page per tool, and `python -m app.local.connectors.probe` to run one tool server from a terminal.

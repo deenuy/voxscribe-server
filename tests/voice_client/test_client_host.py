@@ -20,7 +20,8 @@ from app.local.voice.host import (
     VoiceConfig,
     WakeState,
 )
-from app.local.voice_client.host import ClientHost, ClientScope
+from app.local.voice_client import host as client_host_mod
+from app.local.voice_client.host import ClientHost, ClientScope, without_phrase_tail
 from app.local.voice_client.link import EngineLink
 from app.local.voice_client.ports import (
     UNAVAILABLE_LINE,
@@ -236,30 +237,98 @@ async def test_there_is_no_second_voice_behind_caramel(monkeypatch, tmp_path):
 # ── the acknowledgement and the first words ──────────────────────────────────
 
 
-async def _acknowledged(levels, monkeypatch) -> list[str]:
+async def _acknowledged(levels, monkeypatch, *, plays: int = 0):
+    """The cue's part of a session: `levels` are the chunks the microphone hears after the wake;
+    the cue, once started, plays for `plays` of them. Returns (cues played, times it was cut)."""
     async with FakeEngine() as engine:
         host, ports, _, _ = client_host(engine, ["x"])
-    for i in range(130):
+    monkeypatch.setattr(client_host_mod, "cue_audio", lambda path, rate: np.ones(240, np.float32))
+    for _ in range(130):
         host._room.offer(np.full(CHUNK_FRAMES, 0.002, dtype=np.float32))
     host._open = base.SessionContext()
+    out, left = ports.audio_out, [0]
+    real = out.play
+
+    async def play(pcm, rate, **kw):
+        await real(pcm, rate, **kw)
+        left[0] = plays
+
+    monkeypatch.setattr(out, "play", play)
+    monkeypatch.setattr(type(out), "is_playing", property(lambda self: left[0] > 0))
     task = host._play_cue(CHIME_ACK)
     await asyncio.sleep(0)
     (q,) = ports.audio_in.queues
+    get = q.get
+
+    async def one():
+        left[0] -= 1
+        return await get()
+
+    q.get = one
     for level in levels:
         q.put_nowait(chunk(level))
     await asyncio.wait_for(task, 2)
-    assert ports.audio_in.queues == []
-    return ports.audio_out.files
+    assert ports.audio_in.queues == [] and out.files == []
+    return len(out.played), out.stops
+
+
+QUIET = [0.002] * (int(0.45 * SAMPLE_RATE / CHUNK_FRAMES) + 2)
+VOICE = [0.05] * 4
 
 
 async def test_the_cue_is_left_out_while_the_person_is_talking(monkeypatch):
-    assert await _acknowledged([0.002, 0.05, 0.05, 0.05, 0.05], monkeypatch) == []
+    assert await _acknowledged([0.002, *VOICE], monkeypatch) == (0, 0)
 
 
 async def test_the_cue_plays_when_the_person_waits_for_it(monkeypatch):
-    chunks = int(0.45 * SAMPLE_RATE / CHUNK_FRAMES) + 2
-    assert await _acknowledged([0.002] * chunks, monkeypatch) == [CHIME_ACK]
-    assert await _acknowledged([0.002, 0.05, *[0.002] * chunks], monkeypatch) == [CHIME_ACK]
+    assert await _acknowledged(QUIET, monkeypatch) == (1, 0)
+    assert await _acknowledged([0.002, 0.05, *QUIET], monkeypatch) == (1, 0)
+    assert await _acknowledged([*QUIET, *QUIET, *QUIET], monkeypatch, plays=20) == (1, 0)
+
+
+async def test_the_cue_gives_way_when_the_person_starts(monkeypatch):
+    assert await _acknowledged([*QUIET, *VOICE, *QUIET], monkeypatch, plays=20) == (1, 1)
+
+
+def test_the_cue_is_the_sound_file_at_the_playback_rate(tmp_path):
+    import soundfile as sf
+
+    from app.local.voice_client.host import cue_audio
+
+    tone = 0.5 * np.sin(2 * np.pi * 440 * np.arange(9600) / 48_000)
+    sf.write(tmp_path / "cue.wav", np.stack([np.pad(tone, (0, 48_000))] * 2, axis=1), 48_000)
+    cue = cue_audio(str(tmp_path / "cue.wav"), 24_000)
+    assert abs(len(cue) - 4800) < 60 and 0.4 < float(np.abs(cue).max()) < 0.6    # no silent tail
+
+
+def _sound(*parts) -> np.ndarray:
+    """(seconds, level) after (seconds, level), over the noise of a room."""
+    rng = np.random.default_rng(1)
+    return np.concatenate([rng.normal(0, level, int(s * SAMPLE_RATE)) for s, level in parts]
+                          ).astype(np.float32)
+
+
+ROOM = 0.0015
+
+
+@pytest.mark.parametrize("audio, dropped_s", [
+    # the rest of "vox", with the stop inside it, then the person waits
+    (_sound((0.2, 0.08), (0.1, ROOM), (0.25, 0.02), (0.4, ROOM), (0.6, 0.08)), 0.55),
+    (_sound((0.3, 0.08), (0.2, ROOM)), 0.3),                     # still waiting when it was heard
+    # the person runs on: every word is kept
+    (_sound((0.2, 0.08), (0.1, ROOM), (0.2, 0.02), (0.1, ROOM), (1.5, 0.08)), 0),
+    (_sound((0.9, 0.08), (0.5, ROOM)), 0),                       # a short request, then quiet
+    (_sound((0.4, ROOM), (0.8, 0.08)), 0),                       # nothing of the phrase was left
+    (_sound((0.2, 0.08), (0.05, ROOM)), 0),
+    (np.zeros(0, dtype=np.float32), 0),
+])
+def test_the_rest_of_the_wake_phrase_is_not_the_request(audio, dropped_s):
+    kept = without_phrase_tail(audio, ROOM)
+    dropped = (len(audio) - len(kept)) / SAMPLE_RATE
+    if dropped_s:
+        assert abs(dropped - dropped_s) <= 0.03
+    else:                                       # silence before the request may go, never sound
+        assert float(np.abs(audio[:len(audio) - len(kept)]).max(initial=0)) < 5 * ROOM
 
 
 # ── the microphone is open only while it is wanted ───────────────────────────

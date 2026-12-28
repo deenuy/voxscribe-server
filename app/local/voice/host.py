@@ -1599,8 +1599,8 @@ class VoiceHost:
                 # chime and go to the session as pre-roll. The chime then fires without being
                 # awaited; capture is muted for it and its decay (the adapter pre-arms the echo
                 # guard), so the session drops what the mic hears of it.
-                pre_roll = np.concatenate([decision.pre_roll, frame_buf,
-                                           *_take_queued(audio_q)])
+                pre_roll = self._after_phrase(np.concatenate(
+                    [decision.pre_roll, frame_buf, *_take_queued(audio_q)]))
                 frame_buf = np.zeros(0, dtype=np.float32)
                 self._play_cue(CHIME_ACK)
                 # The person now talks for a second or two: the reply model and the voice use
@@ -1627,6 +1627,10 @@ class VoiceHost:
                     _drain(audio_q)
                     frame_buf = np.zeros(0, dtype=np.float32)
                     gate.reset()    # detector state and held audio predate the session
+
+    def _after_phrase(self, audio: np.ndarray) -> np.ndarray:
+        """The audio that opens a conversation: all that was heard after the wake phrase."""
+        return audio
 
     # ------------------------------------------------------------------ session
 

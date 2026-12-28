@@ -368,7 +368,7 @@ def main() -> None:
     p.add_argument("--clips", type=Path, required=True)
     p.add_argument("--greetings", type=int, default=10)
     p.add_argument("--long", default="C01-01", help="a longer first request")
-    p.add_argument("--pauses", type=float, nargs="*", default=[0.4, 0.8, 1.2, 1.6],
+    p.add_argument("--pauses", type=float, nargs="*", default=[0.2, 0.4, 0.8, 1.2, 1.6, 2.0],
                    help="seconds between the wake phrase and the request")
     p.add_argument("--engine-ms", type=int, default=0,
                    help="how long the engine takes to its first sentence")

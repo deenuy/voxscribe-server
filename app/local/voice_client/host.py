@@ -9,9 +9,13 @@ What differs from the host on the engine's own machine, and why:
   - A conversation also ends when the engine says so (`endSession`). "Louder" and "quieter" come
     back from the engine as something for the voice to do; a sound says it was done, or that this
     voice cannot do it (Caramel has one pace).
-  - The acknowledgement cue waits a moment and is left out when the person is already talking.
-    Capture is muted while a cue sounds, about a second. Played the instant the phrase is
-    recognised, in the middle of "hey vox, how are you", it covered the rest of the question.
+  - The end of the wake phrase is not the start of the request. The recognizer puts the end of
+    "vox" up to a quarter of a second early, and what was left of it opened the first turn, was
+    heard as a word ("box", "relax") and closed the turn before the question was asked.
+  - The acknowledgement cue waits a moment, is left out when the person is already talking, and
+    gives way when they start. Capture is muted while a cue sounds, about a second. Played the
+    instant the phrase is recognised, in the middle of "hey vox, how are you", it covered the rest
+    of the question.
   - A reminder or timer that comes due is said here when the room allows it. The engine gives its
     line once, so it is asked for only at that moment.
   - The host starts off and opens the microphone when it is armed or a conversation is started by
@@ -20,9 +24,12 @@ What differs from the host on the engine's own machine, and why:
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 from collections.abc import Callable
 from dataclasses import replace
+
+import numpy as np
 
 from app.local.voice import host as base
 from app.local.voice.controls import ControlIntent
@@ -49,6 +56,51 @@ log = logging.getLogger("app.local.voice_client")
 ACK_QUIET_S = 0.45              # the cue plays when the person says nothing for this long
 ACK_TALKING_CHUNKS = 3          # 32 ms chunks with a voice in them, within that time: no cue
 ACK_OVER_ROOM = 4.0             # a voice is this many times louder than the room
+PHRASE_TAIL_S = 0.65            # how long the rest of the phrase can sound after its reported end
+PHRASE_PAUSE_S = 0.25           # quiet this long is a pause; the stop inside "vox" is half of it
+PHRASE_PAUSE_END_S = 0.15       # the same, where the audio heard so far ends in it
+PHRASE_QUIET = 0.06             # quiet: under this share of the loudest sound before it
+
+
+def without_phrase_tail(audio: np.ndarray, room: float = 0.0) -> np.ndarray:
+    """`audio` without the rest of the wake phrase, when a pause follows it: sound that ends within
+    PHRASE_TAIL_S and is then followed by quiet. `room` is the room's own level (RMS).
+
+    Someone who runs on without a pause keeps every word, and the rest of the phrase in front of
+    them does no harm: the recognizer hears the sentence. All this can cost is a request that is
+    one short word, and one word is not answered anyway (VOX-WAK-006)."""
+    step = base.SAMPLE_RATE // 50
+    level = [base._rms(audio[i:i + step]) for i in range(0, len(audio) - step + 1, step)]
+    loudest, quiet_from = 0.0, None
+    for i, now in enumerate(level):
+        if now >= max(PHRASE_QUIET * loudest, 2 * room):
+            loudest, quiet_from = max(loudest, now), None
+        elif quiet_from is None:
+            quiet_from = i
+        if quiet_from is None:
+            if i * step >= PHRASE_TAIL_S * base.SAMPLE_RATE:
+                return audio
+            continue
+        needed = PHRASE_PAUSE_END_S if i == len(level) - 1 else PHRASE_PAUSE_S
+        if (i + 1 - quiet_from) * step >= needed * base.SAMPLE_RATE:
+            return audio[quiet_from * step:]
+    return audio
+
+
+@functools.lru_cache(maxsize=4)
+def cue_audio(path: str, rate: int) -> np.ndarray:
+    """The cue at `path` as the audio engine plays it, up to where it can be heard."""
+    import soundfile as sf
+
+    from app.local.voice.adapters.audio_portaudio import cue_audible_ms
+    from app.local.voice.speech_dsp import Decimator
+
+    pcm, own = sf.read(path, dtype="float32", always_2d=True)
+    pcm = pcm[:cue_audible_ms(path) * own // 1000].mean(axis=1)
+    if own == rate:
+        return pcm
+    down = Decimator(own, rate)
+    return np.concatenate([down.process(pcm), down.flush()]).astype(np.float32)
 
 
 class ClientScope(SessionScope):
@@ -123,8 +175,12 @@ class ClientHost(VoiceHost):
         task.add_done_callback(self._cues.discard)
         return task
 
+    def _after_phrase(self, audio: np.ndarray) -> np.ndarray:
+        room = self._room.sample()
+        return without_phrase_tail(audio, base._rms(room) if room is not None else 0.0)
+
     async def _acknowledge(self) -> None:
-        audio_in = self.ports.audio_in
+        audio_in, out = self.ports.audio_in, self.ports.audio_out
         room = self._room.sample()
         voice = max(RMS_FLOOR, ACK_OVER_ROOM * base._rms(room)) if room is not None else RMS_FLOOR
         q = audio_in.subscribe()
@@ -137,12 +193,24 @@ class ClientHost(VoiceHost):
                 if talking >= ACK_TALKING_CHUNKS:
                     log.info("voice host: no acknowledgement cue, the person is talking")
                     return
+            if self._open is None or self._open.stop_requested:
+                return
+            # Through the audio engine, not the system's player: the canceller takes the cue out
+            # of capture, so a voice over it is heard, and it can be stopped.
+            cue = await asyncio.to_thread(cue_audio, CHIME_ACK, self.ports.talker.sample_rate)
+            await out.play(cue, self.ports.talker.sample_rate)
+            talking = 0
+            while out.is_playing or audio_in.capture_muted():
+                chunk = await asyncio.wait_for(q.get(), timeout=ACK_QUIET_S)
+                talking = talking + 1 if base._rms(chunk) > voice else 0
+                if talking >= ACK_TALKING_CHUNKS:
+                    out.stop_playback()         # which also ends the mute
+                    log.info("voice host: the cue gave way, the person is talking")
+                    return
         except asyncio.TimeoutError:
             return                      # nothing arrives: a cue would hide that
         finally:
             audio_in.unsubscribe(q)
-        if self._open is not None and not self._open.stop_requested:
-            await self.ports.audio_out.play_file(CHIME_ACK)
 
     # ------------------------------------------------------------------ the engine's word
 
