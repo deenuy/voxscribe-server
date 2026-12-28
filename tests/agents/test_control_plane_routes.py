@@ -317,6 +317,25 @@ async def test_the_owners_controls_over_memory(client, app):
     assert (await _ok(client.get("/v1/memory/grants")))["grants"][0]["state"] == "revoked"
 
 
+async def test_a_conflict_names_what_it_contradicts_and_each_change_is_told(client, app):
+    memory = MemoryStore.for_app(app)
+    base = {"scope": "tenant", "type": "semantic", "subject": "home", "predicate": "city"}
+    async with events.subscribe() as sub:
+        stated = await memory.write(m.NewItem(**base, content="Lives in Oslo", source_kind="turn"), flagged=False)
+        again = await memory.write(m.NewItem(**base, content="Lives in Oslo", source_kind="turn"), flagged=False)
+        rival = await memory.write(m.NewItem(**base, content="Lives in Bergen", source_kind="agent"), flagged=False)
+        items = {i["id"]: i for i in (await _ok(client.get("/v1/memory")))["items"]}
+        assert items[rival.id]["conflictsWith"] == {"id": stated.id, "content": "Lives in Oslo"}
+        assert items[stated.id]["conflictsWith"] is None and again.id == stated.id
+        settled = await _ok(client.post(f"/v1/memory/{rival.id}/confirm"))
+        assert (settled["state"], settled["conflictsWith"]) == ("active", None)
+        fixed = await _ok(client.patch(f"/v1/memory/{rival.id}", json={"content": "Lives in Molde"}))
+        assert (await client.delete(f"/v1/memory/{fixed['id']}")).status_code == 204
+        got = [sub.get_nowait() for _ in range(sub.qsize())]
+    assert [(e["type"], e["data"]) for e in got] == [
+        ("memory.changed", {"itemId": i}) for i in (stated.id, rival.id, rival.id, fixed["id"], fixed["id"])]
+
+
 # ── the dashboard and traces ─────────────────────────────────────────────────────────────
 
 

@@ -2,7 +2,7 @@
   "$defs": {
     "AgentStateChanged": {
       "additionalProperties": true,
-      "description": "The owner paused, resumed or stopped an agent. Like the four below: identifiers and states only.",
+      "description": "The owner paused, resumed or stopped an agent. Like the five below: identifiers and states only.",
       "properties": {
         "agent": {
           "title": "Agent",
@@ -762,6 +762,21 @@
         "state"
       ],
       "title": "MeetingStatus",
+      "type": "object"
+    },
+    "MemoryChanged": {
+      "additionalProperties": true,
+      "description": "A remembered item was added, changed, settled or removed. GET /v1/memory says what is there now.",
+      "properties": {
+        "itemId": {
+          "title": "Itemid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "itemId"
+      ],
+      "title": "MemoryChanged",
       "type": "object"
     },
     "Model": {
@@ -1531,6 +1546,7 @@
     "job.update": "#/$defs/JobUpdate",
     "meeting.pipeline": "#/$defs/MeetingPipeline",
     "meeting.update": "#/$defs/Meeting",
+    "memory.changed": "#/$defs/MemoryChanged",
     "model.progress": "#/$defs/Model",
     "project.update": "#/$defs/ProjectUpdate",
     "reminder.due": "#/$defs/ReminderDue",

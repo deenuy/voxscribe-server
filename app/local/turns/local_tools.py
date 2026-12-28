@@ -1,5 +1,6 @@
 """Questions a rule recognises and one fast tool answers in the turn, with no model call
-(VOX-TLS-001 item 8): the calculator, and what is on this Mac's calendars and in Apple Reminders.
+(VOX-TLS-001 item 8): the calculator, "remember that ..." and "forget that ...", and what is on this
+Mac's calendars and in Apple Reminders.
 
 To add one, add a line to LOCAL_TOOLS. The first match wins, and the router asks them after
 reminders, timers and the clock. The tool runtime checks the arguments, bounds the call and writes
@@ -12,6 +13,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from app.local.memory_store import voice as memory
 from app.local.tools import apple, builtin, calc
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.network import product_mode
@@ -43,6 +45,9 @@ def _sum(_app, text: str) -> dict | None:
 
 LOCAL_TOOLS: tuple[LocalTool, ...] = (
     LocalTool("calculator", builtin.CALC, _sum, lambda _app, args: calc.execute(args)),
+    LocalTool("remember", builtin.MEMORY_REMEMBER, lambda _app, text: memory.match_remember(text),
+              memory.remember),
+    LocalTool("forget", builtin.MEMORY_FORGET, lambda _app, text: memory.match_forget(text), memory.forget),
     LocalTool(apple_dialog.ROUTE, builtin.APPLE_EVENTS, apple_dialog.events_asked,
               lambda app, args: apple.executor(app, builtin.APPLE_EVENTS)(args), apple_dialog.answer),
     LocalTool(apple_dialog.ROUTE, builtin.APPLE_REMINDERS, apple_dialog.reminders_asked,

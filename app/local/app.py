@@ -167,10 +167,18 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         log.warning("retention-sweep: could not start loop: %s", exc)
 
+    # Shared memory: expiry, missing embeddings and the nightly consolidation.
+    from app.local.memory_store import upkeep as memory_upkeep
+    _memory_task = memory_upkeep.start(app)
+
     log.info("engine startup: ready")
     yield
 
     # Shutdown
+    memory_tasks = [_memory_task, *getattr(app.state, "memory_tasks", ())]
+    for task in memory_tasks:
+        task.cancel()
+    await asyncio.gather(*memory_tasks, return_exceptions=True)
     if _retention_task is not None:
         _retention_task.cancel()
         await asyncio.gather(_retention_task, return_exceptions=True)
@@ -327,6 +335,9 @@ async def create_app(
     from app.local.agents.roles import load_roles
     app.state.agent_roles = load_roles()
     app.state.agent_runner = _agent_runner(app, settings)
+    # What a run's model calls may be given of the shared memory (VOX-AGT-013).
+    from app.local.memory_store.service import read_for_role
+    app.state.run_memory = read_for_role
 
     # Build the runtime-mutable assistant profile store.
     # Defaults come from the loaded product profile (not from a bare Profile()).

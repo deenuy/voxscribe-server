@@ -217,5 +217,6 @@ In the engine's log, look for lines that start with `tools: call` and `connector
 | [Book library](book_library.md) | a service on this machine | nothing |
 | [Reminders](reminders.md) | in the engine | nothing |
 | [Timers](timers.md) | in the engine | nothing |
+| [Memory](memory.md) | in the engine | nothing |
 | [Apple Calendar and Reminders](apple-calendar-and-reminders.md) | in the engine, over a helper app on the same Mac | nothing |
 | [Web search](web_search.md) | in the engine | The words you ask to look up, to web search engines |

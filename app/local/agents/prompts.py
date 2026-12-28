@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable
+from datetime import datetime, tzinfo
 
 from app.local.agents.changes import CHANGES, asked_args
 from app.local.agents.roles import Role
@@ -64,9 +65,15 @@ def _shape(schema: dict) -> dict:
     return {k: v for k, v in schema.items() if k in ("type", "enum")}
 
 
+def clock(now: datetime, tz: tzinfo, zone_name: str) -> str:
+    """The present moment, for a step that may use a tool: "tomorrow at nine" needs it."""
+    here = now.astimezone(tz)
+    return f"It is {here:%A} {here.day} {here:%B %Y, %H:%M} on the person's clock ({zone_name})."
+
+
 def version(role: Role) -> str:
     """The version of everything fixed that this role's model is told. It changes with the role's own
     instructions, with any sentence above and with what is left out of a tool's arguments, so a recorded evaluation never outlives them."""
-    written = repr(sorted((name, change.written) for name, change in CHANGES.items()))
+    written = repr(sorted((name, change.written, dict(change.asks)) for name, change in CHANGES.items()))
     fixed = "\n".join([role.instructions, RULE, ANSWER_ONLY, CHOOSE, TO_HAND_OVER, TO_USE_A_TOOL, VERDICT, written])
     return f"{role.instructions_version}-{hashlib.sha256(fixed.encode()).hexdigest()[:8]}"

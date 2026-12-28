@@ -582,6 +582,9 @@ class Team:
         if remembered:
             messages.append({"role": "system", "content": "What is known about the person:\n" + "\n".join(remembered)})
         messages.append({"role": "user", "content": task})
+        if form is not None:
+            zone_name, tz = changes.person_zone(self._app)
+            messages.append({"role": "system", "content": prompts.clock(self._clock(), tz, zone_name)})
         messages += _reading([*outside, *reading])
         if limit := self._limit(st, "model_call", tokens=_estimate(messages)):
             await self._cut_short(st, limit)

@@ -25,7 +25,7 @@ async def ready(eng):
 
 
 def _create(**args) -> dict:
-    return {"tool": "reminder.create", "args": {"text": "call the lamp shop", "fire_at": SOON, **args}}
+    return {"tool": "reminder.create", "args": {"text": "call the lamp shop", "local_time": "2026-12-29T09:00", **args}}
 
 
 async def _answer(eng, p):
@@ -38,9 +38,11 @@ async def _reminders(eng):
 
 
 async def test_the_words_of_a_time_come_from_the_instant_that_is_stored(ready):
-    ready.model(HAND, _create())
+    model = ready.model(HAND, _create())
     run = await ready.ask("remind me to call the lamp shop on Tuesday at nine")
     [p] = await ready.store.proposals()
+    told = [m["content"] for m in model.prompts[1] if m["role"] == "system"][-1]
+    assert told == "It is Sunday 27 December 2026, 10:00 on the person's clock (America/Toronto)."
     assert p.read_back == f"{IN_WORDS}, call the lamp shop. Shall I set it?"
     assert (p.args["when"], p.args["time_zone"], p.args["fire_at"]) == (IN_WORDS, "America/Toronto", SOON)
     run = await _answer(ready, p)
@@ -52,10 +54,13 @@ async def test_the_words_of_a_time_come_from_the_instant_that_is_stored(ready):
 @pytest.mark.parametrize("args, row", [
     ({"when": "Wednesday at noon"}, ("reminder.create", "invalid_args", "unknown_field")),     # the model's own words
     ({"time_zone": "Asia/Tokyo"}, ("reminder.create", "invalid_args", "unknown_field")),
-    ({"fire_at": "2026-12-26T14:00:00+00:00"}, ("reminder.create", "refused", "bad_time")),
-    ({"fire_at": "2027-12-29T14:00:00+00:00"}, ("reminder.create", "refused", "bad_time")),    # the words name no year
-    ({"fire_at": "2026-12-29T14:00:31+00:00"}, ("reminder.create", "refused", "bad_time")),
-    ({"fire_at": "2026-13-45T99:00:00+00:00"}, ("reminder.create", "refused", "bad_time")),
+    ({"fire_at": SOON}, ("reminder.create", "invalid_args", "unknown_field")),
+    ({"local_time": "Tuesday at nine"}, ("reminder.create", "invalid_args", "pattern_mismatch")),
+    ({"local_time": "2026-12-26T09:00"}, ("reminder.create", "refused", "bad_time")),
+    ({"local_time": "2027-12-29T09:00"}, ("reminder.create", "refused", "bad_time")),         # the words name no year
+    ({"local_time": "2026-13-45T99:00"}, ("reminder.create", "refused", "bad_time")),
+    ({"local_time": "2027-03-14T02:30"}, ("reminder.create", "refused", "bad_time")),         # the clocks skip it
+    ({"local_time": "2027-11-07T01:30"}, ("reminder.create", "refused", "bad_time")),         # it comes twice
 ])
 async def test_a_time_that_cannot_be_said_truly_is_not_proposed(ready, args, row):
     ready.model(HAND, _create(**args), "I could not set it.", "I could not set it.")
@@ -88,7 +93,7 @@ async def test_a_cancel_of_something_that_is_not_there_is_refused(ready, args, r
 def test_a_model_is_not_asked_for_what_the_engine_writes():
     registry = default_registry()
     create, cancel = registry.get("reminder.create"), registry.get("reminder.cancel")
-    assert set(changes.asked_args(create)["properties"]) == {"text", "fire_at"}
+    assert set(changes.asked_args(create)["properties"]) == {"text", "local_time"}
     assert set(changes.asked_args(cancel)["properties"]) == {"reminder_id"}
     words, form = prompts.using_tools([create, cancel])
     assert "time_zone" not in words + str(form) and '"when"' not in words + str(form)

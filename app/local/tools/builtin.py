@@ -41,6 +41,8 @@ TIMER_STATUS = "timer.status"
 TIMER_CANCEL = "timer.cancel"
 CALC = "calc.evaluate"
 WEATHER = "weather.forecast"
+MEMORY_REMEMBER = "memory.remember"
+MEMORY_FORGET = "memory.forget"
 APPLE_EVENTS = "apple.calendar_events"
 APPLE_REMINDERS = "apple.reminders"
 APPLE_CREATE_EVENT = "apple.create_calendar_event"
@@ -75,6 +77,7 @@ TOOLS: dict[str, Tool] = {
                     sends="The place you ask about, to Open-Meteo"),
     "reminder": Tool("reminders", "Reminders", "Reminds you at the time you say.", "everyday"),
     "timer": Tool("timers", "Timers", "Counts down a length of time.", "everyday"),
+    "memory": Tool("memory", "Memory", "Remembers what you ask it to, and forgets it.", "everyday"),
     "web": Tool("web_search", "Web search", "Looks up current facts on the web.", "web",
                 sends="The words you ask to look up, to web search engines"),
     "books": Tool("book_library", "Book library", "Answers from your own books. Read only.",
@@ -125,6 +128,16 @@ _PAGE = {"type": "integer", "minimum": 1, "maximum": 100_000}
 _MORE = {"limit": {"type": "integer", "minimum": 1, "maximum": 10},
          "offset": {"type": "integer", "minimum": 0, "maximum": 40,
                     "description": "next_offset from the last result, for more"}}
+
+
+MAX_REMEMBERED = 400
+_REMEMBERED = {"type": "string", "maxLength": MAX_REMEMBERED, "pattern": r"[^\r\n]*\S[^\r\n]*",
+               "description": "the thing itself, in the person's words"}
+# What the person hears, each true of one outcome (app/local/memory_store/voice.py).
+REMEMBERED = "Saved to memory."
+REMEMBERED_WAITS = "Saved to memory, but I won't use it until you confirm it on the Memory screen."
+REMEMBERED_CONFLICT = ("Saved to memory, but it doesn't match something I already have."
+                       " You can settle it on the Memory screen.")
 
 
 def _args(properties: dict, *required: str) -> dict:
@@ -419,6 +432,54 @@ FIRST_PARTY: tuple[dict, ...] = (
             "invalid": "I couldn't tell which timer to cancel.",
         },
         "audit": {"store": ["timer_id", "length"], "hash": []},
+        "untrusted_result": False,
+        "private_result": False,
+        "sends_composed_text": False,
+    },
+    {
+        "name": MEMORY_REMEMBER,
+        "summary": "Keep something the person asked to have remembered.",
+        "args": _args({"what": _REMEMBERED}, "what"),
+        "result": _args({"said": {"type": "string", "maxLength": 120,
+                                  "enum": [REMEMBERED, REMEMBERED_WAITS, REMEMBERED_CONFLICT]}}, "said"),
+        "side_effect": "write",
+        "confirm": "announce",
+        "modes": ["personal"],
+        "network": "none",
+        "lane": "fast",
+        "timeout_ms": 2_000,
+        "templates": {
+            "success": "{said}",
+            "failure": "Sorry, I couldn't keep that.",
+            "timeout": "I'm not sure that was kept.",
+            "refused": "I can't keep things in memory here.",
+            "invalid": "I couldn't keep that as asked.",
+        },
+        "audit": {"store": [], "hash": ["what"]},
+        "untrusted_result": False,
+        "private_result": False,
+        "sends_composed_text": False,
+    },
+    {
+        "name": MEMORY_FORGET,
+        "summary": "Remove the one remembered thing that holds these words.",
+        "args": _args({"what": _REMEMBERED}, "what"),
+        "result": _args({}),
+        "side_effect": "write",
+        "confirm": "announce",
+        "modes": ["personal"],
+        "network": "none",
+        "lane": "fast",
+        "timeout_ms": 2_000,
+        "templates": {
+            "success": "Removed from memory.",
+            "failure": ("I couldn't find one thing like that in memory."
+                        " You can see everything on the Memory screen."),
+            "timeout": "I'm not sure that was removed.",
+            "refused": "I can't change memory here.",
+            "invalid": "I couldn't tell what to forget.",
+        },
+        "audit": {"store": [], "hash": ["what"]},
         "untrusted_result": False,
         "private_result": False,
         "sends_composed_text": False,
