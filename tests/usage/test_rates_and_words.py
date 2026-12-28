@@ -138,7 +138,7 @@ def test_no_other_file_asks_a_model():
     asks = re.compile(r"/api/(chat|generate|embed)\b|/v1/(chat/completions|messages|embeddings)|OllamaStreamingLLM\(|OllamaEmbeddingProvider\(")
     found = {p.relative_to(LOCAL).as_posix() for p in LOCAL.rglob("*.py")
              if any(asks.search(line) for line in p.read_text(encoding="utf-8").splitlines() if not line.lstrip().startswith("#"))}
-    assert found == {"llm_adapter.py", "agents/models.py", "providers.py"}
+    assert found == {"llm_adapter.py", "agents/models.py", "ask/models.py", "providers.py"}
     assert "meter.metered(select_providers(" in (LOCAL / "app.py").read_text(encoding="utf-8")
 
 

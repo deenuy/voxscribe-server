@@ -1,0 +1,491 @@
+"""The six steps of the graph. Each takes the state and returns what changed.
+
+Copied from Bookhound's agent/nodes.py (Apache License 2.0, see app/local/ask/__init__.py). Changed here:
+
+  plan      is given what can be used now and what cannot, and why; code writes the sentence for the latter
+  act       leaves room for what a second look finds, shares the places among the calls that are still to come, and
+            keeps one of two passages that say the same
+  reflect   one closed question for each part, and code decides: all covered, write; not covered, one search for that
+            part; nothing new for it, a gap that the writer and the reader are told of
+  write     "NOT_FOUND" never reaches the reader, and an answer about that word is kept; an answer that runs out of time
+            ends at its last whole sentence
+  verify    short sentences with a citation or a number are checked too, a list's count is compared by code, and a
+            sentence that cites a cut passage is not called unsupported before its page was read
+  all       a call of a model has what is left of the time, and no more
+"""
+from __future__ import annotations
+
+import logging
+import re
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from pydantic import ValidationError
+
+from app.local.agents.models import ModelFailed
+from app.local.ask import claims, library, offline, prompts, reasons, tools
+from app.local.ask.claims import FENCE, split_claims
+from app.local.ask.models import TIMED_OUT, Models
+from app.local.ask.reasons import Notice
+from app.local.ask.state import Coverage, FollowUps, PartSeen, Plan, State, Verdicts
+from app.local.ask.survey import Survey, elsewhere
+from app.local.ask.tools.base import MOST_PASSAGES, Call, Look
+from app.local.observability import trace as traces
+
+log = logging.getLogger("app.local.ask.nodes")
+
+MAX_EVIDENCE = 14
+# How many places may be filled after the first, the second and the third look. What a reflection finds missing always
+# has room: a first look that filled everything would make the second one pointless.
+CEILINGS = (9, 12, MAX_EVIDENCE)
+MAX_SECONDS = 180
+WRITE_S, CHECK_S = 60, 30       # kept free for writing and for checking when the search is slow
+SUGGEST_S = 30                  # the answer is on the page by then
+FEWEST_S = 5                    # a call of a model with less than this would only fail
+PASSAGES_CHARS = 20_000         # what all passages together may put before a model whose context is 8,000 tokens
+
+NOT_FOUND = "What I looked at does not answer this. I read the closest passages, and none of them cover it."
+NOTHING = "I found nothing about this in what I looked at."
+_BROKEN = (ModelFailed, ValidationError)
+_CHANGE = re.compile(r"^(?:(?:please|vox|hey|ok|okay|can you|could you|would you|will you|i want you to)[\s,]+)*"
+                     r"(?:remind me (?:to|at|on|in|every)\b|"
+                     r"(?:add|create|set(?: up)?|schedule|book|delete|remove|cancel|send|move|reschedule|rename|mark|put|write)\b"
+                     r"(?=.*\b(?:events?|meetings?|appointments?|reminders?|timers?|alarms?|to-?dos?|tasks?|calendar|e-?mails?|messages?|lists?|promises?|notes?)\b))", re.I)
+
+
+@dataclass
+class Desk:
+    """What the steps work with, beside the state: the tools, the models, and where they say what they do."""
+
+    models: Models
+    look: Look
+    survey: Survey
+    emit: Callable[[dict], None]
+    clock: Callable[[], float] = time.monotonic
+    notices: dict[tuple, Notice] = field(default_factory=dict)
+    counted: dict = field(default_factory=dict)     # what the step says of itself in the trace: counts and codes
+
+    def step(self, name: str, text: str, **detail) -> None:
+        self.emit({"type": "step", "name": name, "text": text, **detail})
+
+    def tell(self, notice: Notice) -> None:
+        """Said beside the answer, once for each source."""
+        key = (notice.name or notice.code,)
+        if key not in self.notices:
+            self.notices[key] = notice
+            self.emit({"type": "notice", "notice": notice.as_dict()})
+
+    def left(self, s: State, keep: float = 0) -> float:
+        return s["started"] + MAX_SECONDS - keep - self.clock()
+
+
+def where(e: dict) -> str:
+    """The name of a place as the models read it: one line, whatever a title says."""
+    kind = {"book": "book", "document": "document", "recording": "recording", "conversation": "conversation"}.get(e["kind"], e["kind"])
+    return ", ".join(filter(None, (e["title"], f"page {e['page']}" if e["page"] else "", e["section"], e["locator"] if not e["page"] else "", kind)))
+
+
+def _passages(evidence: list[dict], limit: int = 2400) -> str:
+    limit = min(limit, PASSAGES_CHARS // max(len(evidence), 1))
+    return "\n\n".join(f"[{i}] {where(e)}\n{e['text'][:limit]}" for i, e in enumerate(evidence, 1))
+
+
+def _form(shape, names: list[str]) -> dict:
+    """The shape with the names of the tools that exist at this moment."""
+    form = shape.model_json_schema()
+    form["$defs"]["Call" if shape is Plan else "PartSeen"]["properties"]["tool"] = {"type": "string", "enum": names}
+    return form
+
+
+# ── plan ─────────────────────────────────────────────────────────────────────
+
+
+def _search(survey: Survey, question: str) -> list[Call]:
+    """The plan without a model: a search in what the person named, or in what is there."""
+    named = {s.id for s in survey.named(question)}
+    usable = survey.usable()
+    picked = [n for n in usable if tools.TOOLS[n].source in named and not tools.TOOLS[n].alone and n != "read_pages"]
+    if not picked and not named:
+        picked = [n for n in usable if n in ("search_own", "search_passages")]
+    return [Call(tool=n, why="find passages on the question", query=question[:300]) for n in picked[:4]]
+
+
+async def plan(d: Desk, s: State) -> State:
+    q, survey = s["question"], d.survey
+    empty = {"parts": [q], "simple": True, "calls": [], "evidence": [], "notes": [], "rounds": 0, "revisions": 0, "fixed": None, "aims": [], "dry": [], "gaps": [], "unfinished": False}
+    if _CHANGE.search(q):
+        return _only_reads(d, empty)
+    calls = _search(survey, q)
+    fallback = Plan.model_construct(question=q, simple=True, parts=[q], calls=calls, elsewhere=[], changes=False)
+    can, cannot = survey.usable(), survey.unusable()
+    if d.models.offline:
+        pieces = [p.strip(" ?") for p in re.split(r"\?\s+|;|\band (?=how|what|why|when)", q) if len(p.split()) > 2]
+        p = fallback if len(pieces) < 2 else Plan.model_construct(
+            question=q, simple=False, parts=pieces[:5], elsewhere=[], changes=False,
+            calls=[c.model_copy(update={"why": x[:60], "query": x}) for x in pieces for c in calls][:4])
+    else:
+        context = "\n".join(f"Q: {h['question']}\nA: {h['answer'][:600]}" for h in s.get("history", [])[-2:])
+        told = dict(zip(("tools", "unusable"), survey.told(), strict=True))
+        try:
+            p = await d.models.ask_json("plan", Plan, prompts.get("plan", **told), f"Today is {d.look.now:%A, %d %B %Y}.\n{context}\n\nQuestion: {q}",
+                                        timeout_s=d.left(s, WRITE_S + CHECK_S), form=_form(Plan, [*can, *cannot]))
+        except _BROKEN as exc:  # a failed plan degrades to plain search
+            log.warning("ask: the plan failed error=%s", getattr(exc, "code", type(exc).__name__))
+            d.step("plan", "The planner did not answer, so I search directly")
+            p = fallback
+    if p.changes and not q.rstrip().endswith("?"):
+        return _only_reads(d, empty)
+
+    # What cannot be used is told by code. A model that names another tool in its place does not get its way.
+    asked = [c for c in p.calls if c.tool in can]
+    away = [cannot.get(c.tool) or survey.of(c.tool) for c in p.calls if c.tool not in can]
+    missing = {x.id: x for x in away if x is not None and not x.usable}
+    named = survey.named(q)
+    overlooked = [x for x in survey.sources if not x.usable and x.id not in missing and (x.id in survey.only or not survey.only and x in named)]
+    nowhere = elsewhere(q, p.elsewhere)
+    for source in (*missing.values(), *overlooked):
+        d.tell(source.notice())
+    for name in nowhere:
+        d.tell(reasons.no_connector(name))
+    if (overlooked or nowhere) and not missing and not any(x.usable for x in named):
+        asked = []                      # the person named one place, and it is not there: no other one stands in for it
+    if not asked and not d.notices:
+        asked = calls
+    if asked and not d.notices and not named and "search_own" in can and not any(tools.TOOLS[c.tool].source in OWN_TOOLS for c in asked):
+        # It costs nothing and finds little that does not fit, so it goes first and leaves its room to the others.
+        asked = [Call(tool="search_own", why="look through what you keep", query=p.question[:300]), *asked]
+    if not asked:
+        d.step("plan", "That needs something that cannot be used now")
+    else:
+        d.step("plan", "One search should answer this" if p.simple else f"Split into {len(p.parts)} parts", parts=p.parts)
+    return {**empty, "question": p.question, "simple": p.simple, "parts": p.parts, "calls": asked, "fixed": None if asked else ""}
+
+
+OWN_TOOLS = frozenset({"own", "recordings", "documents", "ideas", "conversations"})
+
+
+def _only_reads(d: Desk, empty: dict) -> State:
+    d.tell(Notice("only_reads", reasons.ONLY_READS))
+    d.step("plan", "That asks for a change")
+    return {**empty, "fixed": ""}
+
+
+# ── act ──────────────────────────────────────────────────────────────────────
+
+
+def _same(e: dict) -> tuple:
+    return e["kind"], e["key"], e["page"], e["text"][:80]
+
+
+def _place(evidence: list[dict], found: list[dict], most: int, question: str) -> list[dict]:
+    """Puts what is new in the evidence, `most` at most, and returns it. Of two that say the same the better stays."""
+    fresh: list[dict] = []
+    for e in found:
+        if len(fresh) >= most:
+            break
+        twin = next((n for n, x in enumerate(evidence) if _same(x) == _same(e) or claims.near_copy(x["text"], e["text"])), None)
+        if twin is None:
+            evidence.append(e)
+            fresh.append(e)
+        elif claims.better_copy(e, evidence[twin], question):
+            evidence[twin] = e
+    return fresh
+
+
+def free(s: State) -> int:
+    """How many places the next look may fill."""
+    room = MAX_EVIDENCE if s["simple"] and not s["rounds"] else CEILINGS[min(s["rounds"], len(CEILINGS) - 1)]
+    return room - len(s["evidence"])
+
+
+async def act(d: Desk, s: State) -> State:
+    evidence, notes, dry = list(s["evidence"]), list(s["notes"]), list(s["dry"])
+    room = free(s) + len(evidence)
+    tried = [(tool, set(offline.terms(q))) for tool, q in s.get("tried", [])]
+    aims, done = s["aims"] or [None] * len(s["calls"]), []
+    for n, call in enumerate(s["calls"]):
+        words, tool = set(offline.terms(call.query)), tools.TOOLS[call.tool]
+        if _tried(tool.name, words, tried):
+            notes.append(f"{call.tool}({call.query}): skipped, too close to an earlier query. Use different words")
+            continue
+        left, to_come = room - len(evidence), len(s["calls"]) - n
+        share = min(MOST_PASSAGES, -(-left // to_come))          # every call gets room, and what one leaves goes to the next
+        if share < 1 and not tool.alone:
+            notes.append(f"{call.tool}({call.query}): skipped, there is no room left")
+            continue
+        found, note = await tools.run(call, d.look, max(share, 1))
+        fresh = _place(evidence, found, share, f"{d.look.question} {s['question']}")
+        if aims[n] is not None and not fresh:
+            dry.append(aims[n])
+        done.append((tool.name, call.query))
+        tried.append((tool.name, words))
+        notes.append(f"{call.tool}({call.query or call.document_id}): {note}")
+        d.step("act", call.why, tool=call.tool, doing=tool.doing, query=call.query, found=len(fresh),
+               places=[{"kind": k, "title": t} for k, t in {(e["kind"], e["title"]): None for e in fresh}])
+    for source in d.survey.sources:
+        if (code := d.look.failed.get(source.id)) is not None:
+            d.tell(source.notice(code))
+    d.counted = {"items": len(evidence)}
+    d.emit({"type": "sources", "sources": sources_of(evidence)})
+    return {"evidence": evidence, "notes": notes, "dry": sorted(set(dry)), "rounds": s["rounds"] + 1, "tried": s.get("tried", []) + done}
+
+
+def _tried(tool: str, words: set[str], tried: list[tuple[str, set[str]]]) -> bool:
+    return bool(words) and any(tool == t and w and len(words & w) / len(words | w) > 0.8 for t, w in tried)
+
+
+# ── reflect ──────────────────────────────────────────────────────────────────
+
+
+async def _seen(d: Desk, s: State, asked: list[int]) -> dict[int, PartSeen] | None:
+    """For each part that is still open: is it covered, and by what? None: the check did not finish."""
+    parts, evidence = s["parts"], s["evidence"]
+    if not evidence:
+        return {}
+    if d.models.offline:
+        text = " ".join(e["text"] for e in evidence)
+        return {i: PartSeen(part=i + 1, covered=offline.overlap(parts[i], text) >= 0.5, passages=[1]) for i in asked}
+    if (left := d.left(s, WRITE_S + CHECK_S)) < FEWEST_S:
+        return None
+    told = dict(zip(("tools", "unusable"), d.survey.told(), strict=True))
+    listing = "\n".join(f"part {i + 1}: {parts[i]}" for i in asked)
+    try:
+        r = await d.models.ask_json("reflect", Coverage, prompts.get("reflect", **told),
+                                    f"Question: {s['question']}\n\nPassages:\n{_passages(evidence, 1200)}\n\nSearches so far:\n" + "\n".join(s["notes"])
+                                    + f"\n\nParts:\n{listing}", timeout_s=left, form=_form(Coverage, d.survey.usable()))
+    except _BROKEN as exc:
+        log.warning("ask: the check for gaps failed error=%s", getattr(exc, "code", type(exc).__name__))
+        return None
+    return {p.part - 1: p for p in r.parts}
+
+
+async def reflect(d: Desk, s: State) -> State:
+    parts = s["parts"]
+    asked = [i for i in range(len(parts)) if i not in s["dry"]]
+    seen = await _seen(d, s, asked)
+    if seen is None:                    # it is told, and never passed off as "enough"
+        d.counted = {"decision": "unfinished", "items": len(asked)}
+        d.step("reflect", "The check for gaps did not finish", done=False)
+        return {"calls": [], "aims": [], "unfinished": True}
+    n = len(s["evidence"])
+    lacking = [i for i in asked if not (i in seen and seen[i].covered and any(1 <= r <= n for r in seen[i].passages))]
+    d.counted = {"decision": "gaps" if lacking else "enough", "items": len(asked), "found": len(asked) - len(lacking)}
+    tried, dry, calls, aims = [(t, set(offline.terms(q))) for t, q in s.get("tried", [])], list(s["dry"]), [], []
+    for i in lacking:
+        call = _look_for(d, parts[i], seen.get(i), tried) if len(calls) < min(MOST_CALLS_AGAIN, free(s)) else None
+        if call is None and len(calls) < min(MOST_CALLS_AGAIN, free(s)):
+            dry.append(i)               # there is nowhere left to look, and no other words
+        if call is not None:
+            calls.append(call)
+            aims.append(i)
+            tried.append((call.tool, set(offline.terms(call.query))))
+    d.step("reflect", "Enough to write" if not lacking else "Still missing: " + ", ".join(parts[i] for i in lacking), missing=len(lacking))
+    return {"calls": calls, "aims": aims, "dry": sorted(set(dry)), "unfinished": False}
+
+
+MOST_CALLS_AGAIN = 3
+
+
+def _look_for(d: Desk, part: str, seen: PartSeen | None, tried: list) -> Call | None:
+    """One search for exactly this part: the model's words where it says, else the part's own words where most is."""
+    can = [n for n in d.survey.usable() if tools.TOOLS[n].source not in d.look.failed and not tools.TOOLS[n].alone and n != "read_pages"]
+    first = [seen.tool] if seen and seen.tool in can else []
+    for words in filter(None, (seen.search.strip() if seen else "", part[:300])):
+        for tool in dict.fromkeys([*first, *(n for n in ("search_passages", "search_own") if n in can), *can[:1]]):
+            if not _tried(tool, set(offline.terms(words)), tried):
+                return Call(tool=tool, why=f"look for {part}"[:300], query=words)
+    return None
+
+
+# ── write ────────────────────────────────────────────────────────────────────
+
+
+async def write(d: Desk, s: State) -> State:
+    if s.get("fixed") is not None:
+        return {"answer": s["fixed"], "cut": False}
+    critique = s.get("checks", {}).get("unsupported", [])
+    d.step("write", "Revising unsupported statements" if critique else "Writing from the passages")
+    if not s["evidence"]:
+        # Nothing was found because nothing could be looked at: the notice says so, and there is no answer beside it.
+        return {"answer": "" if d.look.failed and len(d.notices) and not _looked(d, s) else NOTHING, "cut": False}
+    if d.models.offline:
+        gaps = [s["parts"][i] for i in s["dry"]]
+        answer = offline.write(s["question"], [e["text"] for e in s["evidence"]])
+        return {"answer": answer or NOT_FOUND, "cut": False, "gaps": gaps if answer and len(gaps) < len(s["parts"]) else []}
+    gaps = [s["parts"][i] for i in s["dry"]]
+    gaps = gaps if len(gaps) < len(s["parts"]) else []          # all of them: then the writer judges for itself
+    subject = any(claims.MARKER in e["text"] for e in s["evidence"])
+    prompt = f"Question: {s['question']}\n\nToday is {d.look.now:%A, %d %B %Y}.\n\nPassages:\n{_passages(s['evidence'])}"
+    if gaps:
+        prompt += "\n\nNothing was found for these parts. The reader is told so beside your answer, so leave them out:\n" + "\n".join(f"- {g}" for g in gaps)
+    if critique:
+        prompt += f"\n\nYour draft:\n{s['answer']}\n\nThese statements are not supported by their citations. Fix or remove them:\n" + "\n".join(f"- {c['text']} ({c['reason']})" for c in critique)
+    text, shown, cut = "", 0, False
+    d.emit({"type": "reset"})
+    try:
+        async for t in d.models.stream_text("write", prompts.get("write"), prompt, timeout_s=max(FEWEST_S, d.left(s, CHECK_S))):
+            text += t
+            if len(now := claims.showable(text, a_subject=subject)) > shown:
+                d.emit({"type": "token", "text": now[shown:]})
+                shown = len(now)
+    except ModelFailed as exc:
+        if critique:
+            return {"kept": True}
+        if exc.code != TIMED_OUT or not (text := claims.whole_sentences(text)):
+            raise
+        cut = True
+        d.tell(Notice("time", reasons.OUT_OF_TIME))
+    if claims.found_nothing(text):
+        return {"answer": NOT_FOUND, "cut": False, "gaps": []}
+    answer, labels = claims.without_marker(text, a_subject=subject)
+    if not answer:
+        return {"kept": True} if critique else {"answer": NOT_FOUND, "cut": False, "gaps": []}
+    # What the writer found no answer for, in the words of the plan where it is one of its parts.
+    for label in labels:
+        part = max(s["parts"], key=lambda p: offline.overlap(label, p), default="")
+        gaps.append(part if offline.overlap(label, part) >= 0.5 else label[:120])
+    return {"answer": answer, "cut": cut, "gaps": list(dict.fromkeys(gaps))}
+
+
+def _looked(d: Desk, s: State) -> bool:
+    """Whether any place could be searched, though it had nothing."""
+    return any(tools.TOOLS[tool].source not in d.look.failed for tool, _ in s.get("tried", []))
+
+
+# ── verify ───────────────────────────────────────────────────────────────────
+
+
+async def _check_with_llm(d: Desk, s: State, to_check: list[tuple[int, dict]], most: int = 3500) -> bool:
+    """Fills in the verdicts. Returns False when any claim was left unjudged."""
+    evidence = s["evidence"]
+    used = sorted({r for _, c in to_check for r in c["refs"]})
+    limit = min(most, PASSAGES_CHARS // max(len(used), 1))
+    body = "\n\n".join(f"[{r}] {where(evidence[r - 1])}\n{evidence[r - 1]['text'][:limit]}" for r in used)
+    listing = "\n".join(f"claim {i}: {c['text']} (cites {c['refs']})" for i, c in to_check)
+    if (left := d.left(s)) < FEWEST_S:
+        return False
+    try:
+        verdicts = {v.claim: v for v in (await d.models.ask_json("verify", Verdicts, prompts.get("verify"), f"Passages:\n{body}\n\nClaims:\n{listing}", timeout_s=left)).verdicts}
+    except _BROKEN as exc:
+        log.warning("ask: the check failed error=%s", getattr(exc, "code", type(exc).__name__))
+        return False  # reported to the reader, never passed off as a pass
+    for i, c in to_check:
+        if i in verdicts:
+            c["ok"], c["reason"] = verdicts[i].supported, verdicts[i].reason
+    return all(i in verdicts for i, _ in to_check)
+
+
+NOT_FULLY = "its passage was cut and the page could not be read, so it could not be checked fully"
+
+
+async def _read_what_was_cut(d: Desk, s: State, checked: list[tuple[int, dict]]) -> None:
+    """A search gives the first part of a passage. A sentence that this part does not back may be backed by the rest, so
+    the page is read before the sentence is judged, and judged again by what the reader sees when they open it."""
+    evidence = s["evidence"]
+    doubted = [(i, c) for i, c in checked if not c["ok"] and any(evidence[r - 1].get("cut") for r in c["refs"])]
+    if not doubted:
+        return
+    for r in sorted({r for _, c in doubted for r in c["refs"] if evidence[r - 1].get("cut")}):
+        e = evidence[r - 1]
+        if (page := await library.page_for_check(d.look, e["ref"]["documentId"], e["page"])) is not None:
+            evidence[r - 1] = {**e, "text": page, "cut": False}
+    again = [(i, c) for i, c in doubted if not any(evidence[r - 1].get("cut") for r in c["refs"])]
+    d.counted["tries"] = len(again)
+    judged = await _check_with_llm(d, s, again, library.PAGE_MOST) if again else True
+    for i, c in doubted:
+        if (i, c) not in again or not judged:
+            c["ok"], c["unsure"], c["reason"] = False, True, NOT_FULLY
+
+
+async def verify(d: Desk, s: State) -> State:
+    """Three checks, cheapest first: citations exist, sentences are cited, cited passages support the claim."""
+    if s.get("kept"):                   # the second draft was not finished: the first one and its checks stand
+        return {"checked": d.clock(), "revisions": s["revisions"] + 1}
+    if s.get("fixed") is not None or s["answer"] in (NOT_FOUND, NOTHING, ""):
+        return {"checks": {"answered": False, "claims": 0, "unsupported": []}, "checked": d.clock()}
+    s = {**s, "evidence": list(s["evidence"])}
+    evidence, short = s["evidence"], []
+    found, n = split_claims(s["answer"], short), len(evidence)
+    for c in found:
+        c["ok"], c["reason"] = True, ""
+        if any(not 1 <= r <= n for r in c["refs"]):
+            c["ok"], c["reason"] = False, "cites a passage that does not exist"
+        elif not c["refs"]:
+            c["ok"], c["reason"] = False, "has no citation"
+        elif (counts := [x for r in c["refs"] for x in evidence[r - 1].get("counts", ())]) and claims.wrong_count(c["text"], counts):
+            c["ok"], c["reason"] = False, "the list it cites has another number of entries"
+    to_check = [(i, c) for i, c in enumerate(found) if c["ok"]]
+    checked = True
+    if to_check and d.models.offline:
+        for _, c in to_check:
+            c["ok"] = offline.overlap(c["text"], " ".join(where(evidence[r - 1]) + " " + evidence[r - 1]["text"] for r in c["refs"])) >= 0.6
+            c["reason"] = "" if c["ok"] else "wording not found in the passage"
+    elif to_check:
+        checked = await _check_with_llm(d, s, to_check)
+        await _read_what_was_cut(d, s, to_check)
+    # Code has no citation of its own. It has to be in the passages, or the reader is told that it is not.
+    everything = " ".join(e["text"] for e in evidence)
+    for code in filter(str.strip, FENCE.findall(s["answer"])):
+        ok = offline.overlap(code, everything) >= 0.7
+        found.append({"text": f"Code: {code.strip().splitlines()[0][:80]}", "refs": [], "ok": ok, "reason": "" if ok else "this code is not in the passages"})
+    unsure = [c for c in found if c.pop("unsure", False)]
+    bad = [c for c in found if not c["ok"] and c not in unsure]
+    good = len(found) - len(bad) - len(unsure)
+    checks = {"answered": True, "claims": len(found), "supported": good, "unsupported": bad, "unsure": unsure, "complete": checked,
+              "unchecked": len(short), "gapsChecked": not s.get("unfinished", False)}
+    d.counted |= {"cases": len(found), "passed": good, "failed": len(bad), "decision": "complete" if checked else "unfinished"}
+    d.step("verify", f"{good} of {len(found)} backed by what they cite" if checked else "The support check did not finish")
+    return {"checks": checks, "checked": d.clock(), "revisions": s["revisions"] + 1, "evidence": evidence}
+
+
+# ── suggest ──────────────────────────────────────────────────────────────────
+
+
+async def suggest(d: Desk, s: State) -> State:
+    """Up to three questions to ask next. The answer is saved and shown before this runs, so a failure here costs nothing else."""
+    cited = {r for c in split_claims(s["answer"]) for r in c["refs"]}
+    unused = [e for i, e in enumerate(s["evidence"], 1) if i not in cited]
+    passages = _passages(unused + [e for i, e in enumerate(s["evidence"], 1) if i in cited], 500)
+    try:
+        found = (await d.models.ask_json("suggest", FollowUps, prompts.get("suggest"), f"Question: {s['question']}\n\nAnswer:\n{s['answer']}\n\nPassages:\n{passages}",
+                                         timeout_s=SUGGEST_S)).questions
+    except _BROKEN as exc:
+        log.warning("ask: no suggestions error=%s", getattr(exc, "code", type(exc).__name__))
+        return {}
+    # A suggestion must be about what was found, and must not ask the same thing twice.
+    everything, asked, keep = " ".join(e["title"] + " " + e["text"] for e in s["evidence"]), [set(offline.terms(s["question"]))], []
+    for q in (" ".join(x.split()) for x in found):
+        words = set(offline.terms(q))
+        if not words or not q.endswith("?") or len(q) > 120 or offline.overlap(q, everything) < 0.6 or any(len(words & a) / len(words | a) > 0.7 for a in asked):
+            continue
+        asked.append(words)
+        keep.append(q)
+    if keep:
+        d.step("suggest", "Questions to ask next", questions=keep[:3])
+    return {}
+
+
+def sources_of(evidence: list[dict]) -> list[dict]:
+    """What a citation shows and what opens it. Never the passage: it is read again when it is opened."""
+    return [{"n": i, "kind": e["kind"], "source": e["source"], "title": e["title"], "page": e["page"], "section": e["section"],
+             "locator": e["locator"], "docType": e["doc_type"], "ref": e["ref"]} for i, e in enumerate(evidence, 1)]
+
+
+STEPS = {"plan": plan, "act": act, "reflect": reflect, "write": write, "verify": verify, "suggest": suggest}
+
+
+def traced(name: str, step):
+    """The step with its place in the trace: how long it took and how it ended, and no word of anybody."""
+    async def taken(d: Desk, s: State) -> State:
+        trace, began, how = traces.current(), traces.now_ms(), "ok"
+        d.counted = {}
+        try:
+            return {**await step(d, s), "at": name}
+        except BaseException as exc:
+            how = "stopped" if type(exc).__name__ == "CancelledError" else "failed"
+            raise
+        finally:
+            if trace is not None:
+                trace.add("step", name=name, since_ms=began, status=how, **d.counted)
+    return taken
