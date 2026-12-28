@@ -228,6 +228,7 @@ rm -r /tmp/vox_try /tmp/vox_try.log
 | `too_many_calls`, `allowance_used` | wait: a minute, or up to a day |
 | `keychain_unavailable`, `no_keychain` | the engine cannot open its encrypted settings on this machine |
 | `not_installed` | `uv sync --extra connectors` |
+| `device_away`, `not_installed`, `too_old`, `off`, `no_such_list`, `not_trusted` | [the page of Things](things.md) |
 | `helper_absent`, `helper_untrusted`, `not_permitted`, `not_this_person`, `bad_answer` | [the calendar helper's page](apple-calendar-and-reminders.md) |
 | `not_started` | nothing has called it yet, or its first start is still going on |
 | `unreachable` | what the tool depends on does not answer |
@@ -250,5 +251,6 @@ In the engine's log, look for lines that start with `tools: call` and `connector
 | [Commitments](commitments.md) | in the engine | nothing |
 | [Morning brief](morning_brief.md) | in the engine | nothing |
 | [Apple Calendar and Reminders](apple-calendar-and-reminders.md) | in the engine, over a helper app on the same Mac | nothing |
+| [Things](things.md) | in the engine, over the desktop app on the person's own Mac | nothing |
 | [Added connectors](added_connectors.md) | a server the person added | What you ask of it, to the server you added |
 | [Web search](web_search.md) | in the engine | The words you ask to look up, to web search engines |

@@ -20,7 +20,7 @@ from tests.voice.unit.tool_fakes import ToolPool, load_profile, settings  # noqa
 
 APPLE = "apple-calendar-and-reminders"
 IDS = ["web_search", "reminders", "timers", "memory", "commitments", "morning_brief", "calculator", "weather",
-       "book_library", APPLE]
+       "book_library", APPLE, "things"]
 
 
 @pytest.fixture

@@ -1,6 +1,7 @@
 """Questions a rule recognises and one fast tool answers in the turn, with no model call
 (VOX-TLS-001 item 8): the brief, commitments, the calculator, "remember that ...",
-"forget that ...", and what is on this Mac's calendars and in Apple Reminders.
+"forget that ...", what is on this Mac's calendars and in Apple Reminders, and the
+to-dos in Things.
 
 To add one, add a line to LOCAL_TOOLS. The first match wins, and the router asks them after
 reminders, timers and the clock; one marked `first` is asked before them. The tool runtime checks
@@ -15,12 +16,12 @@ from typing import Any
 
 from app.local.chief_of_staff import voice as chief_of_staff
 from app.local.memory_store import voice as memory
-from app.local.tools import apple, builtin, calc
+from app.local.tools import apple, builtin, calc, things
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.network import product_mode
 from app.local.tools.registry import canonical_mode, tool_registry
 from app.local.tools.runtime import CallContext, ToolOutcome, ToolResult
-from app.local.voice import apple_dialog
+from app.local.voice import apple_dialog, things_dialog
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,10 @@ LOCAL_TOOLS: tuple[LocalTool, ...] = (
               lambda app, args: apple.executor(app, builtin.APPLE_EVENTS)(args), apple_dialog.answer),
     LocalTool(apple_dialog.ROUTE, builtin.APPLE_REMINDERS, apple_dialog.reminders_asked,
               lambda app, args: apple.executor(app, builtin.APPLE_REMINDERS)(args), apple_dialog.answer),
+    LocalTool(things_dialog.ROUTE, builtin.THINGS_LIST, things_dialog.list_asked,
+              lambda app, args: things.executor(app, builtin.THINGS_LIST)(args), things_dialog.answer),
+    LocalTool(things_dialog.ROUTE, builtin.THINGS_FIND, things_dialog.find_asked,
+              lambda app, args: things.executor(app, builtin.THINGS_FIND)(args), things_dialog.answer),
 )
 
 

@@ -11,6 +11,7 @@
   weather.forecast the weather for a named place (delegate lane, remote network)
   books.*          the person's library, read-only (delegate lane, on this network)
   apple.*          this Mac's calendars and Apple Reminders: read, and add one entry on a yes (ask)
+  things.*         the to-do app Things on the person's own Mac: read, and add one to-do on a yes (ask)
 
 The calculator (for a run), weather and books rows are served by tool servers (app/local/connectors/catalog.py says which). Their
 summaries are written here: what a server says about its own tools never reaches a model.
@@ -55,13 +56,15 @@ APPLE_EVENTS = "apple.calendar_events"
 APPLE_REMINDERS = "apple.reminders"
 APPLE_CREATE_EVENT = "apple.create_calendar_event"
 APPLE_CREATE_REMINDER = "apple.create_reminder"
+THINGS_LIST = "things.list"
+THINGS_FIND = "things.find"
+THINGS_ADD = "things.add"
 APPLE_TOOLS = (APPLE_EVENTS, APPLE_REMINDERS, APPLE_CREATE_EVENT, APPLE_CREATE_REMINDER)
 BOOKS_FIND = "books.find"
 BOOKS_DETAILS = "books.details"
 BOOKS_PASSAGES = "books.passages"
 BOOKS_PAGE = "books.page"
 BOOKS_TOOLS = (BOOKS_FIND, BOOKS_DETAILS, BOOKS_PASSAGES, BOOKS_PAGE)
-
 
 
 class Tool(NamedTuple):
@@ -98,6 +101,7 @@ TOOLS: dict[str, Tool] = {
                   sends="What you ask of it, to the server you added"),
     "apple": Tool("apple-calendar-and-reminders", "Apple Calendar and Reminders",
                   "Checks your plans, and adds events or reminders with your approval.", "calendar"),
+    "things": Tool("things", "Things", "Reads your to-do lists in Things, and adds to-dos with your approval.", "everyday"),
 }
 
 
@@ -130,8 +134,7 @@ _LENGTH = {"type": "string", "maxLength": 60, "pattern": _WORDS,
 _COUNT = {"type": "integer", "minimum": 0, "maximum": 10_000}
 _NO_ARGS = {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
 
-TIMERS_ONLY_LINE = "I can only set timers here."
-REMINDER_REFUSED = TIMERS_ONLY_LINE
+TIMERS_ONLY_LINE = REMINDER_REFUSED = "I can only set timers here."
 
 MAX_RESULT_CHARS = 20_000            # what one read may put before a model
 _QUERY = {"type": "string", "maxLength": 300, "pattern": r"[^\r\n]*\S[^\r\n]*",
@@ -227,6 +230,13 @@ def _apple(name: str, summary: str, args: dict, templates: tuple[str, ...], *, s
         "private_result": not readback,
         "sends_composed_text": False,
     }
+
+
+def _things(name: str, summary: str, args: dict, templates: tuple[str, ...], *, readback: str = "", **audit: tuple) -> dict:
+    """The to-do app Things (app/local/tools/things.py), like the calendars, but on the person's own Mac."""
+    record = _apple(name, summary, args, templates, readback=readback, **audit)
+    result = {"result": _args({"added": {"type": "boolean"}}, "added")} if readback else {}
+    return {**record, **result, "modes": ["personal"], "timeout_ms": 8_000}
 
 
 FIRST_PARTY: tuple[dict, ...] = (
@@ -774,4 +784,17 @@ FIRST_PARTY: tuple[dict, ...] = (
             "I couldn't add that as asked."),
            store=("due", "when", "time_zone"), hashed=("title",),
            readback="{when}, {title}. Shall I add it to your Apple Reminders?"),
+    _things(THINGS_LIST, "The open to-dos of one list or project in Things.",
+            _args({"list": {"type": "string", "maxLength": 9, "enum": "today tomorrow upcoming anytime someday inbox deadlines repeating".split()}, "project": _TITLE}),
+            ("Here are your to-dos.", "I couldn't read Things just now.", "Things took too long to answer.", "I can't use Things here.",
+             "I couldn't tell which list in Things you mean."), store=("list",), hashed=("project",)),
+    _things(THINGS_FIND, "Open to-dos in Things whose title has these words.", _args({"query": _QUERY}, "query"),
+            ("Here's what I found in Things.", "I couldn't search Things just now.", "Things took too long to answer.",
+             "I can't use Things here.", "I couldn't search Things for that."), hashed=("query",)),
+    _things(THINGS_ADD, "Add one to-do to Things, with or without a day.",
+            _args({"title": _TITLE, "on": {"type": "string", "maxLength": 16, "pattern": r"\d{4}-\d{2}-\d{2}(@\d{2}:\d{2})?"},
+                   "when": _WHEN, "time_zone": _ZONE}, "title", "when", "time_zone"),
+            ("It's added to Things.", "Sorry, I couldn't add that to Things.", "I'm not sure that was saved in Things.",
+             "I can't use Things here.", "I couldn't add that as asked."), store=("on", "when", "time_zone"), hashed=("title",),
+            readback="{when}, {title}. Shall I add it to Things?"),
 )
