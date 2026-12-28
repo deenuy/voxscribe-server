@@ -233,6 +233,17 @@ async def test_listening_after_the_question_is_off_until_it_is_turned_on(scene, 
     assert [a["listen"] for a in scene.mac.answers] == [False, True]
 
 
+async def test_trouble_with_the_question_never_costs_a_turn(asked, monkeypatch):
+    from app.local.occasions.answers import Talk
+
+    async def broken(_self):
+        raise ConnectionError
+
+    monkeypatch.setattr(Talk, "open", broken)
+    assert words(await say(asked, "yes")) == ["Of course."]
+    assert (await say(asked, "stop"))["route"] == "closing"
+
+
 async def test_no_answer_in_a_log_or_an_event(asked, caplog):
     with caplog.at_level(logging.DEBUG, logger="app.local"):
         await say(asked, "no, help me prepare")

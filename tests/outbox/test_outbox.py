@@ -123,7 +123,9 @@ async def test_past_its_time_it_is_listed_as_missed_and_not_told(outbox, clock):
     clock.forward(hours=12)
     assert [n.id for n in await outbox.lapse(clock())] == [notice.id]
     assert (await outbox.get(notice.id)).state == o.MISSED and await outbox.banners(clock()) == []
-    assert [n.id for n in await outbox.unseen()] == [notice.id]
+    assert [n.id for n in await outbox.unseen(clock())] == [notice.id]
+    clock.forward(days=8)
+    assert await outbox.unseen(clock()) == []
 
 
 # ── a reminder ───────────────────────────────────────────────────────────────

@@ -26,6 +26,7 @@ log = logging.getLogger("app.local.occasions.look")
 
 EVERY = timedelta(minutes=5)
 AHEAD = timedelta(hours=26)
+SLACK = timedelta(seconds=10)           # the scheduler asks once a minute; a second too early is not a minute too late
 WAIT_S = 1.0                            # for a look, before the scheduler goes on without it
 AT_ONCE = timedelta(seconds=2)          # what is due already is asked for again after this, and not in a tight loop
 NEVER_LOOKED = "never_looked"
@@ -84,7 +85,7 @@ class LookAhead:
         """Look, unless the last look is younger than `within`. True when the calendar was read by the end of it."""
         seen, now = self.seen, self.now()
         if seen.running is None or seen.running.done():
-            if seen.tried_at is not None and now - seen.tried_at < within:
+            if seen.tried_at is not None and now - seen.tried_at < within - SLACK:
                 return seen.state == sources.OK
             seen.tried_at = now
             seen.running = asyncio.create_task(self._look(seen, now), name="look-ahead")

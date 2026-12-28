@@ -94,7 +94,7 @@ def _item(n: o.Notice) -> NotificationItem:
 
 @router.get("", response_model=NotificationList)
 async def list_notifications(request: Request) -> NotificationList:
-    return NotificationList(items=[_item(n) for n in await o.Outbox.for_app(request.app).unseen()])
+    return NotificationList(items=[_item(n) for n in await o.Outbox.for_app(request.app).unseen(_now(request))])
 
 
 @router.get("/banners", response_model=BannerList)
