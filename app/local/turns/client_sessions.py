@@ -423,7 +423,7 @@ class ClientSessions:
             if (trace := traces.current()) is not None:
                 trace.route = turn.route
             await self._keep(s, record, reply, text, started, started_ms, ended)
-        if s.owes_lines and not turn.end_session:
+        if s.owes_lines and not turn.end_session and not s.delegate.awaiting_answer(s.id):     # never between a question and its answer
             s.owes_lines = False
             await self._say_owed(turn)
         log.info("turn: route=%s sentences=%d replaced=%d ended=%s session_id=%s turn=%d ms=%d",
@@ -449,7 +449,7 @@ class ClientSessions:
         note = interruption_note(ctx.played_text) if interrupted else None
         return await s.delegate.reply(text, s.id, turn_id=record.turn_id,
                                       history=ctx.history or None, system_note=note,
-                                      system_prefix=prefix)
+                                      system_prefix=prefix, screen=s.turn is not None and s.turn.screen)
 
     @staticmethod
     def _scripted(*lines: str) -> Callable[[], Awaitable[ReplyStream]]:

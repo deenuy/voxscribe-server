@@ -393,7 +393,8 @@ class MeetingStore:
         return await self.append_segment(meeting_id, segment)
 
     async def import_lines(self, meeting_id: str, lines: list[dict]) -> int:
-        """Add a whole transcript at once (an import): one connection, one transaction, every line stable.
+        """Add a whole transcript at once (an import): one connection, one transaction, every line stable. mark_done() publishes it,
+        with its word count: a scribe that says it is done has everything.
 
         Used for scribes that were not recorded here, so the meeting goes straight from empty to having a transcript."""
         now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
@@ -406,7 +407,7 @@ class MeetingStore:
                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
                         rows,
                     )
-                await conn.execute("UPDATE meetings SET status = 'done', ended_at = %s, updated_at = %s WHERE id = %s", (now, now, meeting_id))
+                await conn.execute("UPDATE meetings SET ended_at = %s, updated_at = %s WHERE id = %s", (now, now, meeting_id))
         return len(rows)
 
     async def get_transcript(self, meeting_id: str, offset: int = 0, limit: int | None = None) -> list[Segment]:

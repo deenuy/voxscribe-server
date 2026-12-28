@@ -225,9 +225,11 @@ async def test_a_run_a_restart_cut_off_reads_as_interrupted_and_an_import_as_not
         imported = str(uuid.uuid4())
         await store.create_meeting(meeting_id=imported, title="Imported", origin="text")
         await store.import_lines(imported, [{"startMs": 0, "endMs": 1000, "text": WORDS}])
+        await store.mark_done(imported)
         cut = str(uuid.uuid4())
         await store.create_meeting(meeting_id=cut, title="Cut off")
         await store.import_lines(cut, [{"startMs": 0, "endMs": 1000, "text": WORDS}])
+        await store.mark_done(cut)
         await store.set_summary_status(cut, "running")          # and no run in this process
         await pipeline.report(pool, cut, "tasks", pipeline.WORKING)
     assert await steps(client, alice, imported) == {"transcript": ("ready", None),

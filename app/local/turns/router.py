@@ -67,6 +67,7 @@ from app.local.agents.approval_dialog import ApprovalDialog
 from app.local.memory_store import recall
 from app.local.observability import trace as traces
 from app.local.tool_graphs.desk import Found, ToolDesk
+from app.local.tools.builtin import APPLE_EVENTS
 from app.local.tools.network import product_mode
 from app.local.tools.runtime import CallContext
 from app.local.turns import background, local_tools
@@ -75,7 +76,9 @@ from app.local.voice import expression, remind_me
 from app.local.voice import reminder_store as rs
 from app.local.voice.adapters.events_app import publish as publish_event
 from app.local.voice.adapters.store_postgres import PostgresDelegateTaskStore
-from app.local.voice.apple_dialog import AppleDialog
+from app.local.voice.apple_dialog import ROUTE as CALENDAR
+from app.local.voice.apple_dialog import AppleDialog, reminded_of
+from app.local.voice.calendar_rest import CalendarRest
 from app.local.voice.delegate_lane import DelegateLane, DelegateTask, IntentKind
 from app.local.voice.host import current_session
 from app.local.voice.reminder_dialog import DialogReply, ReminderDialog
@@ -163,6 +166,7 @@ class TurnRouter:
         self.reminders = ReminderDialog(app, self._reminder_store, clock=clock,
                                         gate=reminder_gate)
         self.apple = AppleDialog(app, clock=clock, gate=reminder_gate)
+        self.rest = CalendarRest()
         self.things = ThingsDialog(app, clock=clock, gate=reminder_gate)
         self.approvals = ApprovalDialog(app, clock=clock)
         self.recall = recall.RecallDialog(app)
@@ -179,15 +183,25 @@ class TurnRouter:
     async def reply(self, turn_text: str, session_id: str, *, turn_id: str | None = None,
                     history: Sequence[dict] | None = None, speculation=None,
                     system_note: str | None = None,
-                    system_prefix: str | None = None) -> ReplyStream:
+                    system_prefix: str | None = None, screen: bool = False) -> ReplyStream:
+        """`screen`: the answer is read there and not heard, so a long one is given whole."""
         text = turn_text.strip()
         hist = list(history) if history else None
         self.handed = None
         trace, started = traces.current(), traces.now_ms()
 
+        if (rest := self.rest.answered(session_id, text, _waited())) is not None:
+            if (cancel := getattr(speculation, "cancel", None)) is not None:
+                cancel()
+            if trace is not None:
+                trace.routed(CALENDAR, since_ms=started)
+            return ReplyStream(sentences=_each(rest), source=CALENDAR, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
+        text = self.rest.whole(session_id, text)
+
         # "Remind me what's on tomorrow" wants to be told; "add a reminder" is a task (voice/remind_me.py).
         # The person's own assistant only: elsewhere "remind me about my pills" keeps asking for the time.
-        if (product_mode(self._app) == "personal" and not self.awaiting_answer(session_id)
+        # What asks for the calendar needs no other words: a local tool takes it as it was said.
+        if (product_mode(self._app) == "personal" and not self.awaiting_answer(session_id) and not reminded_of(text)
                 and (asked := remind_me.told(text)) is not None):
             text = asked
             if speculation is not None:         # it was asked with the words before
@@ -237,7 +251,7 @@ class TurnRouter:
 
         offered, self._offered = self._offered, None
         fixed, source, deliver = await self._route(
-            text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id))
+            text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id), screen=screen)
         if fixed is None:
             remembered = await recall.for_reply(self._app, text)
             if remembered and speculation is not None:      # it was asked without what is remembered
@@ -319,7 +333,8 @@ class TurnRouter:
     # ------------------------------------------------------------------ routing
 
     async def _route(self, text: str, offered: DelegateTask | None, submit: Submit,
-                     ctx: CallContext) -> tuple[list[str] | AsyncIterator[str] | None, str, bool]:
+                     ctx: CallContext, *, screen: bool = False
+                     ) -> tuple[list[str] | AsyncIterator[str] | None, str, bool]:
         """(scripted sentences or None for the talker, source, deliver waiting results)."""
         lane = self.lane
         if offered is not None and dl.is_affirmative(text):
@@ -367,7 +382,10 @@ class TurnRouter:
             return await self.tools.answer(graph, asked, ctx), graph.graph.route, True
         if local is not None:
             tool, args = local
-            return await local_tools.answer(self._app, tool, args, ctx, text), tool.route, True
+            said = await local_tools.answer(self._app, tool, args, ctx, text)
+            if tool.tool == APPLE_EVENTS:
+                said = self.rest.told(ctx.session_id, said, screen=screen)
+            return said, tool.route, not self.rest.has_pending(ctx.session_id)     # nothing is told after an offer
         if (route is not None or dl.delegation_signal(text)
                 or runs.asks_for_run(text) and await runs.runs_here(self._app)):
             explicit = kind is IntentKind.CHANGE and intent.explicit
@@ -453,6 +471,7 @@ class TurnRouter:
         self._offered = None
         self.reminders.forget()
         self.apple.forget()
+        self.rest.forget()
         self.things.forget()
         self.approvals.forget()
         self.recall.forget()
@@ -472,9 +491,9 @@ class TurnRouter:
             self._writes.difference_update(pending)
 
     def awaiting_answer(self, session_id: str) -> bool:
-        """True while a read-back or a question of a dialog waits for this session's next turn, so
+        """True while a read-back, a question of a dialog or an offer waits for this session's next turn, so
         the host lets a one-word "yes" or "no" through its speech guard."""
-        return any(d.has_pending(session_id) for d in (self.reminders, self.apple, self.things, self.approvals))
+        return any(d.has_pending(session_id) for d in (self.rest, self.reminders, self.apple, self.things, self.approvals))
 
     async def session_closed(self, session_id: str) -> None:
         """The host closed the session: a read-back still waiting for its yes is declined."""
@@ -482,6 +501,7 @@ class TurnRouter:
         await self.apple.session_closed(session_id)
         await self.things.session_closed(session_id)
         await self.approvals.session_closed(session_id)
+        self.rest.session_closed(session_id)
         self.recall.session_closed(session_id)
         self.tools.session_closed(session_id)
 

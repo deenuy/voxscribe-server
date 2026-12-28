@@ -193,7 +193,9 @@ async def test_a_day_is_read_out(helper):
                      event("", "2026-11-20T17:00:00Z", "2026-11-20T18:00:00Z")]
     s = Session(helper)
     assert await s.say("what's on my calendar tomorrow?") == (
-        "You have five events tomorrow. All day, Holiday. Until two in the morning, Night shift. "
+        "You have five events tomorrow. First, all day, Holiday. Shall I go through the rest?")
+    assert await s.say("yes") == (
+        "Here's the rest of your calendar. Until two in the morning, Night shift. "
         "All through, Offsite. At noon, something with no title. At three in the afternoon, Dentist.")
     helper.events = []
     assert await s.say("what's on my calendar today") == "There's nothing on your calendar today."
@@ -208,7 +210,8 @@ async def test_a_week_is_read_out_with_its_days_and_a_limit(helper):
         "Tomorrow at nine in the morning, Stand-up. On Saturday the twenty-first at nine in the morning, Stand-up.")
     helper.events, helper.truncated = [event("X", "2026-11-19T20:00:00Z", "2026-11-19T21:00:00Z")] * 14, True
     reply = await s.say("what's on my calendar today")
-    assert reply.startswith("You have at least fourteen events today.") and reply.endswith("And four more.")
+    assert reply == "You have at least fourteen events today. First, at three in the afternoon, X. Shall I go through the rest?"
+    assert (await s.say("yes please")).endswith("At three in the afternoon, X. And four more.")
 
 
 async def test_apple_reminders_are_read_out(helper):
@@ -431,6 +434,49 @@ ASKED = [
     "give me my meetings for today",
     "what's on tomorrow",
     "how busy is my week",
+    # to be taken through them
+    "Walk me through my schedule for next week.",
+    "could you walk me through my schedule for next week?",
+    "walk me through the schedule for next week",
+    "walk me through my week",
+    "walk me through next week",
+    "take me through my calendar for next week",
+    "talk me through my appointments next week",
+    "go through my appointments for next week",
+    "let's go over my calendar for next week",
+    "run through my schedule for next week",
+    "fill me in on my meetings next week",
+    "update me on my upcoming appointments for next week",
+    "what does my week look like",
+    # with the words of somebody who learned English later
+    "what appointments I have next week",
+    "which meetings are there next week",
+    "do I have any appointment next week",
+    "what are my appointment for next week",
+    "remind me my upcoming appointments for next week",
+    "remind me on my upcoming appointment for next week",
+    "remind me for my upcoming appointments for next week",
+    "remind me what I have next week",
+    "what do I have scheduled next week",
+    "can I have my schedule for next week",
+    # as a recogniser gives it: fillers, pauses, repeats, the end of the wake phrase, a word heard wrong
+    "Hey Vox, um, remind me on my upcoming appointments for next week",
+    "Hey Vox. Uh, can you, uh, remind me on my upcoming, uh, appointments for, you know, next week?",
+    "Vox, remind me on my upcoming appointments for next week.",
+    "Hey box, remind me on my upcoming appointments for next week",
+    "Um, what appointments do I have next week?",
+    "Well, what appointments do I have, you know, next week",
+    "remind me on my upcoming appointments... for next week.",
+    "remind me, remind me of my meetings next week",
+    "remind me on my on my upcoming appointments for next week",
+    "remind me on my up coming appointments for next week",
+    "remind me in my upcoming appointments for next week",
+    "remind on my upcoming appointments for next week",
+    "what's on my calender next week?",
+    # what a pause leaves of it
+    "my appointments for next week",
+    "upcoming appointments for next week",
+    "next week's appointments",
 ]
 NOT_ASKED = [
     "remind me to check my calendar tomorrow at nine",
@@ -457,6 +503,35 @@ NOT_ASKED = [
     "how do I plan a meeting",
     "how do I sync my calendar",
     "can you fix my calendar app",
+    "remind me to walk through my schedule next week",
+    "remind me next week to go through my schedule",
+    "remind me on Monday about my appointments",
+    "remind me about my appointment next week at nine",
+    "remind me before my meetings",
+    "remind me in the morning to check my appointments",
+    "walk me through the French Revolution",
+    "walk me through how a calendar works",
+    "walk me through setting up a meeting",
+    "walk me through setting up my meeting next week",
+    "walk me through my options for next week",
+    "walk me through my last meeting",
+    "take me through the events of last century",
+    "go over the history of the week",
+    "I have a meeting next week",
+    "I have appointments next week and I'm nervous",
+    "my schedule next week is awful",
+    "my appointments next week are too early",
+    "cancel my appointments next week",
+    "move my meetings next week to Friday",
+    "clear my schedule for next week",
+    "help me plan my schedule for next week",
+    "can you change my calendar for next week",
+    "give me tips to manage my schedule",
+    "tell Sam about my appointments next week",
+    "email my schedule for next week to Sam",
+    "what's the weather next week",
+    "what's in Things next week",
+    "what should I do next week",
 ]
 
 

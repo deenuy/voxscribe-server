@@ -23,6 +23,9 @@ An event with no length said lasts an hour, and the read-back says so. One with 
 asked about; "all day" is an answer. A repeating event, or a stretch of time this cannot read, gets a
 scripted line and nothing is guessed.
 
+By voice a long answer is told a part at a time (voice/calendar_rest.py), and voice/calendar_words.py takes the "um" and the
+wake phrase out of a question before the rules here look at it.
+
 A title comes from outside, so it is spoken only as a title in a sentence of its own, and the gate
 judges that sentence like any other. One the gate would refuse is named as something that cannot be
 read out, so the entries after it are still heard. No title is logged and no log line says what was asked.
@@ -46,6 +49,7 @@ from app.local.tools import runtime as tool_runtime
 from app.local.tools.runtime import CallContext, ToolOutcome
 from app.local.voice import reminder_store as rs
 from app.local.voice import spoken_time as st
+from app.local.voice.calendar_words import STRETCH, WEEKDAY, plain
 from app.local.voice.reminder_dialog import (
     _LEAD,
     DialogReply,
@@ -128,25 +132,52 @@ _REMIND_ME = re.compile(_LEAD + r"remind\s+me\b", _I)
 # with "my", "upcoming" or "do I have"; a bare "what do I have tomorrow"; or "am I free on Friday".
 _PLANS = r"(?:appointments?|meetings?|events?|bookings?|plans)"
 _WANTS = re.compile(
-    _LEAD + r"(?:(?:so|and|also|now)[\s,]+)*(?:what|when|which|where|who|any|is|are|am|do|does|did|have|show|read|tell|give|list|check|find|get|see|look"
-    r"|help\s+me|let\s+me|i\s+(?:want|need|would\s+like)|i'd\s+like|how\s+(?:busy|full|many|is|does|do\s+my))\b", _I)
+    _LEAD + r"(?:(?:so|and|also|now)[\s,]+)*(?:what|when|which|where|who|any|is|are|am|do|does|did|have|got|show|read|list|check|find|get|see|look|say"
+    r"|tell\s+(?:me|us|what|which|when)|give\s+(?:me|us|an?|the)|help\s+me|let\s+me|(?:can|could|may)\s+(?:i|we)\s+(?:have|get|see|hear|know)"
+    r"|i\s+(?:want|need|would\s+like)|i'd\s+like|how\s+(?:busy|full|many|is|does|do\s+my))\b", _I)
+# Being taken through something: "walk me through", "run over", "fill me in on", "update me on". Of the past it is another question
+# ("walk me through my last meeting").
+_THROUGH = re.compile(
+    _LEAD + r"(?:let'?s\s+|let\s+us\s+)?(?:(?:\w+\s+(?:me|us)|go|run|walk|talk|look|read)\s+(?:back\s+)?(?:through|over)"
+    r"|(?:fill|catch|bring)\s+(?:me|us)\s+(?:in|up(?:\s+to\s+(?:date|speed))?)\s+on|(?:brief|update|inform)\s+(?:me|us)\s+(?:on|about|of))\b", _I)
+_PAST = re.compile(r"\b(?:last|past|previous|yesterday'?s?|earlier|ago)\b", _I)
+# To be told what is there is one thing, to have it changed or planned another.
+_CHANGES = re.compile(
+    r"\b(?:(?:cancel|mov|delet|remov|reschedul|chang|rearrang|postpon|organi[sz]|manag|fix)(?:e|l?ing)?|clear(?:ing)?\s+(?:my|our|the)"
+    r"|plan|planning|scheduling|set(?:ting)?\s+up)\b", _I)
 _OWN_PLANS = re.compile(
     rf"\b(?:my|our)\s+(?:[\w'-]+\s+){{0,3}}?{_PLANS}\b|\b(?:upcoming|coming)\s+{_PLANS}\b|\b{_PLANS}\s+(?:do|have|are)\s+(?:i|we)\b"
-    rf"|\b{_PLANS}\s+(?:i|we)\s+(?:have|got)\b|\b(?:i|we)\s+(?:have|got)\s+(?:any\s+)?(?:[\w'-]+\s+)?{_PLANS}\b"
-    rf"|\bany\s+(?:[\w'-]+\s+)?(?:appointments?|meetings?)\b|\b(?:in|on)\s+(?:my\s+|the\s+)?calendar\b", _I)
+    rf"|\b{_PLANS}\s+(?:i|we)\s+(?:have|got)\b|\b(?:appointments|meetings)\s+are\s+there\b|\b(?:i|we)\s+(?:have|got)\s+(?:any\s+)?(?:[\w'-]+\s+)?{_PLANS}\b"
+    rf"|\bany\s+(?:[\w'-]+\s+)?(?:appointments?|meetings?)\b|\b(?:in|on)\s+(?:my\s+|the\s+)?calendar\b"
+    rf"|\b(?:the|upcoming)\s+(?:schedule|agenda|calendar|appointments?|meetings?)\s+(?:(?:for|on|in|of)\s+)?{STRETCH}\s*[?.!]*$"
+    rf"|\b(?:(?:this|next)\s+week|today|tomorrow|{WEEKDAY})(?:'?s)?\s+(?:schedule|agenda|calendar|appointments?|meetings?|bookings?|plans)\b", _I)
+# The days alone, with no verb: "my appointments for next week", which is also what a pause leaves of a longer question.
+_PLANS_ALONE = re.compile(
+    _LEAD + rf"(?:and\s+)?(?:(?:(?:my|our)\s+(?:upcoming\s+|coming\s+|next\s+)?|upcoming\s+)(?:schedule|agenda|calendar|{_PLANS})(?:\s+coming\s+up)?\s+(?:(?:for|on|in)\s+)?{STRETCH}"
+    rf"|{STRETCH}'?s\s+(?:schedule|agenda|calendar|appointments?|meetings?))(?:[\s,]+please)?\s*[?.!]*$", _I)
 _ELSEWHERE = re.compile(rf"\b{_PLANS}\s+(?:in|near|around|at)\s+(?!my\b|our\b|the\s+calendar\b|calendar\b|the\s+(?:morning|afternoon|evening)\b)", _I)
+_ARRANGED = r"(?:on|planned|scheduled|booked|lined\s+up|coming\s+up|happening|going\s+on)"
 _MY_DAY = re.compile(
-    _LEAD + r"(?:what(?:'?s|\s+is)\s+(?:coming\s+up|on|planned|happening|going\s+on)|what\s+(?:do|have)\s+(?:i|we)\s+(?:have|got)(?:\s+(?:on|planned|coming\s+up|going\s+on))?"
+    _LEAD + rf"(?:(?:tell|show|remind)\s+(?:me|us)\s+|let\s+me\s+know\s+)?(?:what(?:'?s|\s+is)\s+{_ARRANGED}"
+    rf"|what\s+(?:(?:do|have)\s+)?(?:i|we)\s+(?:have|got)(?:\s+{_ARRANGED})?|(?:is\s+there\s+)?anything\s+{_ARRANGED}"
+    rf"|(?:do\s+(?:i|we)\s+have|have\s+(?:i|we)\s+got)\s+(?:anything|something)(?:\s+{_ARRANGED})?"
     r"|what\s+am\s+i\s+doing|(?:am|are)\s+(?:i|we)\s+(?:free|busy|available|booked)|how\s+(?:busy|full)\s+(?:am\s+i|is\s+my\s+(?:day|week)))"
-    r"\s*(?:for\s+|on\s+)?(?:me\s+)?(?:(?:for|on)\s+)?(?:(?:this|next|the\s+rest\s+of\s+(?:the|this))\s+)?"
-    r"(?:today|tonight|tomorrow|week|weekend|month|(?:mon|tues|wednes|thurs|fri|satur|sun)day|morning|afternoon|evening|the\s+next\s+few\s+days)?"
-    r"(?:\s+(?:morning|afternoon|evening|night))?\s*[?.!]*\s*$", _I)
+    r"\s*(?:for\s+|on\s+)?(?:me\s+)?(?:(?:for|on|in)\s+)?(?:(?:the\s+)?(?:this|next|coming|rest\s+of\s+(?:the|this))\s+)?"
+    rf"(?:today|tonight|tomorrow|week|weekend|month|{WEEKDAY}|morning|afternoon|evening|the\s+next\s+few\s+days)?"
+    r"(?:\s+(?:morning|afternoon|evening|night))?[\s,]*(?:please)?\s*[?.!]*\s*$", _I)
+# The days themselves: "walk me through my week", "what does next week look like".
+_MY_WEEK = rf"(?:my\s+(?:day|week|month|{STRETCH})|(?:the\s+)?(?:this|next|coming)\s+(?:week|month))"
+_DAYS_ALONE = re.compile(
+    _LEAD + rf"(?:\w+\s+(?:me|us)\s+(?:through|over)\s+(?:{_MY_WEEK}|{STRETCH})"
+    rf"|(?:what|how)(?:'?s|\s+(?:does|do|is))\s+{_MY_WEEK}\s+(?:look(?:ing)?(?:\s+like)?))(?:[\s,]+please)?\s*[?.!]*$", _I)
 _MY_DAY_NEEDS = re.compile(r"\b(?:today|tonight|tomorrow|week|weekend|month|\w+day|morning|afternoon|evening|days)\b", _I)
 # "Remind me of my appointments next week" asks what they are. "Remind me about the meeting at nine" sets a reminder.
-_REMINDED = re.compile(_LEAD + r"remind\s+me\s+(?!to\b)(?:of|about|on|what|when|which|if|whether|again|please)\b", _I)
-_SETS_A_TIME = re.compile(r"\bat\s+(?:noon|midnight|\w+(?:\s+(?:thirty|fifteen|o'?clock))?\b)|\bin\s+(?:an?|\d+|\w+)\s+(?:minutes?|hours?)\b|\bevery\b|\bbefore\b", _I)
-_ONE_PLAN = re.compile(r"\b(?:appointment|meeting|event|booking)\b", _I)
-_AHEAD = re.compile(r"\b(?:upcoming|coming\s+up|ahead|next\s+(?:few|couple\s+of|seven|7)\s+days|next\s+(?:appointment|meeting|event)s?|soon)\b", _I)
+_REMINDED = re.compile(_LEAD + r"remind\s+(?:me|us)\b(?!\s+to\b)", _I)
+# The moment to be reminded at comes first: "remind me on Monday about my appointments", "remind me next week to ...".
+_LATER = re.compile(rf"\bremind\s+(?:me|us)\s+(?:on\s+)?{STRETCH}\b(?!'?s\b|\s+(?:schedule|agenda|calendar|{_PLANS})\b)|\bto\s+(?!(?:me|us|you)\b)[a-z]+", _I)
+_SETS_A_TIME = re.compile(r"\bat\s+(?:noon|midnight|\w+(?:\s+(?:thirty|fifteen|o'?clock))?\b)|\bin\s+(?:an?|\d+|\w+)\s+(?:minutes?|hours?)\b|\b(?:every|before|after|during|until)\b", _I)
+_ONE_PLAN = re.compile(r"(?<!coming )\b(?:appointment|meeting|event|booking)\b", _I)
+_AHEAD = re.compile(r"\b(?:upcoming|coming\s+up|coming\s+week|ahead|next\s+(?:few|couple\s+of|seven|7)\s+days|next\s+(?:appointment|meeting|event)s?|soon)\b", _I)
 _MONTH = re.compile(r"\b(?P<which>this|next)\s+month\b", _I)
 _ANOTHER_SERVICE = re.compile(r"\b(?:google|gmail|outlook)\b", _I)
 
@@ -173,7 +204,8 @@ def match(text: str) -> Request | None:
     if adds:
         rest = text[adds.end():]
         return Request(ADD_EVENT) if _ON_CALENDAR.search(rest) or _NEW_EVENT.match(rest) else None
-    if _ASKS.match(text) and (_MY_CALENDAR.search(text) or _MY_EVENTS.search(text)):
+    text = plain(text)
+    if _ASKS.match(text) and not _CHANGES.search(text) and (_MY_CALENDAR.search(text) or _MY_EVENTS.search(text)):
         return Request(READ_EVENTS)
     if reminded_of(text) or asks_for_plans(text):
         return Request(READ_EVENTS)
@@ -181,18 +213,20 @@ def match(text: str) -> Request | None:
 
 
 def asks_for_plans(text: str) -> bool:
-    """A question about the person's own days, however it is put."""
-    if _MY_DAY.match(text) and _MY_DAY_NEEDS.search(text):
+    """A question about the person's own days, however it is put. `text` is plain()."""
+    if (_MY_DAY.match(text) and _MY_DAY_NEEDS.search(text)) or _DAYS_ALONE.match(text) or _PLANS_ALONE.match(text):
         return True
-    return bool(_WANTS.match(text) and (_OWN_PLANS.search(text) or _MY_CALENDAR.search(text)) and not _ELSEWHERE.search(text))
+    asks = _WANTS.match(text) or (_THROUGH.match(text) and not _PAST.search(text))
+    return bool(asks and (_OWN_PLANS.search(text) or _MY_CALENDAR.search(text)) and not _ELSEWHERE.search(text) and not _CHANGES.search(text))
 
 
 def reminded_of(text: str) -> bool:
     """"Remind me of my appointments next week": to be told, and not to be reminded later. One appointment, or a time to be
     reminded at, is a reminder to set."""
-    if not _REMINDED.match(text) or _SETS_A_TIME.search(text):
+    text = plain(text)
+    if not _REMINDED.match(text) or _SETS_A_TIME.search(text) or _LATER.search(text):
         return False
-    asked = re.search(r"\bremind\s+me\s+(?:what|when|which|if|whether)\b", text, _I) is not None
+    asked = re.search(r"\bremind\s+(?:me|us)\s+(?:what|when|which|if|whether)\b", text, _I) is not None
     if _MY_CALENDAR.search(text):
         return asked or _ONE_PLAN.search(text) is None
     return _OWN_PLANS.search(text) is not None and (asked or _ONE_PLAN.search(re.sub(r"\b(?:appointments|meetings|events|bookings)\b", "", text)) is None)
@@ -200,14 +234,13 @@ def reminded_of(text: str) -> bool:
 
 # ── days and times, on top of spoken_time ───────────────────────────────────
 
-_WEEKDAY = r"(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
-_BARE_WEEKDAY = re.compile(rf"(?<!\bon )(?<!\bthis )(?<!\bnext )\b({_WEEKDAY})\b", _I)
-_FOR_DAY = re.compile(rf"\bfor\s+(?=(?:on\s+|this\s+|next\s+)?(?:{_WEEKDAY}|today|tonight|tomorrow|week)\b)", _I)
+_BARE_WEEKDAY = re.compile(rf"(?<!\bon )(?<!\bthis )(?<!\bnext )\b({WEEKDAY})\b", _I)
+_FOR_DAY = re.compile(rf"\bfor\s+(?=(?:on\s+|this\s+|next\s+)?(?:{WEEKDAY}|today|tonight|tomorrow|week)\b)", _I)
 _ALL_DAY = re.compile(r"\s*\b(?:for\s+)?(?:the\s+)?(?:an?\s+)?(?:all|whole|full)[\s-]day\b", _I)
 # Stretches of time that no rule here reads. Today is never answered in their place.
 _OTHER_STRETCH = re.compile(
     r"\b(?:yesterday|last|past|previous|ago|months?|years?|january|february|march|april|may|june|july"
-    r"|august|september|october|november|december|\d+(?:st|nd|rd|th)|quarter|weeks|days)\b", _I)
+    r"|august|september|october|november|december|\d+(?:st|nd|rd|th)|quarter|weeks|days|following\s+week|week\s+after)\b", _I)
 _HOUR = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2}(?:[:.]\d{2})?)"
 _MERIDIEM = r"(?:\s*(?:[ap]\.?\s?m\b\.?|o'?\s?clock))"
 _CLOCK = (rf"(?:noon|midday|midnight|(?:half|quarter)\s+past\s+{_HOUR}|quarter\s+to\s+{_HOUR}"
@@ -221,9 +254,14 @@ def _plain_days(text: str) -> str:
     return _BARE_WEEKDAY.sub(r"on \1", _FOR_DAY.sub("", text))
 
 
+_WHOSE_DAYS = re.compile(rf"\b({STRETCH})'?s\b", _I)
+_MY_STRETCH = re.compile(r"\bmy\s+(?=(?:week|weekend|month)\b)", _I)
+
+
 def question_range(text: str, *, now: datetime, tz: tzinfo) -> st.DayRange | None:
     """The days a question is about; today when it names none; None when it names a stretch that
     cannot be read."""
+    text = _MY_STRETCH.sub("this ", _WHOSE_DAYS.sub(r"\1", plain(text)))
     found = st.parse_day_range(_plain_days(text), now=now, tz=tz)
     if found is None and (month := _MONTH.search(text)):
         return _a_month(month["which"].lower(), now, tz)
