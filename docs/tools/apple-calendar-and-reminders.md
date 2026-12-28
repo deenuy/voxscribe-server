@@ -30,8 +30,9 @@ Adding goes through a read-back that says the title, the time and the length, an
 carries a key made from that read-back. The helper writes the key down before it creates the entry and its id after,
 so the same key never makes a second one, and a creation that was cut short is reported as unknown.
 
-The turn router does not call the dialog yet. When it does, it asks this dialog first, unless the reminder dialog is
-waiting for an answer.
+The turn router (`app/local/turns/router.py`) asks this dialog before the reminder dialog, unless that one is waiting for
+an answer. When the reply model is given the conversation so far, what was read out is cut after "You have three events
+tomorrow", so no title reaches a model.
 
 ## Files
 

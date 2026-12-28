@@ -27,8 +27,8 @@ A title comes from outside, so it is spoken only as a title in a sentence of its
 judges that sentence like any other. One the gate would refuse is named as something that cannot be
 read out, so the entries after it are still heard. No title is logged and no log line says what was asked.
 
-For the turn router: `handle()`, `has_pending()`, `session_closed()` and `forget()` are those of
-ReminderDialog. Ask this dialog first, except while the reminder dialog waits for an answer.
+The turn router (app/local/turns/router.py) asks this dialog before the reminder dialog, except while
+that one waits for an answer.
 """
 from __future__ import annotations
 
