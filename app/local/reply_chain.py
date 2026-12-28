@@ -149,10 +149,11 @@ def reply_settings(settings) -> tuple[str, str]:
 
 
 async def begin_reply(pool, meeting_id: str, turn_n: int, user_text: str, *,
-                      model: str, mode: str) -> ReplyRecord:
-    """Write the turns row and pre-write the replies row before anything is played."""
+                      model: str, mode: str, turn_id: str | None = None) -> ReplyRecord:
+    """Write the turns row and pre-write the replies row before anything is played. `turn_id` is
+    the identifier the caller already gave the turn; a new one without it."""
     rec = ReplyRecord(meeting_id=meeting_id, turn_n=turn_n, user_text=user_text or "",
-                      mode=mode, model=model, turn_id=str(uuid.uuid4()),
+                      mode=mode, model=model, turn_id=turn_id or str(uuid.uuid4()),
                       reply_id=str(uuid.uuid4()), ledger_id=str(uuid.uuid4()))
     started_z = _now_z()
     try:
@@ -390,6 +391,7 @@ async def search_answer(app, meeting_id: str | None, request: str, query: str, *
     record bounds the search.
     """
     from app.local.tools import builtin, runtime, web_search
+    from app.local.turns.untrusted import RULE, wrap_untrusted
     from app.local.voice.adapters.scope import scoped_pool
 
     settings = getattr(app.state, "settings", None)
@@ -407,16 +409,20 @@ async def search_answer(app, meeting_id: str | None, request: str, query: str, *
         return outcome.line
     search_system = (
         f"{_voice_system_prompt(settings, persona, expressiveness)}\n\n"
-        f"Use the following search results to answer the user's question. "
-        f"Do not reproduce URLs. Summarise in 1-2 sentences.\n\n"
-        f"{outcome.result['text']}"
+        f"The person's question comes last. Answer it from the search results just before it. "
+        f"Do not reproduce URLs. Summarise in 1-2 sentences.\n\n{RULE}"
     ).strip()
     owner = _owner_block(persona)
     if owner:
         search_system = f"{search_system}\n\n{owner}"
+    # The results are data: a message of their own after the instructions, inside the boundary,
+    # never part of the instructions.
+    results = {"role": "user", "content": wrap_untrusted(outcome.result["text"],
+                                                         source=builtin.WEB_SEARCH)}
     sentences = [s async for s in _sentence_stream(request, model, _OLLAMA_TIMEOUT_S,
-                                                   history=history,
-                                                   system_prompt=search_system)]
+                                                   history=[*(history or []), results],
+                                                   system_prompt=search_system,
+                                                   recency_note=RULE)]
     return " ".join(sentences)
 
 

@@ -14,12 +14,13 @@ percentage of that amount: 240 + 18% is 283.2.
 
 A background run reaches the same `evaluate()` through a tool server named `calculator`.
 
-`match()` is ready for the voice turn's router to call. A turn uses the calculator only where that router
-calls it.
+A voice turn asks `match()` through one line in `app/local/turns/local_tools.py`, on the engine's own
+microphone and for a client elsewhere. A turn it takes asks no model.
 
 ## Files
 
 - `app/local/tools/calc.py`: the matcher, the evaluator and the in-engine executor
+- `app/local/turns/local_tools.py`: the voice turn's route to it
 - `app/local/connectors/servers/calc_server.py`: the tool server
 - `app/local/tools/builtin.py`: the record `calc.evaluate`
 - `app/local/connectors/catalog.py`: the connector `calculator`

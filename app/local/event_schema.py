@@ -173,6 +173,15 @@ class ReminderDue(_Payload):
     spoken: bool
 
 
+class ReminderLine(_Payload):
+    """A reminder or timer set from a voice client elsewhere came due and its line is ready for
+    that client to say: POST /v1/reminders/{reminderId}/line gives it once, decided by the gate.
+    `sessionId` is the voice session it was set in. Identifiers only."""
+
+    reminderId: str
+    sessionId: str
+
+
 class StreamReset(_Payload):
     """Sent instead of a replay when the events a reconnecting client missed are no longer held
     (or its last id is not from this stream: the engine restarted). The client reloads the state
@@ -198,6 +207,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "wake.delegate": WakeDelegate,
     "capture_health": CaptureHealthPayload,
     "reminder.due": ReminderDue,
+    "reminder.line": ReminderLine,
     RESET: StreamReset,
 }
 

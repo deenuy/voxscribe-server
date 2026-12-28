@@ -1072,6 +1072,16 @@ def current_session() -> SessionContext | None:
     return _session.get()
 
 
+@contextmanager
+def session_in_scope(context: SessionContext) -> Iterator[SessionContext]:
+    """Everything inside, and the tasks it starts, works for this session."""
+    token = _session.set(context)
+    try:
+        yield context
+    finally:
+        _session.reset(token)
+
+
 class SessionScope:
     """Where the host enters a binding's scope and opens a session.
 
@@ -1100,12 +1110,9 @@ class SessionScope:
     def session(self, binding: SessionBinding) -> Iterator[SessionContext]:
         """Open a session for this binding: its tenant's scope, with the session in scope."""
         with self.bound(binding):
-            context = SessionContext(binding=binding, profile_version=self.profile_version())
-            token = _session.set(context)
-            try:
+            with session_in_scope(SessionContext(
+                    binding=binding, profile_version=self.profile_version())) as context:
                 yield context
-            finally:
-                _session.reset(token)
 
 
 @dataclass
@@ -2366,19 +2373,9 @@ class VoiceHost:
                      len(text.split()), len(history) // 2 if history else 0, note is not None)
 
             # T19: extract facts from this turn, then build the [Memory] block.
-            system_prefix: str | None = None
-            if memory is not None:
-                from app.local.voice.memory import memory_block  # lazy: boundary test
-                memory.extract(text, turn_n)
-                mems = memory.retrieve()
-                if mems:
-                    system_prefix = memory_block(mems)
-                    log.info("voice host: memory block facts=%d turn=%d", len(mems), turn_n)
-
-            # T15: append the prompt suffix from spoken length controls.
-            if control_state is not None and control_state.prompt_suffix:
-                suffix = control_state.prompt_suffix
-                system_prefix = f"{system_prefix}\n\n{suffix}" if system_prefix else suffix
+            # T15: then the prompt suffix from spoken length controls.
+            from app.local.voice.memory import prompt_prefix  # lazy: boundary test
+            system_prefix = prompt_prefix(memory, control_state, text, turn_n)
 
             turn = await p.store.begin_turn(session_id, turn_n, text)
             # PL09: every gate evaluation in this reply is journalled for the gate records, and
@@ -2761,22 +2758,13 @@ class VoiceHost:
         """Gate, then the chime and the line. The gate's evaluations are recorded in a ledger
         of their own (the store's record_initiated). Returns the result and the capture held
         if someone started speaking over it (playback was stopped at once)."""
-        from app.local.voice.adapters.gate_policy import TurnGate  # lazy: boundary test
+        from app.local.voice.adapters.gate_policy import (  # lazy: boundary test
+            TurnGate,
+            choose_line,
+        )
 
         gate = TurnGate(p.gate)
-        text, refused = None, None
-        for candidate in (u.line, u.neutral):
-            if not candidate:
-                continue
-            try:
-                verdict = gate.check(candidate, (), user_text="")
-            except Exception:  # noqa: BLE001 - journalled; fail closed, nothing is said
-                refused = refused or "gate_error"
-                break
-            if verdict.decision == GATE_PASS:
-                text = candidate
-                break
-            refused = refused or verdict.category
+        text, decision, category = choose_line(gate, u.line, u.neutral)
         pre_roll = None
         if text is not None:
             speak = asyncio.create_task(self._chime_and_say(p, text), name="voice-initiated")
@@ -2795,8 +2783,6 @@ class VoiceHost:
                 if not speak.done():
                     speak.cancel()
         whole = text is not None and text == u.line
-        decision = GATE_PASS if whole else ("replace" if text else "refuse")
-        category = "ok" if whole else (refused or "gate_refused")
         record = getattr(p.store, "record_initiated", None)
         if record is not None:
             try:

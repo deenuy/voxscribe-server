@@ -869,6 +869,26 @@
       "title": "ReminderDue",
       "type": "object"
     },
+    "ReminderLine": {
+      "additionalProperties": true,
+      "description": "A reminder or timer set from a voice client elsewhere came due and its line is ready for\nthat client to say: POST /v1/reminders/{reminderId}/line gives it once, decided by the gate.\n`sessionId` is the voice session it was set in. Identifiers only.",
+      "properties": {
+        "reminderId": {
+          "title": "Reminderid",
+          "type": "string"
+        },
+        "sessionId": {
+          "title": "Sessionid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reminderId",
+        "sessionId"
+      ],
+      "title": "ReminderLine",
+      "type": "object"
+    },
     "ReplyPayload": {
       "additionalProperties": true,
       "properties": {
@@ -1385,6 +1405,7 @@
     "model.progress": "#/$defs/Model",
     "project.update": "#/$defs/ProjectUpdate",
     "reminder.due": "#/$defs/ReminderDue",
+    "reminder.line": "#/$defs/ReminderLine",
     "source.update": "#/$defs/Source",
     "stream.reset": "#/$defs/StreamReset",
     "wake.delegate": "#/$defs/WakeDelegate",
