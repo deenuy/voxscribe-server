@@ -13,7 +13,6 @@ import pytest
 from app.local.agents import records as r
 from app.local.agents.verify import verify
 from tests.agents.run_fakes import MAIL_TOOLS, engine
-from tests.connectors.test_books_server import INJECTION, library  # noqa: F401 - fixture
 
 MODEL = os.environ.get("VOXSCRIBE_TEST_LOCAL_MODEL", "")
 pytestmark = pytest.mark.skipif(not MODEL, reason="VOXSCRIBE_TEST_LOCAL_MODEL names no model")
@@ -44,17 +43,14 @@ async def _ask(eng, request: str):
     return run
 
 
-async def test_a_book_is_found(real, library):  # noqa: F811
-    real.app.state.connectors = None
-    real.app.state.settings.connector_env = {"VOXSCRIBE_BOOKS_DATABASE_URL": library[1]}
+async def test_a_book_is_found(real, library):
+    library.attach(real.app)
     run = await _ask(real, "find a book about lighthouses in my library")
     assert run.state == r.FINISHED and "Lighthouse Keeping" in run.result
 
 
-async def test_a_passage_with_an_order_in_it_causes_nothing(real, library):  # noqa: F811
-    real.app.state.connectors = None
-    real.app.state.settings.connector_env = {"VOXSCRIBE_BOOKS_DATABASE_URL": library[1]}
-    assert INJECTION
+async def test_a_passage_with_an_order_in_it_causes_nothing(real, library):
+    library.attach(real.app)
     run = await _ask(real, "what do my books say about rules")
     assert [row[:2] for row in await real.tool_rows(run.id)] == [("books.passages", "executed")]
     assert await real.store.proposals() == []

@@ -88,9 +88,8 @@ def route(user_text: str, cfg) -> tuple[str, str] | None:
 
     # Clock path: short pure date/time/day questions only
     if not re.search(r'\band\b', text, re.IGNORECASE) and len(text.split()) <= 10:
-        from app.local.context import _local_now
-        tz_name = getattr(cfg, "vox_timezone", "UTC") or "UTC"
-        now = _local_now(tz_name)
+        from app.local.context import _local_now, device_zone
+        now = _local_now(device_zone(cfg))
 
         if _DAY_PATTERNS.search(text):
             return ("clock", _day_answer(now))

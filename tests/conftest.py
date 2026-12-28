@@ -1,6 +1,5 @@
 """Pytest configuration and fixtures."""
 
-import gc
 import tempfile
 import uuid
 from pathlib import Path
@@ -22,18 +21,15 @@ def pytest_sessionstart(session):
         pytest.exit(f"refusing to run the tests: {reason}", returncode=pytest.ExitCode.USAGE_ERROR)
 
 
-def pytest_collection_finish(session):
-    """The test modules live as long as the run: keep them out of every later garbage collection."""
-    gc.collect()
-    gc.freeze()
+@pytest.fixture(autouse=True)
+def no_real_calendar_helper():
+    """No test asks the calendar helper of the person at this Mac (app/local/tools/apple.py). A patch of its own:
+    asking for `monkeypatch` here would undo every test's patches later than the test expects."""
+    from app.local.tools import apple
 
-
-@pytest.fixture(scope="module", autouse=True)
-def _start_without_other_modules_garbage():
-    """A full garbage collection of this process stops the event loop for 100 ms and more, longer on CI. Tests that
-    wait a few tenths of a second fail when one that other modules' garbage brought on lands inside them, so it is
-    done here, between modules, where nothing is being timed."""
-    gc.collect()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(apple, "FOLDER", Path("/nonexistent/calendar-helper"))
+        yield
 
 
 @pytest.fixture

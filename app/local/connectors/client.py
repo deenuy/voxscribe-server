@@ -1,6 +1,7 @@
-"""One conversation with one tool server over its standard input and output (VOX-TLS-022).
+"""One conversation with one tool server (VOX-TLS-022).
 
-    async with open_session(command, env=..., cwd=...) as session:
+    async with open_session(command, env=..., cwd=...) as session:       a process of the engine's own
+    async with open_service(address, credential) as session:             a service on this machine
         await session.list_tools()          {name: definition}
         await session.call("evaluate", {...})
 
@@ -8,6 +9,11 @@ The MCP SDK speaks the protocol; the process is started here and not by the SDK,
 SDK adds HOME, PATH, USER and others to every server's environment: here the process gets the variables
 it is passed and no more. And the SDK reads a line of any length: here a message past a limit ends
 the process.
+
+A service is reached over streamable HTTP, on a loopback address only. The name is resolved and checked
+before each connection, and the connection goes to the address that was checked. The credential is in the
+authorization header and nowhere else. A redirect is not followed, no origin header is sent, no proxy is
+used, and an answer past the size limit ends the visit.
 
 No sampling, elicitation or roots callback is given, so the SDK declares none of them and refuses a
 request for one. The server's error output is thrown away and the SDK's own loggers are silenced, since
@@ -20,19 +26,24 @@ import contextlib
 import logging
 import os
 import signal
+import socket
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
+from ipaddress import ip_address
 from typing import Any
+from urllib.parse import urlsplit
 
 import anyio
+import httpx2
 from mcp import Client
+from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.message import SessionMessage
 from mcp_types import jsonrpc_message_adapter
 
 MAX_MESSAGE_BYTES = 1024 * 1024
 STOP_GRACE_S = 1.0
 
-for _name in ("mcp", "client"):          # the SDK's logger names
+for _name in ("mcp", "client", "httpx2", "httpcore2"):      # the SDK's logger names, and its HTTP client's
     logging.getLogger(_name).setLevel(logging.CRITICAL + 1)
 
 
@@ -125,8 +136,92 @@ async def _exited(proc: asyncio.subprocess.Process, within: float) -> None:
             await asyncio.sleep(0.01)
 
 
+class ServiceLink(httpx2.AsyncBaseTransport):
+    """The HTTP side of one visit to a service. `problem` is why it ended, as a code."""
+
+    _STATUS = {401: "credential_refused", 403: "refused", 404: "wrong_address", 421: "wrong_address",
+               429: "too_many_calls"}
+    _GOODBYE_S = 1.0
+
+    def __init__(self, credential: str, host: str, max_bytes: int) -> None:
+        self._credential, self._host, self._max_bytes = credential, host, max_bytes
+        self._inner = httpx2.AsyncHTTPTransport(retries=0, trust_env=False)
+        self.problem: str | None = None
+
+    async def handle_async_request(self, request: httpx2.Request) -> httpx2.Response:
+        if request.method == "GET":           # a stream of notifications, which nobody here reads
+            return httpx2.Response(405, request=request)
+        request.headers["host"] = self._host
+        request.headers["authorization"] = f"Bearer {self._credential}"
+        request.headers["accept-encoding"] = "identity"
+        if request.method != "POST":          # leaving: it may not keep anyone waiting
+            try:
+                async with asyncio.timeout(self._GOODBYE_S):
+                    return await self._inner.handle_async_request(request)
+            except (TimeoutError, httpx2.HTTPError):
+                return httpx2.Response(204, request=request)
+        try:
+            response = await self._inner.handle_async_request(request)
+        except httpx2.ConnectError:
+            raise self._stop("not_running", request) from None
+        status = response.status_code
+        problem = ("redirected" if 300 <= status < 400
+                   else self._STATUS.get(status, "stopped_answering" if status >= 500 else "bad_answer")
+                   if status >= 400 else None)
+        if problem is None and response.headers.get("content-encoding", "identity") != "identity":
+            problem = "bad_answer"            # compressed: its real size is not known before it is read
+        if problem is not None:
+            await response.aclose()           # what it says about the refusal is not read
+            raise self._stop(problem, request)
+        response.stream = _Bounded(response.stream, self, request)
+        return response
+
+    def _stop(self, problem: str, request: httpx2.Request) -> httpx2.RequestError:
+        self.problem = self.problem or problem
+        return httpx2.RequestError(problem, request=request)
+
+    async def aclose(self) -> None:
+        await self._inner.aclose()
+
+
+class _Bounded(httpx2.AsyncByteStream):
+    def __init__(self, stream, link: ServiceLink, request: httpx2.Request) -> None:
+        self._stream, self._link, self._request, self._seen = stream, link, request, 0
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        async for part in self._stream:
+            self._seen += len(part)
+            if self._seen > self._link._max_bytes:
+                raise self._link._stop("result_too_large", self._request)
+            yield part
+
+    async def aclose(self) -> None:
+        await self._stream.aclose()
+
+
+async def loopback(address: str) -> tuple[str, str] | None:
+    """(the address with the name replaced by its loopback IP, the Host header), or None when it is not
+    a plain http address on this machine."""
+    try:
+        parts = urlsplit(address)
+        port = parts.port or 80
+        if (parts.scheme != "http" or not parts.hostname or parts.username is not None
+                or parts.password is not None or parts.query or parts.fragment):
+            return None
+        found = await asyncio.get_running_loop().getaddrinfo(parts.hostname, port,
+                                                             type=socket.SOCK_STREAM)
+        ips = [ip_address(info[4][0]) for info in found]
+    except (OSError, ValueError):
+        return None
+    if not ips or not all(ip.is_loopback for ip in ips):
+        return None
+    chosen = next((ip for ip in ips if ip.version == 4), ips[0])
+    literal = str(chosen) if chosen.version == 4 else f"[{chosen}]"
+    return f"http://{literal}:{port}{parts.path or '/'}", parts.netloc
+
+
 class Session:
-    def __init__(self, client: Client, process: ServerProcess) -> None:
+    def __init__(self, client: Client, process: ServerProcess | ServiceLink) -> None:
         self._client, self.process = client, process
 
     async def list_tools(self) -> dict[str, dict[str, Any]]:
@@ -156,4 +251,24 @@ async def open_session(command: Sequence[str], *, env: Mapping[str, str], cwd: s
             yield Session(client, process)
     except Exception as exc:
         exc.process = process
+        raise
+
+
+@asynccontextmanager
+async def open_service(address: str, credential: str, *,
+                       max_bytes: int = MAX_MESSAGE_BYTES) -> AsyncIterator[Session]:
+    """Shake hands with a service that is already running. `process.problem` on the session, or on the
+    raised error, says why the visit ended."""
+    where = await loopback(address)
+    link = ServiceLink(credential, where[1] if where else "", max_bytes)
+    try:
+        if where is None:
+            link.problem = "wrong_address"
+            raise ValueError("not a loopback address")
+        async with httpx2.AsyncClient(transport=link, trust_env=False, timeout=30.0) as http:
+            transport = streamable_http_client(where[0], http_client=http)
+            async with Client(transport, mode="legacy", cache=None, validate_tool_results=False) as client:
+                yield Session(client, link)
+    except Exception as exc:
+        exc.process = link
         raise

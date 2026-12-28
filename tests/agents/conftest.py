@@ -44,3 +44,15 @@ def published_events(monkeypatch):
     seen = []
     monkeypatch.setitem(AgentStore.__init__.__kwdefaults__, "publish", lambda kind, data: seen.append((kind, data)))
     return seen
+
+
+@pytest.fixture
+def library(monkeypatch):
+    """A pretend library connector (tests/connectors/library_service.py); `library.attach(app)` uses it."""
+    pytest.importorskip("mcp")
+    from app.local.connectors import executor
+    from tests.connectors.library_service import LibraryService, approved_connectors
+
+    monkeypatch.setattr(executor, "_SERVED", {t.name: (c, t) for c in approved_connectors() for t in c.tools})
+    with LibraryService() as service:
+        yield service

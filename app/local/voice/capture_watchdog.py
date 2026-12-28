@@ -68,7 +68,8 @@ HEALTH_ISSUES = ("clip", "dropout", "hum")
 
 @dataclass(frozen=True)
 class CaptureHealth:
-    """One capture event. action is "reopened" or "reopen_failed" for a recovery, "logged" otherwise."""
+    """One capture event. action is "reopened" or "reopen_failed" for a recovery, "restored" when
+    sound arrives again after one, "logged" otherwise."""
 
     issue: str
     action: str
@@ -104,6 +105,7 @@ class CaptureWatchdog:
         self._next_device_t = 0.0
 
         self._sleeping = False
+        self._recovering: str | None = None    # the issue of a recovery no sound has followed yet
         self._consecutive_reopens = 0
         self._next_reopen_t = 0.0
         self._last_health_t: dict[str, float] = {}
@@ -128,6 +130,9 @@ class CaptureWatchdog:
         if rms >= DIGITAL_SILENCE_RMS:
             self._last_signal_t = now
             self._consecutive_reopens = 0
+            if self._recovering is not None:
+                issue, self._recovering = self._recovering, None
+                self._emit(CaptureHealth(issue, "restored"))
             if self._sleeping:
                 # A live signal means the machine is awake, whatever the last power event said.
                 self._sleeping = False
@@ -181,6 +186,7 @@ class CaptureWatchdog:
             log.exception("capture watchdog: reopen_stream raised issue=%s", issue)
             ok = False
         now = self._clock()
+        self._recovering = issue
         self._consecutive_reopens += 1
         backoff = 0.0
         if self._consecutive_reopens > 1:
@@ -248,6 +254,9 @@ class CaptureWatchdog:
                         self.observe(q.get_nowait())
                 except asyncio.TimeoutError:
                     pass
+                if not getattr(self._engine, "started", True):
+                    self._reset_signal_state()      # no stream is open yet: nothing to recover
+                    continue
                 issue = self.check() or self.check_device()
                 if issue is not None:
                     await self.recover(issue)
@@ -259,7 +268,8 @@ class CaptureWatchdog:
 
     async def _reopen_after_wake(self) -> None:
         await asyncio.sleep(WAKE_REOPEN_DELAY_S)
-        await self.recover("power_wake")
+        if getattr(self._engine, "started", True):
+            await self.recover("power_wake")
 
     def _reset_signal_state(self) -> None:
         now = self._clock()

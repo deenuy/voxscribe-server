@@ -23,18 +23,18 @@ ANSWERS = ("One mail came.", "One mail came today.")
 
 async def _killed_after(eng, monkeypatch, steps: int) -> None:
     """Run until `steps` steps were saved, then stop dead."""
-    real, taken = team.Team.step, 0
+    real, taken, reached = team.Team.step, 0, asyncio.Event()
 
     async def step(self, name, state):
         nonlocal taken
         if taken == steps:
+            reached.set()
             await asyncio.Event().wait()            # the lane is stopped while it hangs here
         taken += 1
         return await real(self, name, state)
 
     monkeypatch.setattr(team.Team, "step", step)
-    with pytest.raises(TimeoutError):
-        await asyncio.wait_for(eng.lane.settle(), 1.0)
+    await asyncio.wait_for(reached.wait(), 30)
     await eng.lane.stop()
     monkeypatch.setattr(team.Team, "step", real)
 
@@ -75,10 +75,11 @@ async def test_a_read_that_was_under_way_is_one_record_and_one_row(eng, monkeypa
     eng.tools(*MAIL_TOOLS, results={"mail.search": "id m1"})
     await eng.passed("researcher")
     eng.model(HAND, SEARCH, *ANSWERS)
-    real = SavedStates.save
+    real, reached = SavedStates.save, asyncio.Event()
 
     async def save(self, run_id, state):
         if state.notes:
+            reached.set()
             await asyncio.Event().wait()
         await real(self, run_id, state)
 
@@ -86,8 +87,7 @@ async def test_a_read_that_was_under_way_is_one_record_and_one_row(eng, monkeypa
     await eng.store.set_enabled(True)
     run = await eng.store.create_run("which mails came today", origin_kind="typed")
     eng.lane.notify(run.id)
-    with pytest.raises(TimeoutError):
-        await asyncio.wait_for(eng.lane.settle(), 1.0)
+    await asyncio.wait_for(reached.wait(), 30)
     await eng.lane.stop()
     monkeypatch.setattr(SavedStates, "save", real)
     _restart(eng)

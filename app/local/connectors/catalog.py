@@ -12,6 +12,9 @@ approved. A server's word about itself is used for one thing only: to check it a
 The digests are of the servers in this repository under the locked dependencies.
 tests/connectors/test_catalog.py starts each server and fails when one no longer matches.
 
+A service that somebody else runs (Bookhound's connector) is approved the same way, from the definitions
+its owner published. Its digests cannot be checked by a test here.
+
 Pure: no I/O. Third-party servers are not supported here yet: one would also need a pinned version and
 the digest of its package (VOX-TLS-022 item 1).
 """
@@ -19,10 +22,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.local.connectors import library
 from app.local.tools import builtin, calc
 
 TOOL_MISSING, TOOL_CHANGED = "tool_missing", "tool_changed"
@@ -33,19 +37,23 @@ class ConnectorTool:
     name: str                        # the engine's record
     remote: str                      # what the server calls it
     digest: str                      # definition_digest() of the approved definition
-    as_text: bool = False            # the whole answer as bounded text, for a model to read
+    # The answer as (JSON text for a model, how many items); None: its fields are the record's result.
+    shape: Callable[[Any, int], tuple[str, int]] | None = None
+    reads_text: bool = True          # False: it still works when an allowance of text is used up
     timeout_ms: int | None = None    # None: the record's
 
 
 @dataclass(frozen=True)
 class Connector:
     name: str
-    module: str                      # run as `python -m <module>`
-    tools: tuple[ConnectorTool, ...]
+    module: str = ""                 # run as `python -m <module>`
+    tools: tuple[ConnectorTool, ...] = ()
+    service: bool = False            # somebody else runs it on this machine (services.py)
     env: tuple[str, ...] = ()        # the only variables the process is given; all are needed
-    needs_secret: bool = False       # one of them is a secret, so somebody has to set it up
+    needs_secret: bool = False       # it has a credential in the tenant's encrypted store, under its name
     exit_reasons: Mapping[int, str] = field(default_factory=dict)
-    errors: Mapping[str, str] = field(default_factory=dict)      # a tool error's last words -> code
+    errors: Mapping[str, str] = field(default_factory=dict)      # words in a tool error -> code
+    lines: Mapping[str, str] = field(default_factory=dict)       # code -> what the person hears
 
 
 CONNECTORS: tuple[Connector, ...] = (
@@ -59,17 +67,35 @@ CONNECTORS: tuple[Connector, ...] = (
         env=("VOXSCRIBE_WEATHER_PROVIDER",), exit_reasons={2: "unknown_provider"},
         errors={c: c for c in ("no_such_place", "unreachable", "provider_refused", "bad_answer",
                                "too_large")}),
-    Connector("books", "app.local.connectors.servers.books_server", (
-        ConnectorTool(builtin.BOOKS_OVERVIEW, "library_overview", "a52e0b35b66831fc54784ec72adee16cde44985f8f6cd2f0d8f8db7904f9ffbf", True),
-        ConnectorTool(builtin.BOOKS_FIND, "find_books", "86a575c74ad91cfa6119cce625bd745bdf621dfaad75c732adc51fc6801285b2", True),
-        ConnectorTool(builtin.BOOKS_DETAILS, "get_book", "c586977073f00f922dc88e0942b099a47b7c881accc87fdf53b401ded756ddcb", True),
-        ConnectorTool(builtin.BOOKS_PASSAGES, "search_passages", "31fe5eb25548821195cacff5ec5944bf7f6eb68409d65d5dbd6e4e81770a3b06", True),
-        ConnectorTool(builtin.BOOKS_PAGE, "read_page", "9014fb438dd9f6414482f933e4ade7291b2db3fd09c9a1005950b05152b83286", True)),
-        env=("VOXSCRIBE_BOOKS_DATABASE_URL",), needs_secret=True,
-        exit_reasons={3: "unsafe_role", 4: "unreachable"},
-        errors={"The book library cannot be reached right now.": "unreachable",
-                "There is no such book or page in the library.": "not_found",
-                "That search took too long. Try a more specific question.": "too_slow"}),
+    # Bookhound's own connector: a service that Bookhound runs. The engine is only a client of it.
+    Connector("books", service=True, tools=(
+        ConnectorTool(builtin.BOOKS_FIND, "bookhound_find_documents",
+                      "0fc973f41632ef55011d425859780315bebbca7a17c0209ab1481513462558e0",
+                      shape=library.found_books, reads_text=False),
+        ConnectorTool(builtin.BOOKS_DETAILS, "bookhound_get_document",
+                      "47b13ffdb4ddb0aebbd511ebe567bb1948e0ebbb7e8b2c8189f685e5eff3f832",
+                      shape=library.details),
+        ConnectorTool(builtin.BOOKS_PASSAGES, "bookhound_search_passages",
+                      "818144d363541a4832da926344d13700f06fa457d4c75a12eeedd0ed4c66acad",
+                      shape=library.found_passages),
+        ConnectorTool(builtin.BOOKS_PAGE, "bookhound_read_pages",
+                      "2d8962c9f34a2a8bcce0f7052553530fe407087afb0a060dd4fd0cdace7be59f",
+                      shape=library.pages)),
+        needs_secret=True,
+        errors={"too many calls": "too_many_calls", "daily allowance": "allowance_used",
+                "no document with that number": "not_found", "at most 3 pages": "too_many_pages",
+                "comes before": "bad_range", "this document has": "bad_range",
+                "not in the library yet": "not_read_yet", "too long to answer": "too_slow"},
+        lines={
+            "no_secret": "Your library isn't connected yet. You can add its key under Tools.",
+            "key_lost": "I can't open the key for your library. Please enter it again under Tools.",
+            "credential_refused": "Your library didn't accept its key. Please check it under Tools.",
+            "not_running": "Your library isn't running right now.",
+            "wrong_address": "I can't find your library at its address.",
+            "too_many_calls": "I've asked your library too often just now. Try again in a minute.",
+            "allowance_used": "I've read as much from your library as it allows for one day.",
+            "not_found": "I can't find that one in your library.",
+            "not_read_yet": "That one hasn't been read in full yet, so I can't open its pages."}),
 )
 
 ENV_NAMES: tuple[str, ...] = tuple(name for c in CONNECTORS for name in c.env)

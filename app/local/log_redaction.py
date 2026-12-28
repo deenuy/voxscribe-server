@@ -8,6 +8,7 @@ parameters) to `[redacted]` before any handler sees them.
 
 import logging
 import re
+import traceback
 
 _SECRET_PARAM = re.compile(r"\b((?:ticket|token|identity|access_token|id_token)=)[^&\s\"']+", re.IGNORECASE)
 
@@ -15,6 +16,23 @@ _SECRET_PARAM = re.compile(r"\b((?:ticket|token|identity|access_token|id_token)=
 def redact(text: str) -> str:
     """The text with secret query parameter values replaced."""
     return _SECRET_PARAM.sub(r"\1[redacted]", text)
+
+
+def trace_lines(exc_info) -> str:
+    """An exception for the log: each exception's type and where it was raised, oldest first.
+
+    Its message is left out and the reader is told so: a message can hold what a person said, a
+    prompt or a value from a row, and none of those belong in a log."""
+    exc = exc_info[1] if isinstance(exc_info, tuple) else exc_info
+    blocks: list[str] = []
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        frames = [f"    {f.filename}:{f.lineno} in {f.name}"
+                  for f in traceback.extract_tb(exc.__traceback__)]
+        blocks.append("\n".join([*frames, f"    {type(exc).__name__} (message not logged)"]))
+        exc = exc.__cause__ or (None if exc.__suppress_context__ else exc.__context__)
+    return "\n    then:\n".join(reversed(blocks))
 
 
 class RedactSecretsFilter(logging.Filter):
