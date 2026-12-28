@@ -78,4 +78,4 @@ uv run --extra dev pytest tests/connectors/test_added_connectors.py -q
 ## Change or remove it
 
 To remove the feature, delete the record, the `added` line in `TOOLS`, the files above, their tests, this page, and the
-table of migration 039 with its keys.
+table of migration 038 with its keys.

@@ -1,4 +1,4 @@
-"""MCP servers the person adds themselves (VOX-TLS-027, migration 039).
+"""MCP servers the person adds themselves (VOX-TLS-027, migration 038).
 
     look(app, address, token)              what the server offers, before anything is stored
     AddedConnectors.for_app(app)           .all() .one(id) .add(...) .change(...) .remove(id) .check(id)
