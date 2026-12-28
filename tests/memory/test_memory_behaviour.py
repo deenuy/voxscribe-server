@@ -100,6 +100,28 @@ async def test_an_item_is_found_by_meaning_and_by_words_when_the_model_is_down(a
     assert await service.embed_pending(app) == 1 and await service.embed_pending(app) == 0
 
 
+async def test_an_item_embedded_in_the_middle_of_a_read_is_still_found(app, memory, monkeypatch):
+    await memory.write(item("The automobile is parked"), flagged=False)
+    searches = []
+
+    def embedding_lands_after(name):
+        real = getattr(MemoryStore, name)
+
+        async def search(self, *args):
+            found = await real(self, *args)
+            searches.append(name)
+            if len(searches) == 1:
+                assert await service.embed_pending(app) == 1
+            return found
+        monkeypatch.setattr(MemoryStore, name, search)
+
+    embedding_lands_after("_by_meaning")
+    embedding_lands_after("_by_words")
+    vector = Meaning().embed(["automobile"])[0]
+    found = await memory.recall(r.Reader("writer"), "automobile", vector=vector, model=Meaning.name)
+    assert _texts(found.trusted) == ["The automobile is parked"] and len(searches) == 2
+
+
 async def test_a_read_is_one_event_and_one_journal_record_with_no_word_in_them(app, memory, caplog):
     with caplog.at_level(logging.DEBUG):
         run_id = await _run(app)

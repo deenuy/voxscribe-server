@@ -162,12 +162,14 @@ class MemoryStore:
             pinned = await self._select(conn, f"{_READABLE} AND type = 'pinned_profile'",
                                         {**params, "limit": r.MAX_PINNED_BLOCKS})
             searchable = f"{_READABLE} AND type <> 'pinned_profile'"
-            found: list[tuple[r.Item, float]] = []
-            if vector is not None:
-                found = await self._by_meaning(conn, searchable, params, vector, model)
-                searchable += f" AND {_NOT_EMBEDDED}"
-                params["model"] = model
-            found += await self._by_words(conn, searchable, params, words)
+            if vector is None:
+                found = await self._by_words(conn, searchable, params, words)
+            else:
+                # Those without an embedding first: one whose embedding lands between the two searches
+                # is then found by both, where the other way round it would be found by neither.
+                found = await self._by_words(conn, f"{searchable} AND {_NOT_EMBEDDED}",
+                                             {**params, "model": model}, words)
+                found += await self._by_meaning(conn, searchable, params, vector, model)
             items = r.choose(found, now)
             event_id = await self._event(conn, reader.agent, "read",
                                          [i.id for i in (*pinned, *items)], now)
