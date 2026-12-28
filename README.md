@@ -336,6 +336,8 @@ GET    /v1/memory/export                   items, grants and memory events as JS
 GET    /v1/memory/grants                   who may read whose items; DELETE /v1/memory/grants/{id} revokes
 
 GET    /v1/dashboard                       figures over stored rows for 24h, 7d or 30d, and health
+GET    /v1/me                              the person's name, location, picture and how much is kept for them
+PATCH  /v1/me                              change some of it; PUT and DELETE /v1/me/picture for the picture
 GET    /v1/traces                          the newest turns, runs and jobs, without a word of them
 GET    /v1/traces/{id}                     every step of one, with its time (docs/traces.md)
 GET    /v1/traces/status                   how many trace records are stored, and how many were lost

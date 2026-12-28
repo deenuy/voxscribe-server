@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 from app.local.chief_of_staff.store import ChiefStore
 from app.local.connectors import executor
+from app.local.people import People
 from app.local.tools import builtin, calc, firecrawl, listing, runtime, web_search
 from app.local.tools.runtime import CallContext, ToolOutcome
 
@@ -68,7 +69,8 @@ async def settings(app, tool_id: str) -> list[Setting]:
     env = getattr(app.state.settings, "connector_env", None) or {}
     if tool_id == "weather":
         return [Setting("Provider", env.get("VOXSCRIBE_WEATHER_PROVIDER") or None, "VOXSCRIBE_WEATHER_PROVIDER", ("open-meteo",)),
-                Setting("Your town, when you name none", (await ChiefStore.for_app(app).settings()).place)]
+                Setting("Your town, when you name none", (await ChiefStore.for_app(app).settings()).place
+                        or getattr(await People.for_app(app).read(), "lives_in", None))]
     if tool_id == "web_search":
         found = [Setting("Provider", web_search.provider(), "VOXSCRIBE_SEARCH_PROVIDER", ("firecrawl", "searxng")),
                  Setting("How long an answer is waited for", f"{app.state.settings.voice_lookup_wait_s:g} seconds", "VOXSCRIBE_LOOKUP_WAIT_S")]
