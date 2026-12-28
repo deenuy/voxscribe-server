@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import uuid
+from contextlib import contextmanager
 from datetime import UTC, datetime
 
 import httpx
@@ -223,6 +224,24 @@ async def test_a_web_search_on_its_page_is_answered_in_the_turn_with_its_pages(e
     (found,) = answer["cards"]
     assert found["kind"] == "links" and [(p["site"], p["url"]) for p in found["items"]] == [("en.example.test", "https://en.example.test/tower")]
     assert [s["progress"] for s in answer["sentences"]][:1] == [True] and any(not s["progress"] for s in answer["sentences"])
+
+
+async def test_the_gate_is_asked_before_a_turns_card_is_shown_at_all(eng, http, talk, monkeypatch):
+    """Not only when the turn is over: whoever takes the card earlier gets nothing that was not asked about either."""
+    monkeypatch.setattr(cards, "gate_of", lambda _app: lambda sentence: "Tower" not in sentence and "sister" not in sentence)
+    seen, plain = [], cards.collecting
+
+    @contextmanager
+    def watched():
+        with plain() as found:
+            yield found
+        seen.extend(c.model_dump_json() for c in found)
+    monkeypatch.setattr("app.local.turns.client_sessions.collecting", watched)
+    await talk("height of the tower", about="web_search")
+    await talk("Remember that my sister is a nurse", about="memory")
+    await talk("What do you remember about me?", about="memory")
+    shown = "\n".join(seen)
+    assert len(seen) == 2 and "Tower" not in shown and "sister" not in shown and shown.count(cards.UNSAYABLE) == 2
 
 
 @pytest.mark.parametrize("about, text, route", [

@@ -1,10 +1,10 @@
 """What an answer looks like on a screen, beside the sentences that say it (VOX-RPL-014).
 
     with collecting() as cards:     around one turn (turns/client_sessions.py)
-        show(Agenda(...))           from whatever answers in it; outside a turn it does nothing
+        show(Agenda(...), app)      from whatever answers in it; outside a turn it does nothing
 
 A card is made from what a tool returned, by rule: never from the sentences, and never by a model. It repeats what they may
-say and nothing else, so the gate is asked about every word in it that came from outside: by whoever shows it, or with
+say and nothing else, so the gate is asked about every word in it that came from outside, before it is shown:
 
     checked(card, may_say)      the card with a neutral name for each title that may not be said, and without such a text
 
@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 from pydantic import AfterValidator, BaseModel, Field, TypeAdapter
 
 MOST = 50                       # entries on one card
-TITLE_CHARS, TEXT_CHARS, ANSWER_CHARS = 300, 4_000, 4_000
+TITLE_CHARS, TEXT_CHARS = 300, 4_000
 UNSAYABLE = "something I can't read out"
 
 
@@ -124,7 +124,7 @@ class Passages(BaseModel):
     """What a book says, with where it stands. `answer` was written from it; without one, the text is the answer."""
 
     kind: Literal["passages"] = "passages"
-    answer: Annotated[str, _within(ANSWER_CHARS)] | None = None
+    answer: Text | None = None
     items: Annotated[list[Passage], Field(max_length=5)]
     more: bool = False
     note: Text | None = None
@@ -174,7 +174,7 @@ class Links(BaseModel):
     """Pages on the web. `answer` was written from them."""
 
     kind: Literal["links"] = "links"
-    answer: Annotated[str, _within(ANSWER_CHARS)] | None = None
+    answer: Text | None = None
     items: Annotated[list[Link], Field(max_length=5)]
     more: bool = False
     note: Text | None = None    # why there is no answer, when there is none
@@ -295,10 +295,14 @@ def shown() -> tuple[Card, ...]:
     return tuple(_shown.get() or ())
 
 
-def show(card: Card) -> None:
+def show(card: Card, app: Any = None) -> None:
+    """`app` where the card has words from outside that nobody has asked the gate about yet: it is asked here, so that whoever
+    passes the card on, now or later, passes on nothing that was not."""
     cards = _shown.get()
     if cards is None:
         return
+    if app is not None:
+        card = checked(card, gate_of(app))
     if isinstance(card, Trouble) and cards:         # an answer, or the first thing that went wrong, is there already
         return
     cards[:] = [c for c in cards if not isinstance(c, Trouble)]

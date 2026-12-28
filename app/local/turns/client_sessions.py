@@ -42,7 +42,7 @@ from datetime import UTC, datetime, timedelta
 from voxscribe.session.ports import ReplyOutcome, ReplyStream, TranscriptSegment, TurnRecord
 
 from app.local import gate as floor
-from app.local.cards import Card, Preview, checked, collecting, gate_of
+from app.local.cards import Card, Preview, collecting
 from app.local.gate_records import ENDED_CATEGORY
 from app.local.observability import trace as traces
 from app.local.tools import audit
@@ -452,11 +452,9 @@ class ClientSessions:
                  s.id, s.turn_n, int(self._now() * 1000) - started_ms)
 
     def _to_show(self, s: ClientSession, turn: RunningTurn, cards: list[Card]) -> tuple[Card, ...]:
-        """The turn's cards, for a screen, with nothing in them that the gate refuses. None when it put a line of its own in
-        the place of any sentence."""
-        if not turn.screen or not cards or any(x.decision != "pass" for x in turn.sentences):
+        """The turn's cards, for a screen. None when the gate put a line of its own in the place of any sentence."""
+        if not turn.screen or any(x.decision != "pass" for x in turn.sentences):
             return ()
-        cards = [checked(c, gate_of(self._app)) for c in cards]
         if not any(isinstance(c, Preview) for c in cards) or turn.end_session:
             return tuple(cards)
         s.preview = (turn.turn_id, self._now() + SCREEN_ANSWER_S)

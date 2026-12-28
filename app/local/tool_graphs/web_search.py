@@ -109,9 +109,9 @@ async def say(talk: Talk) -> str:
         cards.show(web_search.card(()))
     elif not talk.args.get("answer"):
         talk.said = [NOT_CLEAR]
-        cards.show(web_search.card(out.items, note=NOT_CLEAR))
+        cards.show(web_search.card(out.items, note=NOT_CLEAR), talk.app)
     else:
-        cards.show(web_search.card(out.items, answer="" if talk.args.get("quoted") else " ".join(talk.args["answer"])))
+        cards.show(web_search.card(out.items, answer="" if talk.args.get("quoted") else " ".join(talk.args["answer"])), talk.app)
         site = None if talk.args.get("quoted") else _site(talk.args["answer"], out.result["text"])
         talk.said = [*talk.args["answer"], *([f"That's from {site}."] if site else [])]
     return END

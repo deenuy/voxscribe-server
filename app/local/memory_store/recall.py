@@ -310,7 +310,7 @@ class RecallDialog:
             return [outcome.line]
         if found:
             cards.show(cards.Checklist(timeZone="UTC", toDo=False, more=len(found) > SPOKEN_ITEMS, items=[
-                cards.ChecklistItem(title=i.content, due=None, overdue=False, list=None) for i in found[:SPOKEN_ITEMS]]))
+                cards.ChecklistItem(title=i.content, due=None, overdue=False, list=None) for i in found[:SPOKEN_ITEMS]]), self._app)
             if len(found) == 1:
                 self._last[session_id] = found[0]
             lines = [spoken(i) for i in found[:SPOKEN_ITEMS]]

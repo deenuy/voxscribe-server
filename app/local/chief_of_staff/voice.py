@@ -87,7 +87,7 @@ async def list_(app, args: dict) -> ToolResult:
                  or (not c.person and is_person(person, c.what))]
     today = _today(app)
     cards.show(cards.Checklist(timeZone=str(brief.now_and_zone(app)[1]), more=len(found) > cards.MOST, items=[
-        cards.ChecklistItem(title=c.what, due=c.due_on, overdue=c.days_late(today) > 0, list=c.person) for c in found[:cards.MOST]]))
+        cards.ChecklistItem(title=c.what, due=c.due_on, overdue=c.days_late(today) > 0, list=c.person) for c in found[:cards.MOST]]), app)
     if not found:
         line = NOTHING_OWED if args["direction"] == I_OWE else NOTHING_AWAITED
         return ToolResult(fields={"said": line.format(who=f" for {person}" if person else ""), "count": 0})

@@ -172,7 +172,7 @@ async def say(talk: Talk) -> str:
         most = max(chances)
         talk.said.append("Yes, that looks likely." if most >= 60 else "It might." if most >= 30 else "Probably not.")
     if (shown := card_of(out, when, " ".join(talk.said[said:]))) is not None:
-        cards.show(shown)
+        cards.show(shown, talk.app)
     talk.said.append(summary)
     return END
 

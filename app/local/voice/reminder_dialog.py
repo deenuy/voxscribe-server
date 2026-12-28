@@ -574,7 +574,7 @@ class ReminderDialog:
         if not outcome.executed:
             return DialogReply((outcome.line,))
         items = list(outcome.items)
-        cards.show(self._coming_up(items))
+        cards.show(self._coming_up(items), self.app)
         if not items:
             return DialogReply((NO_REMINDERS_LINE,))
         lines = [REMINDERS_INTRO.format(count=_count(len(items), "reminder"))]
@@ -677,7 +677,7 @@ class ReminderDialog:
             return DialogReply((outcome.line,))
         timers = list(outcome.items)
         if len(timers) != 1:
-            cards.show(self._coming_up(timers, to_do=False))
+            cards.show(self._coming_up(timers, to_do=False), self.app)
         elif timers[0].fire_at > now:
             cards.show(cards.Value(label=f"Left on your {timers[0].label or 'timer'}{' timer' if timers[0].label else ''}",
                                    value=_remaining_words(timers[0].fire_at - now)))
