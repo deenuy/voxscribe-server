@@ -217,7 +217,10 @@ async def delete_all_data(
     # the erase or makes their schema again (PL46).
     scheduler = getattr(app.state, "due_scheduler", None)
     held = scheduler.erasing(tenant_key) if scheduler is not None else contextlib.nullcontext()
-    async with held:
+    # The run lane likewise: their run is stopped and nothing of it is written afterwards.
+    runner = getattr(app.state, "agent_runner", None)
+    runs_held = runner.erasing(tenant_key) if hasattr(runner, "erasing") else contextlib.nullcontext()
+    async with held, runs_held:
         if pool.enforced and tenant_key:
             await pool.provisioner.drop(tenant_key)
             log.info("erase: dropped schema tenant=%s", tenant_key)

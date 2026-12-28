@@ -24,6 +24,8 @@ import httpx
 from app.local.config import Config
 from app.local.tools.apple import without_titles
 
+from app.local.voice.replying import while_replying
+
 log = logging.getLogger("app.local.llm_adapter")
 
 _host = Config.ollama_host   # until configure(): the setting's own default
@@ -79,6 +81,7 @@ def chat_messages(user_text: str, system_prompt: str | None = None,
     return messages
 
 
+@while_replying
 async def stream_reply(
     user_text: str,
     *,

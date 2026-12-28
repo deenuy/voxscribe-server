@@ -1,4 +1,5 @@
-"""The runner port: what the API asks of the code that executes runs (PL85).
+"""The runner port: what the API asks of the code that executes runs (app/local/agents/lane.py), and
+the two seams a run has for other parts of the engine: its tracer and its memory.
 
 The stored rows are the whole truth. The API writes them and then calls notify(), a hint that
 something about a run (or, with None, about an agent or the tenant's switch) has changed; the runner
@@ -10,7 +11,8 @@ scope, after the change is committed; it must return at once (start a task, whic
 """
 from __future__ import annotations
 
-from typing import Protocol
+from collections.abc import Awaitable, Callable
+from typing import Any, Protocol
 
 
 class AgentRunner(Protocol):
@@ -34,3 +36,33 @@ class NoRunner:
 def agent_runner(app) -> AgentRunner:
     runner = getattr(app.state, "agent_runner", None)
     return runner if runner is not None else NoRunner()
+
+
+class Tracer(Protocol):
+    """What a run tells about its steps (VOX-OBS-001). app.state.run_tracer; the default keeps
+    nothing. span() is called on the event loop after the step and has to return at once. It is
+    given names, counts, codes, digests and identifiers only, never a text."""
+
+    def span(self, name: str, kind: str, *, run_id: str, duration_ms: int, status: str,
+             attributes: dict[str, Any]) -> None:
+        """kind: run, handoff, model_call, tool_call, proposal, review or delivery."""
+
+
+class NoTracer:
+    def span(self, name: str, kind: str, **_: Any) -> None:
+        return None
+
+
+def run_tracer(app) -> Tracer:
+    return getattr(app.state, "run_tracer", None) or NoTracer()
+
+
+# What one model call of a role may be given of the shared memory (VOX-AGT-013). app.state.run_memory,
+# called as (app, run_id=, agent=, question=). Its answer has `pinned` (texts), and `trusted` and
+# `untrusted` (items with `content` and `source_kind`). It writes the journal's memory record itself.
+# With none set, runs have no memory.
+RunMemory = Callable[..., Awaitable[Any]]
+
+
+def run_memory(app) -> RunMemory | None:
+    return getattr(app.state, "run_memory", None)

@@ -137,6 +137,11 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         log.warning("due-scheduler: could not start: %s", exc)
 
+    # Background runs (VOX-AGT-009): what was under way when the engine stopped goes on.
+    if hasattr(app.state.agent_runner, "start"):
+        app.state.agent_runner.start()
+        log.info("run-lane: started")
+
     # The reply model is ready before a voice client's first words. The voice host keeps it warm
     # itself, and the fake providers have no model to load.
     if not getattr(app.state, "wake_enabled", False) and app.state.settings.providers != "fake":
@@ -171,6 +176,8 @@ async def lifespan(app: FastAPI):
     log.info("engine shutdown: stopping components")
     if getattr(app.state, "due_scheduler", None) is not None:
         await app.state.due_scheduler.stop()
+    if hasattr(app.state.agent_runner, "stop"):
+        await app.state.agent_runner.stop()
     if getattr(app.state, "client_sessions", None) is not None:
         await app.state.client_sessions.stop()
     if getattr(app.state, "voice_host", None) is not None:
@@ -190,6 +197,21 @@ async def lifespan(app: FastAPI):
     if hasattr(app.state, "store"):
         await app.state.store.close()
     log.info("engine shutdown: complete")
+
+
+def _agent_runner(app: FastAPI, settings):
+    """What executes background runs, in the personal product only (VOX-AGT-001 item 5)."""
+    from app.local.agents.budgets import ENV_PREFIX, Limits
+    from app.local.agents.lane import make_runner
+    from app.local.agents.port import NoRunner
+    from app.local.tools.network import RESTRICTED_MODES
+    from app.local.voice.adapters.gate_policy import resolve_mode
+
+    # The mode alone: the policy itself is loaded, and kept, when the gate first needs it.
+    mode = resolve_mode(app.state.profile, settings)
+    if settings.run_limits and mode in RESTRICTED_MODES:
+        raise RuntimeError(f"run_limits ({ENV_PREFIX}...): background runs do not exist in {mode}; remove the setting")
+    return make_runner(app, Limits.from_settings(settings.run_limits)) if mode == "personal" else NoRunner()
 
 
 async def create_app(
@@ -301,6 +323,10 @@ async def create_app(
     # The agents' role records, the same way (VOX-AGT-002).
     from app.local.agents.roles import load_roles
     app.state.agent_roles = load_roles()
+    app.state.agent_runner = _agent_runner(app, settings)
+    # What a run's model calls may be given of the shared memory (VOX-AGT-013).
+    from app.local.memory_store.service import read_for_role
+    app.state.run_memory = read_for_role
 
     # Build the runtime-mutable assistant profile store.
     # Defaults come from the loaded product profile (not from a bare Profile()).

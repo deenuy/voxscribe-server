@@ -248,12 +248,23 @@ class AgentStore:
         return run
 
     async def record_step(self, run_id: str, step: r.Step, *, tainted: bool = False,
-                          private_read: bool = False) -> r.JournalRecord:
+                          private_read: bool = False, working: bool = False) -> r.JournalRecord:
         """Append one record to a run's journal and keep the run's counters, its current agent and
-        its two marks in step with it. The marks only ever go on. Raises NotAllowed (run_missing)."""
+        its two marks in step with it. The marks only ever go on. Raises NotAllowed (run_missing).
+
+        `working` is what the runner says for a step it is about to take or has just taken: the
+        record is refused (run_state, agent_paused) when the run was cancelled or the step's agent
+        was paused or stopped meanwhile, and then the step does not count and does not happen."""
         async with self._pool.connection() as conn, conn.transaction():
-            if await self._lock_run(conn, run_id) is None:
+            run = await self._lock_run(conn, run_id)
+            if run is None:
                 raise r.NotAllowed("run_missing")
+            if working:
+                if run.state != r.RUNNING:
+                    raise r.NotAllowed("run_state")
+                if await _rows(conn, "SELECT 1 FROM agent_states WHERE agent = %s AND state <> %s",
+                               (step.agent, r.AGENT_RUNNING)):
+                    raise r.NotAllowed("agent_paused")
             record = await self._append(conn, run_id, step, self._clock())
             await conn.execute(
                 "UPDATE agent_runs SET model_calls = model_calls + %s, tool_calls = tool_calls + %s,"
@@ -263,6 +274,41 @@ class AgentStore:
                 (int(step.kind == r.MODEL_CALL), int(step.kind == r.TOOL_CALL), int(step.kind == r.HANDOFF),
                  (step.tokens_in or 0) + (step.tokens_out or 0), tainted, private_read, step.agent, run_id))
         return record
+
+    async def open_runs(self) -> list[r.Run]:
+        """Every run that has not ended, oldest first."""
+        async with self._pool.connection() as conn:
+            rows = await _rows(conn, f"SELECT {_RUN} FROM agent_runs WHERE state = ANY(%s)"
+                                     " ORDER BY created_at, id", (list(r.OPEN_STATES),))
+        return [_run(row) for row in rows]
+
+    async def deliver(self, run_id: str, clauses: Iterable[tuple[str, str]],
+                      policy_version: str) -> bool:
+        """The result was given: one record per clause, (its gate record's id, its decision), and the
+        mark, in one transaction. False when it had been given before, and nothing is written then:
+        of two deliverers one wins. A finished run becomes delivered; one that failed or was
+        cancelled keeps its state."""
+        async with self._pool.connection() as conn, conn.transaction():
+            run, now = await self._lock_run(conn, run_id), self._clock()
+            if run is None or run.delivered_at is not None or run.state in r.OPEN_STATES:
+                return False
+            for ref_id, decision in clauses:
+                await self._append(conn, run.id, r.Step(
+                    kind=r.DELIVERY, ref_kind="gate_record", ref_id=ref_id, outcome=decision,
+                    policy_version=policy_version), now)
+            if run.state == r.FINISHED:
+                run, _ = await self._move(conn, run, r.DELIVERED, now)
+            else:
+                await conn.execute("UPDATE agent_runs SET delivered_at = %s WHERE id = %s", (now, run.id))
+        if run.state == r.DELIVERED:
+            self._run_changed(run)
+        return True
+
+    async def tool_status(self, call_id: str) -> str | None:
+        """The status on a tool call's audit row; None when the row was never written."""
+        async with self._pool.connection() as conn:
+            rows = await _rows(conn, "SELECT status FROM tool_calls WHERE id = %s", (call_id,))
+        return rows[0][0] if rows else None
 
     async def journal(self, run_id: str) -> list[r.JournalRecord]:
         """A run's records in order. Check them with records.first_bad_seq()."""
@@ -331,6 +377,11 @@ class AgentStore:
             self._publish("approval.waiting", {"approvalId": proposal_id, "runId": run_id})
         log.info("agents: proposal=%s run=%s tool=%s state=%s", proposal_id, run_id, spec.name, state)
         return proposal
+
+    async def proposal(self, proposal_id: str) -> r.Proposal | None:
+        async with self._pool.connection() as conn:
+            rows = await _rows(conn, f"SELECT {_PROPOSAL} FROM proposals WHERE id = %s", (_uuid(proposal_id),))
+        return _proposal(rows[0]) if rows else None
 
     async def proposals(self, *, state: str | None = None, limit: int = 100) -> list[r.Proposal]:
         """Newest first."""
@@ -576,7 +627,7 @@ class AgentStore:
 
     def _run_changed(self, run: r.Run) -> None:
         self._publish("run.state", {"runId": run.id, "state": run.state, "agent": run.current_agent})
-        if run.state == r.FINISHED:
+        if run.state in (r.FINISHED, r.FAILED):      # a failed run has its scripted line to give
             self._publish("run.result", {"runId": run.id})
         log.info("agents: run=%s state=%s agent=%s error=%s", run.id, run.state,
                  run.current_agent or "none", run.error_code or "none")

@@ -347,7 +347,7 @@ def _number_word(words: list[str], i: int) -> tuple[str, int] | None:
     return (text, i) if exact else None
 
 
-def _digits_for_words(text: str) -> str:
+def digits_for_words(text: str) -> str:
     """Every spoken number in `text` written as digits; other words are left as they are."""
     words = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", text)
     parts = re.findall(r"[a-z']+|\d[\d,]*(?:\.\d+)?|\.\d+|\S", words)
@@ -377,7 +377,7 @@ def match(text: str) -> str | None:
         said = _TRAIL.sub("", _LEAD.sub("", said)).strip()
     if not said or _NOT_A_SUM.match(said):
         return None
-    said = _digits_for_words(said)
+    said = digits_for_words(said)
     for shape, form in _SHAPES:
         said, changed = shape.subn(form, said)
         if changed:

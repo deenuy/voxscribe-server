@@ -173,6 +173,11 @@ MAX_CLAUSE_WORDS=25
 VOXSCRIBE_BOOKHOUND_URL=                  # Bookhound's own connector; unset: http://127.0.0.1:8600/mcp
 VOXSCRIBE_WEATHER_PROVIDER=               # open-meteo (no key; non-commercial use; show its name)
 
+# Background runs (needs the `agents` extra, personal product only). Unset: requests wait, nothing runs
+VOXSCRIBE_RUN_MAX_TOKENS=60000            # what one run may read and write; no default, at most 200000
+VOXSCRIBE_RUN_MAX_SECONDS=120             # also _MODEL_CALLS=12 _TOOL_CALLS=8 _HANDOFFS=6 and others:
+                                          # app/local/agents/budgets.py lists them with their maximums
+
 # Quiet hours (comma-separated HH:MM ranges, engine timezone)
 VOXSCRIBE_QUIET_HOURS="22:00-07:00"
 
@@ -334,10 +339,39 @@ GET    /v1/dashboard                       figures over stored rows for 24h, 7d 
 GET    /v1/traces/status                   how many trace records are stored and waiting
 ```
 
-Agents, runs and approvals exist in the personal product only (403 `mode_not_allowed` elsewhere). This version
-stores runs and does not execute them: `GET /v1/agents` says `available: false` with the reason. A request, a
+Agents, runs and approvals exist in the personal product only (403 `mode_not_allowed` elsewhere). A request, a
 result, an argument and a remembered word are returned to the person they belong to and are in no log, event or
-journal record.
+journal record. `GET /v1/runs/{id}/result` is the delivery: the first answer marks the run delivered, and every
+later one says `alreadyDelivered`, so a client that speaks says a result once.
+
+### Background runs
+
+A request that takes several steps runs beside the conversation. To turn them on:
+
+```bash
+uv sync --extra all --extra agents            # LangGraph, used for the order of steps and nothing else
+VOXSCRIBE_RUN_MAX_TOKENS=60000                # in the engine's environment; then restart the engine
+curl -X PUT  $ENGINE/v1/agents/enabled -H "$AUTH" -H 'content-type: application/json' -d '{"enabled": true}'
+curl -X POST $ENGINE/v1/runs -H "$AUTH" -H 'content-type: application/json' \
+     -d '{"request": "work out 18 percent of 240 and split it three ways"}'
+curl $ENGINE/v1/runs/<id>/journal -H "$AUTH"  # what it did, step by step
+curl $ENGINE/v1/runs/<id>/result  -H "$AUTH"  # "That's 43.2." "Split 3 ways, that's 14.4."
+```
+
+What a run may do is decided by rules, not by a model:
+
+- **Which tool.** Rules choose the tools for a sum in steps, a search of the person's library and a web
+  search. A model chooses one only while `eval_results` holds a pass for exactly this role, model,
+  instructions version and set of tool records; without it the run says that it cannot do that yet.
+- **What it may touch.** The tools a run may use follow from the words of the request, before anything is
+  read. Text from a page, a mail, an event or a book is marked as data and can add no tool.
+- **Changes.** A change is stored as a proposal and waits for `POST /v1/approvals/{id}/approve`. The tool
+  runtime runs it only with that unused approval, for the same tool, record version and arguments, once.
+- **Limits.** Steps, tokens and time are bounded. One run at a time for each tenant, three waiting. No model
+  call starts while a spoken reply is being made. After a restart a run goes on from its last saved step.
+
+`uv run python -m app.local.agents.verify --all` checks every journal against the audit rows, the approvals
+and the gate records, offline, and ends with an error when one does not hold.
 
 Errors return `{ error, detail }` with correct HTTP status. The database name, internal paths, and stack traces are never included.
 
@@ -424,7 +458,8 @@ app/
   local/
     engine.py              CLI entry point (--wake, --no-auth, --debug-trigger)
     app.py                 FastAPI application factory
-    agents/                Roles, runs, the run journal and approvals (store.py is the only reader and writer)
+    agents/                Background runs: roles, lane, steps (team.py), graph.py (the only LangGraph
+                           import), approvals, journal, delivery (store.py is the only reader and writer)
     memory_store/          Shared memory of the agents: scope, trust, grants, versions
     voice/
       host.py              Five-stage cascade, ten session ports

@@ -30,7 +30,7 @@ Forgetting removes one item, and only when exactly one holds all the words. A wr
 
 The notes of one conversation are something else: `app/local/voice/memory.py` holds them for the reply model and
 drops them when the conversation ends. "Remember that ..." reaches both. The reply model does not read the
-lasting memory; the agents do, in a background run.
+lasting memory; the agents do, in a background run (`app.state.run_memory` in `app/local/app.py`).
 
 The embedding that lets an item be found by its meaning is made after the answer. With the model server down the
 item is found by its words, and the embedding is made within the hour after the server is back.
