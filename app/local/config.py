@@ -89,6 +89,7 @@ class Config:
 
     # Providers
     providers: Literal["fake", "local"] = "local"
+    backups_dir: str = ""  # where the backup job notes its last good backup; empty when there is none
 
     # Data directory
     data_dir: str = ""
@@ -327,6 +328,8 @@ class Config:
         if device_id:
             config_dict["device_id"] = device_id
 
+        config_dict["backups_dir"] = env_vars.get("VOXSCRIBE_BACKUPS_DIR", "").strip()
+
         # Providers
         providers = env_vars.get("VOXSCRIBE_PROVIDERS", "").strip()
         if providers:
@@ -539,6 +542,12 @@ class Config:
         voice_reply_model = env_vars.get("VOXSCRIBE_VOICE_REPLY_MODEL", "").strip()
         if voice_reply_model:
             config_dict["voice_reply_model"] = voice_reply_model
+        if config_dict.get("providers", cls.providers) != "fake":
+            reply = config_dict.get("voice_reply_model", cls.voice_reply_model)
+            for env_name, field in (("VOXSCRIBE_LLM_MODEL", "llm_model"), ("VOXSCRIBE_LIVE_MODEL", "live_model")):
+                if same_model(config_dict.get(field, getattr(cls, field)), reply):
+                    _fail(env_name, f"{reply} answers the person and is reserved for that "
+                                    "(VOXSCRIBE_VOICE_REPLY_MODEL). Other work on it would make every answer wait")
 
         voice_provider = env_vars.get("VOXSCRIBE_VOICE_PROVIDER", "").strip().lower()
         if voice_provider:
@@ -702,6 +711,14 @@ def _parse_float(env_vars: dict[str, str], key: str, default: float) -> float:
         return float(value)
     except ValueError:
         _fail(key, f"must be a float, got {value!r}")
+
+
+def same_model(one: str, other: str) -> bool:
+    """Whether two names mean one model of the local model server: a name with no version means `latest`."""
+    def full(name: str) -> str:
+        name = name.strip().lower()
+        return name if ":" in name else f"{name}:latest"
+    return full(one) == full(other)
 
 
 def _fail(key: str, detail: str) -> None:

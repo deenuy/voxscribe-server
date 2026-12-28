@@ -2,7 +2,8 @@
 
 Local only (VOX-AGT-002 item 7): an address that is not this machine, and a model name that the local
 server would pass on to a hosted one, are refused before anything is sent. Nothing falls back to
-another model. Logs carry the model's name, counts and codes, never a prompt or an answer.
+another model. The model that answers the person is refused as well: the model server takes one
+request at a time for each model, so a run on it would hold up the voice (ADR 0007). Logs carry the model's name, counts and codes, never a prompt or an answer.
 """
 from __future__ import annotations
 
@@ -14,9 +15,11 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app.local.config import same_model
+
 log = logging.getLogger("app.local.agents.models")
 
-NOT_LOCAL, NOT_INSTALLED = "not_local", "not_installed"
+NOT_LOCAL, NOT_INSTALLED, RESERVED = "not_local", "not_installed", "reserved_for_voice"
 UNREACHABLE, TIMED_OUT, BAD_ANSWER = "unreachable", "timed_out", "bad_answer"
 
 
@@ -58,11 +61,14 @@ class LocalModel:
         self._host = host if "://" in host else f"http://{host}"
         self._context = settings.llm_num_ctx
         self._keep_alive = settings.llm_keep_alive
+        self._voice = settings.voice_reply_model
 
     async def complete(self, model: str, messages: list[dict], *, max_tokens: int, timeout_s: float,
                        form: dict | None = None) -> Completion:
         if not is_local(self._host, model):
             raise ModelFailed(NOT_LOCAL)
+        if same_model(model, self._voice):
+            raise ModelFailed(RESERVED)
         body = {"model": model, "messages": messages, "stream": False, "think": False,
                 "keep_alive": self._keep_alive,
                 "options": {"temperature": 0, "num_ctx": self._context, "num_predict": max_tokens}}
