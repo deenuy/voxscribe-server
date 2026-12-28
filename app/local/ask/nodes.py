@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 
 from app.local.agents.models import ModelFailed
 from app.local.ask import claims, library, lines, offline, prompts, reasons, rules, tools
+from app.local.ask import project as projects
 from app.local.ask.claims import FENCE, split_claims
 from app.local.ask.models import TASK, TIMED_OUT, Models
 from app.local.ask.reasons import Notice
@@ -86,6 +87,16 @@ class Desk:
             self.notices[key] = notice
             self.emit({"type": "notice", "notice": notice.as_dict()})
 
+    @property
+    def wishes(self) -> tuple[str, str]:
+        """What the person wrote for the project: before and after what the writer is asked. Empty outside a project."""
+        return self.look.project.told() if self.look.project else ("", "")
+
+    def read(self, evidence: list[dict]) -> str:
+        """The passages as every step reads them. Long wishes take their room from the passages, in all steps alike: the
+        beginning must be the same words each time, or the model server reads it again."""
+        return _passages(evidence, PASSAGES_CHARS - len(self.wishes[0]))
+
     def left(self, s: State, keep: float = 0) -> float:
         return s["started"] + MAX_SECONDS - keep - self.clock()
 
@@ -97,11 +108,11 @@ def where(e: dict) -> str:
     return ", ".join(filter(None, (e["title"], f"page {e['page']}" if e["page"] else "", e["section"], e["locator"] if not e["page"] else "", kind)))
 
 
-def _passages(evidence: list[dict]) -> str:
+def _passages(evidence: list[dict], most: int = PASSAGES_CHARS) -> str:
     """A list is one place and is told whole: half a week of a calendar would be a wrong answer. Numbered in the order they
     were found, so what is found later is added at the end and the beginning stays as it was."""
     whole = sum(len(e["text"]) for e in evidence if "counts" in e)
-    limit = min(PASSAGE_CHARS, max(300, (PASSAGES_CHARS - whole) // max(sum("counts" not in e for e in evidence), 1)))
+    limit = min(PASSAGE_CHARS, max(300, (most - whole) // max(sum("counts" not in e for e in evidence), 1)))
     return "\n\n".join(f"[{i}] {where(e)}\n{e['text'] if 'counts' in e else e['text'][:limit]}" for i, e in enumerate(evidence, 1))
 
 
@@ -124,10 +135,11 @@ def _search(survey: Survey, question: str) -> list[Call]:
 
 def begin_early(d: Desk, question: str) -> None:
     """While a model plans, the places that hold text are searched for the question as it stands. What the plan asks of them
-    in much the same words is there when it comes; what it does not ask for is not used."""
-    named = {x.id for x in d.survey.named(question)}
-    for tool in ("search_own", "search_passages"):
-        if tool in d.survey.usable() and named <= {tools.TOOLS[tool].source}:
+    in much the same words is there when it comes; what it does not ask for is not used. Held to its project a question has
+    no other place here: they are not usable. The project itself is looked through whatever else is named."""
+    named, usable = {x.id for x in d.survey.named(question)}, d.survey.usable()
+    for tool in ("search_project", "search_own", "search_passages"):
+        if tool in usable and (tool == "search_project" or named <= {tools.TOOLS[tool].source}):
             d.early[tool] = asyncio.create_task(tools.run(Call(tool=tool, query=question[:300], why="the question itself"), d.look, MOST_PASSAGES))
 
 
@@ -154,7 +166,7 @@ async def _planned(d: Desk, s: State, fallback: Plan) -> Plan:
 def _by_code(d: Desk, q: str) -> Plan | None:
     """The plan of a question that stands alone: every place that holds text at once, for each of its parts."""
     found = rules.parts(q)
-    can = [n for n in ("search_own", "search_passages") if n in d.survey.usable()]
+    can = [n for n in ("search_project", "search_own", "search_passages") if n in d.survey.usable()]
     if found is None or not can or d.survey.named(q):
         return None
     calls = [Call(tool=n, why=f"look for {part}"[:300], query=words[:300]) for n in can for part, words in found]
@@ -170,7 +182,8 @@ async def plan(d: Desk, s: State) -> State:
     if (wanted := rules.lists(q)) is not None and wanted.call.tool in survey.usable():
         d.counted = {"of": "code"}
         d.step("plan", "A list answers this" if wanted.whole else "Looking in one list for this", parts=[q])
-        return {**empty, "calls": [wanted.call], "rule": wanted.whole}
+        # A list is the whole answer in a project too. A question about something in it may be answered by the project.
+        return {**empty, "calls": [wanted.call] if wanted.whole else _project_first(d, q, [wanted.call]), "rule": wanted.whole}
     calls = _search(survey, q)
     fallback = Plan.model_construct(question=q, simple=True, parts=[q], calls=calls, elsewhere=[], changes=False)
     can, cannot = survey.usable(), survey.unusable()
@@ -210,11 +223,22 @@ async def plan(d: Desk, s: State) -> State:
     if asked and "search_passages" in can and any(tools.TOOLS[c.tool].alone for c in asked) and all(tools.TOOLS[c.tool].alone or c.tool == "search_own" for c in asked):
         # Titles, chapters and earlier answers are no evidence: a look at only those would leave the first round with nothing.
         asked = [*asked, Call(tool="search_passages", why="find passages on the question", query=p.question[:300])]
+    if asked or not d.notices:
+        asked = _project_first(d, p.question, asked)
     if not asked:
         d.step("plan", "That needs something that cannot be used now")
     else:
         d.step("plan", "One search should answer this" if len(p.parts) < 2 else f"Split into {len(p.parts)} parts", parts=p.parts)
     return {**empty, "question": p.question, "simple": p.simple, "parts": p.parts, "calls": asked, "fixed": None if asked else ""}
+
+
+def _project_first(d: Desk, question: str, calls: list[Call]) -> list[Call]:
+    """A session looks in its own project first, whoever made the plan. Outside a project nothing changes."""
+    if "search_project" not in d.survey.usable():
+        return calls
+    d.added.add("search_project")
+    inside = [c for c in calls if c.tool == "search_project"] or [Call(tool="search_project", why="look through this project", query=question[:300])]
+    return [*inside, *(c for c in calls if c.tool != "search_project")]
 
 
 def _only_reads(d: Desk, empty: dict) -> State:
@@ -285,10 +309,13 @@ async def act(d: Desk, s: State) -> State:
     what = list(dict.fromkeys(tools.TOOLS[c.tool].doing for _, c in wanted))[:3]
     d.begin(" and ".join(x if k == 0 else x[:1].lower() + x[1:] for k, x in enumerate(what)) or "Looking")
     # What costs nothing goes first, and what it leaves goes to the others, which are asked side by side.
-    free_ones = [x for x in wanted if tools.TOOLS[x[1].tool].source in ("own", *OWN)]
+    free_ones = [x for x in wanted if tools.TOOLS[x[1].tool].source in (projects.ONLY, "own", *OWN)]
     paid = [x for x in wanted if x not in free_ones]
     for k, (n, call) in enumerate(free_ones):
-        if (share := min(MOST_PASSAGES, -(-(room - len(evidence)) // (len(wanted) - k)))) > 0:
+        left, share = room - len(evidence), -(-(room - len(evidence)) // (len(wanted) - k))
+        if tools.TOOLS[call.tool].source == projects.ONLY:      # the project comes first, and never takes all of it
+            share = max(share, -(-left // (2 * sum(tools.TOOLS[c.tool].source == projects.ONLY for _, c in free_ones[k:]))))
+        if (share := min(MOST_PASSAGES, share)) > 0:
             place(n, call, share, await look(call, share))
     left, sharing, asked = room - len(evidence), sum(not tools.TOOLS[c.tool].alone for _, c in paid), []
     for n, call in paid:
@@ -351,7 +378,7 @@ async def _seen(d: Desk, s: State, asked: list[int]) -> dict[int, PartSeen] | No
     hints = [n for n in s["notes"] if n.startswith(("recall_answers", "search_library", "get_outline"))]
     about = ("Notes, which are no passages:\n" + "\n".join(hints)[:1500] + "\n\n" if hints else "") + f"Question: {s['question']}\n\nParts:\n" + "\n".join(f"{i + 1}. {parts[i]}" for i in open_)
     try:
-        said = lines.parts_seen(await d.models.ask("reflect", _task("reflect", about), passages=_passages(evidence), timeout_s=left, most=120), [i + 1 for i in open_])
+        said = lines.parts_seen(await d.models.ask("reflect", _task("reflect", about), passages=d.read(evidence), timeout_s=left, most=120), [i + 1 for i in open_])
     except _BROKEN as exc:
         log.warning("ask: the check for gaps failed error=%s", getattr(exc, "code", type(exc).__name__))
         return None
@@ -390,7 +417,7 @@ def _look_for(d: Desk, part: str, seen: PartSeen | None, tried: list) -> Call | 
     """One search for exactly this part: the model's words where it says, else the part's own words where most is."""
     can = [n for n in d.survey.usable() if d.look.why_not(tools.TOOLS[n]) is None and not tools.TOOLS[n].alone and n != "read_pages"]
     for words in filter(None, (seen.search.strip() if seen else "", part[:300])):
-        for tool in dict.fromkeys([*(n for n in ("search_passages", "search_own") if n in can), *can[:1]]):
+        for tool in dict.fromkeys([*(n for n in ("search_project", "search_passages", "search_own") if n in can), *can[:1]]):
             if not _tried(tool, set(offline.terms(words)), tried):
                 return Call(tool=tool, why=f"look for {part}"[:300], query=words)
     return None
@@ -416,17 +443,20 @@ async def write(d: Desk, s: State) -> State:
     gaps = [s["parts"][i] for i in s["dry"]]
     gaps = gaps if len(gaps) < len(s["parts"]) else []          # all of them: then the writer judges for itself
     subject = any(claims.MARKER in e["text"] for e in s["evidence"])
-    prompt = f"Question: {s['question']}\n\nToday is {d.look.now:%A, %d %B %Y}."
+    wishes, still = d.wishes
+    prompt = f"Question: {s['question']}\n\nToday is {d.look.now:%A, %d %B %Y}." + (f"\n\n{wishes}" if wishes else "")
     if gaps:
         prompt += f"\n\n{_LEAVE_OUT}\n" + "\n".join(f"- {g}" for g in gaps)
     elif len(s["parts"]) > 1:
         prompt += "\n\nIts parts:\n" + "\n".join(f"{i}. {p}" for i, p in enumerate(s["parts"], 1)) + f"\n{_LAST_LINE}"
     if critique:
         prompt += f"\n\nYour draft:\n{s['answer']}\n\nThese statements are not supported by their citations. Fix or remove them:\n" + "\n".join(f"- {c['text']} ({c['reason']})" for c in critique)
+    if still:
+        prompt += f"\n\n{still}"
     text, shown, cut = "", 0, False
     d.emit({"type": "reset"})
     try:
-        async for t in d.models.stream("write", _task("write", prompt), passages=_passages(s["evidence"]), timeout_s=max(FEWEST_S, d.left(s, CHECK_S))):
+        async for t in d.models.stream("write", _task("write", prompt), passages=d.read(s["evidence"]), timeout_s=max(FEWEST_S, d.left(s, CHECK_S))):
             text += t
             if len(now := claims.showable(text, a_subject=subject)) > shown:
                 d.emit({"type": "token", "text": now[shown:]})
@@ -474,7 +504,7 @@ async def _check_with_llm(d: Desk, s: State, to_check: list[tuple[int, dict]], p
     d.begin("Checking each statement")
     about = "Claims:\n" + "\n".join(f"{n}. {c['text']} {''.join(f'[{r}]' for r in c['refs'])}" for n, (_, c) in enumerate(to_check, 1))
     try:
-        said = lines.verdicts(await d.models.ask("verify", _task("verify", about), passages=passages or _passages(s["evidence"]), timeout_s=left, most=40 + 25 * len(to_check)))
+        said = lines.verdicts(await d.models.ask("verify", _task("verify", about), passages=passages or d.read(s["evidence"]), timeout_s=left, most=40 + 25 * len(to_check)))
     except _BROKEN as exc:
         log.warning("ask: the check failed error=%s", getattr(exc, "code", type(exc).__name__))
         return False  # reported to the reader, never passed off as a pass
@@ -566,7 +596,7 @@ async def verify(d: Desk, s: State) -> State:
 async def suggest(d: Desk, s: State) -> State:
     """Up to three questions to ask next. The answer is saved and shown before this runs, so a failure here costs nothing else."""
     try:
-        found = lines.questions(await d.models.ask("suggest", _task("suggest", f"Question: {s['question']}\n\nAnswer:\n{s['answer']}"), passages=_passages(s["evidence"]),
+        found = lines.questions(await d.models.ask("suggest", _task("suggest", f"Question: {s['question']}\n\nAnswer:\n{s['answer']}"), passages=d.read(s["evidence"]),
                                                    timeout_s=SUGGEST_S, most=SUGGEST_TOKENS, patient=False))
     except _BROKEN as exc:
         log.info("ask: no suggestions reason=%s", getattr(exc, "code", type(exc).__name__))

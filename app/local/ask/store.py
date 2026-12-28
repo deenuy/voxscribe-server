@@ -9,6 +9,8 @@ from collections.abc import Sequence
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from app.local.ask.project import ARCHIVED
+from app.local.errors import ConflictError
 from app.local.timefmt import iso_z
 
 RECENT = 60
@@ -31,14 +33,23 @@ class AskStore:
 
     # ── a run ────────────────────────────────────────────────────────────────
 
-    async def begin(self, run: str, question: str, thread: str | None, sources: Sequence[str]) -> str:
+    async def begin(self, run: str, question: str, thread: str | None, sources: Sequence[str], project: str | None = None) -> tuple[str, str | None]:
         """The question is kept from the start, without an answer, so that leaving the page or a restart never loses it.
-        The thread is the one it goes on with, if there is such a one, else a new one named after this run."""
+        (the thread, its project). The thread is the one it goes on with, if there is such a one in the project that is
+        named, else a new one named after this run. A question that goes on with a session stays in the session's project,
+        whether or not the caller says so. All in the one statement, so that a question outside a project asks nothing more.
+        Raises ConflictError when the project is archived, and keeps nothing."""
         row = await self._all(
-            "INSERT INTO ask_runs (id, thread_id, question, asked_of)"
-            " VALUES (%s, coalesce((SELECT thread_id FROM ask_runs WHERE thread_id = %s LIMIT 1), %s), %s, %s) RETURNING thread_id::text",
-            (run, thread, run, question, list(sources)))
-        return row[0]["thread_id"]
+            "INSERT INTO ask_runs (id, thread_id, question, asked_of, project_id)"
+            " SELECT %(run)s::uuid, coalesce(t.thread_id, %(run)s::uuid), %(question)s, %(sources)s, coalesce(%(project)s::text, t.project_id)"
+            " FROM (SELECT 1) one LEFT JOIN LATERAL (SELECT r.thread_id, r.project_id FROM ask_runs r WHERE r.thread_id = %(thread)s::uuid"
+            "  AND (%(project)s::text IS NULL OR r.project_id = %(project)s) LIMIT 1) t ON true"
+            " WHERE NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = coalesce(%(project)s::text, t.project_id) AND p.archived_at IS NOT NULL)"
+            " RETURNING thread_id::text, project_id",
+            {"run": run, "thread": thread, "project": project, "question": question, "sources": list(sources)})
+        if not row:
+            raise ConflictError(ARCHIVED)
+        return row[0]["thread_id"], row[0]["project_id"]
 
     async def save(self, run: str, result: dict, model: str) -> None:
         await self._do("UPDATE ask_runs SET answer = %s, sources = %s, steps = %s, checks = %s, gaps = %s, notices = %s, model = %s, latency_ms = %s,"
@@ -68,12 +79,21 @@ class AskStore:
     async def thread(self, thread: str) -> list[dict]:
         return [_run(r) for r in await self._all("SELECT * FROM ask_runs WHERE thread_id = %s ORDER BY created_at, id", (thread,))]
 
-    async def recent(self) -> list[dict]:
-        """Conversations by their first question, and searches. The pinned ones first, then the newest."""
+    async def sessions(self, project: str, limit: int, begin: int = 0) -> list[dict]:
+        """The conversations of a project by their first question, the one that was used last first."""
         rows = await self._all(
-            "SELECT * FROM (SELECT 'ask' AS kind, id::text, question AS text, pinned,"
-            "  (SELECT max(created_at) FROM ask_runs x WHERE x.thread_id = r.thread_id) AS at FROM ask_runs r WHERE id = thread_id"
-            " UNION ALL SELECT 'search', id::text, query, pinned, created_at FROM ask_searches) items ORDER BY pinned DESC, at DESC LIMIT %s", (RECENT,))
+            "SELECT * FROM (SELECT thread_id::text AS id, (array_agg(question ORDER BY created_at, id))[1] AS title, count(*) AS questions,"
+            "  max(created_at) AS at FROM ask_runs WHERE project_id = %s GROUP BY thread_id) s ORDER BY at DESC, id LIMIT %s OFFSET %s", (project, limit, begin))
+        return [{**r, "at": iso_z(r["at"])} for r in rows]
+
+    async def recent(self) -> list[dict]:
+        """Conversations by their first question, and searches. The pinned ones first, then the newest. One that was held in
+        a project names it."""
+        rows = await self._all(
+            "SELECT * FROM (SELECT 'ask' AS kind, r.id::text, r.question AS text, r.pinned,"
+            "  (SELECT max(created_at) FROM ask_runs x WHERE x.thread_id = r.thread_id) AS at,"
+            "  r.project_id AS \"projectId\", p.name AS \"projectName\" FROM ask_runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.id = r.thread_id"
+            " UNION ALL SELECT 'search', id::text, query, pinned, created_at, NULL, NULL FROM ask_searches) items ORDER BY pinned DESC, at DESC LIMIT %s", (RECENT,))
         return [{**r, "at": iso_z(r["at"])} for r in rows]
 
     async def pin(self, kind: str, item: str, pinned: bool) -> bool:
@@ -104,4 +124,4 @@ def _text(value: str) -> str:
 def _run(r: dict) -> dict:
     return {"id": str(r["id"]), "threadId": str(r["thread_id"]), "question": r["question"], "answer": r["answer"], "askedOf": r["asked_of"],
             "sources": r["sources"], "steps": r["steps"], "checks": r["checks"], "gaps": r["gaps"], "notices": r["notices"], "ms": r["latency_ms"],
-            "good": r["good"], "createdAt": iso_z(r["created_at"])}
+            "projectId": r["project_id"], "good": r["good"], "createdAt": iso_z(r["created_at"])}

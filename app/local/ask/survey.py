@@ -9,7 +9,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from app.local.ask import reasons
+from app.local.ask import project, reasons
 from app.local.ask.reasons import Notice
 from app.local.ask.tools import TOOLS
 from app.local.tools import listing
@@ -63,6 +63,7 @@ class Source:
 class Survey:
     sources: tuple[Source, ...]
     only: frozenset[str] = frozenset()      # what the person narrowed to; empty: everything that is connected
+    project: bool = False                   # this is a session of a project
 
     def of(self, tool: str) -> Source | None:
         """The source that a tool of Ask belongs to. None: one that is always there, or no tool of Ask."""
@@ -75,7 +76,9 @@ class Survey:
         """The names a plan may use now."""
         ready = {s.id for s in self.sources if s.usable and self._asked_for(s.id)}
         own = any(s.own and self._asked_for(s.id) for s in self.sources)
-        return [name for name, t in TOOLS.items() if t.source in ready or (t.source == "own" and own) or t.source == "earlier_questions"]
+        here = self.project and self._asked_for(project.ONLY)
+        return [name for name, t in TOOLS.items()
+                if t.source in ready or (t.source == "own" and own) or (t.source == project.ONLY and here) or t.source == "earlier_questions"]
 
     def unusable(self) -> dict[str, Source]:
         """What exists and cannot be used, by the name a plan may give it."""
@@ -105,11 +108,11 @@ def elsewhere(question: str, said: Iterable[str] = ()) -> list[str]:
     return list({f.casefold(): f for f in found}.values())[:3]
 
 
-async def survey(app, only: Iterable[str] = ()) -> Survey:
+async def survey(app, only: Iterable[str] = (), *, in_project: bool = False) -> Survey:
     rows = await listing.tools(app)
     adapters = {t.source for t in TOOLS.values()}
     own = [Source(key, name, listing.READY, own=True) for key, name in OWN.items()]
     connected = [Source(r["id"], r["name"], r["state"], r["reasonCode"], readable=r["id"] in adapters)
                  for r in rows if r["id"] not in _NOTHING_KEPT and r["reasonCode"] not in ("mode_not_allowed", "mode_restricted")]
-    known = {s.id for s in (*own, *connected)}
-    return Survey((*own, *connected), frozenset(only) & known)
+    known = {s.id for s in (*own, *connected)} | ({project.ONLY} if in_project else set())
+    return Survey((*own, *connected), frozenset(only) & known, in_project)

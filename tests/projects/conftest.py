@@ -1,6 +1,7 @@
 """An engine with made-up projects. The helpers of the tests of Ask are used as they are."""
 from __future__ import annotations
 
+from tests.ask.conftest import a_model_plans as a_model_plans
 from tests.ask.conftest import do
 from tests.ask.conftest import keys as keys
 from tests.ask.conftest import running as running

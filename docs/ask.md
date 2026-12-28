@@ -40,6 +40,7 @@ Suggestions have 60 tokens, are not begun while somebody talks, and end when a n
 | Documents | `search_documents` | the index of the sources, by words and by meaning |
 | Ideas and projects | `search_ideas` | ideas, descriptions of projects |
 | Conversations | `search_conversations` | what the person said to the assistant. Its answers are not evidence |
+| a project's own things | `search_project` | in a session of a project only, and first (`docs/projects.md`) |
 | all four | `search_own` | the default. It costs nothing, so code adds it to a plan that has none of them |
 | Book library | `search_passages`, `search_library`, `get_outline`, `read_pages` | through the connector's four tools only |
 | Apple Calendar | `read_calendar` | the events of the days the words name ("next week"); the next 30 days when they name none |

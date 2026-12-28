@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from app.local.ask.offline import overlap, terms
 from app.local.ask.tools.base import PASSAGE_CHARS, Look
@@ -17,7 +17,7 @@ def any_word(query: str) -> str:
     return " OR ".join(re.findall(r"[^\W_]{2,}", query)[:24]) or "nothing"
 
 
-async def rows(look: Look, sql: str, params: Sequence) -> list[tuple]:
+async def rows(look: Look, sql: str, params: Sequence | Mapping) -> list[tuple]:
     async with look.pool.connection() as conn:
         return await (await conn.execute(sql, params)).fetchall()
 

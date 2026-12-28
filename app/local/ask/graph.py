@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 
 from app.local import graph_library
 from app.local.ask import nodes, rules
+from app.local.ask import project as projects
 from app.local.ask.claims import split_claims
 from app.local.ask.models import Models
 from app.local.ask.nodes import MAX_SECONDS, Desk, sources_of
@@ -99,12 +100,15 @@ class Question:
     text: str
     thread: str | None = None           # a conversation it goes on with
     sources: tuple[str, ...] = ()       # what the person narrowed to; empty: everything that is connected
+    project: str | None = None          # the project it is asked in
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
 
 def only_a_list(question: Question) -> Survey | None:
     """For a question that one list answers whole, only that tool matters. Its own call says whether it can be used, and
-    nothing else is asked how it does."""
+    nothing else is asked how it does. Held to its project a question looks at no list of the person's."""
+    if projects.ONLY in question.sources:
+        return None
     wanted = rules.lists(question.text)
     if wanted is None or not wanted.whole:
         return None
@@ -117,11 +121,12 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
     """Runs the graph, streams progress through `emit`, stores the run and returns it."""
     store, start, steps, result = AskStore(app.state.store.pool), time.monotonic(), [], {}
     rid = question.id
-    thread = await store.begin(rid, question.text, question.thread, question.sources)
+    thread, inside = await store.begin(rid, question.text, question.thread, question.sources, question.project)
+    project = await projects.find(app.state.store.pool, inside) if inside else None
     emit({"type": "started", "id": rid, "threadId": thread})
     async with traces.job(app, "ask", of=rid):
         now = datetime.now(UTC).astimezone(zone(device_zone(app.state.settings)))
-        look = Look(app, question.text, thread, now, only=frozenset(question.sources))
+        look = Look(app, question.text, thread, now, only=frozenset(question.sources), project=project)
         waiting: list[dict] = []        # steps that come after the answer was stored
 
         def say(event: dict) -> None:
@@ -131,14 +136,14 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             emit(event)
 
         emit({"type": "doing", "text": "Looking at what is connected"})
-        desk = Desk(models or Models(app), look, only_a_list(question) or await survey(app, question.sources), say)
+        desk = Desk(models or Models(app), look, only_a_list(question) or await survey(app, question.sources, in_project=project is not None), say)
 
         async def save(state: State) -> None:
             ms, answer = int((time.monotonic() - start) * 1000), state["answer"]
             cited = {r for c in split_claims(answer) for r in c["refs"]}
             sources = [x | {"cited": x["n"] in cited} for x in sources_of(state["evidence"])]
             result.update(id=rid, threadId=thread, question=question.text, answer=answer, sources=sources, steps=list(steps),
-                          checks=state["checks"], gaps=state.get("gaps", []) if state["checks"]["answered"] else [], notices=[n.as_dict() for n in desk.notices.values()], ms=ms)
+                          projectId=project.id if project else None, checks=state["checks"], gaps=state.get("gaps", []) if state["checks"]["answered"] else [], notices=[n.as_dict() for n in desk.notices.values()], ms=ms)
             await store.save(rid, result, desk.models.writer)
             log.info("ask: finished run=%s ms=%d steps=%d places=%d outcome=%s", rid, ms, len(steps), len(sources),
                      "answered" if state["checks"]["answered"] else "declined")

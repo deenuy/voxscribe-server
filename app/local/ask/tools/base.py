@@ -14,6 +14,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.local.ask import reasons
+from app.local.ask.project import Project
 from app.local.tools import audit
 from app.local.tools.registry import tool_registry
 from app.local.tools.runtime import CallContext, ToolOutcome, ToolResult
@@ -46,10 +47,17 @@ class Look:
     failed: dict[str, str] = field(default_factory=dict)
     spent: Counter = field(default_factory=Counter)     # characters of book text, for this question
     only: frozenset[str] = frozenset()      # the sources the person narrowed to; empty: everything
+    project: Project | None = None          # the project of this session
+    within: bool = False                    # look at what belongs to the project, and at nothing else
 
     def why_not(self, tool: Tool) -> str | None:
         """Why this tool is not asked again for this question."""
         return self.failed.get(tool.source) or self.failed.get(f"{tool.source}/{tool.part}")
+
+    @property
+    def inside(self) -> str | None:
+        """The project whose things alone are looked at; None: everything the person keeps."""
+        return self.project.id if self.within and self.project else None
 
     @property
     def pool(self):
