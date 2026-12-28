@@ -884,6 +884,50 @@
         "title": "ConnectorState",
         "type": "object"
       },
+      "ConversationTurn": {
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "heard": {
+            "title": "Heard",
+            "type": "string"
+          },
+          "reply": {
+            "title": "Reply",
+            "type": "string"
+          },
+          "turn": {
+            "title": "Turn",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn",
+          "heard",
+          "reply",
+          "at"
+        ],
+        "title": "ConversationTurn",
+        "type": "object"
+      },
+      "ConversationTurnsResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ConversationTurn"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ConversationTurnsResponse",
+        "type": "object"
+      },
       "Correction": {
         "properties": {
           "content": {
@@ -6068,7 +6112,7 @@
     },
     "/v1/meetings": {
       "get": {
-        "description": "List meetings with filtering and pagination.",
+        "description": "List meetings with filtering and pagination. `kind=recording` leaves out conversations with the\nassistant, `kind=conversation` gives only those; without it, both.",
         "operationId": "list_meetings_v1_meetings_get",
         "parameters": [
           {
@@ -6106,6 +6150,26 @@
             "schema": {
               "title": "Cursor",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "recording",
+                    "conversation"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
             }
           }
         ],
@@ -7333,6 +7397,49 @@
           }
         },
         "summary": "Edit Transcript Segment",
+        "tags": [
+          "meetings"
+        ]
+      }
+    },
+    "/v1/meetings/{meeting_id}/turns": {
+      "get": {
+        "description": "A conversation with the assistant, turn by turn. A recording has no turns.",
+        "operationId": "get_turns_v1_meetings__meeting_id__turns_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meeting_id",
+            "required": true,
+            "schema": {
+              "title": "Meeting Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConversationTurnsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Turns",
         "tags": [
           "meetings"
         ]
@@ -9090,7 +9197,7 @@
     },
     "/v1/stats": {
       "get": {
-        "description": "Get usage statistics.\n\nReturns stats for:\n- tokensSaved: total tokens in usage table\n- weekly: list of stats for last 5 ISO weeks (oldest first)\n- meetingsTranscribed: meetings with transcript\n- sourcesAdded: sources with status ready\n- assistsProvided: assist events + chat answers\n- cloudCalls: always 0",
+        "description": "Get usage statistics.\n\nReturns stats for:\n- tokensSaved: total tokens in usage table\n- weekly: list of stats for last 5 ISO weeks (oldest first)\n- meetingsTranscribed: recordings with transcript; conversations with the assistant are not among them\n- conversations: finished conversations with the assistant\n- sourcesAdded: sources with status ready\n- assistsProvided: assist events + chat answers\n- cloudCalls: always 0",
         "operationId": "get_stats_v1_stats_get",
         "responses": {
           "200": {
