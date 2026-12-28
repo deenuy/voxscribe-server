@@ -149,6 +149,15 @@ async def lifespan(app: FastAPI):
 
         client_sessions(app).stay_warm()
 
+    # A configured model that is not there makes the assistant silent, so it is said at the start.
+    from app.local import runtime_status as rt
+    if app.state.settings.providers != "fake":
+        missing = rt.missing_models(app.state.settings, await rt.probe_runtime(app.state.settings.ollama_host))
+        if missing is None:
+            log.error("models: the local model server does not answer; nothing that needs a model will work")
+        for role, tag in missing or ():
+            log.error("models: %s, the model for %s, is not installed. Install it with: ollama pull %s", tag, role, tag)
+
     # Retention sweep: start the loop after everything else is initialised so the pool is ready.
     _retention_task = None
     try:
@@ -522,7 +531,6 @@ async def create_app(
     # Health endpoint
     @app.get("/v1/health")
     async def health():
-        import httpx
         settings = app.state.settings
 
         # Database health. This route is public and carries no person, so with tenant isolation on there is no
@@ -555,74 +563,19 @@ async def create_app(
             except ImportError:
                 pass
 
-        # LLM health (main model for enrichment)
-        llm_ok = False
-        llm_name = "unavailable"
-        if settings.providers == "fake":
-            llm_ok = True
-            llm_name = "fake:deterministic"
-        else:
-            # Check Ollama for configured LLM model
-            try:
-                async with httpx.AsyncClient(timeout=2) as client:
-                    response = await client.get(f"{settings.ollama_host}/api/tags")
-                    if response.status_code == 200:
-                        models = response.json().get("models", [])
-                        model_names = [m.get("name", "") for m in models]
-                        if settings.llm_model in model_names:
-                            llm_ok = True
-                            llm_name = f"ollama:{settings.llm_model}"
-                        else:
-                            llm_name = f"ollama:{settings.llm_model}"
-            except Exception:
-                llm_name = f"ollama:{settings.llm_model}"
+        # The local models, by role, in one question to their server. `reply` answers a person who talks to
+        # the assistant; `reason` says why one is not ok: runtime_down or not_installed.
+        from app.local import runtime_status as rt
+        probe = None if settings.providers == "fake" else await rt.probe_runtime(settings.ollama_host)
+        missing = rt.missing_models(settings, probe)
 
-        # Live LLM health
-        live_llm_ok = False
-        live_llm_name = "unavailable"
-        if settings.providers == "fake":
-            live_llm_ok = True
-            live_llm_name = "fake:deterministic"
-        else:
-            # Check Ollama for configured live model
-            try:
-                async with httpx.AsyncClient(timeout=2) as client:
-                    response = await client.get(f"{settings.ollama_host}/api/tags")
-                    if response.status_code == 200:
-                        models = response.json().get("models", [])
-                        model_names = [m.get("name", "") for m in models]
-                        if settings.live_model in model_names:
-                            live_llm_ok = True
-                            live_llm_name = f"ollama:{settings.live_model}"
-                        else:
-                            live_llm_name = f"ollama:{settings.live_model}"
-            except Exception:
-                live_llm_name = f"ollama:{settings.live_model}"
+        def model_health(role: str, tag: str) -> dict:
+            if settings.providers == "fake":
+                return {"ok": True, "name": "fake:deterministic"}
+            reason = "runtime_down" if missing is None else "not_installed" if (role, tag) in missing else None
+            return {"ok": reason is None, "name": f"ollama:{tag}", **({"reason": reason} if reason else {})}
 
-        # Embedding health
-        embedding_ok = False
-        embedding_name = "unavailable"
-        if settings.providers == "fake":
-            embedding_ok = True
-            embedding_name = "fake:deterministic"
-        else:
-            # Check Ollama for configured embedding model
-            try:
-                async with httpx.AsyncClient(timeout=2) as client:
-                    response = await client.get(f"{settings.ollama_host}/api/tags")
-                    if response.status_code == 200:
-                        models = response.json().get("models", [])
-                        model_names = [m.get("name", "") for m in models]
-                        # Check if model exists; treat missing tag as :latest
-                        configured = settings.embed_model
-                        configured_with_latest = f"{configured}:latest"
-                        if configured in model_names or configured_with_latest in model_names:
-                            embedding_ok = True
-                            embedding_name = f"ollama:{configured}"
-                        else:
-                            embedding_name = f"ollama:{configured}"
-            except Exception:
-                embedding_name = f"ollama:{settings.embed_model}"
+        models = {role: model_health(role, tag) for role, tag in rt.configured_models(settings)}
 
         # SearXNG health
         from app.local.tools.web_search import is_reachable as searxng_reachable
@@ -641,7 +594,8 @@ async def create_app(
             from app.local.voice import voice_provider
             tts_health = voice_provider.health(settings)
 
-        status = "ok" if (db_ok and asr_ok and llm_ok and embedding_ok) else "degraded"
+        needed = all(models[role]["ok"] for role in ("reply", "main", "embedding"))
+        status = "ok" if (db_ok and asr_ok and needed) else "degraded"
 
         from app.local.connectors import executor as connectors
         from app.local.live_support import speech_activity_capability
@@ -678,18 +632,10 @@ async def create_app(
                     "ok": asr_ok,
                     "name": asr_name,
                 },
-                "llm": {
-                    "ok": llm_ok,
-                    "name": llm_name,
-                },
-                "liveLlm": {
-                    "ok": live_llm_ok,
-                    "name": live_llm_name,
-                },
-                "embedding": {
-                    "ok": embedding_ok,
-                    "name": embedding_name,
-                },
+                "reply": models["reply"],
+                "llm": models["main"],
+                "liveLlm": models["live-assist"],
+                "embedding": models["embedding"],
                 "tts": tts_health,
             },
             "searxng": searxng_status,

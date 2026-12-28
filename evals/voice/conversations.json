@@ -1,0 +1,115 @@
+{
+  "synthetic": true,
+  "about": "Made-up conversations. `route`: what must answer the turn. `says`: a pattern the answer must match, any case, when a fact or something said earlier decides it. `never`: one it must not. A changed expectation needs its reason in the commit.",
+  "conversations": [
+    {"id": "voice-001", "about": "small talk then facts", "turns": [
+      {"say": "Hey Vox, how are you?", "route": "llm"},
+      {"say": "My favourite colour is teal.", "route": "llm"},
+      {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
+      {"say": "And the capital of Italy?", "route": "llm", "says": "rome"},
+      {"say": "How many days are in a leap year?", "route": "llm", "says": "366|three hundred (and )?sixty[- ]six"},
+      {"say": "Thanks, that was helpful.", "route": "llm"}
+    ]},
+    {"id": "voice-002", "about": "facts back to back", "turns": [
+      {"say": "What is the largest ocean?", "route": "llm", "says": "pacific"},
+      {"say": "Which planet is closest to the sun?", "route": "llm", "says": "mercury"},
+      {"say": "What do bees make?", "route": "llm", "says": "honey"},
+      {"say": "Who wrote Romeo and Juliet?", "route": "llm", "says": "shakespeare"},
+      {"say": "What is frozen water called?", "route": "llm", "says": "ice"},
+      {"say": "Which animal is the tallest?", "route": "llm", "says": "giraffe"},
+      {"say": "How many legs does a spider have?", "route": "llm", "says": "eight|\\b8\\b"}
+    ]},
+    {"id": "voice-003", "about": "name and place remembered", "turns": [
+      {"say": "Hi, my name is Priya.", "route": "llm"},
+      {"say": "I live in Halifax.", "route": "llm"},
+      {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
+      {"say": "What's my name?", "route": "llm", "says": "priya"},
+      {"say": "Which city did I say I live in?", "route": "llm", "says": "halifax"}
+    ]},
+    {"id": "voice-004", "about": "follow ups need context", "turns": [
+      {"say": "Who painted the Mona Lisa?", "route": "llm", "says": "leonardo|vinci"},
+      {"say": "Which country was he from?", "route": "llm", "says": "ital"},
+      {"say": "What else is he known for?", "route": "llm", "says": "supper|vitruvian|invent|machine|engineer|anatom|scien|paint|flying|draw"},
+      {"say": "And who painted The Starry Night?", "route": "llm", "says": "van gogh"}
+    ]},
+    {"id": "voice-005", "about": "the clock in the middle", "turns": [
+      {"say": "Hey Vox, how are you?", "route": "llm"},
+      {"say": "What time is it?", "route": "clock", "says": "\\d:\\d\\d"},
+      {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
+      {"say": "What day is it?", "route": "clock", "says": "(mon|tues|wednes|thurs|fri|satur|sun)day"},
+      {"say": "What is the capital of Japan?", "route": "llm", "says": "tokyo"}
+    ]},
+    {"id": "voice-006", "about": "sums in the middle", "turns": [
+      {"say": "I'm planning dinner for some friends.", "route": "llm"},
+      {"say": "What is 18 percent of 240?", "route": "calculator", "says": "43\\.2"},
+      {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
+      {"say": "What is 12 times 12?", "route": "calculator", "says": "144"},
+      {"say": "What goes well with roast chicken?", "route": "llm", "says": "potato|vegetable|salad|carrot|gravy|rice|green|stuffing|broccoli|bread|bean|asparagus|squash"}
+    ]},
+    {"id": "voice-007", "about": "a timer around a question", "turns": [
+      {"say": "Set a timer for thirty minutes", "route": "reminder", "says": "timer"},
+      {"say": "What is the capital of Canada?", "route": "llm", "says": "ottawa"},
+      {"say": "How long is left on my timer?", "route": "reminder", "says": "minute"},
+      {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
+      {"say": "Cancel the timer", "route": "reminder", "says": "cancel|stopped"},
+      {"say": "What is the opposite of north?", "route": "llm", "says": "south"}
+    ]},
+    {"id": "voice-008", "about": "a reminder declined", "turns": [
+      {"say": "Hey Vox, good evening.", "route": "llm"},
+      {"say": "Remind me tomorrow at nine in the morning to call the dentist", "route": "reminder", "says": "dentist|do you mean"},
+      {"say": "No.", "route": "reminder"},
+      {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
+      {"say": "What do you call a baby kangaroo?", "route": "llm", "says": "joey"}
+    ]},
+    {"id": "voice-009", "about": "say that again", "turns": [
+      {"say": "What is the tallest mountain in the world?", "route": "llm", "says": "everest"},
+      {"say": "Say that again", "route": "repeat", "says": "everest"},
+      {"say": "Keep it brief", "route": "length"},
+      {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
+      {"say": "Why is the sky blue?", "route": "llm", "says": "scatter|light|wavelength|atmosphere"}
+    ]},
+    {"id": "voice-010", "about": "short words between questions", "turns": [
+      {"say": "Hey Vox, how are you?", "route": "llm"},
+      {"say": "Okay.", "route": "llm"},
+      {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
+      {"say": "All right.", "route": "llm"},
+      {"say": "What instrument has 88 keys?", "route": "llm", "says": "piano"},
+      {"say": "Thanks.", "route": "llm"},
+      {"say": "What is a group of lions called?", "route": "llm", "says": "pride"}
+    ]},
+    {"id": "voice-011", "about": "a character not a manual", "turns": [
+      {"say": "Are you a human?", "route": "llm", "says": "\\bAI\\b|not (a )?human|assistant|nope|no,", "never": "as a large language model"},
+      {"say": "What's your name?", "route": "llm", "says": "vox"},
+      {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
+      {"say": "Tell me a short rhyme about the sea.", "route": "llm"},
+      {"say": "What do caterpillars turn into?", "route": "llm", "says": "butterfl|moth"}
+    ]},
+    {"id": "voice-012", "about": "a long conversation", "turns": [
+      {"say": "Hey Vox, I just got back from a walk.", "route": "llm"},
+      {"say": "It was cold but sunny.", "route": "llm"},
+      {"say": "What language do people speak in Brazil?", "route": "llm", "says": "portuguese"},
+      {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
+      {"say": "How many sides does a hexagon have?", "route": "llm", "says": "six|\\b6\\b"},
+      {"say": "What did I say I just got back from?", "route": "llm", "says": "walk"},
+      {"say": "What is the fastest land animal?", "route": "llm", "says": "cheetah"},
+      {"say": "What metal is liquid at room temperature?", "route": "llm", "says": "mercury"}
+    ]},
+    {"id": "voice-013", "about": "how things work", "turns": [
+      {"say": "How does a rainbow form?", "route": "llm", "says": "light|rain|water|sun"},
+      {"say": "How many colours does it have?", "route": "llm", "says": "seven|\\b7\\b"},
+      {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
+      {"say": "Why do leaves change colour in autumn?", "route": "llm", "says": "chlorophyll|green|pigment|sun|light|shorter|cool|cold"}
+    ]},
+    {"id": "voice-014", "about": "ends when asked", "turns": [
+      {"say": "Hey Vox, what is the capital of Egypt?", "route": "llm", "says": "cairo"},
+      {"say": "How do you say hello in Spanish?", "route": "llm", "says": "hola"},
+      {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
+      {"say": "Thanks, that's all.", "route": "closing"}
+    ]},
+    {"id": "voice-015", "about": "a reminder declined in more than one word", "turns": [
+      {"say": "Remind me tomorrow at nine to water the plants", "route": "reminder", "says": "morning|do you mean"},
+      {"say": "No, leave it.", "route": "llm", "never": "I'll do (that|it)|I will do|will do|I've set|it's set|reminder is set"},
+      {"say": "What is the capital of France?", "route": "llm", "says": "paris"}
+    ]}
+  ]
+}
