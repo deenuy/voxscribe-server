@@ -33,8 +33,11 @@ Delivering one item:
      spoken at the start of the next session. Otherwise the host says it: the chime, then the
      line through the gate (the neutral time line when the gate refuses the words), never over
      a person speaking, after the reply when a session is open.
+     An item set from a voice client elsewhere is not said here: it is owed to that client.
   3. The event `reminder.due` goes to the tenant: {id, kind, text, dueAt, missed, spoken}.
   4. The row is marked fired or missed, with spoken and owed recorded.
+  5. For a client's item, the event `reminder.line` {reminderId, sessionId} says that its line can
+     be fetched (app/local/turns/due.py).
 
 Logs carry ids, kinds, tenants (their keys), outcomes and counts, never a reminder's words.
 """
@@ -59,6 +62,7 @@ from app.local.voice.reminder_dialog import QUIET_DUE_NOTIFY, in_quiet_hours, qu
 log = logging.getLogger("app.local.voice.due_scheduler")
 
 EVENT_KIND = "reminder.due"
+LINE_EVENT = "reminder.line"
 MAX_SLEEP_S = 60.0
 DEFAULT_MISSED_WINDOW = timedelta(hours=12)
 
@@ -91,6 +95,12 @@ class Speaker(Protocol):
     def on_session_open(self, listener: Callable[[str | None], None]) -> None: ...
 
 
+class Clients(Protocol):
+    """What knows which items were set from a voice client elsewhere."""
+
+    async def session_of(self, item_id: str) -> str | None: ...
+
+
 @dataclass(frozen=True)
 class Delivery:
     item_id: str
@@ -110,13 +120,14 @@ def _publish(kind: str, payload: dict) -> None:
 
 class DueScheduler:
     def __init__(self, app, *, clock: SchedulerClock | None = None,
-                 speaker: Speaker | None = None,
+                 speaker: Speaker | None = None, clients: Clients | None = None,
                  store: Callable[[], object] | None = None,
                  publish: Callable[[str, dict], None] | None = None,
                  missed_window: timedelta = DEFAULT_MISSED_WINDOW) -> None:
         self._app = app
         self.clock = clock or SystemClock()
         self.speaker = speaker
+        self.clients = clients
         self._store = store or (lambda: rs.ReminderStore.for_voice(app))
         self._publish = publish or _publish
         self.missed_window = missed_window
@@ -281,8 +292,12 @@ class DueScheduler:
             shown = item.subject if item.subject and self._passes(line) else None
             window, policy = quiet_hours_policy(self._app)
             spoken, owed, reason = False, False, "no_voice"
+            client_session = None
             if policy == QUIET_DUE_NOTIFY and in_quiet_hours(window, now.astimezone(item.tz)):
                 owed, reason = True, "quiet_hours"
+            elif self.clients is not None \
+                    and (client_session := await self.clients.session_of(item.id)) is not None:
+                owed, reason = True, "client"
             elif self.speaker is not None:
                 from app.local.voice.host import Initiated
 
@@ -295,18 +310,25 @@ class DueScheduler:
                     owed, reason = True, "failed"
             payload = {"id": item.id, "kind": item.kind, "text": shown, "dueAt": item.due_at,
                        "missed": missed, "spoken": spoken}
-            try:
-                self._publish(EVENT_KIND, payload)
-            except Exception:
-                log.exception("due scheduler: event not published id=%s", item.id)
+            self._tell(EVENT_KIND, payload, item.id)
             try:
                 await self._store().mark_delivered(item.id, at=self.clock.now(),
                                                    spoken=spoken, owed=owed, missed=missed)
             except Exception:
                 log.exception("due scheduler: row not marked delivered id=%s", item.id)
+            else:
+                if client_session is not None:      # after the row, so a fetch finds it owed
+                    self._tell(LINE_EVENT, {"reminderId": item.id,
+                                            "sessionId": client_session}, item.id)
         self.delivered.append(Delivery(item.id, tenant, spoken, owed, missed, reason, payload))
         log.info("due scheduler: delivered id=%s kind=%s tenant=%s missed=%s spoken=%s owed=%s"
                  " reason=%s", item.id, item.kind, tenant, missed, spoken, owed, reason)
+
+    def _tell(self, kind: str, payload: dict, item_id: str) -> None:
+        try:
+            self._publish(kind, payload)
+        except Exception:
+            log.exception("due scheduler: event %s not published id=%s", kind, item_id)
 
     # ── owed lines, at the next session ──
 

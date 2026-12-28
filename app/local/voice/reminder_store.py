@@ -238,6 +238,13 @@ class ReminderStore:
             + _RETURNING, (_utc(since),))
         return sorted(rows, key=lambda i: i.fire_at)
 
+    async def claim_line(self, item_id: str) -> Item | None:
+        """Take one row's owed line, for a client that asked for it by id. None when it is not
+        owed. Atomic, like claim_owed()."""
+        rows = await self._rows("UPDATE reminders SET speak_owed=FALSE WHERE id=%s AND speak_owed"
+                                + _RETURNING, (item_id,))
+        return rows[0] if rows else None
+
     async def mark_spoken(self, item_id: str) -> None:
         async with self._pool().connection() as conn:
             await conn.execute("UPDATE reminders SET spoken=TRUE WHERE id=%s", (item_id,))
