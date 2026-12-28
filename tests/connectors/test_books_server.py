@@ -152,7 +152,7 @@ def test_a_role_that_could_write_is_refused_before_serving(library):
 
 
 async def test_a_library_that_is_down_gives_one_plain_line(caplog):
-    dsn = "postgresql://nobody:hunter2@127.0.0.1:1/none"
+    dsn = make_conninfo(TEST_DATABASE_URL, port=1, password="hunter2")      # nothing listens on port 1
     with caplog.at_level(logging.DEBUG):
         async with Client(books_server.build(books_store.connector(dsn))) as client:
             failed, text = await call(client, "find_books", query="a private question")
