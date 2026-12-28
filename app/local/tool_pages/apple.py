@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 
+from app.local.machine import machine
 from app.local.tool_pages.contracts import (
     Connection,
     Example,
@@ -23,7 +24,6 @@ from app.local.tool_pages.contracts import (
     Verified,
     used,
 )
-from app.local.tool_pages.machine import machine
 from app.local.tools import apple, runtime
 from app.local.tools import builtin as b
 from app.local.tools.runtime import CallContext, ToolFailed, ToolOutcome

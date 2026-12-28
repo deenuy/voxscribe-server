@@ -132,6 +132,11 @@ class LocalASRProvider:
             log.info(f"Loaded {self.name} model")
         return self._provider
 
+    @property
+    def loaded(self) -> bool:
+        """Whether the model is in memory: it is read from disk with the first recording, not with the engine."""
+        return self._provider is not None and self._provider._model is not None
+
     # Load thresholds for the beam-size profile (load-aware ASR, completion plan Phase 1).
     # beam_size=1 at load > 3: faster decode under CPU pressure, slightly lower WER.
     # beam_size=5 otherwise: accuracy-tuned default per WhisperASRProvider docs.

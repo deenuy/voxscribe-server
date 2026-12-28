@@ -42,6 +42,24 @@ queue drops the row and counts it: `dropped` in `GET /v1/usage` and `usage` in `
 
 A test (`tests/usage/test_rates_and_words.py`) fails when a model server is asked from any other file.
 
+### How the newest reply was written
+
+`GET /v1/runtime/activity` gives it, and `app/local/usage/answers.py` keeps it: in memory only, the newest of each person, gone with
+the engine and with an erase. The meter fills it from the clock it uses for the row, so the first token here and the one in the trace
+are the same number.
+
+- `firstTokenMs` runs from the request to the first piece, by the engine's monotonic clock. Loading the model and waiting for its
+  server are in it.
+- `tokensPerSecond` is the model server's own count over the time it wrote (`eval_count` and `eval_duration` of Ollama). A reply that
+  was stopped has none, and neither has a server that does not say: it is null then, never worked out from the text.
+- `loadMs` is the server's too. From 1,000 ms `coldStart` is true.
+- `samples` are at most 128 pairs of a time and the pieces that had come by then. A long answer keeps every second one, then every
+  fourth. A reader that is held up finds several pieces at once; they are one sample, whose speed is the average over the wait.
+
+`POST /v1/runtime/test` measures the same with a fixed question (`app/local/speed_test.py`): the instructions of a reply, temperature 0,
+at most 96 tokens and 60 seconds. It waits up to 10 seconds for a quiet moment, stops when somebody begins to talk, writes no
+conversation and is counted as `speed_test`. The result is what this machine did at that moment, with all else that ran on it.
+
 ### Add a feature
 
 Put its name and its label in `app/local/usage/features.py`, then name it around the call:

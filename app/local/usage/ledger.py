@@ -7,14 +7,16 @@ to "stop" is passed, which is one short look into the database before a call tha
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import threading
 from typing import Any
 
-from app.local import tenancy
+from app.local import events, tenancy
 from app.local.context import device_zone
 from app.local.observability.tracer import OFF, Writer, in_scope
 from app.local.usage import limits, store
+from app.local.usage.answers import WAITING, WRITING, Answer, Answers
 from app.local.usage.meter import Row
 from app.local.usage.rates import Card, Price
 
@@ -26,7 +28,7 @@ ANSWER_S = 3.0                  # how long a call waits to hear whether it may g
 class NoLedger:
     """Senior care and classroom keep no ledger, as they keep no traces."""
 
-    state, dropped, card = OFF, 0, Card()
+    state, dropped, card, answers = OFF, 0, Card(), Answers()
 
 
 _NONE = NoLedger()
@@ -42,6 +44,7 @@ class Ledger(Writer):
     def __init__(self, app, card: Card, **options: Any) -> None:
         super().__init__(app, **options)
         self.card = card
+        self.answers = Answers()            # in memory only
         # The last answer for each person and feature. It stands in when the database cannot be asked: what was
         # stopped stays stopped, and somebody without a limit is not held up.
         self._allowed: dict[tuple[str | None, str], bool] = {}
@@ -53,6 +56,28 @@ class Ledger(Writer):
 
     def add(self, row: Row) -> None:
         self.put(row)
+
+    def follow(self, tenant: str | None, answer: Answer) -> None:
+        """This answer is the person's newest from now on. Whoever shows it hears when it begins, when its first word
+        came and when it is over."""
+        def tell(answer: Answer) -> None:
+            if answer.state not in (WAITING, WRITING):
+                self.answers.end(tenant, answer)
+            try:
+                with in_scope(tenant):
+                    events.publish("runtime.activity", {"of": "reply", "id": answer.id, "state": answer.state})
+            except Exception as exc:  # noqa: BLE001 - a reply does not fail because a screen could not be told
+                log.warning("usage: nobody was told about a reply error=%s", type(exc).__name__)
+
+        answer.changed = tell
+        self.answers.begin(tenant, answer)
+        tell(answer)
+
+    @contextlib.asynccontextmanager
+    async def erasing(self, tenant: str | None):
+        async with super().erasing(tenant):
+            self.answers.forget(tenant)
+            yield
 
     async def allows(self, tenant: str | None, feature: str) -> bool:
         key = (tenant, feature)

@@ -24,6 +24,7 @@ _heard_at: float | None = None
 QUIET_S = 60.0                  # nobody has said anything for this long
 AT_MOST_S = 900.0               # then the work is done anyway
 _POLL_S = 1.0
+_NOTICE_S = 0.1                 # what gives way at once has to notice sooner
 
 
 def heard() -> None:
@@ -32,14 +33,23 @@ def heard() -> None:
     _heard_at = time.monotonic()
 
 
-async def quiet(app, *, for_s: float = QUIET_S, at_most_s: float = AT_MOST_S) -> None:
-    """Return once nobody has talked to the assistant for `for_s`, or after `at_most_s`."""
+async def quiet(app, *, for_s: float = QUIET_S, at_most_s: float = AT_MOST_S) -> bool:
+    """Return once nobody has talked to the assistant for `for_s` (True), or after `at_most_s` (False)."""
     if getattr(getattr(app.state, "settings", None), "providers", None) == "fake":
-        return                                          # no model to share
+        return True                                     # no model to share
     until = time.monotonic() + at_most_s
-    while time.monotonic() < until and (reply_in_progress(app) or (
-            _heard_at is not None and time.monotonic() - _heard_at < for_s)):
+    while reply_in_progress(app) or (_heard_at is not None and time.monotonic() - _heard_at < for_s):
+        if time.monotonic() >= until:
+            return False
         await asyncio.sleep(_POLL_S)
+    return True
+
+
+async def until_heard() -> None:
+    """Return when a person says something from now on: what is running for nobody in particular then stops."""
+    before = _heard_at
+    while _heard_at == before:
+        await asyncio.sleep(_NOTICE_S)
 
 
 @contextmanager

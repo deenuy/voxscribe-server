@@ -132,6 +132,11 @@
       "status": 409
     },
     {
+      "code": "test_in_progress",
+      "detail": "somebody else on this engine is testing the speed of the reply model",
+      "status": 409
+    },
+    {
       "code": "summary_edited",
       "detail": "the summary was edited by hand; regenerating needs overwriteEdits: true",
       "status": 409

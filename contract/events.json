@@ -1132,6 +1132,35 @@
       "title": "RunStateChanged",
       "type": "object"
     },
+    "RuntimeActivity": {
+      "additionalProperties": true,
+      "description": "The newest reply, or a test of the speed, began, got its first word or is over. GET /v1/runtime/activity has the\nfigures.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "of": {
+          "enum": [
+            "reply",
+            "test"
+          ],
+          "title": "Of",
+          "type": "string"
+        },
+        "state": {
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "of",
+        "id",
+        "state"
+      ],
+      "title": "RuntimeActivity",
+      "type": "object"
+    },
     "Segment": {
       "properties": {
         "edited": {
@@ -1605,6 +1634,7 @@
     "reminder.line": "#/$defs/ReminderLine",
     "run.result": "#/$defs/RunResultReady",
     "run.state": "#/$defs/RunStateChanged",
+    "runtime.activity": "#/$defs/RuntimeActivity",
     "source.update": "#/$defs/Source",
     "stream.reset": "#/$defs/StreamReset",
     "wake.delegate": "#/$defs/WakeDelegate",

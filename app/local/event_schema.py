@@ -232,6 +232,15 @@ class CommitmentChanged(_Payload):
     state: Literal["suggested", "open", "waiting", "done", "dropped"]
 
 
+class RuntimeActivity(_Payload):
+    """The newest reply, or a test of the speed, began, got its first word or is over. GET /v1/runtime/activity has the
+    figures."""
+
+    of: Literal["reply", "test"]
+    id: str
+    state: str
+
+
 class StreamReset(_Payload):
     """Sent instead of a replay when the events a reconnecting client missed are no longer held
     (or its last id is not from this stream: the engine restarted). The client reloads the state
@@ -266,6 +275,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "memory.changed": MemoryChanged,
     "brief.ready": BriefReady,
     "commitment.changed": CommitmentChanged,
+    "runtime.activity": RuntimeActivity,
     RESET: StreamReset,
 }
 

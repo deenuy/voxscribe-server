@@ -17,9 +17,9 @@ from typing import Any
 
 from app.local.connectors import approval, executor
 from app.local.connectors.catalog import definition_digest
+from app.local.machine import machine
 from app.local.tool_pages import added, apple, books, everyday, online, things
 from app.local.tool_pages.contracts import Now, Profile, Verified
-from app.local.tool_pages.machine import machine
 from app.local.tools import builtin, listing
 
 DAYS = 7
