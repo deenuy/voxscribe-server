@@ -112,18 +112,20 @@ async def test_a_changed_tool_or_instruction_voids_the_pass(eng):
 @pytest.mark.parametrize("bad, row", [
     ('{"tool": "mail.search", "args": {"query": "x"', ("unknown", "refused", "unknown_tool")),
     ({"tool": "mail.search", "args": {"query": 5}}, ("mail.search", "invalid_args", "wrong_type:query")),
-    ({"tool": "mail.search", "args": {"query": "x", "limit": 3}}, ("mail.search", "invalid_args", "unknown_field:limit")),
+    ({"tool": "mail.search", "args": {"query": "x", MARKER: 3}}, ("mail.search", "invalid_args", "unknown_field")),
     ({"tool": "books.find", "args": {"query": "x"}}, ("books.find", "refused", "not_offered")),
     ({"tool": f"mail.{MARKER}", "args": {}}, ("unknown", "refused", "unknown_tool")),
     ('{"tool": "mail.search", "args": {}} {"tool": "mail.search", "args": {}}', ("unknown", "refused", "unknown_tool")),
 ])
-async def test_what_a_model_may_not_ask_for_runs_nothing(eng, bad, row):
+async def test_what_a_model_may_not_ask_for_runs_nothing(eng, caplog, bad, row):
+    caplog.set_level("DEBUG")
     eng.tools(*MAIL_TOOLS)
     await eng.passed("researcher")
     eng.model(HAND, bad, "I found nothing.", "Nothing was found.")
     run = await eng.ask("which mails came today")
     assert eng.calls == [] and await eng.tool_rows(run.id) == [row] and run.tool_calls == 1
     assert run.result == "Nothing was found."
+    assert MARKER not in caplog.text and MARKER not in str(await eng.rows("SELECT row_to_json(t)::text FROM tool_calls t"))
 
 
 async def test_a_failed_read_is_tried_once_more_and_no_more(eng):

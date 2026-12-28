@@ -210,7 +210,7 @@ async def propose(app, name: str, raw_args: Any, ctx: CallContext, *,
         args = spec.validate_args(raw_args)
     except ArgsError as exc:
         return await done(audit.INVALID_ARGS, spec.templates["invalid"],
-                          error_code=f"{exc.code}:{exc.field}" if exc.field else exc.code,
+                          error_code=_args_code(exc, ctx),
                           raw_args=raw_args)
     if read_back is None and not asks:
         return await done(audit.REFUSED, spec.templates["refused"], args=args,
@@ -278,7 +278,7 @@ async def call(app, name: str, raw_args: Any, ctx: CallContext,
         args = spec.validate_args(raw_args)
     except ArgsError as exc:
         return await done(audit.INVALID_ARGS, spec.templates["invalid"],
-                          error_code=f"{exc.code}:{exc.field}" if exc.field else exc.code,
+                          error_code=_args_code(exc, ctx),
                           raw_args=raw_args)
     approval = None
     if ctx.run is not None:
@@ -366,6 +366,14 @@ async def _finish(app, pool, spec: ToolSpec | None, name: str, ctx: CallContext,
     return ToolOutcome(tool=name, status=status, line=line, result=result, items=items,
                        receipt=receipt, error_code=error_code, row_written=written,
                        call_id=row.id, spec=spec)
+
+
+def _args_code(exc: ArgsError, ctx: CallContext) -> str:
+    """The code and the field. In a run a model wrote the arguments, so a field the record does not
+    have is a model's own word and is left out: this goes on the row and in the log."""
+    if not exc.field or (ctx.run is not None and exc.code == "unknown_field"):
+        return exc.code
+    return f"{exc.code}:{exc.field}"
 
 
 def _raw_digest(raw: Any) -> str | None:
