@@ -8,6 +8,7 @@ held in it.
 | Name, description, pin, archive | `projects` | goes |
 | Instructions, up to 8,000 characters | `projects.instructions` | go |
 | Sessions | `ask_runs.project_id` | go |
+| What it remembers | `memory_items`, scope `project` | goes |
 | Context: files, folders, links | `project_sources`, one file can be in several projects | the files stay |
 | Context: recordings and ideas | `project_id` on the recording and the idea | they stay |
 | Reminders set in it | `reminders.project_id` | they stay |
@@ -32,3 +33,46 @@ A session is a conversation with Ask (`docs/ask.md`) in a project: the same grap
   Ask only reads, whatever they say. Long instructions take room from the passages, not from the model's context.
 - Earlier answers are a hint for the plan. In a project only its own are looked at, and outside only those from outside.
 - `GET /v1/ask/recent` names the project of a conversation (`projectId`, `projectName`).
+
+## What a project remembers
+
+One store holds all memory (`docs/tools/memory.md`, ADR 0006). An item of a project has the scope `project`, the project's
+id and a kind: fact, decision, preference or open question. It is read in that project's sessions and on its page. It is not
+read in another project, in a conversation outside, or by an agent, with one exception: "what do we know about <project>?",
+with the project's exact name, is answered from it.
+
+**From a session into a later answer**
+
+1. The person writes in a session: "The launch is on 3 March. What do we need?" The question is kept in `ask_runs`.
+2. Ten minutes after the last question the session is over (`app/local/projects/learning.py`, once a minute, never while
+   somebody talks to the assistant).
+3. Code takes out what the person stated. When there is nothing, no model is asked.
+4. The local model proposes notes. Each has to rest on the person's own words, with their numbers, names and a "not"
+   where they said it. What the scan finds (an order, a secret, a number that identifies somebody) is dropped.
+5. The notes, trust `agent_inferred`, with the session as their source, and the mark that the session was read are written in one
+   transaction.
+6. A copy is not kept. Another value of the same thing ("on 10 March") replaces an inferred note when the person says it; otherwise
+   it waits as a conflict and is shown.
+7. The embedding is made. Without a model for it, words find the note.
+8. The next question in the project gets at most 8 items and 1,500 tokens, together with what the person said about
+   themselves, ranked by closeness, trust and age. The step says "From this project's memory: 3 items". Each is cited like any
+   source, and one that nobody confirmed says so, to the writer and to the reader.
+
+"Remember that ..." and "forget that ..." in a session work by rule, at once, and with the models off.
+
+**What is never learned**: what only an answer, a file or a web page says; a question or a guess; passwords, keys, telephone
+numbers and the like; anything outside projects; anything while learning is off for the project, also when it is turned on
+again later. What a file says is looked up in the file each time.
+
+**Limits**: 5 notes and 2 open questions from a session. With 300 items in use nothing more is learned by itself; from 270 the ones
+unused for longest are proposed for forgetting. Nothing is removed without the person, and what they say is always kept.
+
+| Setting | Where |
+|---|---|
+| Learn from sessions, on for a new project | `learns` of `PATCH /v1/projects/{id}` |
+
+## How well it notes
+
+`uv run python -m evals.learning --models <address>` puts 12 invented sessions to a real model. One run on 2026-12-28 with `gemma4:12b` on a
+laptop: all 9 things that a person stated were noted, and nothing that only an answer, a guess or a secret said. The prompt was put right
+once on two of these sessions, so the figure is kind to it. A note took 1 to 8 seconds. Twelve sessions are few, and they are short and in English.

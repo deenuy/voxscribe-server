@@ -21,6 +21,7 @@ CURRENT = {
     "write": "v1",      # the answer, with citations. v2 asks for lists, tables and code, and was less reliable in Bookhound
     "verify": "v1",     # does each passage support its claim
     "suggest": "v2",    # what to ask next
+    "learn": "v1",      # what the person stated in a session of a project (app/local/projects/learning.py)
 }
 
 

@@ -9,7 +9,8 @@ Two ways in, both asked by the turn router (app/local/turns/router.py):
   RecallDialog   questions about memory itself, answered by rule from the records, with no model:
                  "what do you remember about me", "what did I tell you about the dentist", "do you
                  remember my sister's name", "when is my pottery class". With nothing there the answer
-                 says so. After one item was read out, "no, it's Tuesday now" makes a new version of it
+                 says so. After one item was read out, "no, it's Tuesday now" makes a new version of it.
+                 "What do we know about <project>?" is answered from that project's memory, by its name only
   for_reply      a few items for the reply model, for every other turn. Words find them at once.
                  Meaning helps only when the question's embedding is ready within EMBED_WAIT_S: a turn
                  never waits for an embedding model
@@ -49,7 +50,7 @@ TURN_WAIT_S = 0.15              # all of it, a slow database included: past it t
 MIN_SIMILARITY = 0.62           # of nomic-embed-text; below it two sentences only share a language
 
 # Words that say nothing about what a turn is about, as the database's stemmer writes them.
-_COMMON = frozenset({
+COMMON = frozenset({
     "abl", "actual", "also", "alway", "anoth", "anyth", "ask", "back", "best", "big", "call", "came", "come", "could",
     "day", "differ", "even", "ever", "everi", "find", "first", "get", "give", "go", "good", "got", "great", "happen",
     "help", "hey", "keep", "kind", "know", "last", "let", "like", "littl", "long", "look", "lot", "made", "make", "mani",
@@ -75,7 +76,7 @@ async def for_reply(app, text: str) -> str | None:
                 return None
             question = asyncio.create_task(service.embedded_question(app, text))
             try:
-                words = [w for w in await store.lexemes(text) if w not in _COMMON]
+                words = [w for w in await store.lexemes(text) if w not in COMMON]
                 await asyncio.wait({question}, timeout=max(0.0, EMBED_WAIT_S - (time.monotonic() - started)))
                 embedded = question.result() if question.done() else {}
             finally:
@@ -123,6 +124,8 @@ _ASKED = re.compile(
 _KNOWN = re.compile(
     _LEAD + r"(?:do you (?:still )?(?P<how>remember|know)(?: (?:who|what|where|when|which))?|what do you (?P<how2>know) about)\s+"
     r"(?P<topic>.+?)" + _END, re.IGNORECASE)
+_PROJECT = re.compile(_LEAD + r"what (?:do|did) (?:we|you|i) (?:still |already )?(?:know|remember|have|decide) (?:about|on|for|in) (?:the project )?(?P<name>.+?)" + _END,
+                      re.IGNORECASE)
 _OWN = re.compile(r"\b(?:my|our|i|we)\b", re.IGNORECASE)
 _NO_TOPIC = frozenset({"me", "myself", "it", "that", "this", "them", "you"})
 _MINE = re.compile(_LEAD + r"(?P<ask>what(?:'s| is| are| was)|who(?:'s| is| are)|when(?:'s| is| are| does| do)|where(?:'s| is| are| does| do| did)"
@@ -289,6 +292,8 @@ class RecallDialog:
             self._last[session_id] = last
             return [SAY_IT_WHOLE]
         asked = match(text)
+        if (asked is None or asked.topic is not None) and (named := await self._project(text, ctx)) is not None:
+            return named
         if asked is None:
             return None
         found: list[r.Item] = []
@@ -320,6 +325,31 @@ class RecallDialog:
             return None                         # this conversation holds it, and the reply model has that
         near = await self._near(asked.topic)
         return [NOT_EXACTLY, spoken(near)] if near is not None else [MISSING]
+
+    async def _project(self, text: str, ctx: CallContext) -> list[str] | None:
+        """"What do we know about <project>?", when a project has exactly that name: the newest things it remembers.
+        Asked in any other way, what a project remembers stays in the project."""
+        from app.local.memory_store.projects import (
+            ProjectMemory,  # lazy: it reads this module's words
+        )
+
+        m = _PROJECT.match(text.replace("\u2019", "'").strip())
+        memory = ProjectMemory.for_app(self._app)
+        if m is None or (project := await memory.named(m.group("name"))) is None:
+            return None
+        found: list[r.Item] = []
+
+        async def look(_args: dict) -> ToolResult:
+            for kind in (r.DECISION, r.FACT, r.PREFERENCE, r.QUESTION):
+                found.extend(await memory.newest(project[0], kind, SPOKEN_ITEMS + 1))
+            return ToolResult(fields={"count": len(found)}, items=tuple(found))
+        outcome = await tool_runtime.call(self._app, builtin.MEMORY_RECALL, {"about": "a project"}, ctx, look)
+        if not outcome.executed:
+            return [outcome.line]
+        lines = [_of_project(i) for i in found[:SPOKEN_ITEMS]]
+        if not lines:
+            return [f"I don't remember anything about {project[1]} yet."]
+        return [*lines, f"There's more on the page of {project[1]}."] if len(found) > SPOKEN_ITEMS else lines
 
     async def _find(self, asked: Asked) -> list[r.Item]:
         store = MemoryStore.for_app(self._app)
@@ -372,6 +402,14 @@ class RecallDialog:
             return [outcome.line]
         self._last[session_id] = made[0]
         return [outcome.line, spoken(made[0])]
+
+
+def _of_project(item: r.Item) -> str:
+    if item.kind == r.QUESTION:
+        return f"Still open: {item.content.rstrip('.?!')}."
+    if item.trust == r.AGENT_INFERRED:
+        return f"From one of your sessions, and not confirmed: {item.content.rstrip('.!')}."
+    return spoken(item)
 
 
 def _given(found: list[r.Item]):

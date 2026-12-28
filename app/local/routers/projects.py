@@ -3,8 +3,8 @@
     GET    /v1/projects                                 the list, the pinned ones first; `query`, `sort`, `archived`
     POST   /v1/projects                                 a new one
     GET    /v1/projects/{id}                            one, with its instructions and what is in it, counted
-    PATCH  /v1/projects/{id}                            name, description, instructions, pinned, archived
-    DELETE /v1/projects/{id}                            it, its instructions and its sessions. What is in its context stays
+    PATCH  /v1/projects/{id}                            name, description, instructions, pinned, archived, learns
+    DELETE /v1/projects/{id}                            it, its instructions, sessions and memory. Its context stays
     GET    /v1/projects/{id}/sessions                   its conversations with Ask, the newest first. POST /v1/ask with its
                                                         `projectId` begins one, GET /v1/ask/threads/{id} reads one
     GET    /v1/projects/{id}/context                    its files, recordings and ideas, with how far each is read
@@ -65,6 +65,7 @@ class ProjectCounts(BaseModel):
 
 class Project(ProjectItem):
     instructions: str
+    learns: bool                    # what to remember is proposed from a session that is over
     counts: ProjectCounts
 
 
@@ -90,6 +91,7 @@ class UpdateProjectRequest(BaseModel):
     instructions: str | None = Field(None, max_length=8000)
     pinned: bool | None = None
     archived: bool | None = None
+    learns: bool | None = None
 
     @field_validator("name")
     @classmethod

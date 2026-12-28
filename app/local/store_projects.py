@@ -7,11 +7,13 @@ remembers in app/local/memory_store/projects.py. Every statement runs in the ten
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from pathlib import Path
 
 from psycopg.rows import dict_row
 
 from app.local.errors import ConflictError, InvalidRequestError, NotFoundError
+from app.local.memory_store.projects import ProjectMemory
 from app.local.timefmt import iso_z
 
 SORTS = {"recent": "active_at DESC, p.id", "name": "lower(p.name), p.id", "created": "p.created_at DESC, p.id"}
@@ -76,7 +78,7 @@ class ProjectStore:
         rows = await self._all(f"{_PROJECT} WHERE p.id = %s", (project_id,))
         if not rows:
             raise NotFoundError(f"project {project_id} not found")
-        return {**_view(rows[0]), "instructions": rows[0]["instructions"], "counts": (await self._all(_COUNTS, {"p": project_id}))[0]}
+        return {**_view(rows[0]), "instructions": rows[0]["instructions"], "learns": rows[0]["learns"], "counts": (await self._all(_COUNTS, {"p": project_id}))[0]}
 
     async def list_projects(self, limit: int = 25, cursor: str | None = None, *, query: str = "", sort: str = "recent",
                             archived: bool = False) -> tuple[list[dict], str | None]:
@@ -91,9 +93,9 @@ class ProjectStore:
         return [_view(r) for r in rows[:limit]], str(begin + limit) if len(rows) > limit else None
 
     async def update_project(self, project_id: str, **changes) -> dict:
-        """Any of name, description, instructions, pinned, archived. A pin is no activity: it does not move the project up."""
+        """Any of name, description, instructions, pinned, archived, learns. A pin is no activity: it does not move the project up."""
         sets, params = [], []
-        for key in ("name", "description", "instructions", "pinned"):
+        for key in ("name", "description", "instructions", "pinned", "learns"):
             if key in changes:
                 sets.append(f"{key} = %s")
                 params.append(changes[key])
@@ -104,19 +106,28 @@ class ProjectStore:
             sets.append("updated_at = now()")
         if sets:
             async with self.pool.connection() as conn:
+                if changes.get("learns"):           # what was said while it was off is never read
+                    await conn.execute("UPDATE ask_runs r SET learned_at = now() FROM projects p WHERE p.id = %s AND NOT p.learns"
+                                       " AND r.project_id = p.id AND r.learned_at IS NULL", (project_id,))
                 await conn.execute(f"UPDATE projects SET {', '.join(sets)} WHERE id = %s", (*params, project_id))
                 await conn.commit()
         return await self.get_project(project_id)
 
     async def delete_project(self, project_id: str) -> None:
-        """The project, its instructions and its sessions. Files, recordings, ideas and reminders stay."""
+        """The project, its instructions, its sessions and what it remembers, all together. Files, recordings, ideas and reminders stay."""
         async with self.pool.connection() as conn, conn.transaction():
             if await (await conn.execute("SELECT 1 FROM projects WHERE parent_id = %s", (project_id,))).fetchone():
                 raise ConflictError("cannot delete project with children")
+            await ProjectMemory(self.pool).empty(conn, project_id, datetime.now(UTC))
             await conn.execute("DELETE FROM projects WHERE id = %s", (project_id,))
 
     async def threads(self, project_id: str) -> list[str]:
         return [str(r["thread_id"]) for r in await self._all("SELECT DISTINCT thread_id FROM ask_runs WHERE project_id = %s", (project_id,))]
+
+    async def session_titles(self, threads: list[str]) -> dict[str, str]:
+        """The first question of each of these sessions that is still there."""
+        rows = await self._all("SELECT id::text, question FROM ask_runs WHERE id = thread_id AND id::text = ANY(%s)", (threads,))
+        return {r["id"]: r["question"] for r in rows}
 
     # ── its context ──────────────────────────────────────────────────────────
 

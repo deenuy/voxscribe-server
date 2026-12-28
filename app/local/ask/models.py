@@ -45,9 +45,9 @@ QUIET_S, GIVE_WAY_S = 3.0, 20.0         # the person has said nothing for so lon
 
 
 class Models:
-    def __init__(self, app) -> None:
+    def __init__(self, app, *, feature: str = "ask") -> None:
         settings = app.state.settings
-        self._app, self._settings = app, settings
+        self._app, self._settings, self._feature = app, settings, feature
         self.offline = settings.providers == "fake"
         self.writer = settings.ask_model or settings.llm_model
         self.checker = settings.ask_check_model or self.writer
@@ -78,7 +78,7 @@ class Models:
         left, began, trace, step = _left(until), traces.now_ms(), traces.current(), {}
         try:
             async with asyncio.timeout(left):
-                with doing("ask"):
+                with doing(self._feature):
                     done = await self._local.complete(model, messages, max_tokens=SHAPE_TOKENS, timeout_s=left, form=form)
             step = {"tokens_in": done.tokens_in, "tokens_out": done.tokens_out}
             return done.text

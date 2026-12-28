@@ -85,15 +85,19 @@ class Desk:
 def where(e: dict) -> str:
     """The name of a place as the models read it: one line, whatever a title says."""
     kind = {"book": "book", "document": "document", "recording": "recording", "conversation": "conversation",
-            "calendar": "calendar", "todos": "to-do list", "memory": "remembered"}.get(e["kind"], e["kind"].replace("_", " "))
+            "calendar": "calendar", "todos": "to-do list", "memory": "remembered", "project_memory": "remembered in this project"}.get(e["kind"], e["kind"].replace("_", " "))
     return ", ".join(filter(None, (e["title"], f"page {e['page']}" if e["page"] else "", e["section"], e["locator"] if not e["page"] else "", kind)))
 
 
 def _passages(evidence: list[dict], limit: int = 2400, most: int = PASSAGES_CHARS) -> str:
     """A list is one place and is told whole: half a week of a calendar would be a wrong answer."""
-    lists = sum(len(e["text"]) for e in evidence if "counts" in e)
-    limit = min(limit, max(300, (most - lists) // max(sum("counts" not in e for e in evidence), 1)))
-    return "\n\n".join(f"[{i}] {where(e)}\n{e['text'] if 'counts' in e else e['text'][:limit]}" for i, e in enumerate(evidence, 1))
+    whole = [e for e in evidence if _whole(e)]
+    limit = min(limit, max(300, (most - sum(len(e["text"]) for e in whole)) // max(len(evidence) - len(whole), 1)))
+    return "\n\n".join(f"[{i}] {where(e)}\n{e['text'] if _whole(e) else e['text'][:limit]}" for i, e in enumerate(evidence, 1))
+
+
+def _whole(e: dict) -> bool:
+    return "counts" in e or "beside" in e           # a list, or a remembered sentence
 
 
 def _form(shape, names: list[str]) -> dict:
@@ -167,8 +171,9 @@ async def plan(d: Desk, s: State) -> State:
         asked = [*asked, Call(tool="search_passages", why="find passages on the question", query=p.question[:300])]
     if (asked or not d.notices) and "search_project" in can:
         # A session looks in its own project first, whatever the plan says.
-        asked = [Call(tool="search_project", why="look through this project", query=p.question[:300]), *asked]
-        d.added.add("search_project")
+        asked = [Call(tool="recall_project_memory", why="look at what is remembered", query=p.question[:300]),
+                 Call(tool="search_project", why="look through this project", query=p.question[:300]), *(c for c in asked if c.tool != "recall_project_memory")]
+        d.added |= {"recall_project_memory", "search_project"}
     if not asked:
         d.step("plan", "That needs something that cannot be used now")
     else:
@@ -207,7 +212,7 @@ def _place(evidence: list[dict], found: list[dict], most: int, question: str) ->
 def free(s: State) -> int:
     """How many places the next look may fill."""
     room = MAX_EVIDENCE if s["simple"] and not s["rounds"] else CEILINGS[min(s["rounds"], len(CEILINGS) - 1)]
-    return room - len(s["evidence"])
+    return room - sum("beside" not in e for e in s["evidence"])
 
 
 async def act(d: Desk, s: State) -> State:
@@ -220,21 +225,24 @@ async def act(d: Desk, s: State) -> State:
         if _tried(tool.name, words, tried):
             notes.append(f"{call.tool}({call.query}): skipped, too close to an earlier query. Use different words")
             continue
-        left, to_come = room - len(evidence), len(s["calls"]) - n
+        left, to_come = room - len(evidence), sum(not tools.TOOLS[c.tool].beside for c in s["calls"][n:]) or 1
         share = min(MOST_PASSAGES, -(-left // to_come))          # every call gets room, and what one leaves goes to the next
         if tool.source == projects.ONLY:
             share = min(MOST_PASSAGES, max(share, -(-left // 2)))   # the project comes first, and never takes all of it
+        if tool.beside:
+            share = tool.beside
         if share < 1 and not tool.alone:
             notes.append(f"{call.tool}({call.query}): skipped, there is no room left")
             continue
         found, note = await tools.run(call, d.look, max(share, 1))
         fresh = _place(evidence, found, share, f"{d.look.question} {s['question']}")
+        room += len(fresh) if tool.beside else 0
         if aims[n] is not None and not fresh:
             dry.append(aims[n])
         done.append((tool.name, call.query))
         tried.append((tool.name, words))
         notes.append(f"{call.tool}({call.query or call.document_id}): {note}")
-        d.step("act", call.why, tool=call.tool, doing=tool.doing, query=call.query, found=len(fresh),
+        d.step("act", note if tool.beside else call.why, tool=call.tool, doing=tool.doing, query=call.query, found=len(fresh),
                places=[{"kind": k, "title": t} for k, t in {(e["kind"], e["title"]): None for e in fresh}])
     for key, code in d.look.failed.items():
         source, _, part = key.partition("/")
@@ -306,7 +314,7 @@ MOST_CALLS_AGAIN = 3
 
 def _look_for(d: Desk, part: str, seen: PartSeen | None, tried: list) -> Call | None:
     """One search for exactly this part: the model's words where it says, else the part's own words where most is."""
-    can = [n for n in d.survey.usable() if d.look.why_not(tools.TOOLS[n]) is None and not tools.TOOLS[n].alone and n != "read_pages"]
+    can = [n for n in d.survey.usable() if d.look.why_not(tools.TOOLS[n]) is None and not tools.TOOLS[n].alone and not tools.TOOLS[n].beside and n != "read_pages"]
     first = [seen.tool] if seen and seen.tool in can else []
     for words in filter(None, (seen.search.strip() if seen else "", part[:300])):
         for tool in dict.fromkeys([*first, *(n for n in ("search_project", "search_passages", "search_own") if n in can), *can[:1]]):

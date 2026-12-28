@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from app.local import graph_library
-from app.local.ask import nodes
+from app.local.ask import nodes, remember
 from app.local.ask import project as projects
 from app.local.ask.claims import split_claims
 from app.local.ask.models import Models
@@ -132,7 +132,13 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                      "answered" if state["checks"]["answered"] else "declined")
             emit({"type": "done", **result})
 
-        first = {"question": question.text, "history": await store.history(thread, before=rid), "started": start}
+        asks, kept = (question.text, []) if project is None else await remember.first(app, project, thread, question.text)
+        for line in kept:
+            say({"type": "step", "name": "remember", "text": line})
+        if kept and not asks:           # there is nothing to look up: what happened is the answer
+            await save({"answer": " ".join(dict.fromkeys(kept)), "evidence": [], "checks": {"answered": False, "claims": 0, "unsupported": []}})
+            return result
+        first = {"question": asks, "history": await store.history(thread, before=rid), "started": start}
         await graph_library.walk(build(desk, save), first, max_steps=MAX_STEPS)
         if waiting:
             await store.add_steps(rid, waiting)

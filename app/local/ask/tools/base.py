@@ -83,6 +83,7 @@ class Tool:
     doing: str                                      # what the page says while it looks
     records: tuple[str, ...] = ()                   # the records of the tool runtime it calls. All of them only read
     part: str = ""                                  # what this half of a source is called, when each half can fail by itself
+    beside: int = 0                                 # so many places of its own, beside those of the other tools; its note is the step's text
     alone: bool = False                             # a hint for the planner: nothing it finds can be cited
 
 
