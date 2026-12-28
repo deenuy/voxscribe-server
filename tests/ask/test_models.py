@@ -57,7 +57,7 @@ def made(answer, **settings) -> tuple[asking.Models, list[dict]]:
         return httpx.Response(200, json={"message": {"content": said}, "prompt_eval_count": 40, "eval_count": 6})
 
     app = type("App", (), {"state": type("State", (), {})()})()
-    app.state.settings = Config(database_url="postgresql://localhost/none", providers="local", **settings)
+    app.state.settings = Config(providers="local", **settings)
     models = asking.Models(app)
     models.transport = models._local.transport = httpx.MockTransport(serve)
     return models, sent
