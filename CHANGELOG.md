@@ -16,6 +16,11 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
 - A tool's page knows what to do next (VOX-CTL-006, VOX-TLS-028). `GET /v1/tools/{id}` has a `guide`: the parts that have to work, each by itself, the next step for the person, what each action may do and whether it can be used now, words to try, and what the tool never does. `POST /v1/tools/{id}/check` uses each part once for real and says how each did. For Apple Calendar and Reminders it reads, and tells only counts. Each tool has one typed profile in `app/local/tool_pages/`.
 - "Who is the author of AI-Powered Search" and "find the book Notes on Fog" are looked for in the person's own library and no longer on the
   web, when there is a library. A tool that only reads can be asked for its answer as data: `POST /v1/tools/{id}/look`.
+- Ask your books anything the library can tell (`docs/tools/book_library.md`): the chapters of a book, what it is about, a page or
+  three read out, the books of an author, what one book says about something. "Who wrote it", "show me more" and "next page" go on
+  from the last answer. Facts, lists, chapters and pages are answered from the data with no model. What the books say takes one model
+  call in place of two, and always names the book and the page: a sentence that no passage holds is not said. A book that is only
+  near a subject is called the closest, never a yes. A page that is long is spoken in short and is whole on the screen.
 - "Remind me what's on tomorrow", "remind me who wrote Hamlet", "remind me about the dentist": in the personal product these are
   answered now and set nothing. "Add a reminder ..." and "remind me at five to ..." are read back and set after a yes, as before.
 - The calendar is asked in many more ways: "remind me of my upcoming appointments next week", "what do I have tomorrow", "am I free on Friday", "when is my next meeting", "this month", "next month". "Remind me of my appointments" is told now and sets no reminder.

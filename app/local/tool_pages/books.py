@@ -57,6 +57,9 @@ PROFILES = (
     Profile("book_library", {b.BOOKS_FIND: "Find a book", b.BOOKS_DETAILS: "Read what a book is about",
                              b.BOOKS_PASSAGES: "Find a passage", b.BOOKS_PAGE: "Read a page"},
             "Vox can't change or add a book. What it reads is not kept.",
-            (Example("Find a book about leadership in my library", uses=b.BOOKS_FIND),), connection=_connection, settings=_settings,
+            (Example("Find a book about leadership in my library", uses=b.BOOKS_FIND),
+             Example("What chapters does AI-Powered Search have?", uses=b.BOOKS_DETAILS),
+             Example("What do my books say about learning to rank?", uses=b.BOOKS_PASSAGES),
+             Example("Read page 28 of AI-Powered Search", uses=b.BOOKS_PAGE)), connection=_connection, settings=_settings,
             health=_health, verify=_search, asks="Whether there is a book about \"introduction\", and only how many"),
 )

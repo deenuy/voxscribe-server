@@ -30,7 +30,8 @@ _SECRET = re.compile("|".join(f"(?:{p})" for p in (
 _CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
 _MAIL = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
 _PHONE = r"(?<!\d)(?:\+?\d{1,3}[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}(?!\d)|\+\d[\d .-]{7,}\d"
-_LINK = r"\bhttps?://\S+|\bwww\.\S+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|co|ca|uk|info|biz|app|dev|xyz|test)\b(?:/\S*)?"
+# "ASP.NET" and "Socket.IO" are names of software and stand in the titles of books.
+_LINK = r"\bhttps?://\S+|\bwww\.\S+|\b(?!(?:asp|ado|vb|ml|socket)\.(?:net|io)\b)[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|co|ca|uk|info|biz|app|dev|xyz|test)\b(?:/\S*)?"
 _CONTACT = re.compile(f"{_LINK}|{_MAIL}|{_PHONE}", re.IGNORECASE)
 _ASKS_CONTACT = re.compile(r"\b(?:web\s?site|web\s?page|link|url|web address|e-?mail address|address|phone|"
                            r"telephone|number|contact|call|reach)\b", re.IGNORECASE)

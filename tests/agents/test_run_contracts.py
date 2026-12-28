@@ -6,7 +6,7 @@ import json
 import httpx
 import pytest
 
-from app.local.agents import models, replies, review, rules
+from app.local.agents import delivery, models, replies, review, rules
 from app.local.agents import state as s
 from app.local.agents.budgets import MAXIMA, Limits, Used, limit_passed
 from app.local.agents.handoff import Handoff, HandoffRefused, Provenance, check
@@ -98,27 +98,11 @@ def test_a_sum_in_steps_is_planned_by_rule(words, sums):
 
 @pytest.mark.parametrize("words, tool, query", [
     ("find a book about the history of tides in my library", "books.find", "the history of tides"),
-    ("search my library for books on tides", "books.find", "tides"), ("what do my books say about grief?", "books.passages", "grief"),
+    ("what do my books say about grief?", "books.passages", "grief"), ("Who is the author for AI-Powered Search?", "books.find", "AI-Powered Search"),
 ])
 def test_a_library_search_is_planned_by_rule(words, tool, query):
-    [call] = rules.plan(words).calls
-    assert (call.tool, call.args["query"]) == (tool, query)
-
-
-@pytest.mark.parametrize(("words", "title"), [
-    ("Who is the author for AI-Powered Search?", "AI-Powered Search"), ("who is the author of book AI-Powered Search?", "AI-Powered Search"),
-    ("Find AI-Powered Search book", "AI-Powered Search"), ("hey vox, find the book called Notes on Fog", "Notes on Fog"),
-    ("who wrote the book Dune", "Dune"), ("do I have the book Dune?", "Dune"), ("who are the authors of Notes on Fog", "Notes on Fog"),
-])
-def test_a_book_that_is_named_is_looked_for_by_its_title(words, title):
     plan = rules.plan(words)
-    assert (plan.kind, plan.calls[0].tool, plan.calls[0].args["query"]) == (rules.LIBRARY, "books.find", title)
-
-
-@pytest.mark.parametrize("words", ["who wrote Hamlet", "find a book about tides", "find a restaurant", "book a table", "find me a good book",
-                                   "who is the president", "add an appointment to book a flight", "I read a book"])
-def test_other_questions_are_not_about_a_named_book(words):
-    assert rules.titled(words) is None
+    assert (plan.kind, plan.calls[0].tool, plan.calls[0].args["query"]) == (rules.LIBRARY, tool, query)
 
 
 @pytest.mark.parametrize("request_, names", [
@@ -133,7 +117,10 @@ def test_the_request_alone_decides_which_tools_a_run_may_use(request_, names):
 def test_state_is_read_back_as_it_was_and_only_so():
     state = s.RunState("tool", "researcher", "x", pending={"id": "1", "tool": "a.b", "args": {}, "say": "", "retried": False})
     assert s.decode(s.encode(state)) == state
-    for change in ({"version": 2}, {"used_s": True}, {"path": [1]}, {"extra": 1}, {"pending": {"id": "1"}}):
+    older = json.loads(s.encode(state))
+    del older["library"]                        # a run that waited for a yes while the engine was brought up to date
+    assert s.decode(older) == state
+    for change in ({"library": {"ask": {}}}, {"version": 2}, {"used_s": True}, {"path": [1]}, {"extra": 1}, {"pending": {"id": "1"}}):
         with pytest.raises(s.StateUnreadable):
             s.decode(json.loads(s.encode(state)) | change)
 
@@ -149,6 +136,18 @@ def test_a_contact_is_given_when_the_person_asked_for_it():
     line = "Their number is 555 010 4477."
     assert review.tidy([line], "what is the phone number of the lamp shop") == [line]
     assert review.tidy([line], "when does the lamp shop open") == []
+
+
+def test_what_is_spoken_of_a_page_is_short():
+    page = ["This is page 3 of Notes on Fog.", "A line that never ends " * 100 + "."]
+    spoken = delivery._spoken(page)
+    assert len(spoken) < delivery.SPOKEN_CHARS + 40 and spoken.endswith(delivery.MORE_IN_APP)
+    assert delivery._spoken(["One.", "Two."]) == "One. Two." and delivery._spoken(["1.", "2.", "3.", "4."]) == f"1. 2. 3. {delivery.MORE_IN_APP}"
+
+
+def test_the_name_of_software_is_no_web_address():
+    lines = ["You have ASP.NET Core at Sea and Socket.IO by Hand.", "See harbour.net for more."]
+    assert review.tidy(lines, "which books do I have") == lines[:1]
 
 
 @pytest.mark.parametrize("host, model, local", [

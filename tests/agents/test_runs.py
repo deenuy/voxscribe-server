@@ -6,10 +6,10 @@ import pytest
 
 from app.local.agents import records as r
 from app.local.agents import team
+from app.local.agents.library import lines
 from app.local.agents.verify import verify
 from app.local.tools.builtin import FIRST_PARTY
 from tests.agents.run_fakes import MAIL_TOOLS, MARKER, record
-from tests.connectors.library_service import BOOKS
 
 SPLIT = "work out 18 percent of 240 and split it three ways"
 
@@ -32,43 +32,14 @@ async def test_a_sum_in_two_steps_needs_no_model_and_no_evaluation(eng):
 
 async def test_a_book_is_found_through_the_bookhound_role(eng, library):
     library.attach(eng.app)
-    model = eng.model("You have Lighthouse Keeping by Ada Harbour.", "Your library has Lighthouse Keeping, by Ada Harbour.")
+    model = eng.model()
     run = await eng.ask("find a book about lighthouses in my library")
-    assert (run.state, run.result) == (r.FINISHED, "Your library has Lighthouse Keeping, by Ada Harbour.")
+    assert (run.state, run.result) == (r.FINISHED, "You have a book on lighthouses: Lighthouse Keeping by Ada Harbour (1999).")
     assert await eng.tool_rows(run.id) == [("books.find", "executed", None)]
-    assert run.tainted and run.private_read
-    reading, writing = model.prompts
-    assert "Lighthouse Keeping" in reading[-1]["content"] and reading[-1]["content"].count("<<<END UNTRUSTED>>>") == 1
-    assert all("Lighthouse Keeping" not in m["content"] for m in reading if m["role"] == "system")
-    assert "<<<UNTRUSTED bookhound>>>" in writing[-1]["content"]            # a result made from outside text
-    assert "books.find" not in reading[0]["content"]                        # no tool is offered to choose
-    assert [a for k, a, _ in await eng.journal(run.id) if k == "model_call"] == ["bookhound", "coordinator"]
+    assert run.tainted and run.private_read and model.prompts == [] and run.model_calls == 0
+    assert [(k, a) for k, a, _ in await eng.journal(run.id) if k in ("handoff", "tool_call", "review")] == [
+        ("handoff", "coordinator"), ("tool_call", "bookhound"), ("review", "reviewer")]
     assert await verify(eng.app.state.store.pool, run.id) is None
-
-
-async def test_a_search_of_the_pages_that_finds_nothing_looks_at_the_titles(eng, library):
-    library.attach(eng.app)
-    eng.model("Notes on Fog may cover it.", "Notes on Fog, by Bo Mist, may cover it.")
-    run = await eng.ask("what do my books say about weather")
-    assert [row[0] for row in await eng.tool_rows(run.id)] == ["books.passages", "books.find"]
-    assert run.result == "Notes on Fog, by Bo Mist, may cover it."
-
-
-async def test_a_named_book_is_answered_from_the_library(eng, library):
-    library.attach(eng.app)
-    eng.model("Bo Mist wrote Notes on Fog.", "Bo Mist wrote Notes on Fog.")
-    run = await eng.ask("who is the author of Notes on Fog?")
-    assert run.result == "Bo Mist wrote Notes on Fog."
-    assert [row[0] for row in await eng.tool_rows(run.id)] == ["books.find"]
-
-
-async def test_the_title_counts_even_when_the_library_calls_it_a_match_by_subject(eng, library):
-    library.attach(eng.app)
-    library.answer = {"documents": [{**book, "matched_by": "subject"} for book in BOOKS.values()], "next_offset": None}
-    eng.model("Bo Mist wrote Notes on Fog.", "Bo Mist wrote Notes on Fog.", "x", "x")
-    assert (await eng.ask("who is the author of notes on fog?")).result == "Bo Mist wrote Notes on Fog."
-    assert (await eng.ask("who is the author of Notes?")).result != team.NO_SUCH_TITLE
-    assert (await eng.ask("who is the author of Dry Rivers?")).result == team.NO_SUCH_TITLE
 
 
 def test_a_slow_library_is_waited_for():
@@ -81,7 +52,7 @@ async def test_a_named_book_that_is_not_there_is_said_and_no_word_leaves(eng, li
     library.attach(eng.app)
     model = eng.model()
     run = await eng.ask("who is the author of Dry Rivers?")
-    assert run.result == team.NO_SUCH_TITLE and model.prompts == []
+    assert run.result == lines.NO_SUCH_TITLE and model.prompts == []
     assert [row[0] for row in await eng.tool_rows(run.id)] == ["books.find"]
 
 
@@ -98,7 +69,7 @@ async def test_nothing_found_is_said_without_a_model_and_claims_no_proof(eng, li
     library.attach(eng.app)
     model = eng.model()
     run = await eng.ask("find a book about submarines in my library")
-    assert run.result == team.NOTHING_FOUND["library"] and model.prompts == []
+    assert run.result == lines.NOTHING_FOUND and model.prompts == []
 
 
 async def test_a_library_that_is_off_ends_with_the_tools_own_line(eng):

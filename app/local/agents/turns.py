@@ -18,6 +18,8 @@ from dataclasses import dataclass
 from app.local.agents import delivery, readiness, rules
 from app.local.agents import records as r
 from app.local.agents.evaluation import role_may_choose
+from app.local.agents.library import recent
+from app.local.agents.library.steps import ELSEWHERE
 from app.local.agents.port import agent_runner
 from app.local.agents.roles import agent_roles
 from app.local.agents.store import AgentStore
@@ -41,8 +43,9 @@ class Taken:
 
 
 def asks_for_run(request: str) -> bool:
-    """More than one sum in a row, or the person's library. One sum is a tool of the turn itself."""
-    plan = rules.plan(request)
+    """More than one sum in a row, or the person's library. One sum is a tool of the turn itself. Inside a
+    conversation the library's last answer counts: "who wrote it" is a question for it only just after one."""
+    plan = rules.plan(request, recent=recent.here())
     return plan is not None and (plan.kind == rules.LIBRARY or len(plan.calls) > 1)
 
 
@@ -60,20 +63,23 @@ async def hand_over(app, request: str, *, session_id: str | None, turn_id: str |
     if said and rules.asks_change(request) and not rules.asks_change(said):
         request = said
     request = request.strip()[:MAX_REQUEST_CHARS]
-    plan = rules.plan(request, search=not await role_may_choose(app, agent_roles(app)["researcher"]))
-    if plan is not None:
+    plan = rules.plan(request, search=not await role_may_choose(app, agent_roles(app)["researcher"]), recent=recent.here())
+    if plan is not None and plan.calls:
         # Refused here, the person hears why at once and nothing is started (VOX-TLS-003).
         refused = await runtime.preflight(app, plan.calls[0].tool, CallContext(session_id=session_id, turn_id=turn_id))
-        # A named book is looked for on the web when there is no library to look in (team.py).
-        if refused is not None and rules.titled(request) is None:
+        # A named book is looked for on the web when there is no library to look in (library/desk.py).
+        if refused is not None and (plan.ask is None or plan.ask.kind not in ELSEWHERE):
             return Taken(line=refused.line)
-    if (plan is None or plan.kind != rules.SUM) and await readiness.problem(app) is not None:
+    # A sum and a question about books need no model: without one, a passage is given in the book's own words.
+    if (plan is None or plan.kind == rules.WEB) and await readiness.problem(app) is not None:
         return Taken(line=delivery.NO_MODEL_LINE)
     try:
         run = await AgentStore.for_app(app).create_run(request, origin_kind="turn", session_id=session_id,
                                                        turn_id=turn_id)
     except r.NotAllowed as exc:
         return Taken(line=QUEUE_FULL_LINE) if exc.code == "queue_full" else None
+    if plan is not None and plan.kind == rules.LIBRARY:
+        recent.asked(session_id)
     agent_runner(app).notify(run.id)
     return Taken(run_id=run.id)
 
@@ -121,6 +127,7 @@ async def waiting(app) -> Waiting:
 
 async def forget(app) -> None:
     """Cancel the open runs that turns started. Called in the scope of the person they belong to."""
+    recent.forget()
     if product_mode(app) != "personal" or agent_runner(app).unavailable_reason is not None:
         return
     store = AgentStore.for_app(app)

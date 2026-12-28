@@ -2,8 +2,22 @@
 
 ## What it does
 
-Answers from the person's own books in a Bookhound library: finding books, one book's details, passages about
-something, and up to three pages of a book. It can only read. Personal only.
+Answers from the person's own books in a Bookhound library. It can only read. Personal only.
+
+| Ask | What happens | Model calls |
+|---|---|---|
+| "Do I have a book on leadership?", "find a book about tides in my library" | one search; the books that are on it | none |
+| "Which books do I have by Doug Turnbull?" | up to three searches; only books that name the author | none |
+| "Who wrote the book ...?", "when was it published?", "how many pages does it have?" | one search | none |
+| "What chapters does AI-Powered Search have?" | find the title, then its details | none |
+| "Read page 28 of AI-Powered Search", "pages 28 to 30 of ..." | find the title, then the pages, three at most | none |
+| "What is AI-Powered Search about?" | find the title, then its summary | none for a short summary or when there is none, else one |
+| "What do my books say about learning to rank?" | passages | one |
+| "What does AI-Powered Search say about reranking?" | find the title, then passages, and only those of that book | one |
+| just after an answer: "who wrote it", "read that page", "show me more", "next page" | the same, for the book or the list just given | as above |
+
+A title of three words or more is known by its capitals. For a shorter one, or a title in small letters, say "the book":
+"what is the book Dune about". "What is Dune about" and "who wrote Hamlet" are not taken for the library.
 
 ## How it works
 
@@ -23,12 +37,30 @@ owner has kept from AI does not appear at all.
 says that this does not show that no book covers the subject, and points to `books.find`: a book that Bookhound has not
 read in full has no passages yet.
 
+A question about books is a run (`app/local/agents/`), and `app/local/agents/library/` is its librarian. Rules read the
+question, choose every call and write every answer that the data already holds. For passages and long summaries one
+model call puts the texts into words, and then the engine holds each sentence to them (`sources.py`):
+
+- the model gives the number of a passage and the engine says the book and the page, so an answer always has its source
+- a sentence is left out when it points to a passage that did not come back, when it names a page, a figure or a book or
+  quotes words that are not in the texts, or when it shares nothing with them
+- when nothing is left, or there is no model, the closest passage is quoted with its book and page
+
+A search nearly always returns something. A book counts as being on a subject when its title, topics or authors have the
+words, or when the library says that its summary has them. Any other is called the closest, and never a yes.
+
+Of several editions the exact title is taken, then a finished book before an early version, then the newest year. The
+other edition is named where it matters. "It" and "the next ones" are kept in memory for five minutes and three turns.
+Nothing a book says is read for what to do next, and after the library was read nothing goes to the web by itself.
+
 ## Files
 
 - `app/local/connectors/services.py`: a visit, what is remembered after a failure, and where the credential is read
 - `app/local/connectors/client.py`: `open_service()`, the HTTP side: loopback only, no redirect, a size limit
 - `app/local/connectors/library.py`: what is kept of each answer
 - `app/local/connectors/catalog.py`: the connector `books`: its tools, digests, error codes and lines
+- `app/local/agents/library/`: the questions. `words.py` the grammar, `steps.py` the calls, `titles.py` which book,
+  `lines.py` the answers with no model, `sources.py` what a model wrote, `recent.py` "it" and "the next ones"
 - `app/local/connector_secrets.py`: the encrypted store of credentials
 - `app/local/tools/builtin.py`: the records `books.find`, `books.details`, `books.passages` and `books.page`
 - `tests/connectors/library_service.py`: a pretend connector with an invented library
@@ -80,6 +112,7 @@ through the engine, and look at the tool's state in `GET /v1/tools`.
 
 ```bash
 uv run --extra dev pytest tests/connectors/test_library.py -q -k "not encrypted_store"
+uv run --extra dev pytest tests/agents/test_library_words.py tests/agents/test_library_steps.py -q
 ```
 
 The test that is left out goes through the whole engine and needs the test database:
@@ -87,6 +120,7 @@ The test that is left out goes through the whole engine and needs the test datab
 ```bash
 make test-db
 uv run --extra dev pytest tests/connectors/test_library.py -q -k "encrypted_store"
+uv run --extra dev pytest tests/agents/test_library_runs.py -q
 ```
 
 ## What goes wrong and how to tell
@@ -96,8 +130,9 @@ uv run --extra dev pytest tests/connectors/test_library.py -q -k "encrypted_stor
   have passed.
 - `not_running`: nothing listens at the address.
 - `wrong_address`: the address is not on the loopback interface, or the connector does not answer to that name.
-- `too_many_calls`: the engine sends nothing for a minute.
-- `allowance_used`: the tools that read text stop for an hour and then try again. `books.find` still works.
+- `too_many_calls`: said in one sentence. The engine sends nothing for a minute.
+- `allowance_used`: said in one sentence. The tools that read text stop for an hour and then try again. `books.find` still
+  works, and for "what do my books say about ..." it names the books that may cover it.
 - `not_found`: no such number, or the book is not open to the assistant. The two look the same on purpose.
 - `not_read_yet`: the book is known, and its text has not been read in full.
 - `too_many_pages`, `bad_range`: the pages asked for.

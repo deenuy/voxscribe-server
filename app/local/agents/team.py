@@ -18,7 +18,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
@@ -42,6 +41,8 @@ from app.local.agents.handoff import (
     Provenance,
     check,
 )
+from app.local.agents.library import desk, steps
+from app.local.agents.library import recent as library_recent
 from app.local.agents.models import TIMED_OUT, ModelFailed, RoleModel
 from app.local.agents.port import run_memory, run_tracer, trace_run
 from app.local.agents.roles import COORDINATOR, Role, agent_roles
@@ -61,23 +62,7 @@ REVIEWER = "reviewer"
 
 # Scripted lines. Each is a candidate for the gate like any other sentence.
 NOT_AVAILABLE = "I can't look that up on my own yet."
-# A search that finds nothing is no proof: a book may not have been read into the library yet.
-NO_SUCH_TITLE = "I didn't find a book with that title in your library. Ask me to search the web, and I'll look there."
-NOTHING_FOUND = {rules.LIBRARY: "I didn't find that in your library. Some of your books may not have been read yet.",
-                 rules.WEB: "I found nothing about that on the web."}
-
-
-def _plain(title: str) -> str:
-    return " ".join(re.findall(r"\w+", title.casefold()))
-
-
-def _names_it(outcome: ToolOutcome, title: str) -> bool:
-    """Whether a book was found by its title or author, or bears the title that was asked for. Any other one found by subject is another
-    book, with other authors."""
-    return any(row.get("matched_by") == "name" or f" {_plain(title)} " in f" {_plain(row['title'])} "
-               for row in json.loads(outcome.result["text"])["documents"])
-
-
+NOTHING_ON_THE_WEB = "I found nothing about that on the web."
 CUT_SHORT = "I had to stop there, so this may not be complete."
 BLOCKED_LINE = "I prepared a change for you, but it did not pass review, so I left everything as it was."
 TOO_MANY_LINE = "You already have five changes waiting for your answer. Decide one of them, then ask me again."
@@ -212,13 +197,15 @@ class Team:
         role = self._roles[COORDINATOR]
         st.agent, st.path = COORDINATOR, [COORDINATOR]
         if st.plan is None and not st.results:
-            plan = rules.plan(self._run.request, search=await self._search_by_rule())
+            plan = rules.plan(self._run.request, search=await self._search_by_rule(), recent=self._recent())
             if plan is not None:
                 st.plan = plan.kind
+                if plan.ask is not None:            # its calls are chosen one by one, from what came back
+                    st.library, plan = desk.opened(plan.ask), replace(plan, calls=())
                 st.calls = [{"tool": c.tool, "args": c.args, "say": c.say} for c in plan.calls]
                 await self._hand_over(st, role, plan.agent, {"task": self._run.request})
                 return
-        if st.plan == rules.SUM:                    # every word of it is scripted
+        if st.plan in (rules.SUM, rules.LIBRARY):   # scripted, or already held to its sources
             st.answer, st.next = st.results[-1]["text"], REVIEWER
             return
         words, form = prompts.ANSWER_ONLY, None
@@ -238,6 +225,10 @@ class Team:
             await self._wrap_up(st, "no_answer")
         else:
             await self._refuse(st, reply)           # and it is asked again, with the code
+
+    def _recent(self):
+        """What this conversation's last answer from the library was about, for "it" and "the next ones"."""
+        return library_recent.of(self._run.session_id)
 
     async def _search_by_rule(self) -> bool:
         """True when a request for something current is a web search by rule: the turn's own rules
@@ -301,6 +292,9 @@ class Team:
             text, st.lines = " ".join(st.lines), []
             self._give_back(st, role, text, outside=False)
             return
+        if st.plan == rules.LIBRARY and st.library is not None:
+            await self._at_the_library(st, role)
+            return
         shown: list[ToolSpec] = []
         if st.plan is None and role.tools:
             shown = await self._shown(role)
@@ -328,6 +322,21 @@ class Team:
         # Nothing said, or nothing it may ask for: the same prompt would get the same again.
         if (not shown or isinstance(reply, replies.Answer)) and st.next != s.END:
             await self._wrap_up(st, "no_answer")
+
+    async def _at_the_library(self, st: s.RunState, role: Role) -> None:
+        """The next call of a question about books, or its answer (library/steps.py)."""
+        librarian = desk.Librarian(st.library, self._run.request, self._run.session_id)
+        step = librarian.step()
+        if isinstance(step, steps.Look):
+            st.pending, st.next = _pending(step.tool, step.args), s.TOOL
+            return
+
+        async def ask(question: str, words: str, texts: list[str]):
+            reading = [{"source": builtin.BOOKS_PASSAGES if step.rows else builtin.BOOKS_DETAILS, "text": t, "outside": True} for t in texts]
+            return await self._ask(st, role, question, words, None, reading, alone=True)
+
+        text = librarian.finish(step) if isinstance(step, steps.Done) else await librarian.write(step, ask)
+        self._give_back(st, role, text, outside=self._run.tainted)
 
     def _give_back(self, st: s.RunState, role: Role, text: str, *, outside: bool) -> None:
         st.results.append({"agent": role.name, "text": text, "outside": outside})
@@ -376,11 +385,11 @@ class Team:
             return
         outcome = await self._call(st, spec, call)
         st.pending, st.next = None, st.agent
-        named = st.plan == rules.LIBRARY and rules.titled(self._run.request)
-        if named and not outcome.executed:
-            await self._on_the_web(st)              # nothing private was read, so the question may leave
-        elif named and not _names_it(outcome, named):
-            st.answer, st.next = NO_SUCH_TITLE, REVIEWER
+        if st.library is not None:
+            if desk.on_the_web(st.library, outcome):
+                await self._on_the_web(st)          # nothing private was read, so the question may leave
+            else:
+                desk.took(st.library, call["tool"], call["args"], outcome)
         elif outcome.executed:
             self._took(st, spec, call, outcome)
         elif (outcome.status == audit.TIMED_OUT or outcome.error_code in _FAULTS) and not call["retried"]:
@@ -393,7 +402,7 @@ class Team:
     async def _on_the_web(self, st: s.RunState) -> None:
         """The library cannot be asked for the book: the web may know it."""
         look = rules.web_search(self._run.request)
-        st.plan, st.notes = rules.WEB, []
+        st.plan, st.library, st.notes = rules.WEB, None, []
         st.agent, st.path = COORDINATOR, [COORDINATOR]      # the work comes back before it is given to another
         st.calls = [{"tool": look.tool, "args": look.args, "say": look.say}]
         await self._hand_over(st, self._roles[COORDINATOR], "researcher", {"task": self._run.request})
@@ -401,11 +410,8 @@ class Team:
     def _took(self, st: s.RunState, spec: ToolSpec, call: dict, outcome: ToolOutcome) -> None:
         if st.plan == rules.SUM:
             st.lines.append(call["say"].replace("{answer}", outcome.result["answer"]) or outcome.line)
-        elif spec.name == builtin.BOOKS_PASSAGES and st.plan and outcome.result.get("result_count") == 0:
-            # Not in the text that has been read; a title or a summary may still name it.
-            st.pending, st.next = _pending(builtin.BOOKS_FIND, call["args"]), s.TOOL
         elif st.plan is not None and outcome.result.get("result_count") == 0:
-            st.answer, st.next = NOTHING_FOUND[st.plan], REVIEWER
+            st.answer, st.next = NOTHING_ON_THE_WEB, REVIEWER
         else:
             st.notes.append({"source": spec.name, "text": toolbox.as_read(outcome), "outside": _outside(spec)})
 
@@ -589,21 +595,25 @@ class Team:
     def _model_of(self, role: Role) -> str:
         return str(getattr(self._app.state.settings, role.model))
 
-    async def _ask(self, st: s.RunState, role: Role, task: str, words: str, form: dict | None, reading: list[dict]):
-        """One step of a role's model, read as a reply. None when the run ended instead."""
+    async def _ask(self, st: s.RunState, role: Role, task: str, words: str, form: dict | None, reading: list[dict], *,
+                   alone: bool = False):
+        """One step of a role's model, read as a reply. None when the run ended instead. `alone`: it answers from this
+        reading and nothing that is remembered, and a call that fails gives None and ends nothing."""
         messages = [{"role": "system", "content": prompts.system(role, words)}]
-        remembered, outside = await self._remembered(role, task)
+        remembered, outside = ([], []) if alone else await self._remembered(role, task)
         if remembered:
             messages.append({"role": "system", "content": "What is known about the person:\n" + "\n".join(remembered)})
         messages.append({"role": "user", "content": task})
         messages += _reading([*outside, *reading])
         if limit := self._limit(st, "model_call", tokens=_estimate(messages)):
-            await self._cut_short(st, limit)
+            if not alone:
+                await self._cut_short(st, limit)
             return None
         try:
             return replies.read(await self._complete(st, role, messages, form))
         except ModelFailed as exc:
-            await self._wrap_up(st, f"model_{exc.code}")
+            if not alone:
+                await self._wrap_up(st, f"model_{exc.code}")
             return None
 
     async def _complete(self, st: s.RunState, role: Role, messages: list[dict], form: dict | None = None) -> str:

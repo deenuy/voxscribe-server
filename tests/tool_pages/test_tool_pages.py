@@ -10,6 +10,7 @@ import pytest
 pytest.importorskip("langgraph")
 
 from app.local import machine  # noqa: E402
+from app.local.agents.turns import asks_for_run  # noqa: E402
 from app.local.tool_pages import apple as apple_page  # noqa: E402
 from app.local.tool_pages import page  # noqa: E402
 from app.local.tools import web_search  # noqa: E402
@@ -72,6 +73,9 @@ def test_every_tool_has_a_profile_that_names_each_of_its_records():
 @pytest.mark.parametrize(("tool", "example"), [(p.id, e) for p in page.PROFILES.values() for e in p.examples])
 async def test_the_assistant_answers_each_example_with_its_tool(running, model, tool, example):  # noqa: F811
     _app, http = running
+    if tool == "book_library":                                                   # a run answers it: tests/agents/test_library_runs.py
+        assert asks_for_run(example.text)
+        return
     answer = await turn(http, example.text)
     assert answer["route"] in ROUTES[tool].split(), (answer["route"], said(answer))
     if tool == "things":                                                         # its previews: test_things.py, with a Mac

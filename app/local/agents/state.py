@@ -33,6 +33,7 @@ class RunState:
     notes: list[dict] = field(default_factory=list)     # what the working role read: source, text, outside
     results: list[dict] = field(default_factory=list)   # the answers of roles: agent, text, outside
     lines: list[str] = field(default_factory=list)      # scripted lines of the answer, in order
+    library: dict | None = None     # a question about books: what is asked and what came back (library/desk.py)
     answer: str | None = None
     limit: str | None = None
     error: str | None = None
@@ -45,6 +46,7 @@ _TYPES: dict[str, tuple[type, ...]] = {
     "next": (str,), "agent": (str,), "task": (str,), "path": (list,), "plan": (str, type(None)),
     "calls": (list,), "pending": (dict, type(None)), "proposal": (str, type(None)), "notes": (list,),
     "results": (list,), "lines": (list,), "answer": (str, type(None)), "limit": (str, type(None)),
+    "library": (dict, type(None)),
     "error": (str, type(None)), "used_s": (float, int), "since": (str, type(None)), "version": (int,),
 }
 _ITEMS: dict[str, type] = {"path": str, "calls": dict, "notes": dict, "results": dict, "lines": str}
@@ -53,6 +55,7 @@ _KEYS = {
     "pending": {"id": str, "tool": str, "args": object, "say": str, "retried": bool},
     "notes": {"source": str, "text": str, "outside": bool},
     "results": {"agent": str, "text": str, "outside": bool},
+    "library": {"ask": dict, "seen": list},
 }
 
 
@@ -66,6 +69,8 @@ def decode(raw: Any) -> RunState:
         data = json.loads(raw) if isinstance(raw, str) else raw
     except (ValueError, RecursionError):
         raise StateUnreadable("not JSON") from None
+    if isinstance(data, dict):
+        data = {"library": None, **data}        # a run that waited when this engine was brought up to date
     if not isinstance(data, dict) or set(data) != {f.name for f in fields(RunState)}:
         raise StateUnreadable("not the engine's fields")
     if data["version"] != VERSION:
@@ -78,7 +83,7 @@ def decode(raw: Any) -> RunState:
         if not all(isinstance(v, kind) for v in data[name]):
             raise StateUnreadable(f"{name}: wrong item")
     for name, keys in _KEYS.items():
-        for item in ([data[name]] if name == "pending" and data[name] else data[name] or []):
+        for item in ([data[name]] if name in ("pending", "library") and data[name] else data[name] or []):
             if set(item) != set(keys) or not all(isinstance(item[k], t) for k, t in keys.items()):
                 raise StateUnreadable(f"{name}: wrong item")
     return RunState(**data)
