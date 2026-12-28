@@ -3,13 +3,44 @@
 build_context_header(now, cfg) returns a single line such as:
     Today is Saturday 17 October 2026, 8:48 pm, Toronto (America/Toronto). Mode: default. User: Deenu.
 
-The caller passes datetime.now(tz) where tz comes from cfg.vox_timezone.
+The caller passes datetime.now(tz), where tz is device_zone(cfg): the configured zone, else the
+machine's own.
 Time is read from the OS at the start of each turn, not once per session.
 """
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+
+def zone(name: str | None) -> ZoneInfo:
+    """The zone a row was set in; UTC for a row written before migration 026 or a bad name."""
+    try:
+        return ZoneInfo(name) if name else ZoneInfo("UTC")
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo("UTC")
+
+
+def device_zone(settings) -> str:
+    """The device's time zone, as an IANA name: settings.vox_timezone (VOX_TIMEZONE) when set,
+    else the operating system's (the TZ variable, or the zone /etc/localtime points at), else
+    UTC. Nothing stores a zone per tenant today; each row keeps the zone it was set in."""
+    for name in (getattr(settings, "vox_timezone", "") or "", os.environ.get("TZ", "")):
+        name = name.strip().lstrip(":")
+        if name and zone(name).key == name:
+            return name
+    try:
+        target = os.path.realpath("/etc/localtime")
+    except OSError:
+        target = ""
+    marker = "zoneinfo/"
+    if marker in target:
+        name = target.split(marker, 1)[1]
+        if zone(name).key == name:
+            return name
+    return "UTC"
 
 
 def _local_now(tz_name: str) -> datetime:
@@ -29,7 +60,7 @@ def build_context_header(now: datetime, cfg) -> str:
         now: Current datetime (timezone-aware, in the local timezone).
         cfg: Config object with vox_timezone, vox_location, vox_user_name, voice_mode.
     """
-    tz_name = getattr(cfg, "vox_timezone", "UTC") or "UTC"
+    tz_name = device_zone(cfg)
     location = getattr(cfg, "vox_location", "") or ""
     user_name = getattr(cfg, "vox_user_name", "") or ""
     mode = getattr(cfg, "voice_mode", "default") or "default"
@@ -59,11 +90,10 @@ def build_date_line(now: datetime) -> str:
 
 
 def current_date_line(cfg) -> str:
-    """The date line from the current OS clock in cfg.vox_timezone (UTC without a config)."""
-    return build_date_line(_local_now(getattr(cfg, "vox_timezone", "UTC") or "UTC"))
+    """The date line from the current OS clock in the device's zone."""
+    return build_date_line(_local_now(device_zone(cfg)))
 
 
 def current_context_header(cfg) -> str:
-    """Convenience: build the header using the current OS clock in cfg.vox_timezone."""
-    tz_name = getattr(cfg, "vox_timezone", "UTC") or "UTC"
-    return build_context_header(_local_now(tz_name), cfg)
+    """Convenience: build the header using the current OS clock in the device's zone."""
+    return build_context_header(_local_now(device_zone(cfg)), cfg)

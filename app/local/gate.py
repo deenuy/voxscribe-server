@@ -31,8 +31,9 @@ from pathlib import Path
 log = logging.getLogger("app.local.gate")
 
 # Stamped on every record a floor rule decides. Bump it when a rule below changes.
-FLOOR_VERSION = "host-floor-v3"      # v2: G7 needs a receipt in this turn (PL43); v3: the
-                                     # timer and cancel claim forms, a truthful replacement (PL45)
+FLOOR_VERSION = "host-floor-v4"      # v2: G7 needs a receipt in this turn (PL43); v3: the
+                                     # timer and cancel claim forms, a truthful replacement (PL45);
+                                     # v4: the Apple Reminders claim forms (PL88)
 
 # ── Fixed reply phrases (immutable per VOICE-AUTOPILOT.md) ──────────────────
 
@@ -171,6 +172,8 @@ ACTION_CLAIM_KEYWORDS: tuple[str, ...] = (
     "reminder set",
     "alarm set",
     "added to your calendar",
+    "added to your apple reminders",
+    "added to your reminders",
     # The timer announcement and the cancel lines of the PL45 tools (app/local/tools/builtin.py).
     "timer, starting now",
     "timer starting now",

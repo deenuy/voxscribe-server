@@ -10,6 +10,7 @@ E5  export compresses off the event loop and pages its rows.
 from __future__ import annotations
 
 import asyncio
+import gc
 import io
 import tarfile
 import time
@@ -255,6 +256,7 @@ async def test_the_event_loop_stays_responsive_during_a_large_export(client):
             gaps.append(now - last)
             last = now
 
+    gc.collect()        # a full collection of the test process is a stall of its own, and not the export's
     tick = asyncio.create_task(ticker())
     try:
         res = await client.get("/v1/data/export", headers=EXPORT)

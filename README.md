@@ -89,6 +89,32 @@ make logs           # follows all logs
 make stop
 ```
 
+## The voice client: the engine on another machine
+
+When the engine runs on another machine, `voxscribe-voice-client` hears and speaks on this one. It is
+the same voice host with ports that need no database: the microphone, the wake phrase, the recognizer
+and the Caramel voice are here, and every reply comes from the engine as text. Audio never leaves this
+machine, and nothing is said that the engine did not send, except one fixed line when the engine
+cannot be reached. The desktop app starts it, watches it and stops it.
+
+```bash
+uv sync --extra all --extra caramel       # and the Caramel weights, see "Choose the voice"
+export VOXSCRIBE_ENGINE_URL=https://...   # https, or http on a loopback address only
+read -rs VOXSCRIBE_ENGINE_TOKEN && export VOXSCRIBE_ENGINE_TOKEN   # never an argument
+.venv/bin/voxscribe-voice-client          # then type {"id": 1, "cmd": "arm"}; Ctrl-D ends it
+```
+
+It starts with the microphone closed and opens it when it is told to arm. Its state is one line of JSON
+on stdout: `starting`, `off`, `ready`, `listening`, `no_microphone`, `no_speaker`, `no_sound`,
+`engine_unreachable`, `engine_refused`, `no_voice` or `failed`. When the Caramel voice cannot load it
+does not listen: there is no second voice. `app/local/voice_client/main.py` has the whole protocol.
+
+The voice settings below apply to it, with two defaults of its own: a turn ends after a pause of 0.9
+seconds, and `~/.voxscribe/caramel/voices` is used for added voices when it exists.
+
+`tools/voice_bench/client_replay.py` replays recorded callers through the whole client, with no
+microphone and no speaker, and reports the time from the end of speech to the first sound.
+
 ## Key configuration
 
 ```bash
@@ -135,12 +161,16 @@ VOXSCRIBE_CARAMEL_VOICE=caramel-2-female  # or caramel-2-male, or an added voice
 VOXSCRIBE_CARAMEL_VOICES_DIR=             # a folder of added voice profiles; unset: none
 VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB=6       # GPU memory the Caramel engine may use
 
+# The voice client's engine (voxscribe-voice-client only)
+VOXSCRIBE_ENGINE_URL=                     # https, or http on loopback
+VOXSCRIBE_ENGINE_TOKEN=
+
 # Clause streaming
 MIN_CLAUSE_WORDS=4
 MAX_CLAUSE_WORDS=25
 
 # Tools that run as separate programs (needs the `connectors` extra). Unset: that connector is off
-VOXSCRIBE_BOOKS_DATABASE_URL=             # a Bookhound database, through a role that can only read
+VOXSCRIBE_BOOKHOUND_URL=                  # Bookhound's own connector; unset: http://127.0.0.1:8600/mcp
 VOXSCRIBE_WEATHER_PROVIDER=               # open-meteo (no key; non-commercial use; show its name)
 
 # Quiet hours (comma-separated HH:MM ranges, engine timezone)
@@ -277,6 +307,38 @@ engine (`VOXSCRIBE_KEYCHAIN_PATH` names another keychain file). No route returns
 when the keychain is locked or missing, or when the engine runs with `--no-auth`; the list says why. A lost key
 cannot be replaced: every stored secret then has to be entered again.
 
+### Control plane: agents, runs, approvals, memory
+
+```
+GET    /v1/agents                          the agents, their state, tools and counts; whether runs are on
+PUT    /v1/agents/enabled                  turn background runs on or off (off by default)
+POST   /v1/agents/{name}/pause             also /resume and /stop; stop cancels the agent's open runs
+PUT    /v1/agents/{name}/tools/{tool}      withdraw a tool from an agent, or give it back
+
+GET    /v1/runs                            runs, newest first (state, limit, cursor)
+POST   /v1/runs                            queue a run for a typed request (202); three may wait
+GET    /v1/runs/{id}                       one run; /journal what it did, /result its gated sentences
+POST   /v1/runs/{id}/cancel                cancel an open run
+
+GET    /v1/approvals                       proposals (state)
+POST   /v1/approvals/{id}/approve          yes, to the arguments named by argsDigest; also /decline
+
+GET    /v1/memory                          what the agents remember (scope, type, trust, q, state, cursor)
+PATCH  /v1/memory/{id}                     correct an item: a new version, marked the owner's
+POST   /v1/memory/{id}/confirm             accept a quarantined, untrusted or contradicting item
+DELETE /v1/memory/{id}                     forget an item and every version of it
+GET    /v1/memory/export                   items, grants and memory events as JSON (person)
+GET    /v1/memory/grants                   who may read whose items; DELETE /v1/memory/grants/{id} revokes
+
+GET    /v1/dashboard                       figures over stored rows for 24h, 7d or 30d, and health
+GET    /v1/traces/status                   how many trace records are stored and waiting
+```
+
+Agents, runs and approvals exist in the personal product only (403 `mode_not_allowed` elsewhere). This version
+stores runs and does not execute them: `GET /v1/agents` says `available: false` with the reason. A request, a
+result, an argument and a remembered word are returned to the person they belong to and are in no log, event or
+journal record.
+
 Errors return `{ error, detail }` with correct HTTP status. The database name, internal paths, and stack traces are never included.
 
 ### Tools
@@ -362,6 +424,8 @@ app/
   local/
     engine.py              CLI entry point (--wake, --no-auth, --debug-trigger)
     app.py                 FastAPI application factory
+    agents/                Roles, runs, the run journal and approvals (store.py is the only reader and writer)
+    memory_store/          Shared memory of the agents: scope, trust, grants, versions
     voice/
       host.py              Five-stage cascade, ten session ports
       barge_in.py          Barge-in detector, HeardReply, interruption_note
@@ -371,6 +435,7 @@ app/
       memory.py            Session memory (MemoryStore, 7 extraction patterns)
       reminder_store.py    Reminders and timers
       profile_store.py     AssistantProfileStore (thread-safe)
+    voice_client/          The voice host on a machine without the engine (see above)
     routers/
       assistant.py         GET/PATCH /v1/assistant/profile, GET /v1/assistant/voices
       wake.py              GET /v1/wake/state, POST /v1/wake/power, POST /v1/wake/trigger

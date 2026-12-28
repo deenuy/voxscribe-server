@@ -100,6 +100,7 @@ class WakeStatePayload(_Payload):
     phrase: str | None = None
     trigger: str | None = None
     meeting_id: str | None = None
+    problem: str | None = None
 
 
 class WakeSegment(_Payload):
@@ -181,6 +182,38 @@ class ReminderLine(_Payload):
     sessionId: str
 
 
+class AgentStateChanged(_Payload):
+    """The owner paused, resumed or stopped an agent. Like the four below: identifiers and states only."""
+
+    agent: str
+    state: Literal["running", "paused", "stopped"]
+
+
+class RunStateChanged(_Payload):
+    """A background run changed state. `agent` has the work now; null before the first one does."""
+
+    runId: str
+    state: Literal["queued", "running", "waiting_approval", "paused", "finished", "failed", "cancelled",
+                   "delivered"]
+    agent: str | None
+
+
+class ApprovalWaiting(_Payload):
+    approvalId: str
+    runId: str
+
+
+class ApprovalDecided(_Payload):
+    approvalId: str
+    state: Literal["approved", "declined", "expired", "void"]
+
+
+class RunResultReady(_Payload):
+    """A run finished; GET /v1/runs/{id}/result has its sentences."""
+
+    runId: str
+
+
 class StreamReset(_Payload):
     """Sent instead of a replay when the events a reconnecting client missed are no longer held
     (or its last id is not from this stream: the engine restarted). The client reloads the state
@@ -207,6 +240,11 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "capture_health": CaptureHealthPayload,
     "reminder.due": ReminderDue,
     "reminder.line": ReminderLine,
+    "agent.state": AgentStateChanged,
+    "run.state": RunStateChanged,
+    "run.result": RunResultReady,
+    "approval.waiting": ApprovalWaiting,
+    "approval.decided": ApprovalDecided,
     RESET: StreamReset,
 }
 

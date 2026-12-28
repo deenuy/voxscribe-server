@@ -18,6 +18,7 @@ The network decision is asked before anything is queued. When it refuses, the pe
 
 - `app/local/tools/web_search.py`: the request, the marking and the health check
 - `app/local/pre_router.py`: which words go to search
+- `app/local/turns/router.py`, `app/local/turns/background.py`: where a voice turn hands them over
 - `app/local/voice/delegate_lane.py`: the background lane: cancel, change, stale results
 - `app/local/reply_chain.py`: `search_answer()`, the call and the summary
 - `app/local/tools/builtin.py`: the record `web.search`
@@ -74,4 +75,4 @@ uv run --extra dev pytest tests/voice/unit/test_network_decision.py tests/voice/
 
 New words that mean "search" go into `pre_router.py`, with a test for what must still not go there. Another search
 service replaces `_call()`; keep the marking, the bound and the log that names only the error. To remove it, delete the
-record, the `web` line in `TOOLS`, its route in the delegate, the tests and this page.
+record, the `web` line in `TOOLS`, its hand-over in `background.py`, the tests and this page.

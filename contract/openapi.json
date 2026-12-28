@@ -1,6 +1,362 @@
 {
   "components": {
     "schemas": {
+      "Agent": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/AgentCounts"
+          },
+          "currentRunId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currentrunid"
+          },
+          "handsTo": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Handsto",
+            "type": "array"
+          },
+          "lastActiveAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastactiveat"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "paused",
+              "stopped"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/AgentTool"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "purpose",
+          "state",
+          "model",
+          "currentRunId",
+          "lastActiveAt",
+          "handsTo",
+          "tools",
+          "counts"
+        ],
+        "title": "Agent",
+        "type": "object"
+      },
+      "AgentCounts": {
+        "properties": {
+          "failures": {
+            "title": "Failures",
+            "type": "integer"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "toolCalls": {
+            "title": "Toolcalls",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "runs",
+          "toolCalls",
+          "failures"
+        ],
+        "title": "AgentCounts",
+        "type": "object"
+      },
+      "AgentFigures": {
+        "properties": {
+          "failures": {
+            "title": "Failures",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "p50Ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50Ms"
+          },
+          "p95Ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95Ms"
+          },
+          "runsByState": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Runsbystate",
+            "type": "object"
+          },
+          "toolCallsByStatus": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Toolcallsbystatus",
+            "type": "object"
+          }
+        },
+        "required": [
+          "runsByState",
+          "toolCallsByStatus",
+          "failures",
+          "p50Ms",
+          "p95Ms",
+          "name"
+        ],
+        "title": "AgentFigures",
+        "type": "object"
+      },
+      "AgentRoster": {
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/Agent"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "unavailableReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailablereason"
+          }
+        },
+        "required": [
+          "enabled",
+          "available",
+          "unavailableReason",
+          "agents"
+        ],
+        "title": "AgentRoster",
+        "type": "object"
+      },
+      "AgentTool": {
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "offered": {
+            "title": "Offered",
+            "type": "boolean"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "summary",
+          "offered",
+          "blocked"
+        ],
+        "title": "AgentTool",
+        "type": "object"
+      },
+      "Approval": {
+        "properties": {
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "argsDigest": {
+            "title": "Argsdigest",
+            "type": "string"
+          },
+          "confirm": {
+            "title": "Confirm",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "readBack": {
+            "title": "Readback",
+            "type": "string"
+          },
+          "reviewerNote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewernote"
+          },
+          "reviewerVerdict": {
+            "title": "Reviewerverdict",
+            "type": "string"
+          },
+          "runId": {
+            "title": "Runid",
+            "type": "string"
+          },
+          "sideEffect": {
+            "title": "Sideeffect",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "approved",
+              "declined",
+              "expired",
+              "executed",
+              "void"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tainted": {
+            "title": "Tainted",
+            "type": "boolean"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "runId",
+          "agent",
+          "tool",
+          "sideEffect",
+          "confirm",
+          "readBack",
+          "argsDigest",
+          "reviewerVerdict",
+          "reviewerNote",
+          "tainted",
+          "state",
+          "createdAt",
+          "expiresAt"
+        ],
+        "title": "Approval",
+        "type": "object"
+      },
+      "ApprovalList": {
+        "properties": {
+          "approvals": {
+            "items": {
+              "$ref": "#/components/schemas/Approval"
+            },
+            "title": "Approvals",
+            "type": "array"
+          }
+        },
+        "required": [
+          "approvals"
+        ],
+        "title": "ApprovalList",
+        "type": "object"
+      },
+      "ApproveRequest": {
+        "properties": {
+          "argsDigest": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Argsdigest",
+            "type": "string"
+          }
+        },
+        "required": [
+          "argsDigest"
+        ],
+        "title": "ApproveRequest",
+        "type": "object"
+      },
       "AssistantConfigView": {
         "properties": {
           "end_phrases": {
@@ -381,6 +737,34 @@
         "title": "ChatScope",
         "type": "object"
       },
+      "ConnectorHealth": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "degraded",
+              "off"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state",
+          "reason"
+        ],
+        "title": "ConnectorHealth",
+        "type": "object"
+      },
       "ConnectorList": {
         "properties": {
           "canStoreSecrets": {
@@ -498,6 +882,21 @@
           "state"
         ],
         "title": "ConnectorState",
+        "type": "object"
+      },
+      "Correction": {
+        "properties": {
+          "content": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "Correction",
         "type": "object"
       },
       "CreateFeatureRequest": {
@@ -753,6 +1152,57 @@
         "title": "CreateThreadRequest",
         "type": "object"
       },
+      "DashboardView": {
+        "properties": {
+          "activeRunId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activerunid"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentFigures"
+            },
+            "title": "Agents",
+            "type": "array"
+          },
+          "health": {
+            "$ref": "#/components/schemas/Health"
+          },
+          "period": {
+            "enum": [
+              "24h",
+              "7d",
+              "30d"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Totals"
+          },
+          "waitingApprovals": {
+            "title": "Waitingapprovals",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "period",
+          "agents",
+          "totals",
+          "waitingApprovals",
+          "activeRunId",
+          "health"
+        ],
+        "title": "DashboardView",
+        "type": "object"
+      },
       "EditEnhancedRequest": {
         "properties": {
           "text": {
@@ -904,6 +1354,22 @@
         "title": "GoogleConnectorPutRequest",
         "type": "object"
       },
+      "GrantList": {
+        "properties": {
+          "grants": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryGrant"
+            },
+            "title": "Grants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "grants"
+        ],
+        "title": "GrantList",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -928,6 +1394,57 @@
           "target"
         ],
         "title": "HandoffIdeaRequest",
+        "type": "object"
+      },
+      "Health": {
+        "properties": {
+          "connectors": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorHealth"
+            },
+            "title": "Connectors",
+            "type": "array"
+          },
+          "engine": {
+            "const": "ok",
+            "title": "Engine",
+            "type": "string"
+          },
+          "models": {
+            "enum": [
+              "ok",
+              "unavailable"
+            ],
+            "title": "Models",
+            "type": "string"
+          },
+          "search": {
+            "enum": [
+              "ok",
+              "unavailable",
+              "off"
+            ],
+            "title": "Search",
+            "type": "string"
+          },
+          "traceViewer": {
+            "enum": [
+              "running",
+              "stopped",
+              "not_configured"
+            ],
+            "title": "Traceviewer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine",
+          "models",
+          "search",
+          "connectors",
+          "traceViewer"
+        ],
+        "title": "Health",
         "type": "object"
       },
       "HealthResponse": {
@@ -1004,6 +1521,159 @@
           "jobId"
         ],
         "title": "ImportMeetingResponse",
+        "type": "object"
+      },
+      "Journal": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/JournalEntry"
+            },
+            "title": "Entries",
+            "type": "array"
+          },
+          "firstBadSeq": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Firstbadseq"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "entries",
+          "verified",
+          "firstBadSeq"
+        ],
+        "title": "Journal",
+        "type": "object"
+      },
+      "JournalEntry": {
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "durationMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Durationms"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "refId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refid"
+          },
+          "refKind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refkind"
+          },
+          "seq": {
+            "title": "Seq",
+            "type": "integer"
+          },
+          "tokensIn": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokensin"
+          },
+          "tokensOut": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokensout"
+          }
+        },
+        "required": [
+          "seq",
+          "kind",
+          "agent",
+          "refKind",
+          "refId",
+          "model",
+          "tokensIn",
+          "tokensOut",
+          "durationMs",
+          "outcome",
+          "at"
+        ],
+        "title": "JournalEntry",
         "type": "object"
       },
       "Meeting": {
@@ -1260,6 +1930,323 @@
         "title": "MeetingListResponse",
         "type": "object"
       },
+      "MemoryGrant": {
+        "properties": {
+          "agent": {
+            "title": "Agent",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "grantee": {
+            "title": "Grantee",
+            "type": "string"
+          },
+          "grantor": {
+            "title": "Grantor",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ownerApproved": {
+            "title": "Ownerapproved",
+            "type": "boolean"
+          },
+          "revokedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revokedat"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "expired",
+              "revoked"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "episodic",
+                  "semantic",
+                  "procedural",
+                  "pinned_profile"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          }
+        },
+        "required": [
+          "id",
+          "grantor",
+          "grantee",
+          "agent",
+          "type",
+          "ownerApproved",
+          "state",
+          "createdAt",
+          "expiresAt",
+          "revokedAt"
+        ],
+        "title": "MemoryGrant",
+        "type": "object"
+      },
+      "MemoryItem": {
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "person",
+              "tenant",
+              "agent",
+              "shared",
+              "session"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "sourceKind": {
+            "title": "Sourcekind",
+            "type": "string"
+          },
+          "sourceRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourceref"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "quarantined",
+              "conflict",
+              "superseded"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "supersedesId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedesid"
+          },
+          "trust": {
+            "enum": [
+              "owner_asserted",
+              "user_stated",
+              "agent_inferred",
+              "external_untrusted"
+            ],
+            "title": "Trust",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "episodic",
+              "semantic",
+              "procedural",
+              "pinned_profile"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date-time",
+            "title": "Validfrom",
+            "type": "string"
+          },
+          "validTo": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validto"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryVersion"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "content",
+          "trust",
+          "agent",
+          "createdAt",
+          "validFrom",
+          "validTo",
+          "scope",
+          "type",
+          "sourceKind",
+          "sourceRef",
+          "supersedesId",
+          "state",
+          "versions"
+        ],
+        "title": "MemoryItem",
+        "type": "object"
+      },
+      "MemoryList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "title": "MemoryList",
+        "type": "object"
+      },
+      "MemoryVersion": {
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "trust": {
+            "enum": [
+              "owner_asserted",
+              "user_stated",
+              "agent_inferred",
+              "external_untrusted"
+            ],
+            "title": "Trust",
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date-time",
+            "title": "Validfrom",
+            "type": "string"
+          },
+          "validTo": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validto"
+          }
+        },
+        "required": [
+          "id",
+          "content",
+          "trust",
+          "agent",
+          "createdAt",
+          "validFrom",
+          "validTo"
+        ],
+        "title": "MemoryVersion",
+        "type": "object"
+      },
       "NotesAcceptedResponse": {
         "properties": {
           "accepted": {
@@ -1500,6 +2487,258 @@
         "title": "ReminderList",
         "type": "object"
       },
+      "ResultSentence": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "decision": {
+            "enum": [
+              "pass",
+              "replace"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "decision",
+          "category"
+        ],
+        "title": "ResultSentence",
+        "type": "object"
+      },
+      "Run": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/RunCounts"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "currentAgent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currentagent"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "finishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finishedat"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "limitHit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limithit"
+          },
+          "originKind": {
+            "enum": [
+              "turn",
+              "typed",
+              "schedule"
+            ],
+            "title": "Originkind",
+            "type": "string"
+          },
+          "request": {
+            "title": "Request",
+            "type": "string"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "running",
+              "waiting_approval",
+              "paused",
+              "finished",
+              "failed",
+              "cancelled",
+              "delivered"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "tainted": {
+            "title": "Tainted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "originKind",
+          "request",
+          "currentAgent",
+          "createdAt",
+          "startedAt",
+          "finishedAt",
+          "counts",
+          "limitHit",
+          "errorCode",
+          "tainted"
+        ],
+        "title": "Run",
+        "type": "object"
+      },
+      "RunCounts": {
+        "properties": {
+          "handoffs": {
+            "title": "Handoffs",
+            "type": "integer"
+          },
+          "modelCalls": {
+            "title": "Modelcalls",
+            "type": "integer"
+          },
+          "tokens": {
+            "title": "Tokens",
+            "type": "integer"
+          },
+          "toolCalls": {
+            "title": "Toolcalls",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "modelCalls",
+          "toolCalls",
+          "handoffs",
+          "tokens"
+        ],
+        "title": "RunCounts",
+        "type": "object"
+      },
+      "RunList": {
+        "properties": {
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/Run"
+            },
+            "title": "Runs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "runs",
+          "nextCursor"
+        ],
+        "title": "RunList",
+        "type": "object"
+      },
+      "RunRequest": {
+        "properties": {
+          "request": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Request",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "title": "RunRequest",
+        "type": "object"
+      },
+      "RunResult": {
+        "properties": {
+          "policyVersion": {
+            "title": "Policyversion",
+            "type": "string"
+          },
+          "sentences": {
+            "items": {
+              "$ref": "#/components/schemas/ResultSentence"
+            },
+            "title": "Sentences",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sentences",
+          "policyVersion"
+        ],
+        "title": "RunResult",
+        "type": "object"
+      },
+      "RunsSwitch": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "RunsSwitch",
+        "type": "object"
+      },
       "SendMessageRequest": {
         "properties": {
           "text": {
@@ -1563,6 +2802,97 @@
           "liveUrl"
         ],
         "title": "StartMeetingResponse",
+        "type": "object"
+      },
+      "StoppedAgent": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/AgentCounts"
+          },
+          "currentRunId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currentrunid"
+          },
+          "handsTo": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Handsto",
+            "type": "array"
+          },
+          "lastActiveAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastactiveat"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "paused",
+              "stopped"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/AgentTool"
+            },
+            "title": "Tools",
+            "type": "array"
+          },
+          "unfinished": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unfinished",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "purpose",
+          "state",
+          "model",
+          "currentRunId",
+          "lastActiveAt",
+          "handsTo",
+          "tools",
+          "counts",
+          "unfinished"
+        ],
+        "title": "StoppedAgent",
         "type": "object"
       },
       "SummaryJobResponse": {
@@ -1787,6 +3117,113 @@
           "tools"
         ],
         "title": "ToolList",
+        "type": "object"
+      },
+      "ToolSwitch": {
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "blocked"
+        ],
+        "title": "ToolSwitch",
+        "type": "object"
+      },
+      "Totals": {
+        "properties": {
+          "failures": {
+            "title": "Failures",
+            "type": "integer"
+          },
+          "p50Ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50Ms"
+          },
+          "p95Ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95Ms"
+          },
+          "runsByState": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Runsbystate",
+            "type": "object"
+          },
+          "toolCallsByStatus": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Toolcallsbystatus",
+            "type": "object"
+          }
+        },
+        "required": [
+          "runsByState",
+          "toolCallsByStatus",
+          "failures",
+          "p50Ms",
+          "p95Ms"
+        ],
+        "title": "Totals",
+        "type": "object"
+      },
+      "TraceStatus": {
+        "properties": {
+          "oldestAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldestat"
+          },
+          "stored": {
+            "title": "Stored",
+            "type": "integer"
+          },
+          "viewer": {
+            "enum": [
+              "running",
+              "stopped",
+              "not_configured"
+            ],
+            "title": "Viewer",
+            "type": "string"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "viewer",
+          "stored",
+          "waiting",
+          "oldestAt"
+        ],
+        "title": "TraceStatus",
         "type": "object"
       },
       "UpdateIdeaRequest": {
@@ -2346,6 +3783,17 @@
             ],
             "title": "Phrase"
           },
+          "problem": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem"
+          },
           "state": {
             "enum": [
               "armed",
@@ -2430,6 +3878,411 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/agents": {
+      "get": {
+        "operationId": "list_agents_v1_agents_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRoster"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Agents",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/v1/agents/enabled": {
+      "put": {
+        "description": "Turn background runs on or off for this tenant. Off starts no queued run and takes no new one.",
+        "operationId": "switch_runs_v1_agents_enabled_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunsSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunsSwitch"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Switch Runs",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/v1/agents/{name}/pause": {
+      "post": {
+        "description": "The agent starts no new step and keeps its work.",
+        "operationId": "pause_agent_v1_agents__name__pause_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pause Agent",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/v1/agents/{name}/resume": {
+      "post": {
+        "operationId": "resume_agent_v1_agents__name__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume Agent",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/v1/agents/{name}/stop": {
+      "post": {
+        "description": "The agent's open runs are cancelled and named in `unfinished`.",
+        "operationId": "stop_agent_v1_agents__name__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoppedAgent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Agent",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/v1/agents/{name}/tools/{tool}": {
+      "put": {
+        "description": "Withdraw a tool from an agent, or give it back. Its unused approvals for that tool are void.",
+        "operationId": "switch_tool_v1_agents__name__tools__tool__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tool",
+            "required": true,
+            "schema": {
+              "title": "Tool",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolSwitch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Switch Tool",
+        "tags": [
+          "agents"
+        ]
+      }
+    },
+    "/v1/approvals": {
+      "get": {
+        "description": "Newest first. What has passed its time is closed before the list is read.",
+        "operationId": "list_approvals_v1_approvals_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "waiting",
+                    "approved",
+                    "declined",
+                    "expired",
+                    "executed",
+                    "void"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Approvals",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/v1/approvals/{approval_id}/approve": {
+      "post": {
+        "operationId": "approve_v1_approvals__approval_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "title": "Approval Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
+    "/v1/approvals/{approval_id}/decline": {
+      "post": {
+        "operationId": "decline_v1_approvals__approval_id__decline_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "title": "Approval Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decline",
+        "tags": [
+          "approvals"
+        ]
+      }
+    },
     "/v1/assistant/profile": {
       "get": {
         "description": "Return the current assistant profile.",
@@ -3100,6 +4953,54 @@
         "summary": "Put Connector Secret",
         "tags": [
           "connectors"
+        ]
+      }
+    },
+    "/v1/dashboard": {
+      "get": {
+        "operationId": "get_dashboard_v1_dashboard_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "24h",
+              "enum": [
+                "24h",
+                "7d",
+                "30d"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Dashboard",
+        "tags": [
+          "dashboard"
         ]
       }
     },
@@ -5437,6 +7338,411 @@
         ]
       }
     },
+    "/v1/memory": {
+      "get": {
+        "description": "Newest first. `q` finds items that hold all its words. Without `state`, every item but earlier\nversions, which come under the item that replaced them. A full page has a cursor; the page after the\nlast item is empty.",
+        "operationId": "list_memory_v1_memory_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "person",
+                    "tenant",
+                    "agent",
+                    "shared",
+                    "session"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Scope"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "episodic",
+                    "semantic",
+                    "procedural",
+                    "pinned_profile"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "trust",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "owner_asserted",
+                    "user_stated",
+                    "agent_inferred",
+                    "external_untrusted"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trust"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "active",
+                    "quarantined",
+                    "conflict",
+                    "superseded"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Memory",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/v1/memory/export": {
+      "get": {
+        "description": "A JSON download of the items with every version, the grants and the memory events; with\n`person`, that person's items and events.",
+        "operationId": "export_memory_v1_memory_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "person",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Person"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Memory",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/v1/memory/grants": {
+      "get": {
+        "description": "Every grant, those that ended too.",
+        "operationId": "list_grants_v1_memory_grants_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Grants",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/v1/memory/grants/{grant_id}": {
+      "delete": {
+        "description": "End a grant now. One that has already ended: 204 again.",
+        "operationId": "revoke_grant_v1_memory_grants__grant_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "grant_id",
+            "required": true,
+            "schema": {
+              "title": "Grant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revoke Grant",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/v1/memory/{item_id}": {
+      "delete": {
+        "description": "Forget an item and every version of it, now.",
+        "operationId": "delete_item_v1_memory__item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Item",
+        "tags": [
+          "memory"
+        ]
+      },
+      "patch": {
+        "description": "A new version in the owner's words; the old one is kept under it and no longer used.",
+        "operationId": "correct_item_v1_memory__item_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Correction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Correct Item",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/v1/memory/{item_id}/confirm": {
+      "post": {
+        "description": "The owner accepts an item that was quarantined, untrusted or in conflict.",
+        "operationId": "confirm_item_v1_memory__item_id__confirm_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Confirm Item",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
     "/v1/models": {
       "get": {
         "description": "Get list of all models with current status and selection state.",
@@ -5998,6 +8304,305 @@
         "summary": "Reminder Line",
         "tags": [
           "reminders"
+        ]
+      }
+    },
+    "/v1/runs": {
+      "get": {
+        "description": "Newest first.",
+        "operationId": "list_runs_v1_runs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "queued",
+                    "running",
+                    "waiting_approval",
+                    "paused",
+                    "finished",
+                    "failed",
+                    "cancelled",
+                    "delivered"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "State"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Runs",
+        "tags": [
+          "runs"
+        ]
+      },
+      "post": {
+        "description": "Queue a run for a typed request. 409 runs_disabled or queue_full stores nothing.",
+        "operationId": "start_run_v1_runs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Run",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/v1/runs/{run_id}": {
+      "get": {
+        "operationId": "get_run_v1_runs__run_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Run",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/v1/runs/{run_id}/cancel": {
+      "post": {
+        "description": "Cancel an open run and decline what it had waiting. A run already cancelled is returned as it\nis; one that ended otherwise is 409 conflict.",
+        "operationId": "cancel_run_v1_runs__run_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Run",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/v1/runs/{run_id}/journal": {
+      "get": {
+        "description": "What the run did, in order, and whether the chain of digests is whole.",
+        "operationId": "get_journal_v1_runs__run_id__journal_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Journal"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Journal",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/v1/runs/{run_id}/result": {
+      "get": {
+        "description": "The run's result as sentences, each decided by the gate. 409 conflict while there is none.",
+        "operationId": "get_result_v1_runs__run_id__result_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Result",
+        "tags": [
+          "runs"
         ]
       }
     },
@@ -6735,6 +9340,27 @@
         "summary": "List Tools",
         "tags": [
           "tools"
+        ]
+      }
+    },
+    "/v1/traces/status": {
+      "get": {
+        "operationId": "trace_status_v1_traces_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraceStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Trace Status",
+        "tags": [
+          "traces"
         ]
       }
     },

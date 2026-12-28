@@ -21,17 +21,22 @@ from app.local.connectors.supervisor import ConnectorError, Supervisor
 
 
 async def probe(argv: Sequence[str], env: Mapping[str, str]) -> int:
-    servers = Supervisor(CONNECTORS, env)
+    servers = Supervisor([c for c in CONNECTORS if not c.service], env)
     if not argv:
         for c in CONNECTORS:
-            print(f"{c.name}: {servers.off_reason(c.name) or 'configured'};",
-                  ", ".join(t.name for t in c.tools))
+            state = "a service, asked through the engine" if c.service else (
+                servers.off_reason(c.name) or "configured")
+            print(f"{c.name}: {state};", ", ".join(t.name for t in c.tools))
         return 0
     found = [(c, t) for c in CONNECTORS for t in c.tools if t.name == argv[0]]
     if not found:
         print(f"no tool server serves {argv[0]}")
         return 2
     connector, tool = found[0]
+    if connector.service:
+        # Its credential is in a person's encrypted settings, and it is read from nowhere else.
+        print(f"{connector.name} is a service of its own: ask through the engine")
+        return 2
     try:
         failed, structured, text = await servers.call(
             connector.name, tool, json.loads(argv[1]) if len(argv) > 1 else {}, None, 30)

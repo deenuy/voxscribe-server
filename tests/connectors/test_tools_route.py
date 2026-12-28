@@ -14,28 +14,35 @@ from app.local.routers.tools import ToolList  # noqa: E402
 from app.local.tools import builtin, listing, web_search  # noqa: E402
 from app.local.tools.registry import default_registry  # noqa: E402
 from app.local.tools.spec import ToolSpecError  # noqa: E402
+from tests.connectors.library_service import LibraryService  # noqa: E402
+from tests.voice.unit.apple_fakes import FakeHelper  # noqa: E402
 from tests.voice.unit.tool_fakes import ToolPool, load_profile, settings  # noqa: E402
 
-IDS = ["web_search", "reminders", "timers", "calculator", "weather", "book_library"]
+APPLE = "apple-calendar-and-reminders"
+IDS = ["web_search", "reminders", "timers", "calculator", "weather", "book_library", APPLE]
 
 
 @pytest.fixture
 async def tools(monkeypatch):
-    """tools(mode=, privacy=, env=, searching=) -> the list by id."""
+    """tools(mode=, privacy=, env=, searching=, library=) -> the list by id."""
     made = []
     monkeypatch.setattr(executor, "FIRST_CHECK_S", 30)
 
-    async def read(*, mode="personal", privacy="connectors", env=None, searching=True):
+    async def read(*, mode="personal", privacy="connectors", env=None, searching=True, library=None,
+                   helper=None):
         async def reachable():
             assert privacy == "connectors" and mode == "personal", "asked while refused"
             return searching
 
         monkeypatch.setattr(web_search, "is_reachable", reachable)
-        supervisor = Supervisor(catalog.CONNECTORS, env or {})
+        supervisor = Supervisor(catalog.CONNECTORS[:2], env or {})
         made.append(supervisor)
         app = SimpleNamespace(state=SimpleNamespace(
             store=SimpleNamespace(pool=ToolPool(privacy=privacy)), settings=settings(),
-            profile=load_profile(mode), connectors=supervisor))
+            profile=load_profile(mode), connectors=supervisor, secret_keys=None,
+            apple_helper_dir=helper))
+        if library is not None:
+            app.state.connector_services = library
         rows = await listing.tools(app)
         ToolList(tools=rows)                                    # the shape the route promises
         assert [r["id"] for r in rows] == IDS
@@ -64,7 +71,8 @@ async def test_one_entry_per_tool_with_every_action_of_the_registry(tools):
         "timers": ("builtin", "none", "everyday", None, False),
         "calculator": ("builtin", "none", "everyday", "calculator", False),
         "weather": ("mcp", "remote", "everyday", "weather", False),
-        "book_library": ("mcp", "local", "knowledge", "books", True)}
+        "book_library": ("mcp", "local", "knowledge", "books", True),
+        APPLE: ("builtin", "none", "calendar", None, False)}
 
 
 async def test_what_leaves_the_machine_is_said_in_plain_words(tools):
@@ -77,7 +85,7 @@ async def test_the_states_of_a_new_engine(tools):
     assert states(await tools()) == {
         "web_search": ("ready", None), "reminders": ("ready", None), "timers": ("ready", None),
         "calculator": ("ready", None), "weather": ("not_available", "not_configured"),
-        "book_library": ("needs_setup", "not_configured")}
+        "book_library": ("needs_setup", "no_secret"), APPLE: ("needs_setup", "helper_absent")}
 
 
 async def test_offline_turns_off_what_leaves_the_device_and_nothing_else(tools):
@@ -87,9 +95,35 @@ async def test_offline_turns_off_what_leaves_the_device_and_nothing_else(tools):
 
 
 async def test_what_is_set_up_and_does_not_answer_is_degraded(tools):
-    down = "host=127.0.0.1 port=1 user=nobody dbname=none"
-    rows = states(await tools(searching=False, env={"VOXSCRIBE_BOOKS_DATABASE_URL": down}))
-    assert rows["web_search"] == rows["book_library"] == ("degraded", "unreachable")
+    with LibraryService() as service:
+        library = service.services()
+    rows = states(await tools(searching=False, library=library))          # nothing listens there now
+    assert rows["web_search"] == ("degraded", "unreachable")
+    assert rows["book_library"] == ("degraded", "not_running")
+
+
+async def test_a_credential_that_is_refused_is_a_thing_to_set_up_again(tools):
+    with LibraryService() as service:
+        rows = await tools(library=service.services("another-credential"))
+        assert states(rows)["book_library"] == ("needs_setup", "credential_refused")
+        assert states(await tools(library=service.services()))["book_library"] == ("ready", None)
+
+
+async def test_the_calendar_helper_says_what_it_is_allowed(tools):
+    helper = await FakeHelper().start()
+    try:
+        async def state():
+            return states(await tools(helper=helper.folder))[APPLE]
+
+        assert await state() == ("ready", None)
+        helper.access["calendar"] = "denied"
+        assert await state() == ("ready", None)                 # one of the two is enough
+        helper.access["reminders"] = "not_asked"
+        assert await state() == ("needs_setup", "not_permitted")
+        helper.raw = b"nonsense\n"
+        assert await state() == ("degraded", "bad_answer")
+    finally:
+        await helper.close()
 
 
 @pytest.mark.parametrize("mode,available", [("senior_care", {"reminders", "timers"}),

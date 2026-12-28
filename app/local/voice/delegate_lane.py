@@ -66,6 +66,19 @@ TALKER_DELEGATE_INSTRUCTION = (
     "else just answer. Never mention the helper."
 )
 
+# The same for the natural register. Measured 2026-12-27 on llama3.2 with a few turns of history:
+# with the wording above the model handed on 12 of 70 plain facts ("What is the capital of
+# France?"), often with the answer inside the marker; with this one 0 of 70, and it still handed on
+# 29 of 30 questions about prices, scores, news and office holders. The plain register, whose
+# instructions are short, did not have the fault and keeps its wording.
+NATURAL_DELEGATE_INSTRUCTION = (
+    "You answer from what you know: facts, places, people from history, words, sums. Say the "
+    "answer in plain words. Only for something that changes from day to day, such as news, live "
+    "scores, prices, the weather, or who holds an office today, say nothing but "
+    f"{DELEGATE_MARKER_OPEN} the person's question] and a helper looks it up. Never mention the "
+    "helper."
+)
+
 _PUNCT_RE = re.compile(r"[^\w\s']")
 _SPACE_RE = re.compile(r"\s+")
 _SIGNAL_RE = re.compile(
@@ -73,6 +86,18 @@ _SIGNAL_RE = re.compile(
 _CHANGE_PREFIX_RE = re.compile(rf"^\s*{CHANGE_PREFIX}\b[\s,.:;!-]*", re.IGNORECASE)
 _CHANGE_SUFFIX_RE = re.compile(rf"[\s,]*\b{CHANGE_SUFFIX}\b[\s.!?]*$", re.IGNORECASE)
 _CHANGE_VERB_RE = re.compile("|".join(rf"\b{re.escape(v)}\b" for v in CHANGE_VERBS))
+# The model sometimes leaves the bracket out.
+_MARKER_OPEN_RE = re.compile(r"\[?\s*\bDELEGATE\s*:", re.IGNORECASE)
+# What makes a question one about today, which the reply model cannot know. The model proposes the
+# hand-over and this rule disposes: a plain fact it marks is asked again, not searched.
+_CHANGES_RE = re.compile(
+    r"\b(?:now|today|tonight|tomorrow|yesterday|(?:this|last|next)\s+(?:morning|afternoon|evening"
+    r"|night|week|weekend|month|year|season|game|match|election)|currently?|latest|recent(?:ly)?"
+    r"|new(?:est|s)?|upcoming|live|scores?|w[io]n|winning|winners?|prices?|costs?|how much (?:is|are)"
+    r"|worth|stocks?|markets?|rates?|weather|rain(?:ing)?|snow(?:ing)?|forecast|temperature"
+    r"|president|prime minister|premier|mayor|minister|governor|king|queen|pope|ceo|champions?"
+    r"|elections?|open|closed|schedule|released?|playing|traffic|flights?|20[2-9]\d)\b",
+    re.IGNORECASE)
 _MARKER_RE = re.compile(rf"{re.escape(DELEGATE_MARKER_OPEN)}\s*(.*?)\s*\]",
                         re.IGNORECASE | re.DOTALL)
 # "search the web for X", "please look up X", "find X": what is left is the topic.
@@ -357,4 +382,16 @@ def find_delegate_marker(text: str) -> str | None:
 
 
 def has_open_marker(text: str) -> bool:
-    return DELEGATE_MARKER_OPEN.lower() in text.lower()
+    return _MARKER_OPEN_RE.search(text) is not None
+
+
+def after_open_marker(text: str) -> str:
+    """What follows a marker the model never closed: the request."""
+    m = _MARKER_OPEN_RE.search(text)
+    return text[m.end():].strip() if m else ""
+
+
+def needs_lookup(*texts: str) -> bool:
+    """Whether any of these (the person's words, the request the model wrote) asks about something
+    that changes from day to day."""
+    return any(_CHANGES_RE.search(text) for text in texts)

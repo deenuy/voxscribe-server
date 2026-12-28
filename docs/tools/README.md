@@ -22,9 +22,9 @@ make test-db
  the person's words
         |
         v
- a matcher, by rule             app/local/voice/reminder_dialog.py, app/local/pre_router.py,
- (no model picks a tool         app/local/tools/calc.py ...
-  in a voice turn)
+ the router and a matcher,      app/local/turns/router.py, app/local/turns/local_tools.py,
+ by rule (no model picks a      app/local/voice/reminder_dialog.py, app/local/pre_router.py
+ tool in a voice turn)
         |  tool name + arguments
         v
 +------ the tool runtime ------------------------------ app/local/tools/runtime.py ------+
@@ -85,6 +85,9 @@ EOF
 Both have the same record, and both go through the same runtime. A server is only another way to run step 5.
 The calculator is both: a function for a voice turn, a server for a background run.
 
+A third form is a service that somebody else runs on the same machine, such as the book library. The engine is only
+a client of it: it never starts, stops or configures it. It has a record and goes through the runtime like the rest.
+
 How the engine treats a server (`app/local/connectors/`):
 
 - `catalog.py` names each server, its tools and a digest of each tool's definition as it was approved. A tool
@@ -93,11 +96,15 @@ How the engine treats a server (`app/local/connectors/`):
   before every call, stops an idle process after five minutes, and leaves none when the engine stops.
 - `client.py` starts the process with exactly the variables named, throws its error output away, and ends it
   when one message is larger than one mebibyte.
-- `executor.py` joins that to the runtime. `run()` makes a call, `offered()` lists what may be used,
+- `services.py` visits a service: it reads the credential from the person's encrypted settings, connects to the
+  loopback address, checks the tool list against the catalog, makes the call and leaves. What failed is remembered
+  for a while, so that the same call is not sent again unchanged.
+- `executor.py` joins them to the runtime. `run()` makes a call, `offered()` lists what may be used,
   `health()` gives each connector's state.
 
 A result marked `untrusted_result` in the record is text from outside. Whoever puts it before a model wraps it
-as untrusted first. The executor bounds it and does not wrap it.
+as untrusted first, with `wrap_untrusted()` in `app/local/turns/untrusted.py`. The executor bounds it and does not
+wrap it.
 
 ## Add a tool
 
@@ -110,10 +117,12 @@ as untrusted first. The executor bounds it and does not wrap it.
    repeats it. This is what `GET /v1/tools` shows. There is no other list to update.
 3. Write the executor: an async function that takes the checked arguments and returns the result's fields. It
    raises `ToolFailed("a_code")` when it cannot. Codes only, never a person's words.
-4. Decide what calls it. In a voice turn a rule does: write a matcher that takes only what it is sure of.
+4. Decide what calls it. In a voice turn a rule does: write a matcher that takes only what it is sure of, and for a
+   tool that answers at once add a line to `app/local/turns/local_tools.py`.
 5. For a tool server instead of a function: put the server in `app/local/connectors/servers/`, and add a
    `Connector` to `catalog.py` with its module, its tools, the variables it needs, and the codes its errors
-   stand for. `tests/connectors/test_catalog.py` prints the digest to approve when the one there is wrong.
+   stand for. For a service that somebody else runs, set `service=True` and add its name to
+   `app/local/connector_secrets_catalog.py`. `tests/connectors/test_catalog.py` prints the digest to approve when the one there is wrong.
    A new variable is read by `Config` with no other change.
 6. Write `docs/tools/<id>.md` with the headings every page here has, and add it to the index.
    `tests/test_tool_docs.py` fails until you do.
@@ -183,7 +192,14 @@ rm -r /tmp/vox_try /tmp/vox_try.log
 | `profile_network_off` | the product profile turns the network off |
 | `privacy_offline` | the person turns on connectors in Settings |
 | `not_configured` | set the variable that the tool's page names, and start the engine again |
+| `no_secret`, `key_lost` | the person enters the credential on the Tools screen |
+| `credential_refused` | the service did not accept the credential, or it was withdrawn. Its owner makes a new one |
+| `not_running` | the service does not listen. Whoever runs it starts it; the engine uses it again by itself |
+| `wrong_address` | the address is not on this machine, or the service does not answer to that name |
+| `too_many_calls`, `allowance_used` | wait: a minute, or up to a day |
+| `keychain_unavailable`, `no_keychain` | the engine cannot open its encrypted settings on this machine |
 | `not_installed` | `uv sync --extra connectors` |
+| `helper_absent`, `helper_untrusted`, `not_permitted`, `not_this_person`, `bad_answer` | [the calendar helper's page](apple-calendar-and-reminders.md) |
 | `not_started` | nothing has called it yet, or its first start is still going on |
 | `unreachable` | what the tool depends on does not answer |
 | `failed_to_start`, `start_timeout` | run it alone with the probe |
@@ -198,7 +214,8 @@ In the engine's log, look for lines that start with `tools: call` and `connector
 |---|---|---|
 | [Calculator](calculator.md) | in the engine, and as a tool server | nothing |
 | [Weather](weather.md) | tool server | The place you ask about, to Open-Meteo |
-| [Book library](book_library.md) | tool server | nothing |
+| [Book library](book_library.md) | a service on this machine | nothing |
 | [Reminders](reminders.md) | in the engine | nothing |
 | [Timers](timers.md) | in the engine | nothing |
+| [Apple Calendar and Reminders](apple-calendar-and-reminders.md) | in the engine, over a helper app on the same Mac | nothing |
 | [Web search](web_search.md) | in the engine | The words you ask to look up, to web search engines |

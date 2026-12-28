@@ -16,12 +16,12 @@ before a model wraps it, once, at that boundary.
 from __future__ import annotations
 
 import asyncio
-import json
 from collections.abc import Mapping
 from typing import Any
 
 from app.local import tenancy
 from app.local.connectors.catalog import CONNECTORS, Connector, ConnectorTool
+from app.local.connectors.services import Services, secret_reader
 from app.local.connectors.supervisor import (
     DEGRADED,
     NOT_STARTED,
@@ -36,12 +36,22 @@ from app.local.tools.registry import REASON_MODE_NOT_ALLOWED, canonical_mode, to
 from app.local.tools.runtime import CallContext, ToolFailed, ToolOutcome, ToolRefused, ToolResult
 from app.local.tools.spec import ToolSpec
 
-TOOL_ERROR = "tool_error"
+TOOL_ERROR, BAD_ANSWER = "tool_error", "bad_answer"
 UNREACHABLE = "unreachable"
 FIRST_CHECK_S = 2.0
 
 _SERVED: dict[str, tuple[Connector, ConnectorTool]] = {
     t.name: (c, t) for c in CONNECTORS for t in c.tools}
+
+
+def services(app) -> Services:
+    """The services on this machine that the engine may visit, made on first use. It connects to none."""
+    found = getattr(app.state, "connector_services", None)
+    if found is None:
+        address = getattr(getattr(app.state, "settings", None), "bookhound_url", "")
+        found = app.state.connector_services = Services(
+            [c for c in CONNECTORS if c.service], {"books": address}, secret_reader(app))
+    return found
 
 
 def supervisor(app) -> Supervisor:
@@ -50,7 +60,7 @@ def supervisor(app) -> Supervisor:
     if found is None:
         settings = getattr(app.state, "settings", None)
         found = app.state.connectors = Supervisor(
-            CONNECTORS, getattr(settings, "connector_env", None) or {})
+            [c for c in CONNECTORS if not c.service], getattr(settings, "connector_env", None) or {})
     return found
 
 
@@ -75,42 +85,47 @@ async def run(app, name: str, args: Any, ctx: CallContext) -> ToolOutcome:
     timeout_ms = tool.timeout_ms or spec.timeout_ms
 
     async def execute(checked: dict) -> ToolResult:
-        servers, tenant = supervisor(app), tenancy.current_tenant()
+        servers = services(app) if connector.service else supervisor(app)
+        tenant = tenancy.current_tenant()
+
+        def failure(code: str, kind: type[ToolFailed] = ToolFailed) -> ToolFailed:
+            return kind(code, connector.lines.get(code))
+
         try:
             failed, structured, text = await servers.call(connector.name, tool, checked, tenant,
                                                           timeout_ms / 1000)
         except ConnectorError as exc:
-            raise (ToolRefused if exc.disabled else ToolFailed)(exc.code) from None
+            raise failure(exc.code, ToolRefused if exc.disabled else ToolFailed) from None
         if failed:
             # The server's words are used for one thing: to find the code they stand for.
-            code = next((c for words, c in connector.errors.items() if text.endswith(words)),
-                        TOOL_ERROR)
-            if code == UNREACHABLE:
+            said = text.lower()
+            code = next((c for words, c in connector.errors.items() if words in said), TOOL_ERROR)
+            if connector.service:
+                servers.wait(connector.name, tenant, tool, code)
+            elif code == UNREACHABLE:
                 servers.degrade(connector.name, tenant, code)
-            raise ToolFailed(code)
-        if not tool.as_text:
+            raise failure(code)
+        if tool.shape is None:
             return ToolResult(fields=structured if isinstance(structured, Mapping) else {})
-        limit = spec.result["properties"]["text"]["maxLength"]
-        whole = (json.dumps(structured, ensure_ascii=False, separators=(",", ":"))
-                 if structured is not None else text)
-        return ToolResult(fields={"text": whole[:limit], "result_count": _count(structured)})
+        try:
+            whole, count = tool.shape(structured, spec.result["properties"]["text"]["maxLength"])
+        except ValueError:
+            raise failure(BAD_ANSWER) from None
+        return ToolResult(fields={"text": whole, "result_count": count})
 
     return await runtime.call(app, name, args, ctx, execute, connector=connector.name,
                               timeout_ms=timeout_ms)
 
 
-def _count(structured: Any) -> int:
-    """How many items came back: the length of the first list in the answer, or one."""
-    if isinstance(structured, Mapping):
-        return next((min(len(v), 10_000) for v in structured.values() if isinstance(v, list)), 1)
-    return 1 if structured else 0
-
-
 async def offered(app) -> tuple[ToolSpec, ...]:
-    servers, tenant = supervisor(app), tenancy.current_tenant()
-    return tuple(s for s in await runtime.offered(app)
-                 if s.name not in _SERVED
-                 or servers.usable(_SERVED[s.name][0].name, s.name, tenant))
+    tenant, usable = tenancy.current_tenant(), []
+    for spec in await runtime.offered(app):
+        connector = connector_of(spec.name)
+        if (connector is None
+                or (await services(app).usable(connector.name, spec.name, tenant) if connector.service
+                    else supervisor(app).usable(connector.name, spec.name, tenant))):
+            usable.append(spec)
+    return tuple(usable)
 
 
 async def _refused(app, connector: Connector) -> str | None:
@@ -127,33 +142,45 @@ async def _refused(app, connector: Connector) -> str | None:
 
 
 async def health(app) -> list[dict[str, str]]:
-    """Each connector for the caller's tenant: ok, degraded or off, with a reason code."""
-    servers, tenant = supervisor(app), tenancy.current_tenant()
+    """Each connector for the caller's tenant: ok, degraded or off, with a reason code. One that has
+    not been tried, or whose wait after a failure is over, is tried now."""
+    tenant = tenancy.current_tenant()
+
+    async def now(c: Connector) -> tuple[str, str]:
+        return (await services(app).state(c.name, tenant) if c.service
+                else supervisor(app).state(c.name, tenant))
+
     off = {c.name: await _refused(app, c) for c in CONNECTORS}
-    untried = [n for n, why in off.items()
-               if why is None and servers.state(n, tenant) == (OFF, NOT_STARTED)]
-    if untried:
-        checks = [asyncio.create_task(servers.check(n, tenant)) for n in untried]
-        servers.adopt(checks)            # one that takes longer goes on; the next read has it
-        await asyncio.wait(checks, timeout=FIRST_CHECK_S)
+    checks = []
+    for c in CONNECTORS:
+        if off[c.name] is not None:
+            continue
+        if c.service:
+            if await services(app).stale(c.name, tenant):
+                checks.append(services(app).check(c.name, tenant))
+        elif await now(c) == (OFF, NOT_STARTED):
+            checks.append(supervisor(app).check(c.name, tenant))
+    if checks:
+        running = [asyncio.create_task(check) for check in checks]
+        supervisor(app).adopt(running)   # one that takes longer goes on; the next read has it
+        await asyncio.wait(running, timeout=FIRST_CHECK_S)
     rows = []
-    for name, why in off.items():
-        state, reason = (OFF, why) if why else servers.state(name, tenant)
-        rows.append({"name": name, "state": state, "reason": reason})
+    for c in CONNECTORS:
+        state, reason = (OFF, off[c.name]) if off[c.name] else await now(c)
+        rows.append({"name": c.name, "state": state, "reason": reason})
     return rows
 
 
 def snapshot(app) -> list[dict[str, str]]:
-    """Each connector on this engine from what is known, with no tenant, no database and no start:
-    the health route is public and polled. The worst state among the tenants' processes."""
-    servers = supervisor(app)
+    """Each connector on this engine from what is known, with no tenant, no database, no start and no
+    request: the health route is public and polled. The worst state among the tenants'."""
     registry, mode = tool_registry(app), canonical_mode(product_mode(app))
     rows = []
     for c in CONNECTORS:
-        known = servers.states(c.name)
+        known = (services(app) if c.service else supervisor(app)).states(c.name)
         if not any(mode in registry.get(t.name).modes for t in c.tools):
             state, reason = OFF, REASON_MODE_NOT_ALLOWED
-        elif why := servers.off_reason(c.name):
+        elif not c.service and (why := supervisor(app).off_reason(c.name)):
             state, reason = OFF, why
         else:
             state, reason = next((k for wanted in (DEGRADED, OK) for k in known if k[0] == wanted),

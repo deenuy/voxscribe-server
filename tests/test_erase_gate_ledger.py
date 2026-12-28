@@ -34,10 +34,11 @@ async def _count(conn, table: str) -> int:
 
 
 def test_only_the_erase_path_names_the_ledger_door():
-    """No engine module but the erase router (and the migration that defines the door) mentions the setting."""
+    """No engine module but the erase router (and the migrations that give the two ledgers, the gate records and the
+    run journal, their door) mentions the setting."""
     holders = sorted(str(p.relative_to(APP)) for p in APP.rglob("*") if p.suffix in (".py", ".sql")
                      and SETTING in p.read_text())
-    assert holders == ["migrations/021_gate_records.sql", "routers/data.py"]
+    assert holders == ["migrations/021_gate_records.sql", "migrations/030_run_journal.sql", "routers/data.py"]
     data = (APP / "routers" / "data.py").read_text()
     # Set only transaction-locally, never for the session.
     assert re.findall(r"SET\s+(?:LOCAL\s+)?\{_ERASE_SETTING\}", data) == ["SET LOCAL {_ERASE_SETTING}"]

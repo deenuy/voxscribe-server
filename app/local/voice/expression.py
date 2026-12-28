@@ -395,6 +395,7 @@ async def shape_reply(sentences: AsyncIterator[str], *, previous_opener: str | N
     async for raw in sentences:
         sentence = _tidy(raw)
         if not sentence:
+            shape.note("stage_direction")
             continue                     # a sentence that was only a stage direction
         if emitted and spoken_words + len(sentence.split()) > SPOKEN_WORD_BUDGET:
             shape.note("length")
