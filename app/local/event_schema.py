@@ -86,7 +86,7 @@ class IdeaDelete(_Payload):
 
 
 class ProjectUpdate(_Payload):
-    """The project record, as GET /ideas/projects/{id} returns it."""
+    """The project record, as GET /v1/projects/{id} returns it, or its id and `deleted` when it is gone."""
 
     id: str
 

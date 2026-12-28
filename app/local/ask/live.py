@@ -11,7 +11,7 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 
 from app.local import tenancy
 
@@ -93,6 +93,12 @@ class Answers:
         """Somebody else's answer does not exist."""
         live = self._runs.get(run)
         return live if live and live.tenant == tenancy.current_tenant() else None
+
+    def of_threads(self, threads: Iterable[str]) -> list[str]:
+        """The answers of these conversations that are being made now, in the caller's tenant."""
+        wanted = set(threads)
+        return [k for k, r in self._runs.items() if r.end is None and r.tenant == tenancy.current_tenant()
+                and any(e["type"] == "started" and e["threadId"] in wanted for e in r.events[:1])]
 
     async def stop(self, run: str) -> bool:
         live = self.find(run)

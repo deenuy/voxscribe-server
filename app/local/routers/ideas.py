@@ -13,14 +13,13 @@ from app.local.job_runner import get_runner
 from app.local.models import (
     CreateFeatureRequest,
     CreateIdeaRequest,
-    CreateProjectRequest,
     ExtractIdeasRequest,
     HandoffIdeaRequest,
     UpdateIdeaRequest,
-    UpdateProjectRequest,
 )
-from app.local.store_ideas import FeatureStore, IdeaStore, ProjectStore, _iso_datetime
+from app.local.store_ideas import FeatureStore, IdeaStore, _iso_datetime
 from app.local.store_meetings import MeetingStore
+from app.local.store_projects import ProjectStore
 
 log = logging.getLogger(__name__)
 
@@ -253,8 +252,14 @@ async def update_idea(request: Request, idea_id: str, body: UpdateIdeaRequest):
     """Update an idea."""
     store = IdeaStore(request.app.state.store.pool)
     try:
-        # Convert model to dict, excluding None values
         updates = body.model_dump(exclude_none=True)
+        # An idea can be taken out of its project or its group: there null means something.
+        for key, column in (("projectId", "project_id"), ("featureId", "feature_id")):
+            updates.pop(key, None)
+            if key in body.model_fields_set:
+                updates[column] = getattr(body, key)
+        if updates.get("project_id"):
+            await _require_project(request, updates["project_id"])
         idea = await store.update_idea(idea_id, **updates)
         events.publish("idea.update", {"idea": idea})
         return idea
@@ -478,76 +483,6 @@ async def get_activity(request: Request, idea_id: str):
             })
 
         return {"items": items}
-
-
-# ============================================================================
-# Projects
-# ============================================================================
-
-
-@router.get("/projects")
-async def list_projects(request: Request, limit: int = 25, cursor: str = None):
-    """List projects."""
-    limit = max(1, min(int(limit), 200))
-    store = ProjectStore(request.app.state.store.pool)
-    projects, next_cursor = await store.list_projects(limit=limit, cursor=cursor)
-    return {
-        "items": projects,
-        "nextCursor": next_cursor,
-    }
-
-
-@router.post("/projects", status_code=201)
-async def create_project(request: Request, body: CreateProjectRequest):
-    """Create a project."""
-    store = ProjectStore(request.app.state.store.pool)
-    project_id = f"proj_{str(uuid.uuid4())[:8]}"
-
-    project = await store.create_project(
-        project_id=project_id,
-        name=body.name,
-        description=body.description,
-        parent_id=body.parentId,
-    )
-
-    events.publish("project.update", project)
-    return project
-
-
-@router.get("/projects/{project_id}")
-async def get_project(request: Request, project_id: str):
-    """One project, with its idea count."""
-    store = ProjectStore(request.app.state.store.pool)
-    try:
-        return await store.get_project(project_id)
-    except NotFoundError:
-        return JSONResponse(status_code=404, content={"error": "not_found", "detail": "not found"})
-
-
-@router.patch("/projects/{project_id}")
-async def update_project(request: Request, project_id: str, body: UpdateProjectRequest):
-    """Update a project."""
-    store = ProjectStore(request.app.state.store.pool)
-    try:
-        updates = body.model_dump(exclude_none=True)
-        project = await store.update_project(project_id, **updates)
-        events.publish("project.update", project)
-        return project
-    except NotFoundError:
-        return JSONResponse(status_code=404, content={"error": "not_found", "detail": "not found"})
-
-
-@router.delete("/projects/{project_id}", status_code=204)
-async def delete_project(request: Request, project_id: str):
-    """Delete a project."""
-    store = ProjectStore(request.app.state.store.pool)
-    try:
-        await store.delete_project(project_id)
-        return Response(status_code=204)
-    except ConflictError as e:
-        return JSONResponse(status_code=409, content={"error": "conflict", "detail": str(e)})
-    except NotFoundError:
-        return JSONResponse(status_code=404, content={"error": "not_found", "detail": "not found"})
 
 
 # ============================================================================
