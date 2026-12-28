@@ -7,7 +7,7 @@ voice settings are the engine's own (VOXSCRIBE_CARAMEL_VOICE, VOXSCRIBE_END_OF_T
 The app talks to it over the pipes it started it with, one JSON object a line. No port is opened.
 
   stdin    {"id": 1, "cmd": "arm"}, and disarm, start, stop, mute {"muted"}, state,
-           power {"event"}, identity {"token"}, quit
+           power {"event"}, identity {"token"}, may_speak, quit
   stdout   {"event": "state", ...}, {"event": "wake.transcript", ...}, {"event": "wake.reply", ...}
            and {"event": "answer", "id": 1, "result": {...}} or {..., "error": "<code>"}
   stderr   the log: states, counts and times. Never words, the address or the token
@@ -195,13 +195,14 @@ def voice_settings(env=os.environ):
 
 async def serve(address, pipe: AppPipe, *, commands_fd: int = 0) -> None:
     from app.local.voice.capture_watchdog import CaptureWatchdog
+    from app.local.voice_client.around import this_machine
     from app.local.voice_client.client import VoiceClient
     from app.local.voice_client.link import EngineLink, end_task
     from app.local.voice_client.ports import build_ports
 
     settings, config = voice_settings()
     link = EngineLink(address)
-    client = VoiceClient(link, pipe.send, config=config, build=lambda: build_ports(settings, link),
+    client = VoiceClient(link, pipe.send, config=config, build=lambda: build_ports(settings, link), around=this_machine(),
                          watchdog=lambda ports, heard: CaptureWatchdog(ports.audio_in.engine,
                                                                        on_event=heard))
     loop = asyncio.get_running_loop()

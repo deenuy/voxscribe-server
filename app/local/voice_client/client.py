@@ -29,11 +29,14 @@ import time
 from collections.abc import Callable
 
 from app.local.voice.host import (
+    NO_MICROPHONE,
+    NO_SOUND,
     DeviceUnavailable,
     SessionInProgressError,
     VoiceConfig,
     VoicePorts,
 )
+from app.local.voice_client import around as mac
 from app.local.voice_client.host import ClientHost, ClientScope
 from app.local.voice_client.link import REFUSED, UNREACHABLE, EngineLink, end_task
 from app.local.voice_client.ports import VoiceUnavailable
@@ -65,13 +68,15 @@ class CommandRefused(Exception):
 
 class VoiceClient:
     def __init__(self, link: EngineLink, emit: Callable[[dict], None], *, config: VoiceConfig,
-                 build: Callable[[], VoicePorts],
+                 build: Callable[[], VoicePorts], around: mac.Around | None = None,
                  watchdog: Callable[[VoicePorts, Callable], object] | None = None) -> None:
         self._link = link
         self._emit = emit
         self._config = config
         self._build = build
         self._make_watchdog = watchdog
+        self._around = around or mac.Unknown()
+        self._asleep = False
         self._scope = ClientScope()
         self.host: ClientHost | None = None
         self._watchdog = None
@@ -129,6 +134,26 @@ class VoiceClient:
             self._changed()
         elif kind != "capture_health":      # what it means for the person is in the wake state
             self._emit({"event": kind, "data": data})
+
+    # ------------------------------------------------------------------ may it speak by itself
+
+    def why_silent(self) -> str | None:
+        """The reason against saying something unasked now, as a code (around.py); None: it may (VOX-JDG-003). It is
+        about this moment, so it is asked again right before the line."""
+        status = self.status
+        if status == LISTENING:
+            return mac.MUTED if self.host is not None and self.host.muted else mac.IN_CONVERSATION
+        if status == OFF:
+            return mac.OFF
+        if status in (NO_MICROPHONE, NO_SOUND):
+            return mac.NO_MICROPHONE
+        if status != READY:
+            return mac.NOT_READY
+        return mac.ASLEEP if self._asleep else mac.why_not(self._around)
+
+    async def _may_speak(self, _args: dict) -> dict:
+        reason = self.why_silent()
+        return {"may": reason is None, "reason": reason}
 
     # ------------------------------------------------------------------ lifecycle
 
@@ -217,7 +242,7 @@ class VoiceClient:
         """Do one command and answer it. Raises CommandRefused."""
         handler = {"state": self._state, "arm": self._arm, "disarm": self._disarm,
                    "start": self._start, "stop": self._stop, "mute": self._mute,
-                   "power": self._power, "identity": self._identity}.get(name)
+                   "power": self._power, "identity": self._identity, "may_speak": self._may_speak}.get(name)
         if handler is None:
             raise CommandRefused("unknown_command")
         return await handler(args)
@@ -270,6 +295,7 @@ class VoiceClient:
         event = args.get("event")
         if event not in ("sleep", "wake", "lock", "unlock"):
             raise CommandRefused("invalid_request")
+        self._asleep = event == "sleep" or self._asleep and event == "lock"
         if event == "wake":
             await self._link.reconnect()
         if self._watchdog is not None:
