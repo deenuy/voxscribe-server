@@ -158,6 +158,8 @@ async def lifespan(app: FastAPI):
         log.info("voice-host: stopping")
         await app.state.voice_host.stop()
         log.info("voice-host: stopped")
+    from app.local.connectors import executor as connectors
+    await connectors.close(app)
     if hasattr(app.state, "ingestion_worker"):
         await app.state.ingestion_worker.stop()
         log.info("ingestion-worker: stopped")
@@ -297,6 +299,10 @@ async def create_app(
             jwks_url=settings.identity_jwks_url,
             jwks_file=settings.identity_jwks_file or None,
         )
+
+    # Where the key that encrypts connector secrets is kept (VOX-TLS-023). Nothing is read from it here.
+    from app.local.connector_secrets_keychain import MacKeychain
+    app.state.secret_keys = MacKeychain(settings.keychain_path)
 
     # One-shot tickets for the live socket and the event stream (tickets.py), so no long-lived credential has to
     # travel in an address.
@@ -595,6 +601,7 @@ async def create_app(
 
         status = "ok" if (db_ok and asr_ok and llm_ok and embedding_ok) else "degraded"
 
+        from app.local.connectors import executor as connectors
         from app.local.live_support import speech_activity_capability
 
         result = {
@@ -644,6 +651,7 @@ async def create_app(
                 "tts": tts_health,
             },
             "searxng": searxng_status,
+            "connectors": connectors.snapshot(app),
         }
         return result
 

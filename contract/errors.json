@@ -47,6 +47,16 @@
       "status": 409
     },
     {
+      "code": "connector_not_available",
+      "detail": "this connector cannot be set up on this engine; its reason is in the connector list",
+      "status": 409
+    },
+    {
+      "code": "secret_store_unavailable",
+      "detail": "the engine cannot keep a secret safely now; reason says why (caller_unknown, no_keychain, keychain_unavailable, key_unreadable)",
+      "status": 503
+    },
+    {
       "code": "service_unavailable",
       "detail": "a required internal service is not ready",
       "status": 503
@@ -88,7 +98,7 @@
     },
     {
       "code": "role_not_permitted",
-      "detail": "the caller's role may not perform this device operation",
+      "detail": "the caller's role may not perform this operation",
       "status": 403
     },
     {

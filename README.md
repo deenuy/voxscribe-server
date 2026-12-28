@@ -169,6 +169,10 @@ VOXSCRIBE_ENGINE_TOKEN=
 MIN_CLAUSE_WORDS=4
 MAX_CLAUSE_WORDS=25
 
+# Tools that run as separate programs (needs the `connectors` extra). Unset: that connector is off
+VOXSCRIBE_BOOKS_DATABASE_URL=             # a Bookhound database, through a role that can only read
+VOXSCRIBE_WEATHER_PROVIDER=               # open-meteo (no key; non-commercial use; show its name)
+
 # Quiet hours (comma-separated HH:MM ranges, engine timezone)
 VOXSCRIBE_QUIET_HOURS="22:00-07:00"
 
@@ -290,7 +294,25 @@ WS  /v1/meetings/{id}/live          WebSocket; streams ASR chunks and voice even
 GET /v1/health                      engine status, model states, speech activity
 ```
 
+### Connector secrets
+
+```
+GET    /v1/connectors                         connectors, their states, whether a secret can be stored
+PUT    /v1/connectors/{connector_id}/secret   store or replace a connector's secret
+DELETE /v1/connectors/{connector_id}/secret   delete it
+```
+
+A secret is encrypted in the database with a key kept in the macOS login keychain of the user that runs the
+engine (`VOXSCRIBE_KEYCHAIN_PATH` names another keychain file). No route returns a secret. Nothing can be stored
+when the keychain is locked or missing, or when the engine runs with `--no-auth`; the list says why. A lost key
+cannot be replaced: every stored secret then has to be entered again.
+
 Errors return `{ error, detail }` with correct HTTP status. The database name, internal paths, and stack traces are never included.
+
+### Tools
+
+- `GET /v1/tools` lists what the assistant can use, with states and actions
+- How each tool works, and how to add one: [docs/tools](docs/tools/README.md)
 
 ## Database
 

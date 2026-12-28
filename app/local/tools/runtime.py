@@ -10,7 +10,10 @@
                       runs nothing either
   3. confirmation     a tool that asks first runs only with the turn that confirmed it
   4. the arguments    checked strictly against the record; any miss is invalid_args, 0 calls
-  5. the executor     bounded by the record's timeout_ms: executed, failed, timed_out, cancelled
+  5. the executor     bounded by the record's timeout_ms: executed, failed, timed_out, cancelled.
+                      A tool served by a connector (app/local/connectors/executor.py) is one more
+                      executor: its name goes on the row, and its time limit, which includes
+                      starting the server, may be its own
   6. the result       checked against the record's result schema; a mismatch is failed
   7. the audit row    one per call, whatever happened (app/local/tools/audit.py)
 
@@ -69,9 +72,17 @@ class ToolResult:
 class ToolFailed(Exception):
     """An executor's own failure, with a code for the audit row (never text from the person)."""
 
+    status = audit.FAILED
+
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
+
+
+class ToolRefused(ToolFailed):
+    """The executor will not run this tool (a connector tool that is disabled): a refusal."""
+
+    status = audit.REFUSED
 
 
 Execute = Callable[[dict], Awaitable[ToolResult | Mapping[str, Any]]]
@@ -216,9 +227,13 @@ async def decline(app, name: str, args: Mapping[str, Any], ctx: CallContext,
 
 
 async def call(app, name: str, raw_args: Any, ctx: CallContext,
-               execute: Execute) -> ToolOutcome:
+               execute: Execute, *, connector: str | None = None,
+               timeout_ms: int | None = None) -> ToolOutcome:
     """Run one tool through the registry. Returns the outcome; raises only when cancelled (after
-    its row is written) or when called outside the tenant's scope (before anything runs)."""
+    its row is written) or when called outside the tenant's scope (before anything runs).
+
+    connector: which connector serves the call, for the row; None runs in the engine.
+    timeout_ms: that connector's own limit; None is the record's."""
     registry = tool_registry(app)
     spec = registry.get(name)
     pool = _audit_pool(app)
@@ -226,7 +241,7 @@ async def call(app, name: str, raw_args: Any, ctx: CallContext,
 
     def done(status: str, line: str, **kw) -> Awaitable[ToolOutcome]:
         return _finish(app, pool, spec, name, ctx, status=status, line=line,
-                       called_at=called_at, started=started, **kw)
+                       called_at=called_at, started=started, connector=connector, **kw)
 
     if spec is None:
         return await done(audit.REFUSED, UNKNOWN_TOOL_LINE, error_code=REASON_UNKNOWN_TOOL)
@@ -243,7 +258,7 @@ async def call(app, name: str, raw_args: Any, ctx: CallContext,
                           error_code=f"{exc.code}:{exc.field}" if exc.field else exc.code,
                           raw_args=raw_args)
 
-    timeout_s = spec.timeout_ms / 1000
+    timeout_s = (timeout_ms or spec.timeout_ms) / 1000
     try:
         async with asyncio.timeout(timeout_s) as deadline:
             out = await execute(dict(args))
@@ -260,8 +275,9 @@ async def call(app, name: str, raw_args: Any, ctx: CallContext,
     except tenancy.TenantRequiredError:
         raise
     except ToolFailed as exc:
-        return await done(audit.FAILED, spec.render("failure", args), args=args,
-                          error_code=exc.code)
+        line = (spec.templates["refused"] if exc.status == audit.REFUSED
+                else spec.render("failure", args))
+        return await done(exc.status, line, args=args, error_code=exc.code)
     except Exception as exc:  # noqa: BLE001 - an executor's failure is an outcome, not a crash
         return await done(audit.FAILED, spec.render("failure", args), args=args,
                           error_code=f"raised:{type(exc).__name__}")
@@ -281,7 +297,7 @@ async def _finish(app, pool, spec: ToolSpec | None, name: str, ctx: CallContext,
                   status: str, line: str, called_at: str, started: float,
                   error_code: str | None = None, args: Mapping | None = None,
                   raw_args: Any = None, result: Mapping | None = None, ref: str | None = None,
-                  items: tuple = ()) -> ToolOutcome:
+                  items: tuple = (), connector: str | None = None) -> ToolOutcome:
     """Write the call's row and build its outcome."""
     duration_ms = int((time.monotonic() - started) * 1000)
     finished_at = _now_z()
@@ -295,7 +311,7 @@ async def _finish(app, pool, spec: ToolSpec | None, name: str, ctx: CallContext,
     row = audit.AuditRow(
         id=audit.new_id(), meeting_id=ctx.session_id, turn_id=ctx.turn_id, task_id=ctx.task_id,
         tool=name, tool_version=spec.version if spec else None,
-        side_effect=spec.side_effect if spec else None, connector=None, status=status,
+        side_effect=spec.side_effect if spec else None, connector=connector, status=status,
         args=kept, args_hash=digest, confirm_turn_id=ctx.confirm_turn_id, result_count=count,
         result_ref=ref, error_code=error_code, duration_ms=duration_ms,
         policy_version=_policy_version(app), called_at=called_at, finished_at=finished_at,
