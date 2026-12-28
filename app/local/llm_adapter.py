@@ -22,6 +22,7 @@ from collections.abc import AsyncIterator
 import httpx
 
 from app.local.config import Config
+from app.local.tools.apple import without_titles
 
 from app.local.voice.replying import while_replying
 
@@ -71,7 +72,8 @@ def chat_messages(user_text: str, system_prompt: str | None = None,
     has always had."""
     messages: list[dict] = [{"role": "system", "content": system_prompt or _build_system_prompt()}]
     if history:
-        messages.extend(history[-(2 * _HISTORY_TURNS):])    # user and assistant for each turn
+        # user and assistant for each turn; no entry read out of a calendar goes along
+        messages.extend(without_titles(history[-(2 * _HISTORY_TURNS):]))
     late = system_prompt if recency_note is None else recency_note
     if system_prompt and late:
         messages.append({"role": "system", "content": late})

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import contextlib
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -542,8 +543,29 @@ async def test_a_first_turn_whose_wait_runs_out_with_words_heard_is_answered(mon
         def open_stream(self, session_id):
             stream = super().open_stream(session_id)
             text = stream.text
-            stream.pop_partials = lambda: [TranscriptSegment(id="p", text=text, start_ms=0, end_ms=320)] if text else []
+
+            def pop_partials():
+                taken.set()
+                if not text or stream.pushed > 20:      # words for the first 640 ms, then none
+                    return []
+                return [TranscriptSegment(id="p", text=text, start_ms=0, end_ms=320)]
+
+            stream.pop_partials = pop_partials
             return stream
+
+    class NoFasterThanItIsHeard(EndlessQueue):
+        """The wait is measured in audio, and EndlessQueue gives all of it in no time, while the
+        recognizer works in a thread. On a busy machine the wait was over with too little audio
+        recognised to be a turn. As on the device, the next chunk comes when the last one was taken."""
+
+        async def get(self):
+            if self.reads:
+                with contextlib.suppress(TimeoutError):         # a muted chunk is never taken
+                    await asyncio.wait_for(taken.wait(), 0.2)
+            taken.clear()
+            return await super().get()
+
+    taken = asyncio.Event()
 
     monkeypatch.setattr(host_mod, "FIRST_TURN_WAIT_S", 0.3)
     monkeypatch.setattr(host_mod, "FIRST_TURN_GRACE_S", 0.0)
@@ -553,7 +575,7 @@ async def test_a_first_turn_whose_wait_runs_out_with_words_heard_is_answered(mon
                      ports=fake_ports(recognizer=HearsWords(["How are you?"]), speech=NeverCloses(),
                                       delegate=delegate))
     assert host.arm()
-    await asyncio.wait_for(host.run_session(EndlessQueue(), score=0.9), SESSION_TIMEOUT_S)
+    await asyncio.wait_for(host.run_session(NoFasterThanItIsHeard(), score=0.9), SESSION_TIMEOUT_S)
     assert delegate.calls == ["How are you?"]
 
 

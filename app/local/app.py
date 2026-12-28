@@ -41,7 +41,7 @@ async def lifespan(app: FastAPI):
         try:
             import os as _os
 
-            from app.local.audio_engine import AudioEngine
+            from app.local.audio_engine import AudioDeviceError, AudioEngine
             _settings = getattr(app.state, "settings", None)
             engine = AudioEngine(
                 capture_device=_os.environ.get("VOXSCRIBE_CAPTURE_DEVICE") or None,
@@ -50,9 +50,13 @@ async def lifespan(app: FastAPI):
                 noise_suppression=getattr(_settings, "noise_suppress_enabled", False),
                 echo_guard=getattr(_settings, "voice_echo_guard", True),
             )
-            await engine.start()
+            try:
+                await engine.start()
+                log.info("audio-engine: started (capture+playback)")
+            except AudioDeviceError as exc:
+                # Kept: the voice host starts it when a device appears, and says so until then.
+                log.warning("audio-engine: %s; the voice host looks again until there is one", exc)
             app.state.audio_engine = engine
-            log.info("audio-engine: started (capture+playback)")
         except Exception as exc:
             log.warning("audio-engine: could not start -- voice host will use direct stream: %s", exc)
 
@@ -137,6 +141,13 @@ async def lifespan(app: FastAPI):
     if hasattr(app.state.agent_runner, "start"):
         app.state.agent_runner.start()
         log.info("run-lane: started")
+
+    # The reply model is ready before a voice client's first words. The voice host keeps it warm
+    # itself, and the fake providers have no model to load.
+    if not getattr(app.state, "wake_enabled", False) and app.state.settings.providers != "fake":
+        from app.local.turns.client_sessions import client_sessions
+
+        client_sessions(app).stay_warm()
 
     # Retention sweep: start the loop after everything else is initialised so the pool is ready.
     _retention_task = None

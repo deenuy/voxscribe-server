@@ -30,7 +30,11 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
+
+from app.local.context import device_zone, zone
+
+__all__ = ["Item", "ReminderStore", "device_zone", "zone"]
 
 log = logging.getLogger("app.local.voice.reminders")
 
@@ -54,36 +58,6 @@ _COLUMNS = ("id", "kind", "text", "label", "fire_at", "time_zone", "status", "cr
             "fired_at", "spoken", "speak_owed", "missed")
 _SELECT = f"SELECT {', '.join(_COLUMNS)} FROM reminders"
 _RETURNING = f" RETURNING {', '.join(_COLUMNS)}"
-
-
-def zone(name: str | None) -> ZoneInfo:
-    """The zone a row was set in; UTC for a row written before migration 026 or a bad name."""
-    try:
-        return ZoneInfo(name) if name else ZoneInfo("UTC")
-    except (ZoneInfoNotFoundError, ValueError):
-        return ZoneInfo("UTC")
-
-
-def device_zone(settings) -> str:
-    """The device's time zone, as an IANA name: settings.vox_timezone (VOX_TIMEZONE) when set,
-    else the operating system's (the TZ variable, or the zone /etc/localtime points at), else
-    UTC. Nothing stores a zone per tenant today; each row keeps the zone it was set in."""
-    import os
-
-    for name in (getattr(settings, "vox_timezone", "") or "", os.environ.get("TZ", "")):
-        name = name.strip().lstrip(":")
-        if name and zone(name).key == name:
-            return name
-    try:
-        target = os.path.realpath("/etc/localtime")
-    except OSError:
-        target = ""
-    marker = "zoneinfo/"
-    if marker in target:
-        name = target.split(marker, 1)[1]
-        if zone(name).key == name:
-            return name
-    return "UTC"
 
 
 def _utc(value: datetime | None) -> datetime | None:

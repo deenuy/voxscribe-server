@@ -29,6 +29,15 @@ log = logging.getLogger("app.local.voice.delegate")
 class OllamaDelegate(TurnRouter):
     _warm_as: tuple[str, str, str] | None = None     # name, label, register last used
 
+    @staticmethod
+    def _instructions_of(session) -> tuple[str, str, str]:
+        return (session.settings.assistant_name or "", session.settings.persona_label or "",
+                session.expressiveness)
+
+    def is_warm_as(self, session) -> bool:
+        """Whether the last warm() read the instructions this session's replies carry."""
+        return self._warm_as == self._instructions_of(session)
+
     async def warm(self) -> None:
         """One-token request that carries the instructions a reply will carry, so the server has
         the reply model loaded and those instructions already read: the first reply then reads
@@ -45,10 +54,8 @@ class OllamaDelegate(TurnRouter):
 
         try:
             log.debug("voice delegate: warming reply model=%s", self.model)
-            if current_session() is not None:
-                self._warm_as = (getattr(session_persona(), "assistant_name", "") or "",
-                                 getattr(session_persona(), "persona_label", "") or "",
-                                 session_register())
+            if (session := current_session()) is not None:
+                self._warm_as = self._instructions_of(session)
             name, label, register = self._warm_as or ("", "", expression.resolve_expressiveness(
                 getattr(self._settings, "voice_expressiveness", None),
                 resolve_mode(None, self._settings)))

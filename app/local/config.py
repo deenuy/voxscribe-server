@@ -246,9 +246,18 @@ class Config:
     reminder_missed_window_s: int = 12 * 3600
 
     # What the tool servers need, by variable name (app/local/connectors/catalog.py lists them). Each
-    # value is given only to the process of the connector that names it. Left out of repr(): one is a
-    # database address with its password.
+    # value is given only to the process of the connector that names it. Left out of repr(): one may
+    # be a secret.
     connector_env: dict[str, str] = dataclasses.field(default_factory=dict, repr=False)
+    # Where Bookhound's own connector listens (VOXSCRIBE_BOOKHOUND_URL). Loopback only. Its credential
+    # is not a setting: the person enters it, and it is kept encrypted (app/local/connector_secrets.py).
+    bookhound_url: str = "http://127.0.0.1:8600/mcp"
+
+    # Apple calendars and reminders on this Mac (app/local/tools/apple.py). With identity configured,
+    # the one tenant whose calendars the helper holds, as its schema name (VOXSCRIBE_APPLE_HELPER_TENANT);
+    # empty means nobody. Calendars never read out, by name (VOXSCRIBE_APPLE_CALENDARS_EXCLUDE, commas).
+    apple_helper_tenant: str = ""
+    apple_calendars_exclude: tuple[str, ...] = ()
 
     # The limits of a background run (VOXSCRIBE_RUN_MAX_<NAME>; app/local/agents/budgets.py lists them
     # with their maximums). "tokens" has no default, and nothing runs in the background without it.
@@ -613,6 +622,8 @@ class Config:
         from app.local.agents import budgets
         from app.local.connectors.catalog import ENV_NAMES
 
+        config_dict["bookhound_url"] = (env_vars.get("VOXSCRIBE_BOOKHOUND_URL", "").strip()
+                                        or cls.bookhound_url)
         config_dict["connector_env"] = {
             name: env_vars[name].strip() for name in ENV_NAMES if env_vars.get(name, "").strip()}
         config_dict["run_limits"] = {
@@ -622,6 +633,11 @@ class Config:
             budgets.Limits.from_settings(config_dict["run_limits"])
         except ValueError as exc:
             _fail("run limits", str(exc))
+
+        config_dict["apple_helper_tenant"] = env_vars.get("VOXSCRIBE_APPLE_HELPER_TENANT", "").strip()
+        config_dict["apple_calendars_exclude"] = tuple(
+            name.strip().casefold() for name in env_vars.get("VOXSCRIBE_APPLE_CALENDARS_EXCLUDE", "").split(",")
+            if name.strip())
 
         config_dict["max_upload_bytes"] = _parse_int(
             env_vars, "VOXSCRIBE_MAX_UPLOAD_BYTES", cls.max_upload_bytes

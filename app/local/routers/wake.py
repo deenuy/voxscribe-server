@@ -2,6 +2,8 @@
 
 GET  /v1/wake/state     → {state, model, phrase, trigger, meeting_id, bound_to_caller, muted}
                           states: armed | listening | off | error
+                          problem says why the state is error (no_microphone, no_speaker,
+                          no_sound), null otherwise
                           meeting_id is the running session's, and only the tenant the device is
                           bound to gets it. Any other verified caller still learns whether the
                           device is in use (state), with meeting_id null and bound_to_caller
@@ -144,7 +146,7 @@ async def wake_state(request: Request):
     if host is None:
         return {"state": WakeState.OFF.value, "model": _OFF_CONFIG.detector,
                 "phrase": _OFF_CONFIG.wake_phrase, "trigger": _OFF_CONFIG.trigger_phrase,
-                "meeting_id": None, "bound_to_caller": False, "muted": False}
+                "meeting_id": None, "bound_to_caller": False, "muted": False, "problem": None}
     s = host.snapshot()
     # A session is its tenant's: the meeting id goes to the tenant the device is bound to and to
     # nobody else. With isolation off both sides are None, the one shared scope.
@@ -157,6 +159,7 @@ async def wake_state(request: Request):
         "meeting_id": s.get("meeting_id") if mine else None,
         "bound_to_caller": mine,
         "muted": host.muted if mine else False,
+        "problem": s.get("problem"),
     }
 
 
@@ -201,7 +204,8 @@ async def trigger_wake_session(request: Request):
     host = _host(request)
     if host is not None and host.state == WakeState.LISTENING:
         raise HTTPException(status_code=409, detail="session already in progress")
-    if getattr(app.state, "audio_engine", None) is None:
+    audio = getattr(app.state, "audio_engine", None)
+    if audio is None or not getattr(audio, "started", True):
         raise HTTPException(status_code=503, detail="audio engine not running")
     if host is None or not host.ready:
         raise HTTPException(status_code=503, detail="voice host not ready")
@@ -224,8 +228,10 @@ async def start_session(request: Request):
     """
     host = _host(request)
     _require_device_control(request, host)
-    if host is None or getattr(request.app.state, "audio_engine", None) is None:
-        # Not a server failure: this engine was started without the voice assistant.
+    audio = getattr(request.app.state, "audio_engine", None)
+    if host is None or audio is None or not getattr(audio, "started", True):
+        # Not a server failure: this engine was started without the voice assistant, or its
+        # machine has no microphone.
         raise EngineError("voice_unavailable", "the voice assistant is not running on this engine", 409)
     try:
         _bind_caller(request, host)

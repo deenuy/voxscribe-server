@@ -1429,6 +1429,18 @@
           "default": null,
           "title": "Phrase"
         },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Problem"
+        },
         "state": {
           "enum": [
             "off",

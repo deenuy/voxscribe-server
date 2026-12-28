@@ -10,21 +10,26 @@ Routing, in order, all before the reply model is called (T14/T16):
            and set only on the next turn's yes; "set a timer for ..." starts at once; lists,
            the time left and cancelling. A turn that answers a read-back is the dialog's too.
            Every step goes through the tool runtime and leaves its audit row
+  apple    adding to this Mac's calendars or Apple Reminders (voice/apple_dialog.py, PL88), in the
+           same way: "add dentist to my calendar on Friday at three". Asked before the reminder
+           dialog, unless that one waits for an answer
   rerun    a yes to last turn's stale-result offer submits the same request again
   cancel   "cancel that", "never mind": the newest open task is cancelled, "Okay, cancelled."
   change   "actually, X", "search for X instead": the newest open task is cancelled and X
            is submitted in its place
   results  "what did you find?": the waiting results, or that the task is still running
   clock    the pre-router's answer from the OS clock, one sentence, no model and no tool
-  local    a question one fast tool answers in the turn (local_tools.py): the calculator
+  local    a question one fast tool answers in the turn (local_tools.py): the calculator,
+           "what's on my calendar today"
   thinker  a delegation signal or a pre-router search route: the request is submitted to the
            lane and the talker says it is looking it up. When the network decision refuses
            web search (senior care, classroom, the profile, privacy offline: PL41) nothing is
            submitted, one `refused` tool row is written and the scripted refusal is spoken.
            In the personal product with runs turned on the request becomes a run, and so do words a
            rule knows as one: several sums in a row, a search of the person's library
-  talker  the reply model, which has no tools; if it emits [DELEGATE: <request>] the request
-           goes to the lane and the marker is never spoken
+  talker  the reply model, which has no tools; if it emits [DELEGATE: <request>] for something
+           that changes from day to day the request goes to the lane. The marker is never spoken,
+           and a reply with nothing to say is asked for once more
 
 The session's expressiveness (voice/expression.py, PL66) chooses the talker's prompt. In
 natural the talker's own sentences, and the thinker's summary, go through the register's
@@ -41,7 +46,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from dataclasses import dataclass
 from datetime import timedelta
 
 from voxscribe.session.ports import ReplyStream
@@ -55,13 +62,17 @@ from app.local.voice import expression
 from app.local.voice import reminder_store as rs
 from app.local.voice.adapters.events_app import publish as publish_event
 from app.local.voice.adapters.store_postgres import PostgresDelegateTaskStore
+from app.local.voice.apple_dialog import AppleDialog
 from app.local.voice.delegate_lane import DelegateLane, DelegateTask, IntentKind
 from app.local.voice.host import current_session
-from app.local.voice.reminder_dialog import ReminderDialog
+from app.local.voice.reminder_dialog import DialogReply, ReminderDialog
 
 log = logging.getLogger("app.local.voice.delegate")
 
 TASK_EVENT = "wake.delegate"     # status only: a result reaches a person through the gate
+
+# A second question to a reply model that gave nothing is only worth its wait soon after the first.
+ASK_AGAIN_WITHIN_S = 5.0
 
 # Hands a request to the background. Returns None when it was taken, or the scripted refusal line
 # when it may not run (PL41): then nothing is submitted.
@@ -92,12 +103,12 @@ def _cue(text: str) -> str | None:
     return reply_chain.THINKING_PHRASE if text and not _natural() else None
 
 
-async def _shaped(sentences: AsyncIterator[str], *, reaction_allowed: bool = True
-                  ) -> AsyncIterator[str]:
+async def _shaped(sentences: AsyncIterator[str], *, reaction_allowed: bool = True,
+                  shape: expression.ReplyShape | None = None) -> AsyncIterator[str]:
     """The reply model's sentences under the natural register's rules, and the opener kept for
     the session's next reply. Names of what was removed are logged, never words."""
     session = current_session()
-    shape = expression.ReplyShape()
+    shape = shape or expression.ReplyShape()
     previous = getattr(session, "last_opener", None) if session is not None else None
     async for sentence in expression.shape_reply(sentences, previous_opener=previous,
                                                  shape=shape,
@@ -137,6 +148,7 @@ class TurnRouter:
                                 else rs.ReminderStore.for_voice(app))
         self.reminders = ReminderDialog(app, self._reminder_store, clock=clock,
                                         gate=reminder_gate)
+        self.apple = AppleDialog(app, clock=clock, gate=reminder_gate)
 
     @property
     def _settings(self):
@@ -154,10 +166,9 @@ class TurnRouter:
         hist = list(history) if history else None
         self.handed = None
 
-        # Reminders and timers: deterministic, no model, every step through the tool runtime
-        # (PL45). The read-back is spoken on one turn and acted on at the next.
-        handled = await self.reminders.handle(text, session_id=session_id, turn_id=turn_id,
-                                              history=hist, waited=_waited())
+        # Reminders, timers and new calendar entries: deterministic, no model, every step through the
+        # tool runtime (PL45, PL88). The read-back is spoken on one turn and acted on at the next.
+        handled = await self._ask_dialogs(text, session_id, turn_id, hist)
         prefix: list[str] = list(handled.sentences) if handled is not None else []
         if handled is not None:
             log.info("voice delegate: route=%s answer_normally=%s session_id=%s",
@@ -168,7 +179,7 @@ class TurnRouter:
                     cancel()
                 return ReplyStream(
                     sentences=_each(prefix),
-                    source="reminder",
+                    source=handled.route,
                     cue=_cue(text),
                     fallback=reply_chain.FALLBACK_PHRASE,
                 )
@@ -187,12 +198,15 @@ class TurnRouter:
         fixed, source, deliver = await self._route(
             text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id))
         if fixed is None:
-            src = reply_chain.talker_sentences(self._app, session_id, text, history=hist,
-                                               pre_stream=speculation, system_note=system_note,
-                                               system_prefix=system_prefix, persona=session_persona(),
-                                               expressiveness=session_register())
-            talker = _shaped(src.sentences) if _natural() else src.sentences
-            own, source = _without_marker(talker, submit), src.source
+            def ask(*, helper: bool) -> reply_chain.ReplySource:
+                return reply_chain.talker_sentences(
+                    self._app, session_id, text, history=hist,
+                    pre_stream=speculation if helper else None, system_note=system_note,
+                    system_prefix=system_prefix, persona=session_persona(),
+                    expressiveness=session_register(), helper=helper)
+
+            first = ask(helper=True)
+            own, source = self._talk(text, first, lambda: ask(helper=False), submit), first.source
         else:
             cancel = getattr(speculation, "cancel", None)
             if cancel is not None:
@@ -204,6 +218,56 @@ class TurnRouter:
                            source=source,
                            cue=_cue(text),
                            fallback=reply_chain.FALLBACK_PHRASE)
+
+    async def _talk(self, text: str, first: reply_chain.ReplySource,
+                    again: Callable[[], reply_chain.ReplySource],
+                    submit: Submit) -> AsyncIterator[str]:
+        """The reply model's answer. When nothing of it can be said, it is asked once more, without
+        being told of the helper: a small model sometimes puts a plain fact, or its answer, in the
+        marker, and a person who asked for the capital of France is not told "I didn't catch
+        that"."""
+        started = time.monotonic()
+        for source in (lambda: first, again):
+            heard, shape = _Heard(), expression.ReplyShape()
+            sentences = _until_marker(source().sentences, heard)
+            if _natural():
+                sentences = _shaped(sentences, shape=shape)
+            said = False
+            async for sentence in sentences:
+                said = True
+                yield sentence
+            if heard.request and dl.needs_lookup(text, heard.request):
+                yield await submit(heard.request) or dl.DELEGATING_PHRASE
+                return
+            if said:
+                return
+            cause = ("marker" if heard.request is not None else
+                     "register:" + ",".join(shape.removed or ()) if heard.sentences else
+                     "model_silent")
+            late = time.monotonic() - started > ASK_AGAIN_WITHIN_S
+            log.warning("voice delegate: nothing to say cause=%s asking_again=%s", cause,
+                        source is not again and not late)
+            if late:
+                return
+
+    async def _ask_dialogs(self, text: str, session_id: str, turn_id: str | None,
+                           hist: list[dict] | None) -> DialogReply | None:
+        """The two dialogs that act on the person's word. The one that waits for an answer is asked
+        first; when it lets the turn go, the other may still take it."""
+        dialogs = [self.apple, self.reminders]
+        if self.reminders.has_pending(session_id):
+            dialogs.reverse()
+        said: DialogReply | None = None
+        for dialog in dialogs:
+            out = await dialog.handle(text, session_id=session_id, turn_id=turn_id, history=hist,
+                                      waited=_waited())
+            if out is None:
+                continue
+            said = out if said is None else DialogReply(said.sentences + out.sentences,
+                                                        out.answer_normally, out.route)
+            if not out.answer_normally:
+                break
+        return said
 
     # ------------------------------------------------------------------ routing
 
@@ -248,7 +312,7 @@ class TurnRouter:
             return [route[1]], "clock", True
         if local is not None:
             tool, args = local
-            return [await local_tools.answer(self._app, tool, args, ctx)], tool.route, True
+            return await local_tools.answer(self._app, tool, args, ctx, text), tool.route, True
         if (route is not None or dl.delegation_signal(text)
                 or runs.asks_for_run(text) and await runs.runs_here(self._app)):
             explicit = kind is IntentKind.CHANGE and intent.explicit
@@ -320,6 +384,7 @@ class TurnRouter:
         self._contexts.clear()
         self._offered = None
         self.reminders.forget()
+        self.apple.forget()
         with contextlib.suppress(RuntimeError):         # no running loop: nothing runs either
             ending = asyncio.get_running_loop().create_task(runs.forget(self._app), name="runs-forget")
             self._writes.add(ending)
@@ -335,13 +400,14 @@ class TurnRouter:
             self._writes.difference_update(pending)
 
     def awaiting_answer(self, session_id: str) -> bool:
-        """True while a read-back or a question of the reminder dialog waits for this session's
-        next turn, so the host lets a one-word "yes" or "no" through its speech guard."""
-        return self.reminders.has_pending(session_id)
+        """True while a read-back or a question of a dialog waits for this session's next turn, so
+        the host lets a one-word "yes" or "no" through its speech guard."""
+        return self.reminders.has_pending(session_id) or self.apple.has_pending(session_id)
 
     async def session_closed(self, session_id: str) -> None:
         """The host closed the session: a read-back still waiting for its yes is declined."""
         await self.reminders.session_closed(session_id)
+        await self.apple.session_closed(session_id)
 
 
 async def _prepend_then(prefix: list[str],
@@ -358,26 +424,29 @@ async def _each(sentences: Sequence[str]) -> AsyncIterator[str]:
         yield sentence
 
 
-async def _without_marker(sentences: AsyncIterator[str], submit: Submit) -> AsyncIterator[str]:
-    """The talker's sentences, unless it asks to delegate: then the request goes to the lane,
-    the talker says it is looking it up, and nothing else it produced is spoken."""
+@dataclass
+class _Heard:
+    """What came of asking the reply model, for the next step and the log."""
+
+    sentences: int = 0
+    request: str | None = None       # what stood in its marker, when it used one
+
+
+async def _until_marker(sentences: AsyncIterator[str], heard: _Heard) -> AsyncIterator[str]:
+    """The model's sentences up to a marker that asks to hand the question on. The marker and
+    everything after it is never spoken. This runs on what the model wrote, before the register's
+    rules: they remove short bracketed text as a stage direction, and took the marker with it."""
     held = ""
     async for sentence in sentences:
+        heard.sentences += 1
         text = f"{held} {sentence}" if held else sentence
         held = ""
-        request = dl.find_delegate_marker(text)
-        if request is None and dl.has_open_marker(text):
+        heard.request = dl.find_delegate_marker(text)
+        if heard.request is not None:
+            return
+        if dl.has_open_marker(text):
             held = text        # the marker was split at punctuation inside the request
             continue
-        if request is None:
-            yield text
-            continue
-        if request:
-            yield await submit(request) or dl.DELEGATING_PHRASE
-        return
-    # A marker the model never closed: what follows it is the request.
-    if held:
-        start = held.lower().find(dl.DELEGATE_MARKER_OPEN.lower()) + len(dl.DELEGATE_MARKER_OPEN)
-        request = held[start:].strip()
-        if request:
-            yield await submit(request) or dl.DELEGATING_PHRASE
+        yield text
+    if held:                   # a marker the model never closed
+        heard.request = dl.after_open_marker(held)

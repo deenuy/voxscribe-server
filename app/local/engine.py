@@ -16,6 +16,7 @@ from app.local.app import create_app
 from app.local.config import Config
 from app.local.db import redact_password
 from app.local.log_redaction import install as redact_secrets_in_logs
+from app.local.log_redaction import trace_lines
 from app.local.migrations import run_migrations
 from app.local.version import engine_version
 
@@ -86,7 +87,8 @@ def _install_app_local_handler(log_level: str) -> None:
             ts        = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
             level     = record.levelname[:4]          # INFO→INFO  WARNING→WARN
             component = _COMPONENT_LABELS.get(record.name, record.name.split(".")[-1])
-            return f"{ts}  {level}   [{component}]  {record.getMessage()}"
+            line = f"{ts}  {level}   [{component}]  {record.getMessage()}"
+            return f"{line}\n{trace_lines(record.exc_info)}" if record.exc_info else line
 
     level = getattr(logging, log_level.upper(), logging.INFO)
     handler = _AppHandler()

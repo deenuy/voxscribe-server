@@ -8,7 +8,6 @@ from app.local.agents import records as r
 from app.local.agents import team
 from app.local.agents.verify import verify
 from tests.agents.run_fakes import MAIL_TOOLS, MARKER
-from tests.connectors.test_books_server import library  # noqa: F401 - fixture
 
 SPLIT = "work out 18 percent of 240 and split it three ways"
 
@@ -29,9 +28,8 @@ async def test_a_sum_in_two_steps_needs_no_model_and_no_evaluation(eng):
     assert await verify(eng.app.state.store.pool, run.id) is None
 
 
-async def test_a_book_is_found_through_the_bookhound_role(eng, library):  # noqa: F811
-    eng.app.state.connectors = None
-    eng.app.state.settings.connector_env = {"VOXSCRIBE_BOOKS_DATABASE_URL": library[1]}
+async def test_a_book_is_found_through_the_bookhound_role(eng, library):
+    library.attach(eng.app)
     model = eng.model("You have Lighthouse Keeping by Ada Harbour.", "Your library has Lighthouse Keeping, by Ada Harbour.")
     run = await eng.ask("find a book about lighthouses in my library")
     assert (run.state, run.result) == (r.FINISHED, "Your library has Lighthouse Keeping, by Ada Harbour.")
@@ -46,18 +44,16 @@ async def test_a_book_is_found_through_the_bookhound_role(eng, library):  # noqa
     assert await verify(eng.app.state.store.pool, run.id) is None
 
 
-async def test_a_search_of_the_pages_that_finds_nothing_looks_at_the_titles(eng, library):  # noqa: F811
-    eng.app.state.connectors = None
-    eng.app.state.settings.connector_env = {"VOXSCRIBE_BOOKS_DATABASE_URL": library[1]}
+async def test_a_search_of_the_pages_that_finds_nothing_looks_at_the_titles(eng, library):
+    library.attach(eng.app)
     eng.model("Notes on Fog may cover it.", "Notes on Fog, by Bo Mist, may cover it.")
-    run = await eng.ask("what do my books say about the coast")
+    run = await eng.ask("what do my books say about weather")
     assert [row[0] for row in await eng.tool_rows(run.id)] == ["books.passages", "books.find"]
     assert run.result == "Notes on Fog, by Bo Mist, may cover it."
 
 
-async def test_nothing_found_is_said_without_a_model_and_claims_no_proof(eng, library):  # noqa: F811
-    eng.app.state.connectors = None
-    eng.app.state.settings.connector_env = {"VOXSCRIBE_BOOKS_DATABASE_URL": library[1]}
+async def test_nothing_found_is_said_without_a_model_and_claims_no_proof(eng, library):
+    library.attach(eng.app)
     model = eng.model()
     run = await eng.ask("find a book about submarines in my library")
     assert run.result == team.NOTHING_FOUND["library"] and model.prompts == []
@@ -65,7 +61,7 @@ async def test_nothing_found_is_said_without_a_model_and_claims_no_proof(eng, li
 
 async def test_a_library_that_is_off_ends_with_the_tools_own_line(eng):
     run = await eng.ask("find a book about tides in my library")
-    assert run.state == r.FINISHED and run.result == "I can't reach your library right now."
+    assert run.state == r.FINISHED and run.result == "Your library isn't connected yet. You can add its key under Tools."
 
 
 async def test_a_web_search_in_offline_privacy_says_so(eng):
