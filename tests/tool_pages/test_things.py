@@ -11,7 +11,6 @@ pytest.importorskip("langgraph")
 
 from app.local.devices import link  # noqa: E402
 from app.local.tools import builtin, things  # noqa: E402
-from app.local.tools.runtime import ToolFailed  # noqa: E402
 from app.local.turns import client_sessions  # noqa: E402
 from app.local.voice import things_dialog as words  # noqa: E402
 from app.local.voice.things_dialog import ThingsDialog, match  # noqa: E402
@@ -164,7 +163,7 @@ async def test_a_request_nobody_waits_for_any_more_is_not_sent():
     line = link.DeviceLinks()
     first = asyncio.create_task(line.poll("mac-00000001", "Mac", {"things": "ready"}, [], hold_s=0.05))
     await first
-    with pytest.raises(ToolFailed) as late:
+    with pytest.raises(link.LinkFailed) as late:
         await line.ask("things", "add", {}, writes=True, within_s=0.05)
     assert late.value.code == link.UNKNOWN
     assert await line.poll("mac-00000001", "Mac", {"things": "ready"}, [], hold_s=0.05) == []

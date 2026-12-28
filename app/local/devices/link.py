@@ -5,7 +5,7 @@ line and gets the answer with the app's next question. So the Mac opens every co
 uses, and nothing listens on it.
 
     links_of(app).ready(service)                 the state the Mac reported, or AWAY
-    links_of(app).ask(service, op, args, ...)    one request, bounded in time. Raises ToolFailed with a code
+    links_of(app).ask(service, op, args, ...)    one request, bounded in time. Raises LinkFailed with a code
 
 What the engine may ask for is a small fixed set of requests for each service (tools/things.py), never a command of the app
 behind it. The Mac holds the same list and refuses the rest. Only what the app of this tenant answers is heard, and
@@ -22,7 +22,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.local import tenancy
-from app.local.tools.runtime import ToolFailed
 
 log = logging.getLogger("app.local.devices")
 
@@ -32,6 +31,14 @@ MAX_DEVICES, MAX_WAITING = 4, 16
 
 AWAY, LATE, REFUSED, UNKNOWN = "device_away", "timeout", "device_refused", "outcome_unknown"
 READY = "ready"
+
+
+class LinkFailed(Exception):
+    """Why there is no answer: a code, never words."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
 
 
 @dataclass
@@ -88,7 +95,7 @@ class DeviceLinks:
         mine.pop(device.id, None)
         for waiting in device.waiting.values():
             if not waiting.done():
-                waiting.set_exception(ToolFailed(AWAY))
+                waiting.set_exception(LinkFailed(AWAY))
 
     # ── the engine's side ────────────────────────────────────────────────────
 
@@ -106,9 +113,9 @@ class DeviceLinks:
     async def ask(self, service: str, op: str, args: Mapping[str, Any], *, writes: bool = False, within_s: float = 6.0) -> Any:
         device = self._with(service)
         if device is None:
-            raise ToolFailed(AWAY)
+            raise LinkFailed(AWAY)
         if device.offers[service] != READY:
-            raise ToolFailed(device.offers[service])
+            raise LinkFailed(device.offers[service])
         call_id, began = uuid.uuid4().hex, self._now()
         waiting = device.waiting[call_id] = asyncio.get_running_loop().create_future()
         code = "ok"
@@ -118,15 +125,15 @@ class DeviceLinks:
                 answer = await waiting
             if answer.get("ok") is not True:
                 code = answer.get("code") if isinstance(answer.get("code"), str) else REFUSED
-                raise ToolFailed(code if code.replace("_", "").isalnum() and len(code) <= 40 else REFUSED)
+                raise LinkFailed(code if code.replace("_", "").isalnum() and len(code) <= 40 else REFUSED)
             return answer.get("result")
         except asyncio.QueueFull:
             code = AWAY
-            raise ToolFailed(AWAY) from None
+            raise LinkFailed(AWAY) from None
         except TimeoutError:
             # It may have been done and the answer lost: a write is never claimed and never repeated.
             code = UNKNOWN if writes else LATE
-            raise ToolFailed(code) from None
+            raise LinkFailed(code) from None
         finally:
             device.waiting.pop(call_id, None)
             log.info("devices: service=%s op=%s code=%s ms=%d", service, op, code, int((self._now() - began) * 1000))

@@ -20,7 +20,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from app.local.devices.link import links_of
+from app.local.devices.link import LinkFailed, links_of
 from app.local.tools import builtin
 from app.local.tools.apple import BAD_ANSWER, clean
 from app.local.tools.runtime import Execute, ToolFailed, ToolResult
@@ -86,10 +86,14 @@ def _line(t: Todo) -> str:
 
 def executor(app, name: str, *, key: str | None = None) -> Execute:
     """What app/local/tools/runtime.py runs for one of the `things.*` records."""
-    links = links_of(app)
+    async def ask(op: str, sent: dict, *, writes: bool = False) -> Any:
+        try:
+            return await links_of(app).ask(SERVICE, op, sent, writes=writes)
+        except LinkFailed as exc:
+            raise ToolFailed(exc.code) from None
 
     async def read(op: str, sent: dict) -> ToolResult:
-        found, more = _rows(await links.ask(SERVICE, op, sent))
+        found, more = _rows(await ask(op, sent))
         text = "\n".join(map(_line, found))
         return ToolResult(fields={"text": text[:builtin.MAX_RESULT_CHARS], "result_count": len(found), "more": more}, items=tuple(found))
 
@@ -98,7 +102,7 @@ def executor(app, name: str, *, key: str | None = None) -> Execute:
             return await read("list", {"project": args["project"]} if "project" in args else {"list": args["list"]})
         if name == builtin.THINGS_FIND:
             return await read("find", {"text": args["query"]})
-        made = await links.ask(SERVICE, "add", {"title": args["title"], "key": key, **({"on": args["on"]} if "on" in args else {})}, writes=True)
+        made = await ask("add", {"title": args["title"], "key": key, **({"on": args["on"]} if "on" in args else {})}, writes=True)
         if not isinstance(made, Mapping) or made.get("added") is not True:
             raise ToolFailed("outcome_unknown")
         return ToolResult(fields={"added": True}, ref=key)

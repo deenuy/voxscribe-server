@@ -77,7 +77,8 @@ async def test_one_entry_per_tool_with_every_action_of_the_registry(tools):
         "calculator": ("builtin", "none", "everyday", "calculator", False),
         "weather": ("mcp", "remote", "everyday", "weather", False),
         "book_library": ("mcp", "local", "knowledge", "books", True),
-        APPLE: ("builtin", "none", "calendar", None, False)}
+        APPLE: ("builtin", "none", "calendar", None, False),
+        "things": ("builtin", "none", "everyday", None, False)}
 
 
 async def test_what_leaves_the_machine_is_said_in_plain_words(tools):
@@ -91,7 +92,8 @@ async def test_the_states_of_a_new_engine(tools):
         "web_search": ("ready", None), "reminders": ("ready", None), "timers": ("ready", None),
         "memory": ("ready", None), "commitments": ("ready", None), "morning_brief": ("ready", None),
         "calculator": ("ready", None), "weather": ("not_available", "not_configured"),
-        "book_library": ("needs_setup", "no_secret"), APPLE: ("needs_setup", "helper_absent")}
+        "book_library": ("needs_setup", "no_secret"), APPLE: ("needs_setup", "helper_absent"),
+        "things": ("degraded", "device_away")}
 
 
 async def test_offline_turns_off_what_leaves_the_device_and_nothing_else(tools):
