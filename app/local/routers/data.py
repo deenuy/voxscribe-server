@@ -34,6 +34,10 @@ log = logging.getLogger(__name__)
 # Tables that belong to the migration bookkeeping and must never be touched by erase or export.
 _META_TABLES = frozenset({"schema_migrations", "meta"})
 
+# Tables of which an export holds only the named columns. A connector's secret leaves the engine in no form, the
+# encrypted one included (VOX-TLS-023): the archive says which connectors have one, and since when.
+_EXPORT_COLUMNS = {"connector_secrets": ("connector", "saved_at")}
+
 
 async def _tenant_tables(conn) -> list[str]:
     """Every base table in the current schema, excluding migration bookkeeping.
@@ -311,7 +315,7 @@ async def export_data(
 
     Layout (stable across engine versions):
       manifest.json          -- {schema_version, tenant, exported_at, counts: {table: n}, files}
-      tables/<table>.jsonl   -- one JSON object per row per line, all columns
+      tables/<table>.jsonl   -- one JSON object per row per line, all columns (see _EXPORT_COLUMNS)
       files/...              -- the tenant's files (tenant_files_dir), paths preserved
 
     Rows are read in pages from a server-side cursor; the archive is compressed in a worker thread, so a large
@@ -348,8 +352,11 @@ async def export_data(
                     try:
                         async with conn.transaction():   # a server-side cursor lives in a transaction
                             async with conn.cursor(name="export_rows") as cur:
-                                await cur.execute(psql.SQL("SELECT row_to_json(t)::text FROM {} t").format(
-                                    psql.Identifier(table)))
+                                columns = _EXPORT_COLUMNS.get(table)
+                                picked = psql.SQL(", ").join(map(psql.Identifier, columns)) if columns else psql.SQL("*")
+                                await cur.execute(psql.SQL(
+                                    "SELECT row_to_json(t)::text FROM (SELECT {} FROM {}) t").format(
+                                        picked, psql.Identifier(table)))
                                 while page := await cur.fetchmany(_EXPORT_PAGE_ROWS):
                                     await asyncio.to_thread(writer.rows, [r[0] for r in page])
                                     count += len(page)

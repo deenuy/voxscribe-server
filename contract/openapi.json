@@ -381,6 +381,125 @@
         "title": "ChatScope",
         "type": "object"
       },
+      "ConnectorList": {
+        "properties": {
+          "canStoreSecrets": {
+            "title": "Canstoresecrets",
+            "type": "boolean"
+          },
+          "cannotStoreReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cannotstorereason"
+          },
+          "connectors": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorState"
+            },
+            "title": "Connectors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "canStoreSecrets",
+          "connectors"
+        ],
+        "title": "ConnectorList",
+        "type": "object"
+      },
+      "ConnectorSecret": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 320,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account"
+          },
+          "secret": {
+            "format": "password",
+            "maxLength": 4096,
+            "title": "Secret",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "secret"
+        ],
+        "title": "ConnectorSecret",
+        "type": "object"
+      },
+      "ConnectorState": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "needs": {
+            "enum": [
+              "account_and_password",
+              "api_key",
+              "consent"
+            ],
+            "title": "Needs",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "savedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Savedat"
+          },
+          "state": {
+            "enum": [
+              "not_available",
+              "not_set_up",
+              "saved",
+              "error"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "needs",
+          "state"
+        ],
+        "title": "ConnectorState",
+        "type": "object"
+      },
       "CreateFeatureRequest": {
         "properties": {
           "name": {
@@ -2647,6 +2766,28 @@
         ]
       }
     },
+    "/v1/connectors": {
+      "get": {
+        "description": "Every connector with its state, and whether this engine can keep a secret. Never a secret.",
+        "operationId": "list_connectors_v1_connectors_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Connectors",
+        "tags": [
+          "connectors"
+        ]
+      }
+    },
     "/v1/connectors/google": {
       "delete": {
         "description": "Disconnect Google account.\n\nQuery params:\n    removeContent: if true, delete imported Google Drive sources and calendar events\n\nReturns 204.",
@@ -2798,6 +2939,93 @@
         ]
       }
     },
+    "/v1/connectors/{connector_id}/secret": {
+      "delete": {
+        "description": "Delete a connector's secret. Safe to repeat, and works when the keychain does not.",
+        "operationId": "delete_connector_secret_v1_connectors__connector_id__secret_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connector_id",
+            "required": true,
+            "schema": {
+              "title": "Connector Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Connector Secret",
+        "tags": [
+          "connectors"
+        ]
+      },
+      "put": {
+        "description": "Store or replace a connector's secret, encrypted. The answer holds the state only.",
+        "operationId": "put_connector_secret_v1_connectors__connector_id__secret_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connector_id",
+            "required": true,
+            "schema": {
+              "title": "Connector Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectorSecret"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectorState"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Connector Secret",
+        "tags": [
+          "connectors"
+        ]
+      }
+    },
     "/v1/data": {
       "delete": {
         "description": "Erase all data for this tenant.\n\nRefused with 409 session_in_progress while this tenant's voice session runs (another tenant's session does not\nblock it). Then, in this order: the voice host is taken off this tenant if it works for them, and the delegate's\nwork for them is cancelled and waited out; their running finalisations are cancelled; their event stream, replay\nbuffer, meeting buses and profile cache entry are dropped; then their rows go and their files.\n\nWith tenant isolation on the tenant's schema is dropped, under the provisioner's lock and after the tenant\nleaves its ready set, so the next request starts from a new, empty schema. With isolation off every\ntenant-owned table is emptied in one transaction (the gate ledger through its erase door); the shared schema\nand schema_migrations stay.\n\nFiles: only the tenant's directory under the data directory (tenant_files_dir). Downloaded models only with\n?models=true.\n\nRequires header: X-Confirm: delete-all\nReturns 204 on success. The contract specifies no body on 204.",
@@ -2864,7 +3092,7 @@
     },
     "/v1/data/export": {
       "get": {
-        "description": "Export this tenant's data as a streaming gzip-compressed tar archive.\n\nLayout (stable across engine versions):\n  manifest.json          -- {schema_version, tenant, exported_at, counts: {table: n}, files}\n  tables/<table>.jsonl   -- one JSON object per row per line, all columns\n  files/...              -- the tenant's files (tenant_files_dir), paths preserved\n\nRows are read in pages from a server-side cursor; the archive is compressed in a worker thread, so a large\ntenant neither fills memory nor holds up the event loop the wake path runs on.\n\nRequires header: X-Confirm: export\nReturns 200 with Content-Type: application/gzip.",
+        "description": "Export this tenant's data as a streaming gzip-compressed tar archive.\n\nLayout (stable across engine versions):\n  manifest.json          -- {schema_version, tenant, exported_at, counts: {table: n}, files}\n  tables/<table>.jsonl   -- one JSON object per row per line, all columns (see _EXPORT_COLUMNS)\n  files/...              -- the tenant's files (tenant_files_dir), paths preserved\n\nRows are read in pages from a server-side cursor; the archive is compressed in a worker thread, so a large\ntenant neither fills memory nor holds up the event loop the wake path runs on.\n\nRequires header: X-Confirm: export\nReturns 200 with Content-Type: application/gzip.",
         "operationId": "export_data_v1_data_export_get",
         "parameters": [
           {

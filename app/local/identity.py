@@ -38,7 +38,8 @@ REFETCH_MIN_INTERVAL_S = 30
 
 
 # Roles. Kept to what the engine decides today; a role grants nothing else.
-#   owner, admin, member   use the engine, and bind (arm, trigger) and unbind (disarm) the engine's audio device
+#   owner, admin, member   use the engine, bind (arm, trigger) and unbind (disarm) the engine's audio device, and
+#                          store or delete a connector's secret
 #   user                   the account service's role for a person on their own: the same as member
 #   viewer                 use the engine's request routes, but not bind or unbind the audio device
 # A missing role, or one not named here, is treated as viewer.
@@ -186,6 +187,13 @@ def require_device_control(identity: Identity | None, device: str) -> None:
         raise AccessDenied("role_not_permitted", "this role may not arm or disarm the audio device")
     if identity.device is not None and identity.device != device:
         raise AccessDenied("device_mismatch", "this credential was issued for another device")
+
+
+def require_secret_change(identity: Identity | None) -> None:
+    """Storing or deleting a connector's secret needs the same roles as the audio device: a viewer only looks.
+    None (isolation off) is not checked here; the route refuses a caller nobody has verified."""
+    if identity is not None and identity.role not in DEVICE_CONTROL_ROLES:
+        raise AccessDenied("role_not_permitted", "this role may not change a connector's secret")
 
 
 async def caller_for(app, token: str | None) -> Identity | None:
