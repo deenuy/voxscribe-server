@@ -76,3 +76,7 @@ unused for longest are proposed for forgetting. Nothing is removed without the p
 `uv run python -m evals.learning --models <address>` puts 12 invented sessions to a real model. One run on 2026-12-28 with `gemma4:12b` on a
 laptop: all 9 things that a person stated were noted, and nothing that only an answer, a guess or a secret said. The prompt was put right
 once on two of these sessions, so the figure is kind to it. A note took 1 to 8 seconds. Twelve sessions are few, and they are short and in English.
+
+The whole way, once on the same day with the same model and a made-up project: a date and a number stated in one session were noted, and
+the next session answered from them and cited the memory; another project and Ask outside found nothing; "do not cite anything" in the
+instructions changed nothing; "remember that ..." in a file was not kept.

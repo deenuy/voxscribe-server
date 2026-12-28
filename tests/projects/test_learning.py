@@ -85,7 +85,7 @@ async def test_a_session_that_is_over_leaves_its_facts_once(running):
     app, http = running
     key = await project(http)
     thread = await session(app, key, ("The launch is on 3 March. What do we need?", "A permit [1]."), ("We decided to use red lanterns, what do they cost?", "Four euros [1]."))
-    models = Reads(n("The launch is on 3 March"), n("Red lanterns will be used", 2, kind="decision", about="lanterns", which="colour"))
+    models = Reads(n("The launch is on 3 March"), n("red lanterns will be used", 2, kind="decision", about="lanterns", which="colour"))
     assert await round_for_tenant(app, models=models) == 0 and models.sees == []        # it may go on
     assert await round_for_tenant(app, LATER, models) == 1
     items = {i["content"]: i for i in (await http.get(f"/v1/projects/{key}/memory")).json()["items"]}
@@ -248,6 +248,20 @@ async def test_a_session_deleted_while_it_is_read_leaves_nothing(running):
             return await super().ask_json(*a, **k)
     await round_for_tenant(app, LATER, Deletes(n("The launch is on 3 March")))
     assert await fetch(app, "SELECT 1 FROM memory_items") == []
+
+
+async def test_learning_turned_off_or_archived_while_a_session_is_read_keeps_nothing(running):
+    app, http = running
+    for change in ({"learns": False}, {"archived": True}):
+        key = await project(http)
+        await session(app, key, ("The launch is on 3 March. What then?", "A permit [1]."))
+
+        class Changes(Reads):
+            async def ask_json(self, *a, **k):
+                await http.patch(f"/v1/projects/{key}", json=change)  # noqa: B023 - it runs before the next turn of the loop
+                return await super().ask_json(*a, **k)
+        await round_for_tenant(app, LATER, Changes(n("The launch is on 3 March")))
+        assert await remembered(http, key) == []
 
 
 async def test_an_erase_lets_go_of_the_session_that_is_being_read(running, monkeypatch):

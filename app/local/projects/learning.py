@@ -147,6 +147,7 @@ def kept(notes: Sequence[Note], session: Sequence[Said], project: str, thread: s
     for note in notes:
         named = [s for n in note.messages if 0 < n <= len(session) for s in session[n - 1].stated]
         text = " ".join(note.text.split())
+        text = text[:1].upper() + text[1:]
         kind = note.kind.strip().casefold()
         if (kind not in _KINDS or not text or _POINTS_AWAY.search(text) or not rests_on(text, named or [s for said in session for s in said.stated])
                 or scan(f"{note.about} {note.which} {text}") is not None or any(r.same_words(text, o.content) for o in out)):
