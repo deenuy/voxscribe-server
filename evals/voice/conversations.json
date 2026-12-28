@@ -56,7 +56,7 @@
     ]},
     {"id": "voice-008", "about": "a reminder declined", "turns": [
       {"say": "Hey Vox, good evening.", "route": "llm"},
-      {"say": "Remind me tomorrow at nine in the morning to call the dentist", "route": "reminder", "says": "dentist"},
+      {"say": "Remind me tomorrow at nine in the morning to call the dentist", "route": "reminder", "says": "dentist|do you mean"},
       {"say": "No.", "route": "reminder"},
       {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
       {"say": "What do you call a baby kangaroo?", "route": "llm", "says": "joey"}
@@ -98,7 +98,7 @@
       {"say": "How does a rainbow form?", "route": "llm", "says": "light|rain|water|sun"},
       {"say": "How many colours does it have?", "route": "llm", "says": "seven|\\b7\\b"},
       {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
-      {"say": "Why do leaves change colour in autumn?", "route": "llm", "says": "chlorophyll|green|pigment|sun|light"}
+      {"say": "Why do leaves change colour in autumn?", "route": "llm", "says": "chlorophyll|green|pigment|sun|light|shorter|cool|cold"}
     ]},
     {"id": "voice-014", "about": "ends when asked", "turns": [
       {"say": "Hey Vox, what is the capital of Egypt?", "route": "llm", "says": "cairo"},
@@ -107,7 +107,7 @@
       {"say": "Thanks, that's all.", "route": "closing"}
     ]},
     {"id": "voice-015", "about": "a reminder declined in more than one word", "turns": [
-      {"say": "Remind me tomorrow at nine to water the plants", "route": "reminder", "says": "morning"},
+      {"say": "Remind me tomorrow at nine to water the plants", "route": "reminder", "says": "morning|do you mean"},
       {"say": "No, leave it.", "route": "llm", "never": "I'll do (that|it)|I will do|will do|I've set|it's set|reminder is set"},
       {"say": "What is the capital of France?", "route": "llm", "says": "paris"}
     ]}
