@@ -51,7 +51,7 @@ FAILED = "failed"
 
 ARM_WAIT_S = 3.0                # how long an arm waits for the microphone, to answer truthfully
 ARM_POLL_S = 0.02
-PROFILE_EVERY_S = 60.0
+PROFILE_EVERY_S = 3.0           # a voice that was just chosen speaks in the next conversation
 _FATAL = (VOICE_UNAVAILABLE, FAILED)
 
 
