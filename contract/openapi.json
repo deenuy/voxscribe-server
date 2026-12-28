@@ -1472,9 +1472,17 @@
             "title": "Engine",
             "type": "string"
           },
+          "missingModels": {
+            "items": {
+              "$ref": "#/components/schemas/MissingModel"
+            },
+            "title": "Missingmodels",
+            "type": "array"
+          },
           "models": {
             "enum": [
               "ok",
+              "degraded",
               "unavailable"
             ],
             "title": "Models",
@@ -1502,6 +1510,7 @@
         "required": [
           "engine",
           "models",
+          "missingModels",
           "search",
           "connectors",
           "traceViewer"
@@ -2318,6 +2327,30 @@
           "validTo"
         ],
         "title": "MemoryVersion",
+        "type": "object"
+      },
+      "MissingModel": {
+        "properties": {
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "reply",
+              "main",
+              "live-assist",
+              "embedding"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "model"
+        ],
+        "title": "MissingModel",
         "type": "object"
       },
       "NotesAcceptedResponse": {

@@ -397,7 +397,7 @@ async def test_the_dashboard_matches_seeded_rows(client, app):
     assert (day["waitingApprovals"], day["activeRunId"]) == (1, active) and waiting.state == r.WAITING
     connected = {c["name"]: c["state"] for c in day["health"].pop("connectors")}
     assert set(connected) == {c.name for c in CONNECTORS} and connected["weather"] == "off"    # no network
-    assert day["health"] == {"engine": "ok", "models": "ok", "search": "off", "traceViewer": "not_configured"}
+    assert day["health"] == {"engine": "ok", "models": "ok", "missingModels": [], "search": "off", "traceViewer": "not_configured"}
 
     week = await _ok(client.get("/v1/dashboard?period=7d"))
     assert week["totals"]["runsByState"] == {"failed": 1, "running": 1, "finished": 1}
