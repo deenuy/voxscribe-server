@@ -1,0 +1,78 @@
+"""The tools as a person sees them, for GET /v1/tools: one entry per tool, with its actions.
+
+Everything is derived: the name, summary and group from builtin.TOOLS, the actions from the
+registry's records, the server from the connector catalog, and the state from the same checks a
+call goes through. Adding a tool to those two places is what adds it here.
+
+  ready          it can be used now
+  off            the person's privacy setting keeps it off; they can change that
+  needs_setup    it needs a secret that has not been given
+  degraded       it is set up, and what it depends on does not answer
+  not_available  not in this product, or not on this engine
+
+`reasonCode` says why a tool is not ready: a code, never text from a server.
+"""
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from app.local.connectors import executor
+from app.local.connectors.supervisor import DEGRADED, NOT_CONFIGURED, NOT_STARTED, OK
+from app.local.tools import web_search
+from app.local.tools.builtin import TOOLS, tool_key
+from app.local.tools.network import REASON_PRIVACY, network_decision, product_mode
+from app.local.tools.registry import tool_registry
+from app.local.tools.spec import NETWORKS
+
+READY, OFF, NEEDS_SETUP, NOT_AVAILABLE = "ready", "off", "needs_setup", "not_available"
+UNREACHABLE = "unreachable"
+
+# What an engine tool depends on outside the engine, asked only when the tool may run.
+_REACHABLE: dict[str, Callable[[], Awaitable[bool]]] = {"web": lambda: web_search.is_reachable()}
+
+
+async def tools(app) -> list[dict[str, Any]]:
+    """Every tool, in the registry's order, with its state for the caller's tenant."""
+    registry, mode = tool_registry(app), product_mode(app)
+    decision = await network_decision(app)
+    connectors = {row["name"]: row for row in await executor.health(app)}
+    grouped: dict[str, list] = {}
+    for spec in registry.specs():
+        grouped.setdefault(tool_key(spec.name), []).append(spec)
+    rows = []
+    for key, specs in grouped.items():
+        known, server = TOOLS[key], executor.connector_of(specs[0].name)
+        # A fast tool runs in the engine for a voice turn, even when a run reaches it through a server.
+        builtin = server is None or all(s.lane == "fast" for s in specs)
+        refusals = [registry.permits(s, mode, decision) for s in specs]
+        if all(refusals):
+            why = refusals[0]
+            state = OFF if why == REASON_PRIVACY else NOT_AVAILABLE
+        elif not builtin:
+            state, why = _served(connectors[server.name], server.needs_secret)
+        elif key in _REACHABLE and not await _REACHABLE[key]():
+            state, why = DEGRADED, UNREACHABLE
+        else:
+            state, why = READY, None
+        rows.append({
+            "id": known.id, "name": known.name, "summary": known.summary, "group": known.group,
+            "kind": "builtin" if builtin else "mcp",
+            "network": max((s.network for s in specs), key=NETWORKS.index),
+            "state": state, "reasonCode": why,
+            "needsSecret": server is not None and server.needs_secret,
+            "connectorId": server.name if server is not None else None,
+            "actions": [{"name": s.name, "summary": s.summary, "sideEffect": s.side_effect,
+                         "confirm": s.confirm} for s in specs]})
+    return rows
+
+
+def _served(row: dict[str, str], needs_secret: bool) -> tuple[str, str | None]:
+    """A connector's health as a tool's state."""
+    if row["state"] == OK:
+        return READY, None
+    if row["state"] == DEGRADED or row["reason"] == NOT_STARTED:      # still answering its first check
+        return DEGRADED, row["reason"]
+    if row["reason"] == NOT_CONFIGURED and needs_secret:
+        return NEEDS_SETUP, NOT_CONFIGURED
+    return NOT_AVAILABLE, row["reason"]

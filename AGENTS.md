@@ -38,3 +38,4 @@ Verified at ROOM.
   database, because an engine migrates the database it is given.
 - The engine core is consumed only as the pinned wheel in `wheels/`.
 - Everything the assistant speaks passes the gate.
+- A new tool ships with its page in `docs/tools/` (`docs/tools/README.md` says how to add one).

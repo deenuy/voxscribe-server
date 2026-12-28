@@ -1,0 +1,114 @@
+"""GET /v1/tools (VOX-CTL, VOX-TLS): one entry per tool a person knows, derived from the registry and the
+connector catalog, with the state the caller would meet."""
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+pytest.importorskip("mcp")
+
+from app.local.connectors import catalog, executor  # noqa: E402
+from app.local.connectors.supervisor import Supervisor  # noqa: E402
+from app.local.routers.tools import ToolList  # noqa: E402
+from app.local.tools import builtin, listing, web_search  # noqa: E402
+from app.local.tools.registry import default_registry  # noqa: E402
+from app.local.tools.spec import ToolSpecError  # noqa: E402
+from tests.voice.unit.tool_fakes import ToolPool, load_profile, settings  # noqa: E402
+
+IDS = ["web_search", "reminders", "timers", "calculator", "weather", "book_library"]
+
+
+@pytest.fixture
+async def tools(monkeypatch):
+    """tools(mode=, privacy=, env=, searching=) -> the list by id."""
+    made = []
+    monkeypatch.setattr(executor, "FIRST_CHECK_S", 30)
+
+    async def read(*, mode="personal", privacy="connectors", env=None, searching=True):
+        async def reachable():
+            assert privacy == "connectors" and mode == "personal", "asked while refused"
+            return searching
+
+        monkeypatch.setattr(web_search, "is_reachable", reachable)
+        supervisor = Supervisor(catalog.CONNECTORS, env or {})
+        made.append(supervisor)
+        app = SimpleNamespace(state=SimpleNamespace(
+            store=SimpleNamespace(pool=ToolPool(privacy=privacy)), settings=settings(),
+            profile=load_profile(mode), connectors=supervisor))
+        rows = await listing.tools(app)
+        ToolList(tools=rows)                                    # the shape the route promises
+        assert [r["id"] for r in rows] == IDS
+        return {r["id"]: r for r in rows}
+
+    yield read
+    for supervisor in made:
+        await supervisor.close()
+
+
+def states(rows) -> dict:
+    return {i: (r["state"], r["reasonCode"]) for i, r in rows.items()}
+
+
+async def test_one_entry_per_tool_with_every_action_of_the_registry(tools):
+    rows = await tools()
+    actions = [a["name"] for r in rows.values() for a in r["actions"]]
+    assert sorted(actions) == sorted(s.name for s in default_registry().specs())
+    assert [(a["name"], a["sideEffect"], a["confirm"]) for a in rows["reminders"]["actions"]] == [
+        ("reminder.create", "write", "ask"), ("reminder.list", "read", "none"),
+        ("reminder.cancel", "write", "ask")]
+    assert {i: (r["kind"], r["network"], r["group"], r["connectorId"], r["needsSecret"])
+            for i, r in rows.items()} == {
+        "web_search": ("builtin", "remote", "web", None, False),
+        "reminders": ("builtin", "none", "everyday", None, False),
+        "timers": ("builtin", "none", "everyday", None, False),
+        "calculator": ("builtin", "none", "everyday", "calculator", False),
+        "weather": ("mcp", "remote", "everyday", "weather", False),
+        "book_library": ("mcp", "local", "knowledge", "books", True)}
+
+
+async def test_the_states_of_a_new_engine(tools):
+    assert states(await tools()) == {
+        "web_search": ("ready", None), "reminders": ("ready", None), "timers": ("ready", None),
+        "calculator": ("ready", None), "weather": ("not_available", "not_configured"),
+        "book_library": ("needs_setup", "not_configured")}
+
+
+async def test_offline_turns_off_what_leaves_the_device_and_nothing_else(tools):
+    rows = states(await tools(privacy="offline", env={"VOXSCRIBE_WEATHER_PROVIDER": "open-meteo"}))
+    assert rows["web_search"] == rows["weather"] == ("off", "privacy_offline")
+    assert rows["calculator"] == rows["reminders"] == ("ready", None)
+
+
+async def test_what_is_set_up_and_does_not_answer_is_degraded(tools):
+    down = "host=127.0.0.1 port=1 user=nobody dbname=none"
+    rows = states(await tools(searching=False, env={"VOXSCRIBE_BOOKS_DATABASE_URL": down}))
+    assert rows["web_search"] == rows["book_library"] == ("degraded", "unreachable")
+
+
+@pytest.mark.parametrize("mode,available", [("senior_care", {"reminders", "timers"}),
+                                            ("classroom", {"timers"})])
+async def test_the_other_products_show_what_they_may_not_use(tools, mode, available):
+    rows = states(await tools(mode=mode, env={"VOXSCRIBE_WEATHER_PROVIDER": "open-meteo"}))
+    assert {i for i, (state, _) in rows.items() if state == "ready"} == available
+    assert {state for state, _ in rows.values()} == {"ready", "not_available"}
+
+
+def test_a_record_that_belongs_to_no_tool_stops_the_engine(monkeypatch):
+    monkeypatch.delitem(builtin.TOOLS, "timer")
+    with pytest.raises(ToolSpecError) as err:
+        default_registry()
+    assert err.value.field == "group"
+
+
+def test_every_connector_serves_tools_of_the_registry():
+    names = {s.name for s in default_registry().specs()}
+    assert {t.name for c in catalog.CONNECTORS for t in c.tools} <= names
+    assert executor.connector_of(builtin.TIMER_START) is None
+
+
+async def test_over_http_it_needs_the_token(authed_client):
+    answer = await authed_client.get("/v1/tools")
+    assert answer.status_code == 200 and [t["id"] for t in answer.json()["tools"]] == IDS
+    refused = await authed_client.get("/v1/tools", headers={"Authorization": ""})
+    assert refused.status_code == 401

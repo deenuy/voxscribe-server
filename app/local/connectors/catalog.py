@@ -43,6 +43,7 @@ class Connector:
     module: str                      # run as `python -m <module>`
     tools: tuple[ConnectorTool, ...]
     env: tuple[str, ...] = ()        # the only variables the process is given; all are needed
+    needs_secret: bool = False       # one of them is a secret, so somebody has to set it up
     exit_reasons: Mapping[int, str] = field(default_factory=dict)
     errors: Mapping[str, str] = field(default_factory=dict)      # a tool error's last words -> code
 
@@ -64,7 +65,7 @@ CONNECTORS: tuple[Connector, ...] = (
         ConnectorTool(builtin.BOOKS_DETAILS, "get_book", "c586977073f00f922dc88e0942b099a47b7c881accc87fdf53b401ded756ddcb", True),
         ConnectorTool(builtin.BOOKS_PASSAGES, "search_passages", "31fe5eb25548821195cacff5ec5944bf7f6eb68409d65d5dbd6e4e81770a3b06", True),
         ConnectorTool(builtin.BOOKS_PAGE, "read_page", "9014fb438dd9f6414482f933e4ade7291b2db3fd09c9a1005950b05152b83286", True)),
-        env=("VOXSCRIBE_BOOKS_DATABASE_URL",),
+        env=("VOXSCRIBE_BOOKS_DATABASE_URL",), needs_secret=True,
         exit_reasons={3: "unsafe_role", 4: "unreachable"},
         errors={"The book library cannot be reached right now.": "unreachable",
                 "There is no such book or page in the library.": "not_found",

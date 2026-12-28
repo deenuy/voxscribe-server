@@ -64,6 +64,10 @@ def serves(name: str) -> bool:
     return name in _SERVED
 
 
+def connector_of(name: str) -> Connector | None:
+    return _SERVED[name][0] if name in _SERVED else None
+
+
 async def run(app, name: str, args: Any, ctx: CallContext) -> ToolOutcome:
     """Run a tool that a tool server serves. Raises KeyError for any other (see serves())."""
     connector, tool = _SERVED[name]

@@ -29,6 +29,8 @@ turn has the receipt).
 """
 from __future__ import annotations
 
+from typing import NamedTuple
+
 WEB_SEARCH = "web.search"
 REMINDER_CREATE = "reminder.create"
 REMINDER_LIST = "reminder.list"
@@ -44,6 +46,36 @@ BOOKS_DETAILS = "books.details"
 BOOKS_PASSAGES = "books.passages"
 BOOKS_PAGE = "books.page"
 BOOKS_TOOLS = (BOOKS_OVERVIEW, BOOKS_FIND, BOOKS_DETAILS, BOOKS_PASSAGES, BOOKS_PAGE)
+
+
+
+class Tool(NamedTuple):
+    """One tool as a person knows it. Its actions are the records whose name starts with its key."""
+
+    id: str
+    name: str
+    summary: str
+    group: str
+
+
+GROUPS = ("everyday", "knowledge", "calendar", "mail", "places", "web", "developer")
+
+# What GET /v1/tools lists, by the first part of a record's name. A record whose first part is not
+# here stops the engine at start-up. Each tool has a page in docs/tools/, named after its id.
+TOOLS: dict[str, Tool] = {
+    "calc": Tool("calculator", "Calculator", "Works out sums exactly.", "everyday"),
+    "weather": Tool("weather", "Weather", "The weather for a town or city.", "everyday"),
+    "reminder": Tool("reminders", "Reminders", "Reminds you at the time you say.", "everyday"),
+    "timer": Tool("timers", "Timers", "Counts down a length of time.", "everyday"),
+    "web": Tool("web_search", "Web search", "Looks up current facts on the web.", "web"),
+    "books": Tool("book_library", "Book library", "Answers from your own books. Read only.",
+                  "knowledge"),
+}
+
+
+def tool_key(record_name: str) -> str:
+    return record_name.partition(".")[0]
+
 
 ALL_MODES = ["personal", "ideascribe", "senior_care", "classroom"]
 REMINDER_MODES = ["personal", "ideascribe", "senior_care"]       # classroom: timers only (TC12)

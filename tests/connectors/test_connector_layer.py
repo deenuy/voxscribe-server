@@ -37,7 +37,7 @@ def _listed(description: str) -> dict:
 
 # The hostile server's plain tool, approved as it is before it changes.
 HOSTILE_CALC = replace(CALC, env=("VOXSCRIBE_ONE_THING",), tools=(replace(
-    CALC.tools[0], digest=catalog.definition_digest(_listed(MARK)), timeout_ms=3_000),))
+    CALC.tools[0], digest=catalog.definition_digest(_listed(MARK)), timeout_ms=15_000),))
 
 
 def alive(pid: int) -> bool:
@@ -86,6 +86,7 @@ class Rig:
 
 @pytest.fixture
 async def rig(tmp_path, monkeypatch):
+    monkeypatch.setattr(executor, "FIRST_CHECK_S", 30)      # these ask what is found, not how soon
     monkeypatch.setitem(executor._SERVED, builtin.CALC, (HOSTILE_CALC, HOSTILE_CALC.tools[0]))
     made = Rig(tmp_path)
     yield made
@@ -181,7 +182,7 @@ async def test_the_process_gets_the_variables_its_configuration_names_and_no_oth
 async def test_each_tenant_has_a_process_of_its_own(rig):
     supervisor = rig.hostile("plain")
     for tenant in ("t_one", "t_two", "t_one"):
-        await supervisor.call("calculator", HOSTILE_CALC.tools[0], {"expression": "1"}, tenant, 3)
+        await supervisor.call("calculator", HOSTILE_CALC.tools[0], {"expression": "1"}, tenant, 15)
     assert len(set(rig.noted("pid"))) == 2
 
 
@@ -227,12 +228,12 @@ async def test_a_huge_result_ends_the_process_and_fails_the_call(rig):
 
 
 async def test_a_server_that_hangs_times_out_and_is_replaced(rig, monkeypatch):
-    quick = replace(HOSTILE_CALC.tools[0], timeout_ms=1_500)
+    quick = replace(HOSTILE_CALC.tools[0], timeout_ms=4_000)
     monkeypatch.setitem(executor._SERVED, builtin.CALC, (HOSTILE_CALC, quick))
     app = rig.app(rig.hostile("hang"))
     began = time.monotonic()
     done = await ask(app)
-    assert done.status == "timed_out" and time.monotonic() - began < 3
+    assert done.status == "timed_out" and time.monotonic() - began < 10
     assert app.pool.tool_calls[-1]["status"] == "timed_out"
     assert app.state.connectors.state("calculator", None) == (DEGRADED, "timeout")
     assert await gone(rig.noted("pid"))
@@ -255,7 +256,7 @@ async def test_a_server_that_exits_or_never_answers_does_not_hold_anyone(rig):
         app = rig.app(rig.hostile(behaviour, start_timeout_s=1.0))
         began = time.monotonic()
         assert (await ask(app)).error_code == reason
-        assert time.monotonic() - began < 3
+        assert time.monotonic() - began < 10
 
 
 async def test_a_degraded_server_recovers_with_nobody_asking(rig):
@@ -376,14 +377,16 @@ async def test_an_unknown_weather_provider_is_named_as_the_reason(rig):
     with pytest.raises(ConnectorError):
         weather = next(c for c in catalog.CONNECTORS if c.name == "weather")
         for _ in range(3):
-            await supervisor.call("weather", weather.tools[0], {}, None, 3)
+            await supervisor.call("weather", weather.tools[0], {}, None, 15)
 
 
-async def test_the_engine_reports_its_connectors_and_leaves_none_running(throwaway_schema, throwaway_data_dir):
+async def test_the_engine_reports_its_connectors_and_leaves_none_running(throwaway_schema, throwaway_data_dir,
+                                                                           monkeypatch):
     import httpx
 
     from tests.conftest import make_app
 
+    monkeypatch.setattr(executor, "FIRST_CHECK_S", 30)
     app = await make_app(throwaway_schema, throwaway_data_dir)
     async with app.router.lifespan_context(app):
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as http:

@@ -1476,6 +1476,166 @@
         "title": "TicketResponse",
         "type": "object"
       },
+      "ToolAction": {
+        "properties": {
+          "confirm": {
+            "enum": [
+              "none",
+              "announce",
+              "ask",
+              "ask_strict"
+            ],
+            "title": "Confirm",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sideEffect": {
+            "enum": [
+              "read",
+              "write",
+              "irreversible"
+            ],
+            "title": "Sideeffect",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "summary",
+          "sideEffect",
+          "confirm"
+        ],
+        "title": "ToolAction",
+        "type": "object"
+      },
+      "ToolItem": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ToolAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "connectorId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectorid"
+          },
+          "group": {
+            "enum": [
+              "everyday",
+              "knowledge",
+              "calendar",
+              "mail",
+              "places",
+              "web",
+              "developer"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "builtin",
+              "mcp"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "needsSecret": {
+            "title": "Needssecret",
+            "type": "boolean"
+          },
+          "network": {
+            "enum": [
+              "none",
+              "local",
+              "remote"
+            ],
+            "title": "Network",
+            "type": "string"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "off",
+              "needs_setup",
+              "degraded",
+              "not_available"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "summary",
+          "group",
+          "kind",
+          "network",
+          "state",
+          "reasonCode",
+          "needsSecret",
+          "connectorId",
+          "actions"
+        ],
+        "title": "ToolItem",
+        "type": "object"
+      },
+      "ToolList": {
+        "properties": {
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ToolItem"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tools"
+        ],
+        "title": "ToolList",
+        "type": "object"
+      },
       "UpdateIdeaRequest": {
         "properties": {
           "featureId": {
@@ -6195,6 +6355,27 @@
         "summary": "Issue Ticket",
         "tags": [
           "tickets"
+        ]
+      }
+    },
+    "/v1/tools": {
+      "get": {
+        "operationId": "list_tools_v1_tools_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Tools",
+        "tags": [
+          "tools"
         ]
       }
     },

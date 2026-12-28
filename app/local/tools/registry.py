@@ -74,10 +74,16 @@ class ToolRegistry:
 
 
 def default_registry() -> ToolRegistry:
-    """The first-party tools (app/local/tools/builtin.py)."""
-    from app.local.tools.builtin import FIRST_PARTY
+    """The first-party tools (app/local/tools/builtin.py). Every record belongs to a tool that a
+    person can recognise in the list (GET /v1/tools)."""
+    from app.local.tools.builtin import FIRST_PARTY, GROUPS, TOOLS, tool_key
 
-    return ToolRegistry(FIRST_PARTY)
+    registry = ToolRegistry(FIRST_PARTY)
+    for spec in registry.specs():
+        tool = TOOLS.get(tool_key(spec.name))
+        if tool is None or tool.group not in GROUPS:
+            raise ToolSpecError(spec.name, "group", "no entry with a known group in builtin.TOOLS")
+    return registry
 
 
 def tool_registry(app) -> ToolRegistry:
