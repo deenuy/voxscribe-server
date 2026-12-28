@@ -9,13 +9,12 @@ Tables owned by this module:
 """
 
 import json
-
-from .timefmt import iso_z
 from datetime import date, datetime
 
 from psycopg.rows import dict_row
 
 from .models import AuthEvent, CalendarEvent, Settings
+from .timefmt import iso_z
 
 
 async def get_settings(conn) -> Settings:

@@ -76,6 +76,7 @@ from voxscribe.session.ports import (
     Delegate,
     Gate,
     Recognizer,
+    ReplyStream,
     SessionStore,
     Speech,
     Talker,
@@ -83,7 +84,6 @@ from voxscribe.session.ports import (
     TurnDecision,
     WakeDetector,
 )
-from voxscribe.session.ports import ReplyStream
 from voxscribe.session.stages.reply import speak_reply
 from voxscribe.wake.gate import ASR_CONFIRM_PHRASE, FRAME_SAMPLES, GateConfig, WakeGate
 
@@ -1711,8 +1711,8 @@ class VoiceHost:
 
         turn_n = 0
         # T15: per-session pacing, length and level state.
-        from app.local.voice.controls import ControlState   # lazy: boundary test
-        from app.local.voice.memory import MemoryStore      # lazy: boundary test
+        from app.local.voice.controls import ControlState  # lazy: boundary test
+        from app.local.voice.memory import MemoryStore  # lazy: boundary test
         control_state = ControlState()
         # T15: last reply text, for the REPEAT intent.  Stored as a one-element list so
         # _handle_control() can read it without an extra method parameter.
