@@ -321,3 +321,12 @@ async def test_the_owners_own_words_reach_the_calendar(running, helper, text):
     answer = await turn(http, text)
     assert answer["route"] == "apple" and "nothing on your calendar" in said(answer)
     assert (await http.get("/v1/reminders")).json()["items"] == []
+
+
+async def test_remind_me_is_talk_and_add_a_reminder_is_a_task(running, helper):
+    _app, http = running
+    assert (await turn(http, "remind me what's on tomorrow"))["route"] == "apple"
+    asked = await turn(http, "add a reminder to call Sam tomorrow at five in the afternoon")
+    assert asked["route"] == "reminder" and "Shall I set it?" in said(asked)
+    assert (await http.get("/v1/reminders")).json()["items"] == []          # read back, not set
+

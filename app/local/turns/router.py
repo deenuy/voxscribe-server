@@ -68,9 +68,10 @@ from app.local.memory_store import recall
 from app.local.observability import trace as traces
 from app.local.tool_graphs.desk import Found, ToolDesk
 from app.local.tools.runtime import CallContext
+from app.local.tools.network import product_mode
 from app.local.turns import background, local_tools
 from app.local.voice import delegate_lane as dl
-from app.local.voice import expression
+from app.local.voice import expression, remind_me
 from app.local.voice import reminder_store as rs
 from app.local.voice.adapters.events_app import publish as publish_event
 from app.local.voice.adapters.store_postgres import PostgresDelegateTaskStore
@@ -183,6 +184,15 @@ class TurnRouter:
         hist = list(history) if history else None
         self.handed = None
         trace, started = traces.current(), traces.now_ms()
+
+        # "Remind me what's on tomorrow" wants to be told; "add a reminder" is a task (voice/remind_me.py).
+        # The person's own assistant only: elsewhere "remind me about my pills" keeps asking for the time.
+        if (product_mode(self._app) == "personal" and not self.awaiting_answer(session_id)
+                and (asked := remind_me.told(text)) is not None):
+            text = asked
+            if speculation is not None:         # it was asked with the words before
+                speculation.cancel()
+                speculation = None
 
         # Reminders, timers and new calendar entries: deterministic, no model, every step through the
         # tool runtime (PL45, PL88). The read-back is spoken on one turn and acted on at the next.
