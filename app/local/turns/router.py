@@ -373,13 +373,20 @@ class TurnRouter:
         if not deliver:
             return
         lane = self.lane
+        asked = self.handed.task if self.handed is not None else None
+        if asked is not None and (wait_s := getattr(self._settings, "voice_lookup_wait_s", 0)) > 0:
+            # What this turn asked for is said in this turn when it comes soon. After that, or when the person
+            # speaks first, it waits like any other result.
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(wait_s):
+                    await lane.wait(asked.task_id)
         stale: DelegateTask | None = None
         for task in lane.get_pending():
             if lane.is_stale(task):
                 stale = stale or task
                 continue
             lane.mark_delivered(task.task_id)
-            if task.error is None:
+            if task.error is None and task is not asked:
                 yield dl.DELIVERY_LEAD.format(topic=dl.request_topic(task.request))
             found = _each(reply_chain.split_sentences(task.result or ""))
             if task.error is None and _natural():

@@ -15,6 +15,7 @@ import pytest
 
 from app.local import context, llm_adapter
 from app.local.config import Config
+from app.local.tool_graphs.web_search import NOTHING
 from app.local.tools import web_search
 from app.local.turns import client_sessions as cs
 from app.local.voice import delegate_lane as dl
@@ -76,7 +77,7 @@ async def test_a_question_about_today_is_still_handed_on(running, model, monkeyp
     assert (await http.put("/v1/settings", json={"privacyMode": "connectors"})).status_code == 200
     replies(model, f"[DELEGATE: {question}]")
     answer = await say(http, question)
-    assert (said(answer), answer["route"]) == (dl.DELEGATING_PHRASE, "delegate")
+    assert (said(answer), answer["route"]) == (f"{dl.DELEGATING_PHRASE} {NOTHING}", "delegate")
     assert model.asked[0]["text"] == question
 
 

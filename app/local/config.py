@@ -188,6 +188,7 @@ class Config:
     voice_max_reply_seconds: int = 20
     voice_mode: str = "default"          # default | classroom | seniorcare
     voice_reply_model: str = "llama3.2"  # 3B-4B class for spoken replies
+    voice_lookup_wait_s: float = 8.0  # how long a turn waits for the web search it asked for; 0: never
     # How long a person may pause before the assistant takes its turn, in seconds
     # (VOXSCRIBE_END_OF_TURN_PAUSE_S). Unset: the product profile's value.
     end_of_turn_pause_s: float | None = None
@@ -539,6 +540,7 @@ class Config:
                       f"must be between 30 and 3600, got {limit_raw!r}")
             config_dict["voice_no_speech_limit_s"] = limit_value
 
+        config_dict["voice_lookup_wait_s"] = _parse_float(env_vars, "VOXSCRIBE_LOOKUP_WAIT_S", cls.voice_lookup_wait_s)
         voice_reply_model = env_vars.get("VOXSCRIBE_VOICE_REPLY_MODEL", "").strip()
         if voice_reply_model:
             config_dict["voice_reply_model"] = voice_reply_model

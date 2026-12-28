@@ -7,6 +7,7 @@ tool_calls rows in a throwaway schema.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 
 import pytest
 
@@ -25,6 +26,7 @@ pytestmark = pytest.mark.integration
 
 REQUEST = "search the web for standing desks"
 SUMMARY = "The Uplift desk is the top pick."
+FOUND = f"{SUMMARY} That's from Example."
 STEP_TIMEOUT_S = 20
 
 
@@ -40,6 +42,7 @@ async def test_a_delegated_search_writes_its_task_row_and_a_tool_row_with_the_ta
     monkeypatch.setattr(llm_adapter, "stream_reply", stream_reply)
 
     app = await make_app(throwaway_schema)
+    app.state.settings = dataclasses.replace(app.state.settings, voice_lookup_wait_s=0)     # the result comes too late for the turn
     lifespan = app.router.lifespan_context(app)
     await lifespan.__aenter__()
     try:
@@ -71,9 +74,9 @@ async def test_a_delegated_search_writes_its_task_row_and_a_tool_row_with_the_ta
 
     assert first == dl.DELEGATING_PHRASE
     assert task.status is TaskStatus.DELIVERED
-    assert tasks == [(task.task_id, task.task_id, session_id, REQUEST, "delivered", SUMMARY,
+    assert tasks == [(task.task_id, task.task_id, session_id, REQUEST, "delivered", FOUND,
                       True, True)]
     assert tools == [(task.task_id, "web_search", session_id, 1)]
     assert orphans == [(0,)]                         # every tool row has its delegate task
-    assert second == f"{dl.DELIVERY_LEAD.format(topic='standing desks')} {SUMMARY}"
+    assert second == f"{dl.DELIVERY_LEAD.format(topic='standing desks')} {FOUND}"
     assert replies == [(1, first), (2, second)]

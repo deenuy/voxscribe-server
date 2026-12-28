@@ -2,6 +2,7 @@
 
     async with open_session(command, env=..., cwd=...) as session:       a process of the engine's own
     async with open_service(address, credential) as session:             a service on this machine
+    async with open_hosted(address) as session:                          a server somebody runs on the internet
         await session.list_tools()          {name: definition}
         await session.call("evaluate", {...})
 
@@ -14,6 +15,10 @@ A service is reached over streamable HTTP, on a loopback address only. The name 
 before each connection, and the connection goes to the address that was checked. The credential is in the
 authorization header and nowhere else. A redirect is not followed, no origin header is sent, no proxy is
 used, and an answer past the size limit ends the visit.
+
+A hosted server is reached over https at an address written in the engine's code, never one a person, a
+model or a page gave. The same rules hold: no redirect, no proxy, a bound on the answer. It has no
+credential, and nothing in the request names the person or this device.
 
 No sampling, elicitation or roots callback is given, so the SDK declares none of them and refuses a
 request for one. The server's error output is thrown away and the SDK's own loggers are silenced, since
@@ -143,7 +148,7 @@ class ServiceLink(httpx2.AsyncBaseTransport):
                429: "too_many_calls"}
     _GOODBYE_S = 1.0
 
-    def __init__(self, credential: str, host: str, max_bytes: int) -> None:
+    def __init__(self, credential: str | None, host: str, max_bytes: int) -> None:
         self._credential, self._host, self._max_bytes = credential, host, max_bytes
         self._inner = httpx2.AsyncHTTPTransport(retries=0, trust_env=False)
         self.problem: str | None = None
@@ -152,7 +157,8 @@ class ServiceLink(httpx2.AsyncBaseTransport):
         if request.method == "GET":           # a stream of notifications, which nobody here reads
             return httpx2.Response(405, request=request)
         request.headers["host"] = self._host
-        request.headers["authorization"] = f"Bearer {self._credential}"
+        if self._credential is not None:
+            request.headers["authorization"] = f"Bearer {self._credential}"
         request.headers["accept-encoding"] = "identity"
         if request.method != "POST":          # leaving: it may not keep anyone waiting
             try:
@@ -267,6 +273,25 @@ async def open_service(address: str, credential: str, *,
             raise ValueError("not a loopback address")
         async with httpx2.AsyncClient(transport=link, trust_env=False, timeout=30.0) as http:
             transport = streamable_http_client(where[0], http_client=http)
+            async with Client(transport, mode="legacy", cache=None, validate_tool_results=False) as client:
+                yield Session(client, link)
+    except Exception as exc:
+        exc.process = link
+        raise
+
+
+@asynccontextmanager
+async def open_hosted(address: str, *, max_bytes: int = MAX_MESSAGE_BYTES) -> AsyncIterator[Session]:
+    """Shake hands with a server on the internet that needs no credential. As open_service()."""
+    parts = urlsplit(address)
+    link = ServiceLink(None, parts.netloc, max_bytes)
+    try:
+        if parts.scheme != "https" or not parts.hostname or parts.username is not None or parts.query:
+            link.problem = "wrong_address"
+            raise ValueError("not an https address")
+        async with httpx2.AsyncClient(transport=link, trust_env=False, timeout=30.0,
+                                      headers={"user-agent": "mcp-client"}) as http:
+            transport = streamable_http_client(address, http_client=http)
             async with Client(transport, mode="legacy", cache=None, validate_tool_results=False) as client:
                 yield Session(client, link)
     except Exception as exc:

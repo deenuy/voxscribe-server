@@ -63,7 +63,7 @@ async def tools(app) -> list[dict[str, Any]]:
             "id": known.id, "name": known.name, "summary": known.summary, "group": known.group,
             "kind": "builtin" if builtin else "mcp",
             "network": max((s.network for s in specs), key=NETWORKS.index),
-            "sends": known.sends, "state": state, "reasonCode": why,
+            "sends": web_search.sends() if key == "web" else known.sends, "state": state, "reasonCode": why,
             "needsSecret": server is not None and server.needs_secret,
             "connectorId": server.name if server is not None else None,
             "actions": [{"name": s.name, "summary": s.summary, "sideEffect": s.side_effect,
