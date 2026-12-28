@@ -74,9 +74,10 @@ class ToolFailed(Exception):
 
     status = audit.FAILED
 
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, line: str | None = None) -> None:
         super().__init__(code)
         self.code = code
+        self.line = line        # a scripted line for this code; None: the record's
 
 
 class ToolRefused(ToolFailed):
@@ -275,8 +276,8 @@ async def call(app, name: str, raw_args: Any, ctx: CallContext,
     except tenancy.TenantRequiredError:
         raise
     except ToolFailed as exc:
-        line = (spec.templates["refused"] if exc.status == audit.REFUSED
-                else spec.render("failure", args))
+        line = exc.line or (spec.templates["refused"] if exc.status == audit.REFUSED
+                            else spec.render("failure", args))
         return await done(exc.status, line, args=args, error_code=exc.code)
     except Exception as exc:  # noqa: BLE001 - an executor's failure is an outcome, not a crash
         return await done(audit.FAILED, spec.render("failure", args), args=args,

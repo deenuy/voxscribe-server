@@ -40,12 +40,11 @@ TIMER_STATUS = "timer.status"
 TIMER_CANCEL = "timer.cancel"
 CALC = "calc.evaluate"
 WEATHER = "weather.forecast"
-BOOKS_OVERVIEW = "books.overview"
 BOOKS_FIND = "books.find"
 BOOKS_DETAILS = "books.details"
 BOOKS_PASSAGES = "books.passages"
 BOOKS_PAGE = "books.page"
-BOOKS_TOOLS = (BOOKS_OVERVIEW, BOOKS_FIND, BOOKS_DETAILS, BOOKS_PASSAGES, BOOKS_PAGE)
+BOOKS_TOOLS = (BOOKS_FIND, BOOKS_DETAILS, BOOKS_PASSAGES, BOOKS_PAGE)
 
 
 
@@ -109,10 +108,14 @@ TIMERS_ONLY_LINE = "I can only set timers here."
 REMINDER_REFUSED = TIMERS_ONLY_LINE
 
 MAX_RESULT_CHARS = 20_000            # what one read may put before a model
-_QUERY = {"type": "string", "maxLength": 200, "pattern": r"[^\r\n]*\S[^\r\n]*",
+_QUERY = {"type": "string", "maxLength": 300, "pattern": r"[^\r\n]*\S[^\r\n]*",
           "description": "words to look for"}
 _BOOK_ID = {"type": "integer", "minimum": 1, "maximum": 2**62,
-            "description": "book_id from another books tool's result"}
+            "description": "document_id from another books tool's result"}
+_PAGE = {"type": "integer", "minimum": 1, "maximum": 100_000}
+_MORE = {"limit": {"type": "integer", "minimum": 1, "maximum": 10},
+         "offset": {"type": "integer", "minimum": 0, "maximum": 40,
+                    "description": "next_offset from the last result, for more"}}
 
 
 def _args(properties: dict, *required: str) -> dict:
@@ -134,7 +137,7 @@ def _books(name: str, summary: str, args: dict, *, store: tuple = (), hashed: tu
         "modes": ["personal"],
         "network": "local",
         "lane": "delegate",
-        "timeout_ms": 15_000,        # starting the server, a slow query and its answer
+        "timeout_ms": 15_000,
         "templates": {
             "success": "Here's what I found in your library.",
             "failure": "I can't reach your library right now.",
@@ -440,22 +443,15 @@ FIRST_PARTY: tuple[dict, ...] = (
         "private_result": False,
         "sends_composed_text": True,
     },
-    _books(BOOKS_OVERVIEW, "How many books the person's library holds, of which kinds and topics.",
-           _NO_ARGS),
-    _books(BOOKS_FIND, "Find books in the person's library by title, author, topic or summary.",
-           _args({"query": _QUERY,
-                  "kind": {"type": "string", "maxLength": 16,
-                           "enum": ["book", "paper", "report", "article", "slides", "other"]},
-                  "limit": {"type": "integer", "minimum": 1, "maximum": 10}}, "query"),
-           store=("kind", "limit"), hashed=("query",)),
-    _books(BOOKS_DETAILS, "One book's authors, publisher, summary and chapter names.",
-           _args({"book_id": _BOOK_ID}, "book_id"), hashed=("book_id",)),
-    _books(BOOKS_PASSAGES, "Find passages inside the person's books, with their page numbers.",
-           _args({"query": _QUERY, "book_id": _BOOK_ID,
-                  "limit": {"type": "integer", "minimum": 1, "maximum": 8}}, "query"),
-           store=("limit",), hashed=("query", "book_id")),
-    _books(BOOKS_PAGE, "The text of one page of one book.",
-           _args({"book_id": _BOOK_ID,
-                  "page": {"type": "integer", "minimum": 1, "maximum": 100_000}},
-                 "book_id", "page"), store=("page",), hashed=("book_id",)),
+    _books(BOOKS_FIND, "Find books, papers and articles in the person's library by title, author or subject.",
+           _args({"query": _QUERY, **_MORE}, "query"), store=("limit", "offset"), hashed=("query",)),
+    _books(BOOKS_DETAILS, "One book's authors, year, subjects, summary, and chapters with their pages.",
+           _args({"document_id": _BOOK_ID}, "document_id"), hashed=("document_id",)),
+    _books(BOOKS_PASSAGES, ("Find passages in the person's books by words and by meaning, each with its "
+                            "title and page to cite."),
+           _args({"query": _QUERY, **_MORE}, "query"), store=("limit", "offset"), hashed=("query",)),
+    _books(BOOKS_PAGE, "The text of up to three pages of one book, in order.",
+           _args({"document_id": _BOOK_ID, "start_page": _PAGE, "end_page": _PAGE},
+                 "document_id", "start_page", "end_page"),
+           store=("start_page", "end_page"), hashed=("document_id",)),
 )

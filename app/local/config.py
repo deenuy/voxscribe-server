@@ -246,9 +246,12 @@ class Config:
     reminder_missed_window_s: int = 12 * 3600
 
     # What the tool servers need, by variable name (app/local/connectors/catalog.py lists them). Each
-    # value is given only to the process of the connector that names it. Left out of repr(): one is a
-    # database address with its password.
+    # value is given only to the process of the connector that names it. Left out of repr(): one may
+    # be a secret.
     connector_env: dict[str, str] = dataclasses.field(default_factory=dict, repr=False)
+    # Where Bookhound's own connector listens (VOXSCRIBE_BOOKHOUND_URL). Loopback only. Its credential
+    # is not a setting: the person enters it, and it is kept encrypted (app/local/connector_secrets.py).
+    bookhound_url: str = "http://127.0.0.1:8600/mcp"
 
     # Maximum request body size for uploads and imports, in bytes (VOXSCRIBE_MAX_UPLOAD_BYTES).
     # Requests that declare a larger Content-Length are refused before the body is read into memory.
@@ -608,6 +611,8 @@ class Config:
 
         from app.local.connectors.catalog import ENV_NAMES
 
+        config_dict["bookhound_url"] = (env_vars.get("VOXSCRIBE_BOOKHOUND_URL", "").strip()
+                                        or cls.bookhound_url)
         config_dict["connector_env"] = {
             name: env_vars[name].strip() for name in ENV_NAMES if env_vars.get(name, "").strip()}
 

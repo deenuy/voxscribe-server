@@ -140,7 +140,7 @@ MIN_CLAUSE_WORDS=4
 MAX_CLAUSE_WORDS=25
 
 # Tools that run as separate programs (needs the `connectors` extra). Unset: that connector is off
-VOXSCRIBE_BOOKS_DATABASE_URL=             # a Bookhound database, through a role that can only read
+VOXSCRIBE_BOOKHOUND_URL=                  # Bookhound's own connector; unset: http://127.0.0.1:8600/mcp
 VOXSCRIBE_WEATHER_PROVIDER=               # open-meteo (no key; non-commercial use; show its name)
 
 # Quiet hours (comma-separated HH:MM ranges, engine timezone)

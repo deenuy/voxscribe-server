@@ -6,7 +6,7 @@ call goes through. Adding a tool to those two places is what adds it here.
 
   ready          it can be used now
   off            the person's privacy setting keeps it off; they can change that
-  needs_setup    it needs a secret that has not been given
+  needs_setup    it needs a secret that has not been given, or the one given is not accepted
   degraded       it is set up, and what it depends on does not answer
   not_available  not in this product, or not on this engine
 
@@ -18,7 +18,8 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from app.local.connectors import executor
-from app.local.connectors.supervisor import DEGRADED, NOT_CONFIGURED, NOT_STARTED, OK
+from app.local.connectors.services import KEY_LOST, NO_SECRET, REFUSED
+from app.local.connectors.supervisor import DEGRADED, NOT_STARTED, OK
 from app.local.tools import web_search
 from app.local.tools.builtin import TOOLS, tool_key
 from app.local.tools.network import REASON_PRIVACY, network_decision, product_mode
@@ -50,7 +51,7 @@ async def tools(app) -> list[dict[str, Any]]:
             why = refusals[0]
             state = OFF if why == REASON_PRIVACY else NOT_AVAILABLE
         elif not builtin:
-            state, why = _served(connectors[server.name], server.needs_secret)
+            state, why = _served(connectors[server.name])
         elif key in _REACHABLE and not await _REACHABLE[key]():
             state, why = DEGRADED, UNREACHABLE
         else:
@@ -67,12 +68,12 @@ async def tools(app) -> list[dict[str, Any]]:
     return rows
 
 
-def _served(row: dict[str, str], needs_secret: bool) -> tuple[str, str | None]:
+def _served(row: dict[str, str]) -> tuple[str, str | None]:
     """A connector's health as a tool's state."""
     if row["state"] == OK:
         return READY, None
+    if row["reason"] in (NO_SECRET, KEY_LOST, REFUSED):
+        return NEEDS_SETUP, row["reason"]
     if row["state"] == DEGRADED or row["reason"] == NOT_STARTED:      # still answering its first check
         return DEGRADED, row["reason"]
-    if row["reason"] == NOT_CONFIGURED and needs_secret:
-        return NEEDS_SETUP, NOT_CONFIGURED
     return NOT_AVAILABLE, row["reason"]

@@ -76,7 +76,8 @@ class Supervisor:
         self._idle_s, self._start_timeout_s, self._sweep_s = idle_s, start_timeout_s, sweep_s
         self._limits = {} if max_bytes is None else {"max_bytes": max_bytes}
         self._slots: dict[tuple[str, str | None], _Slot] = {}
-        self._tasks: set[asyncio.Task] = set()         # one per live process, and the sweeper
+        self._tasks: set[asyncio.Task] = set()         # one per live process
+        self._adopted: set[asyncio.Task] = set()
         self._sweeper: asyncio.Task | None = None
         self._closed = False
 
@@ -171,18 +172,19 @@ class Supervisor:
     def adopt(self, tasks: Iterable[asyncio.Task]) -> None:
         """Work begun for a caller that may not wait for it: close() ends it."""
         for task in tasks:
-            self._tasks.add(task)
-            task.add_done_callback(self._tasks.discard)
+            self._adopted.add(task)
+            task.add_done_callback(self._adopted.discard)
 
     async def close(self) -> None:
         """Stop every process and wait for it. Nothing starts afterwards."""
         self._closed = True
         starting = [s.starting for s in self._slots.values() if s.starting is not None]
-        for task in (*starting, *([self._sweeper] if self._sweeper else [])):
+        adopted = list(self._adopted)
+        for task in (*starting, *adopted, *([self._sweeper] if self._sweeper else [])):
             task.cancel()
         for slot in self._slots.values():
             self._retire(slot)
-        tasks = [*starting, *self._tasks]
+        tasks = [*starting, *adopted, *self._tasks]
         while tasks:                            # a start that was cancelled ends its own task
             await asyncio.gather(*tasks, return_exceptions=True)
             tasks = [t for t in self._tasks if not t.done()]
