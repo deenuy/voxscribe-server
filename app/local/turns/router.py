@@ -75,7 +75,7 @@ from app.local.voice import expression, remind_me
 from app.local.voice import reminder_store as rs
 from app.local.voice.adapters.events_app import publish as publish_event
 from app.local.voice.adapters.store_postgres import PostgresDelegateTaskStore
-from app.local.voice.apple_dialog import AppleDialog
+from app.local.voice.apple_dialog import AppleDialog, reminded_of
 from app.local.voice.delegate_lane import DelegateLane, DelegateTask, IntentKind
 from app.local.voice.host import current_session
 from app.local.voice.reminder_dialog import DialogReply, ReminderDialog
@@ -187,7 +187,8 @@ class TurnRouter:
 
         # "Remind me what's on tomorrow" wants to be told; "add a reminder" is a task (voice/remind_me.py).
         # The person's own assistant only: elsewhere "remind me about my pills" keeps asking for the time.
-        if (product_mode(self._app) == "personal" and not self.awaiting_answer(session_id)
+        # What asks for the calendar needs no other words: a local tool takes it as it was said.
+        if (product_mode(self._app) == "personal" and not self.awaiting_answer(session_id) and not reminded_of(text)
                 and (asked := remind_me.told(text)) is not None):
             text = asked
             if speculation is not None:         # it was asked with the words before

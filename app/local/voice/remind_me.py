@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import re
 
+from app.local.voice.calendar_words import plain
+
 _I = re.IGNORECASE
 _DAY = r"(?:today|tonight|tomorrow|(?:(?:this|next)\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:this|next)\s+week(?:end)?)"
 _REMIND_ME = re.compile(
@@ -41,7 +43,7 @@ def _things(when: str) -> str:
 
 def told(text: str) -> str | None:
     """The question in a "remind me ..." that wants an answer now, or None when it is no such sentence."""
-    said = _REMIND_ME.match(text or "")
+    said = _REMIND_ME.match(plain(text))
     if said is None:
         return None
     rest = said["rest"].strip()
