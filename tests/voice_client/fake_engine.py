@@ -19,8 +19,8 @@ def sentence(index: int, text: str, decision: str = "pass", category: str = "ok"
                                           "category": category}}
 
 
-def done(session: str | None = "engine-session", end: bool = False) -> dict:
-    return {"event": "done", "data": {"turnId": "t", "sessionId": session, "route": "talker",
+def done(session: str | None = "engine-session", end: bool = False, route: str = "llm") -> dict:
+    return {"event": "done", "data": {"turnId": "t", "sessionId": session, "route": route,
                                       "policyVersion": "v", "endSession": end}}
 
 
@@ -41,6 +41,7 @@ class FakeEngine:
         self.plain = False
         self.answering = True               # False: takes connections and says nothing
         self.assistant: dict = {}
+        self.names_session = False          # sends X-Voice-Session before the first sentence
         self._server: asyncio.Server | None = None
         self._open: set[asyncio.StreamWriter] = set()
         self.port = 0
@@ -117,7 +118,8 @@ class FakeEngine:
                 "policyVersion": "v"})
             return True
         writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\n"
-                     b"Transfer-Encoding: chunked\r\n\r\n")
+                     + (b"X-Voice-Session: engine-session\r\n" if self.names_session else b"")
+                     + b"Transfer-Encoding: chunked\r\n\r\n")
         gone = asyncio.ensure_future(reader.read(1))
         try:
             for step in steps:

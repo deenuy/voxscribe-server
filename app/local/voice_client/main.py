@@ -160,7 +160,7 @@ def voice_settings(env=os.environ):
 async def serve(address, pipe: AppPipe, *, commands_fd: int = 0) -> None:
     from app.local.voice.capture_watchdog import CaptureWatchdog
     from app.local.voice_client.client import VoiceClient
-    from app.local.voice_client.link import EngineLink
+    from app.local.voice_client.link import EngineLink, end_task
     from app.local.voice_client.ports import build_ports
 
     settings, config = voice_settings()
@@ -186,11 +186,10 @@ async def serve(address, pipe: AppPipe, *, commands_fd: int = 0) -> None:
             asyncio.create_task(obey(), name="client-commands")]
     await ended.wait()
     log.info("client: stopping")
-    for task in work:
-        task.cancel()
     try:
         async with asyncio.timeout(STOP_LIMIT_S):
-            await asyncio.gather(*work, return_exceptions=True)
+            for task in work:
+                await end_task(task)
             await client.stop()
     except TimeoutError:
         log.warning("client: did not stop in %.0f s, ending now", STOP_LIMIT_S)

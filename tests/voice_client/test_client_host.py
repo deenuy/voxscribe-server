@@ -14,6 +14,7 @@ from voxscribe.session.ports import GATE_PASS, GATE_REFUSE
 from app.local.voice import host as base
 from app.local.voice.host import (
     CHIME_ACK,
+    CHIME_ERR,
     CHUNK_FRAMES,
     SAMPLE_RATE,
     VoiceConfig,
@@ -26,8 +27,9 @@ from app.local.voice_client.ports import (
     EngineDelegate,
     EngineGate,
     SessionLedger,
-    build_voice,
+    Volume,
     _NoOtherVoice,
+    build_voice,
 )
 from tests.voice.unit.fakes import (
     Burst,
@@ -49,6 +51,7 @@ def client_host(engine: FakeEngine, heard, *, make=fake_ports, config=None, **ov
     made = make(recognizer=FakeRecognizer(heard), delegate=delegate, gate=EngineGate(delegate),
                 store=SessionLedger(), **over)
     ports, capture = made if isinstance(made, tuple) else (made, EndlessQueue())
+    ports.talker = Volume(ports.talker)
     events: list = []
     host = ClientHost(config or VoiceConfig(max_turns=len(heard)), ports,
                       publish=lambda kind, data: events.append((kind, data)))
@@ -149,6 +152,7 @@ async def test_one_word_answers_a_question_and_is_otherwise_a_noise(question, as
 async def test_an_interruption_stops_the_voice_and_the_engine():
     long = "This is a long first sentence that keeps going for quite some time indeed."
     async with FakeEngine([sentence(0, long), "hang"], says("Sure.")) as engine:
+        engine.names_session = True
         host, ports, capture, _ = client_host(
             engine, ["tell me a story", "actually something else"],
             make=lambda **kw: sim_ports([Burst(1500, 600, 0.2)], **kw))
@@ -161,6 +165,21 @@ async def test_an_interruption_stops_the_voice_and_the_engine():
     assert silent_ms - stopped_ms <= 40                          # one playback slice
     assert engine.dropped == 1
     assert [a["text"] for a in engine.asked] == ["tell me a story", "actually something else"]
+    assert engine.asked[1]["sessionId"] == "engine-session"      # still the same conversation
+
+
+async def test_louder_is_done_here_and_said_with_a_sound():
+    up = [done(route="control.volume_up")]
+    async with FakeEngine(up, [done(route="control.slower")], says("Yes.", end=True)) as engine:
+        host, ports, capture, _ = client_host(engine, ["louder please", "slow down please",
+                                                       "is that better"], config=VoiceConfig())
+        levels = []
+        real = ports.talker._scaled
+        ports.talker._scaled = lambda pcm: levels.append(ports.talker._level.volume) or real(pcm)
+        await converse(host, capture)
+    assert spoken(ports) == ["Yes."] and levels and min(levels) > 1.0
+    assert ports.audio_out.files.count(CHIME_ERR) == 1            # one pace: it cannot
+    assert ports.talker._level.volume == 1.0                      # the next one starts as usual
 
 
 # ── the gate ─────────────────────────────────────────────────────────────────

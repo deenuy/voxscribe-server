@@ -14,6 +14,7 @@ from app.local.voice_client.link import (
     TOKEN_ENV,
     UNREACHABLE,
     URL_ENV,
+    Began,
     Done,
     EngineLink,
     EngineSettingsError,
@@ -69,7 +70,8 @@ async def test_a_reply_arrives_sentence_by_sentence():
             times.append(time.monotonic())
             got.append(event)
         await link.close()
-    assert got == [Sentence("One.", "pass"), Sentence("Two.", "replace"), Done("s1", True)]
+    assert got == [Sentence("One.", "pass"), Sentence("Two.", "replace"),
+                   Done("s1", True, "llm")]
     assert times[1] - times[0] >= gap * 0.8                 # the first did not wait for the second
     assert engine.asked == [{"text": "hello there", "turnId": "t1", "sessionId": "s0"}]
     assert engine.accepts == ["text/event-stream"] and link.state == REACHABLE
@@ -85,7 +87,6 @@ async def test_an_engine_that_does_not_stream_gives_the_same_reply():
 
 @pytest.mark.parametrize("steps, spoken, reason", [
     ([sentence(0, "One."), "drop"], 1, "broken_"),
-    (["drop"], 0, "broken_"),
     ([sentence(0, "One.")], 1, "ended_early"),
     ([sentence(0, "One.", "refuse"), done()], 0, "undecided_sentence"),
     ([{"event": "sentence", "data": {"index": 0, "text": "One."}}], 0, "undecided_sentence"),
@@ -102,6 +103,27 @@ async def test_a_reply_that_is_cut_short_or_wrong_says_so(steps, spoken, reason)
                 got.append(event)
         await link.close()
     assert len(got) == spoken and caught.value.reason.startswith(reason)
+
+
+async def test_a_connection_that_breaks_before_the_reply_is_tried_once_more():
+    async with FakeEngine(["drop"], says("Here."), ["drop"], ["drop"], says("Late.")) as engine:
+        link = EngineLink(engine.address)
+        assert (await _reply(link, turn_id="t1"))[0] == Sentence("Here.", "pass")
+        assert [a["turnId"] for a in engine.asked] == ["t1", "t1"]      # one turn, not two
+        with pytest.raises(EngineUnavailable):
+            await _reply(link, turn_id="t2")
+        assert len(engine.asked) == 4
+        await link.close()
+
+
+async def test_the_conversation_is_known_before_the_reply():
+    async with FakeEngine([sentence(0, "One."), "hang"]) as engine:
+        engine.names_session = True
+        link = EngineLink(engine.address)
+        reply = link.turn("hello there")
+        assert await anext(reply) == Began("engine-session")
+        await reply.aclose()
+        await link.close()
 
 
 async def test_unknown_events_are_passed_over():
@@ -146,6 +168,20 @@ async def test_an_engine_that_dies_during_a_reply_is_not_waited_for(monkeypatch)
             await asyncio.wait_for(reply, 2)
         assert caught.value.reason == UNREACHABLE == link.state
         await link.close()
+
+
+async def test_a_cancel_that_is_swallowed_once_still_ends_the_task():
+    async def stubborn():
+        try:
+            await asyncio.sleep(3600)
+        except asyncio.CancelledError:
+            pass                            # came out of the HTTP library as something else
+        await asyncio.sleep(3600)
+
+    task = asyncio.ensure_future(stubborn())
+    await asyncio.sleep(0)
+    await asyncio.wait_for(link_mod.end_task(task), 2)
+    assert task.cancelled()
 
 
 async def test_a_network_that_comes_back_answers_the_turn(monkeypatch):

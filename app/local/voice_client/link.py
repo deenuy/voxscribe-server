@@ -4,14 +4,16 @@ The address must be https. Plain http is accepted only for a loopback address, b
 and the person's words would cross the network unencrypted. Neither the address nor the token is
 ever logged, and no error raised here carries them.
 
-`turn()` asks for one reply (POST /v1/voice/turns) and yields it as the engine sends it: a
+`turn()` asks for one reply (POST /v1/voice/turns) and yields it as the engine sends it: Began, a
 Sentence for each sentence the engine's gate has decided, then Done. An engine that answers with
 one JSON object instead of a stream gives the same events. Anything that stops the reply short is
 an EngineUnavailable. While a reply is awaited the engine is asked every few seconds whether it is
 there, so a slow answer is waited for and a dead engine is not.
 
-A turn is never stored to be sent again. Only opening the connection is tried again, for a few
-seconds: a laptop that has just woken has no network yet, and nothing has been sent at that point.
+A turn is never stored to be sent later. Within the turn two things are tried again: opening the
+connection, for a few seconds, because a laptop that has just woken has no network yet; and, once,
+a request whose connection broke before any of the reply came. The turn's id makes that safe: the
+engine answers a turn it has finished as it did, and does not run it twice.
 """
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ TOKEN_ENV = "VOXSCRIBE_ENGINE_TOKEN"
 
 CHECK_PATH = "/v1/wake/profile"         # small, and it checks the token
 TURN_PATH = "/v1/voice/turns"
+SESSION_HEADER = "X-Voice-Session"      # the conversation's id, before the first sentence
 PROFILE_PATH = "/v1/assistant/profile"
 
 CONNECT_TIMEOUT_S = 3.0
@@ -73,6 +76,14 @@ class EngineAddress:
 
 
 @dataclass(frozen=True)
+class Began:
+    """The engine took the turn. Known before the reply, so a reply that is interrupted stays in
+    its conversation."""
+
+    session_id: str
+
+
+@dataclass(frozen=True)
 class Sentence:
     text: str
     decision: str
@@ -82,6 +93,28 @@ class Sentence:
 class Done:
     session_id: str | None = None
     end_session: bool = False
+    route: str = ""
+
+
+async def end_task(task: asyncio.Task) -> None:
+    """Cancel `task` until it has ended. Once is not always enough: a cancel that lands while the
+    HTTP library is opening or closing a connection can come out as a connection error, and a loop
+    that treats that as "try again later" would go on for ever."""
+    while not task.done():
+        task.cancel()
+        await asyncio.wait({task}, timeout=0.2)
+    if not task.cancelled():
+        task.exception()                    # looked at, so it is not reported as forgotten
+
+
+async def apart(awaitable):
+    """`await awaitable` in a task of its own, so that a cancel always reaches the caller as one."""
+    task = asyncio.ensure_future(awaitable)
+    try:
+        await asyncio.wait({task})
+        return task.result()
+    finally:
+        await end_task(task)
 
 
 def _is_loopback(host: str) -> bool:
@@ -168,7 +201,7 @@ class EngineLink:
     async def check(self) -> bool:
         """Ask once whether the engine is there and accepts the token. Never raises."""
         try:
-            res = await self._http.get(CHECK_PATH, headers=self._headers())
+            res = await apart(self._http.get(CHECK_PATH, headers=self._headers()))
         except (httpx.HTTPError, RuntimeError):
             self._set_state(UNREACHABLE)
             return False
@@ -183,7 +216,7 @@ class EngineLink:
     async def assistant_profile(self) -> dict | None:
         """The person's assistant settings, or None when they cannot be read now."""
         try:
-            res = await self._http.get(PROFILE_PATH, headers=self._headers())
+            res = await apart(self._http.get(PROFILE_PATH, headers=self._headers()))
             found = res.json().get("assistant") if self._answered(res.status_code) else None
         except (httpx.HTTPError, RuntimeError, ValueError, AttributeError):
             return None
@@ -201,7 +234,7 @@ class EngineLink:
     # ---------------------------------------------------------------- one turn
 
     async def turn(self, text: str, *, turn_id: str | None = None,
-                   session_id: str | None = None) -> AsyncIterator[Sentence | Done]:
+                   session_id: str | None = None) -> AsyncIterator[Began | Sentence | Done]:
         """The engine's reply to one heard turn. Closing this closes the request, which is how
         the engine learns that the person interrupted."""
         body = {"text": text}
@@ -209,11 +242,32 @@ class EngineLink:
             body["turnId"] = turn_id
         if session_id:
             body["sessionId"] = session_id
+        began, again = False, turn_id is not None
+        while True:
+            events = self._attempt(body)
+            try:
+                async for event in events:
+                    began = began or not isinstance(event, Began)
+                    yield event
+                return
+            except httpx.HTTPError as exc:
+                if again and not began:
+                    again = False
+                    log.info("engine: the connection broke before the reply, asking once more")
+                    continue
+                self._set_state(UNREACHABLE)
+                raise EngineUnavailable(f"broken_{type(exc).__name__}") from None
+            finally:
+                await events.aclose()
+
+    async def _attempt(self, body: dict) -> AsyncIterator[Began | Sentence | Done]:
         res = await self._open(body)
         try:
             if not self._answered(res.status_code):
                 raise EngineUnavailable(self.state if self.state == REFUSED
                                         else f"status_{res.status_code}")
+            if res.headers.get(SESSION_HEADER):
+                yield Began(res.headers[SESSION_HEADER])
             kind = res.headers.get("content-type", "").partition(";")[0].strip().lower()
             if kind == "text/event-stream":
                 async for event in self._stream(res):
@@ -222,9 +276,6 @@ class EngineLink:
                 await self._waited(res.aread())
                 for event in _whole_answer(_json(res.text)):
                     yield event
-        except httpx.HTTPError as exc:
-            self._set_state(UNREACHABLE)
-            raise EngineUnavailable(f"broken_{type(exc).__name__}") from None
         finally:
             await res.aclose()
 
@@ -244,9 +295,6 @@ class EngineLink:
                     continue
                 self._set_state(UNREACHABLE)
                 raise EngineUnavailable(f"connect_{type(exc).__name__}") from None
-            except httpx.HTTPError as exc:
-                self._set_state(UNREACHABLE)
-                raise EngineUnavailable(f"send_{type(exc).__name__}") from None
 
     async def _waited(self, awaitable):
         """The result, however slow, as long as the engine is there; at most REPLY_LIMIT_S."""
@@ -262,9 +310,7 @@ class EngineLink:
                 if time.monotonic() >= until:
                     raise EngineUnavailable("no_answer_in_time")
         finally:
-            if not task.done():
-                task.cancel()
-                await asyncio.gather(task, return_exceptions=True)
+            await end_task(task)
 
     async def _stream(self, res: httpx.Response) -> AsyncIterator[Sentence | Done]:
         last = -1
@@ -316,9 +362,9 @@ def _sentence(data: dict) -> Sentence:
 
 
 def _done(data: dict) -> Done:
-    session = data.get("sessionId")
+    session, route = data.get("sessionId"), data.get("route")
     return Done(session if isinstance(session, str) and session else None,
-                data.get("endSession") is True)
+                data.get("endSession") is True, route if isinstance(route, str) else "")
 
 
 def _whole_answer(data: dict) -> list[Sentence | Done]:

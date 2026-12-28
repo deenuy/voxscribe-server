@@ -6,7 +6,9 @@ What differs from the host on the engine's own machine, and why:
   - Nothing is said that the engine did not send (VOX-RPL-013). No thinking line, no farewell and no
     "got it" of its own: a closing phrase and a spoken control are turns like any other, and the
     engine answers them. "Hold on" stays here, because it is answered with a sound.
-  - A conversation also ends when the engine says so (`endSession`).
+  - A conversation also ends when the engine says so (`endSession`). "Louder" and "quieter" come
+    back from the engine as something for the voice to do; a sound says it was done, or that this
+    voice cannot do it (Caramel has one pace).
   - The acknowledgement cue waits a moment and is left out when the person is already talking.
     Capture is muted while a cue sounds, about a second. Played the instant the phrase is
     recognised, in the middle of "hey vox, how are you", it covered the rest of the question.
@@ -25,6 +27,7 @@ from app.local.voice.controls import ControlIntent
 from app.local.voice.expression import PLAIN
 from app.local.voice.host import (
     CHIME_ACK,
+    CHIME_ERR,
     RMS_FLOOR,
     DeviceUnavailable,
     SessionBinding,
@@ -101,6 +104,7 @@ class ClientHost(VoiceHost):
         try:
             await super().run_session(audio_q, **kw)
         finally:
+            self.ports.talker.reset()
             if self._by_hand:
                 self._by_hand = False
                 await self.ports.audio_in.stop()
@@ -140,6 +144,10 @@ class ClientHost(VoiceHost):
 
     async def _turn(self, *args, **kw) -> bool:
         goes_on = await super()._turn(*args, **kw)
+        control, self.ports.delegate.control = self.ports.delegate.control, ""
+        if control and goes_on:
+            done = self.ports.talker.apply(control)
+            await self.ports.audio_out.play_file(CHIME_ACK if done else CHIME_ERR)
         return goes_on and not self.ports.delegate.end_session
 
     def _control_intent(self, turn_text: str):

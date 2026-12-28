@@ -12,7 +12,7 @@
   engine_unreachable   it hears the person, and the engine does not answer: a turn is answered
                        with the one scripted line that says so
   engine_refused       the engine answers and refuses the token or the person
-  voice_unavailable    the Caramel voice cannot speak here. Nothing listens: no other voice is used
+  no_voice             the Caramel voice cannot speak here. Nothing listens: no other voice is used
   failed               something else could not be loaded
 
 Every change is sent to the app as {"event": "state", "status": ..., "wake": {...}}, where `wake`
@@ -35,7 +35,7 @@ from app.local.voice.host import (
     VoicePorts,
 )
 from app.local.voice_client.host import ClientHost, ClientScope
-from app.local.voice_client.link import REFUSED, UNREACHABLE, EngineLink
+from app.local.voice_client.link import REFUSED, UNREACHABLE, EngineLink, end_task
 from app.local.voice_client.ports import VoiceUnavailable
 
 log = logging.getLogger("app.local.voice_client")
@@ -46,7 +46,7 @@ READY = "ready"
 LISTENING = "listening"
 ENGINE_UNREACHABLE = "engine_unreachable"
 ENGINE_REFUSED = "engine_refused"
-VOICE_UNAVAILABLE = "voice_unavailable"
+VOICE_UNAVAILABLE = "no_voice"
 FAILED = "failed"
 
 ARM_WAIT_S = 3.0                # how long an arm waits for the microphone, to answer truthfully
@@ -174,8 +174,7 @@ class VoiceClient:
 
     async def stop(self) -> None:
         for task in self._tasks:
-            task.cancel()
-        await asyncio.gather(*self._tasks, return_exceptions=True)
+            await end_task(task)
         if self.host is not None:
             await self.host.end_session(wait_s=0.5)
             await self.host.stop()

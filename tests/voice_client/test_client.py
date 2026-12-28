@@ -22,6 +22,7 @@ from app.local.voice_client.ports import (
     EngineGate,
     SessionLedger,
     VoiceUnavailable,
+    Volume,
 )
 from tests.voice.unit.fakes import FakeRecognizer, FakeTalker, fake_ports
 
@@ -52,7 +53,7 @@ class App:
 
         def ports():
             delegate = EngineDelegate(self.link)
-            return fake_ports(audio_in=self.mic, talker=talker or Talker(), delegate=delegate,
+            return fake_ports(audio_in=self.mic, talker=Volume(talker or Talker()), delegate=delegate,
                               gate=EngineGate(delegate), store=SessionLedger(),
                               recognizer=FakeRecognizer(heard))
 
@@ -150,12 +151,12 @@ async def test_without_the_voice_nothing_listens_and_no_other_voice_is_used(how)
     async with FakeEngine() as engine:
         app = App(engine, build=cannot) if how == "cannot" else App(engine, talker=Talker(False))
         async with app:
-            assert app.statuses == ["starting", "voice_unavailable"]
+            assert app.statuses == ["starting", "no_voice"]
             answer = await app.client.command("arm", {})
             assert answer["state"] == "error" and not app.mic.is_open
             with pytest.raises(CommandRefused) as caught:
                 await app.client.command("start", {})
-            assert caught.value.code == "voice_unavailable"
+            assert caught.value.code == "no_voice"
 
 
 async def test_a_conversation_reaches_the_app():
@@ -218,7 +219,7 @@ FAKES = """
     def build(settings, link):
         print("a library that prints", flush=True)
         delegate = ports.EngineDelegate(link)
-        return fake_ports(audio_in=ProcessMic(), talker=Talker(), delegate=delegate,
+        return fake_ports(audio_in=ProcessMic(), talker=ports.Volume(Talker()), delegate=delegate,
                           gate=ports.EngineGate(delegate), store=ports.SessionLedger())
 
     ports.build_ports = build
