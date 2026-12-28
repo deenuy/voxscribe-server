@@ -221,6 +221,8 @@ _CLAIM_SHAPES_RE = re.compile("|".join((
     r"\b(?:the|your) (?:timer|alarm) is (?:now )?running\b",
     r"(?:^|[,;:.!]\s*|\band |\bi )(?:will|i'll|i will) (?:now |also |just )?remind you\b",
     r"\b(?:is|are|'s) (?:now on your calendar|on your calendar now)\b",
+    r"\b(?:those|these|they|that|it)(?:'re|'s| are| is| have been| has been)(?: all)? (?:now (?:archived|deleted|cancell?ed"
+    r"|booked|scheduled|in the trash)|(?:archived|deleted|cancell?ed|booked|scheduled|in the trash) now)\b",
 )))
 
 
