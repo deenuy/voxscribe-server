@@ -76,8 +76,8 @@ CREATE INDEX IF NOT EXISTS memory_items_fact ON memory_items (subject, predicate
     WHERE type = 'semantic';
 CREATE INDEX IF NOT EXISTS memory_items_words ON memory_items USING GIN (to_tsvector('english', content));
 CREATE INDEX IF NOT EXISTS memory_items_embedding ON memory_items USING HNSW (embedding vector_cosine_ops);
-CREATE INDEX IF NOT EXISTS memory_items_unembedded ON memory_items (created_at)
-    WHERE embedding IS NULL AND deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS memory_items_model ON memory_items (embedding_model)
+    WHERE deleted_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS memory_grants (
     id              UUID PRIMARY KEY,
