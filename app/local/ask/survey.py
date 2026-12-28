@@ -34,7 +34,7 @@ _WORDS = {
     "reminders": r"\bmy reminders\b",
     "recordings": r"\bmy (?:recordings?|scribes?|transcripts?)\b",
     "documents": r"\bmy (?:documents?|sources?|files?)\b",
-    "ideas": r"\bmy (?:ideas?|projects?|prds?)\b",
+    "ideas": r"\bmy (?:ideas?|projects?)\b",
 }
 _NAMED = {key: re.compile(words, 0 if key == "things" else re.I) for key, words in _WORDS.items()}
 # Services that people keep such things in, and that VoxScribe has no connector for.

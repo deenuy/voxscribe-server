@@ -86,7 +86,7 @@ class Notice(BaseModel):
 
 class PlaceCited(BaseModel):
     n: int
-    kind: str                       # book, document, recording, idea, prd, project, conversation
+    kind: str                       # book, document, recording, idea, project, conversation, project_memory, a list
     source: str
     title: str
     page: int | None

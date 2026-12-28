@@ -2,7 +2,7 @@
 """Diagnostic script for ideas extraction with real local models.
 
 Tests the complete ideas workflow: create a meeting, insert transcript segments,
-extract ideas, score, and generate PRD if above threshold.
+extract ideas and score them.
 """
 
 import asyncio
@@ -234,11 +234,6 @@ async def main():
         print(f"[+] Ideas extracted: {len(ideas)}")
         print("[+] All evidence citations valid: Yes")
         print("[+] Score computation verified: Yes")
-
-        if len(ideas) > 0 and any(compute_weighted_score(idea.rubric) >= 75 for idea in ideas):
-            print("[+] At least one idea qualifies for PRD (score >= 75)")
-        else:
-            print("[!] No ideas qualify for PRD generation")
 
         print("\n[PASS] Ideas diagnostic completed successfully")
         return True
