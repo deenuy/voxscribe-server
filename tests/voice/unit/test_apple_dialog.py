@@ -157,7 +157,7 @@ class Session:
     def __init__(self, helper: FakeHelper, mode: str = "personal") -> None:
         self.pool, self.clock = ToolPool(), FakeClock()
         self.app = make_app(self.pool, profile=load_profile(mode), vox_timezone=ZONE)
-        self.app.state.apple_helper_dir = helper.folder
+        self.app.state.apple_helper_dir, self.app.state.clock = helper.folder, self.clock
         self.store = FakeReminderStore()
         self.delegate = OllamaDelegate(self.app, reminder_store=self.store, clock=self.clock)
         self.host = VoiceHost(VoiceConfig(), ports=fake_ports(
@@ -353,7 +353,7 @@ async def test_an_unknown_outcome_is_said_as_unknown(helper):
 
 @pytest.mark.parametrize("said,reply,reason", [
     ("add gym to my calendar every Monday at 6 pm", ad.RECURRING_LINE, "time:recurring"),
-    ("what was on my calendar yesterday", ad.WHICH_DAYS_LINE, "time:not_understood")])
+    ("what was on my calendar yesterday", "I can look at a day, this week or next week.", "missing_field:start")])
 async def test_what_cannot_be_done_is_said(helper, said, reply, reason):
     s = Session(helper)
     assert await s.say(said) == reply
@@ -363,9 +363,11 @@ async def test_what_cannot_be_done_is_said(helper, said, reply, reason):
 @pytest.mark.parametrize("mode", ["senior_care", "classroom"])
 async def test_the_other_products_have_no_calendar(helper, mode):
     s = Session(helper, mode)
-    reply = await s.say("what's on my calendar today")
-    assert "calendar here" in reply or reply in (gate.CLASSROOM_REFUSAL_PHRASE, gate.DEFAULT_REFUSAL_PHRASE)
-    assert s.rows(ad.READ_EVENTS) == [(audit.REFUSED, "mode_not_allowed")] and helper.asked == []
+    await s.say("what's on my calendar today")
+    await s.say("what's on my reminders list")
+    assert not s.rows(ad.READ_EVENTS) and not s.rows(ad.READ_REMINDERS)      # no route there
+    await s.say("add dentist to my calendar tomorrow at 3 pm")
+    assert s.rows(ad.ADD_EVENT) == [(audit.REFUSED, "mode_not_allowed")] and helper.asked == []
 
 
 async def test_a_title_cannot_claim_or_command(helper):

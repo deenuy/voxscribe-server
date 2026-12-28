@@ -10,16 +10,17 @@ Routing, in order, all before the reply model is called (T14/T16):
            and set only on the next turn's yes; "set a timer for ..." starts at once; lists,
            the time left and cancelling. A turn that answers a read-back is the dialog's too.
            Every step goes through the tool runtime and leaves its audit row
-  apple    this Mac's calendars and Apple Reminders (voice/apple_dialog.py, PL88), in the same way:
-           "what's on my calendar today", "add dentist to my calendar on Friday at three". Asked
-           before the reminder dialog, unless that one waits for an answer
+  apple    adding to this Mac's calendars or Apple Reminders (voice/apple_dialog.py, PL88), in the
+           same way: "add dentist to my calendar on Friday at three". Asked before the reminder
+           dialog, unless that one waits for an answer
   rerun    a yes to last turn's stale-result offer submits the same request again
   cancel   "cancel that", "never mind": the newest open task is cancelled, "Okay, cancelled."
   change   "actually, X", "search for X instead": the newest open task is cancelled and X
            is submitted in its place
   results  "what did you find?": the waiting results, or that the task is still running
   clock    the pre-router's answer from the OS clock, one sentence, no model and no tool
-  local    a question one fast tool answers in the turn (local_tools.py): the calculator
+  local    a question one fast tool answers in the turn (local_tools.py): the calculator,
+           "what's on my calendar today"
   thinker  a delegation signal or a pre-router search route: the request is submitted to the
            lane and the talker says it is looking it up. When the network decision refuses
            web search (senior care, classroom, the profile, privacy offline: PL41) nothing is
@@ -155,7 +156,7 @@ class TurnRouter:
         hist = list(history) if history else None
         self.handed = None
 
-        # Reminders, timers and this Mac's calendars: deterministic, no model, every step through the
+        # Reminders, timers and new calendar entries: deterministic, no model, every step through the
         # tool runtime (PL45, PL88). The read-back is spoken on one turn and acted on at the next.
         handled = await self._ask_dialogs(text, session_id, turn_id, hist)
         prefix: list[str] = list(handled.sentences) if handled is not None else []
@@ -263,7 +264,7 @@ class TurnRouter:
             return [route[1]], "clock", True
         if local is not None:
             tool, args = local
-            return [await local_tools.answer(self._app, tool, args, ctx)], tool.route, True
+            return await local_tools.answer(self._app, tool, args, ctx, text), tool.route, True
         if route is not None or dl.delegation_signal(text):
             explicit = kind is IntentKind.CHANGE and intent.explicit
             refusal = await submit(intent.request if explicit else text)

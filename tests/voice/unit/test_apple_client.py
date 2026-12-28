@@ -51,7 +51,7 @@ def fast(app, name: str, timeout_ms: int = 150) -> None:
 
 async def read(app, name=builtin.APPLE_EVENTS, args=None):
     args = (DAY if name == builtin.APPLE_EVENTS else {}) if args is None else args
-    return await runtime.call(app, name, args, CTX, apple.executor(app, name), connector="apple")
+    return await runtime.call(app, name, args, CTX, apple.executor(app, name))
 
 
 async def add(app, args=None, key=KEY, ctx=YES):
@@ -74,7 +74,7 @@ async def test_events_come_back_in_order_and_only_a_count_is_kept(app, helper):
     assert outcome.executed and titles(outcome) == ["Holiday", "Early", "Late"]
     assert outcome.result["text"].splitlines()[1] == "2026-11-20 09:00 to 2026-11-20 10:00: Early (Home)"
     (row,) = app.state.store.pool.tool_calls
-    assert (row["status"], row["result_count"], row["connector"]) == (audit.EXECUTED, 3, "apple")
+    assert (row["status"], row["result_count"]) == (audit.EXECUTED, 3)
     assert "Early" not in json.dumps(row, default=str)
 
 

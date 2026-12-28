@@ -27,8 +27,10 @@ A title comes from outside, so it is spoken only as a title in a sentence of its
 judges that sentence like any other. One the gate would refuse is named as something that cannot be
 read out, so the entries after it are still heard. No title is logged and no log line says what was asked.
 
-The turn router (app/local/turns/router.py) asks this dialog before the reminder dialog, except while
-that one waits for an answer.
+Where the turn router (app/local/turns/router.py) uses it: a question is a local tool
+(turns/local_tools.py, through events_asked(), reminders_asked() and answer()). Adding is a dialog, asked
+before the reminder dialog except while that one waits for an answer; "my reminders list" is answered there
+too, because the reminder dialog would take it.
 """
 from __future__ import annotations
 
@@ -59,7 +61,6 @@ from app.local.voice.reminder_dialog import (
 log = logging.getLogger("app.local.voice.apple_dialog")
 
 ROUTE = "apple"
-CONNECTOR = "apple"                  # on the audit row
 DEFAULT_LENGTH = timedelta(hours=1)
 MAX_LENGTH = timedelta(hours=24)
 MAX_SPOKEN = 10
@@ -72,7 +73,6 @@ UNSAYABLE = "something I can't read out"
 AND_MORE = "And {count} more."
 AT_LEAST = "at least {count}"
 NO_REMINDERS_LINE = "There's nothing open in your Apple Reminders."
-WHICH_DAYS_LINE = "I can look at a day, this week or next week."
 RECURRING_LINE = "I can't add anything that repeats yet."
 PASSED_LINE = "That time has already passed, so I didn't add it."
 NOT_ADDED_LINE = "Okay, I won't add it."
@@ -92,7 +92,7 @@ STATE_LINES = {
                           " the Mac that runs the assistant, and allow access."),
     apple.NO_DEFAULT_LIST: "There's no default list on that Mac to add it to.",
 }
-_FALL_BACK = frozenset({apple.ABSENT, apple.UNTRUSTED, apple.NOT_PERMITTED})
+_FALL_BACK = frozenset({apple.ABSENT, apple.UNTRUSTED, apple.NOT_PERMITTED, apple.NOT_THIS_PERSON})
 
 # ── the matcher ─────────────────────────────────────────────────────────────
 
@@ -420,18 +420,18 @@ class AppleDialog(ReminderDialog):
         if wanted is None:
             return None
         log.info("apple dialog: tool=%s session_id=%s", wanted.tool, ctx.session_id)
+        if wanted.tool == READ_REMINDERS and not wanted.named:
+            return await self._my_reminders_list(text, ctx)
+        if wanted.tool in (READ_EVENTS, READ_REMINDERS):
+            return None                                 # a local tool's question
         refused = await tool_runtime.preflight(self.app, wanted.tool, ctx)
         if refused is None and not apple.allowed(self.app):
             refused = await tool_runtime.record(self.app, wanted.tool, ctx, status=audit.REFUSED,
                                                 reason=apple.NOT_THIS_PERSON)
             refused = replace(refused, line=refused.spec.templates["refused"])
         if refused is not None:
-            return self._reply(refused.line) if wanted.named else None
+            return self._reply(refused.line)
         now, tz = self.now(), rs.zone(self.zone_name())
-        if wanted.tool == READ_EVENTS:
-            return await self._read_events(text, ctx, now, tz)
-        if wanted.tool == READ_REMINDERS:
-            return await self._read_reminders(wanted, ctx, now, tz)
         if st.is_recurring(text):
             await self._invalid(wanted.tool, ctx, "time:recurring")
             return self._reply(RECURRING_LINE)
@@ -455,31 +455,30 @@ class AppleDialog(ReminderDialog):
                 for n, i in enumerate(items)]
 
     async def _call(self, tool: str, args: dict, ctx: CallContext, key: str | None = None) -> ToolOutcome:
-        return await tool_runtime.call(self.app, tool, args, ctx,
-                                       apple.executor(self.app, tool, key=key), connector=CONNECTOR)
+        return await tool_runtime.call(self.app, tool, args, ctx, apple.executor(self.app, tool, key=key))
 
     @staticmethod
     def _line(outcome: ToolOutcome) -> str:
         return STATE_LINES.get(outcome.error_code or "", outcome.line)
 
-    async def _read_events(self, text: str, ctx: CallContext, now: datetime, tz: tzinfo) -> DialogReply:
-        asked = question_range(text, now=now, tz=tz)
-        if asked is None:
-            await self._invalid(READ_EVENTS, ctx, "time:not_understood")
-            return self._reply(WHICH_DAYS_LINE)
-        outcome = await self._call(READ_EVENTS, {"start": _iso_utc(asked.start), "end": _iso_utc(asked.end)}, ctx)
+    def answer(self, text: str, outcome: ToolOutcome) -> list[str]:
+        """What to say to a question once the tool has run."""
         if not outcome.executed:
-            return self._reply(self._line(outcome))
-        return self._reply(*say_events(self._sayable(outcome.items), asked, more=outcome.result["more"], now=now, tz=tz))
+            return [self._line(outcome)]
+        now, tz, more = self.now(), rs.zone(self.zone_name()), outcome.result["more"]
+        items = self._sayable(outcome.items)
+        if outcome.tool == READ_REMINDERS:
+            return list(say_reminders(items, more=more, now=now, tz=tz))
+        return list(say_events(items, question_range(text, now=now, tz=tz), more=more, now=now, tz=tz))
 
-    async def _read_reminders(self, wanted: Request, ctx: CallContext, now: datetime,
-                              tz: tzinfo) -> DialogReply | None:
+    async def _my_reminders_list(self, text: str, ctx: CallContext) -> DialogReply | None:
+        """Apple Reminders when it can be read; else None, and the engine's own reminders answer."""
+        if READ_REMINDERS not in {s.name for s in await tool_runtime.offered(self.app)}:
+            return None
         outcome = await self._call(READ_REMINDERS, {}, ctx)
-        if not outcome.executed:
-            if not wanted.named and outcome.error_code in _FALL_BACK:
-                return None                              # the engine's own reminders answer
-            return self._reply(self._line(outcome))
-        return self._reply(*say_reminders(self._sayable(outcome.items), more=outcome.result["more"], now=now, tz=tz))
+        if outcome.error_code in _FALL_BACK:
+            return None
+        return self._reply(*self.answer(text, outcome))
 
     # ── adding ──
 
@@ -605,5 +604,26 @@ class AppleDialog(ReminderDialog):
         return await self._next(parsed, text, ctx, now, tz) if parsed is not None else None
 
 
-__all__ = ["AppleDialog", "Request", "match", "parse_event", "parse_reminder",
-           "question_range", "say_events", "say_reminders", "title_of"]
+# ── the questions, for turns/local_tools.py ─────────────────────────────────
+
+
+def events_asked(app, text: str) -> dict | None:
+    """The arguments of apple.calendar_events when that is what the words ask. A stretch of time that
+    cannot be read gives none, so the call is refused with a line that says what can be asked."""
+    if match(text) != Request(READ_EVENTS):
+        return None
+    dialog = AppleDialog(app)
+    asked = question_range(text, now=dialog.now(), tz=rs.zone(dialog.zone_name()))
+    return {} if asked is None else {"start": _iso_utc(asked.start), "end": _iso_utc(asked.end)}
+
+
+def reminders_asked(_app, text: str) -> dict | None:
+    return {} if match(text) == Request(READ_REMINDERS) else None
+
+
+def answer(app, text: str, outcome: ToolOutcome) -> list[str]:
+    return AppleDialog(app).answer(text, outcome)
+
+
+__all__ = ["AppleDialog", "Request", "answer", "events_asked", "match", "parse_event", "parse_reminder",
+           "question_range", "reminders_asked", "say_events", "say_reminders", "title_of"]

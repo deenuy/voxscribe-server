@@ -503,7 +503,7 @@ FIRST_PARTY: tuple[dict, ...] = (
                   "end": {**_INSTANT, "description": "to, UTC, at most a month later"}}, "start", "end"),
            ("Here's your calendar.", "I couldn't read your calendar just now.",
             "I couldn't reach your calendar in time.", "I can't read a calendar here.",
-            "I couldn't tell which days to look at."), store=("start", "end")),
+            "I can look at a day, this week or next week."), store=("start", "end")),
     _apple(APPLE_REMINDERS, "The open entries in Apple Reminders.", _NO_ARGS,
            ("Here are your Apple Reminders.", "I couldn't read your Apple Reminders just now.",
             "I couldn't reach your Apple Reminders in time.", "I can't read Apple Reminders here.",

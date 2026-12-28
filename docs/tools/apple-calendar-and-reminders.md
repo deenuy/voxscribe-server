@@ -30,13 +30,15 @@ Adding goes through a read-back that says the title, the time and the length, an
 carries a key made from that read-back. The helper writes the key down before it creates the entry and its id after,
 so the same key never makes a second one, and a creation that was cut short is reported as unknown.
 
-The turn router (`app/local/turns/router.py`) asks this dialog before the reminder dialog, unless that one is waiting for
-an answer. When the reply model is given the conversation so far, what was read out is cut after "You have three events
+In a voice turn a question is a local tool, one line in `LOCAL_TOOLS`. Adding is a dialog, which the turn router asks
+before the reminder dialog, unless that one is waiting for an answer. "My reminders list" is answered by the dialog too,
+since the reminder dialog would take it. When the reply model is given the conversation so far, what was read out is cut after "You have three events
 tomorrow", so no title reaches a model.
 
 ## Files
 
 - `app/local/voice/apple_dialog.py`: the matcher, days and times, the lines and the read-back
+- `app/local/turns/local_tools.py`, `app/local/turns/router.py`: where a voice turn uses them
 - `app/local/tools/apple.py`: the client, the executors, who may use it, and the codes
 - `app/local/tools/builtin.py`: the records `apple.calendar_events`, `apple.reminders`, `apple.create_calendar_event`
   and `apple.create_reminder`
@@ -84,11 +86,13 @@ operator names that person's tenant.
 
 ## Run it alone
 
-A conversation in text against a stand-in helper with made-up entries. It runs anywhere and touches no calendar:
+Adding, in text, against a stand-in helper with made-up entries. It runs anywhere and touches no calendar:
 
 ```bash
 uv run --extra dev python - <<'EOF'
 import asyncio
+from app.local.tools.runtime import CallContext
+from app.local.turns import local_tools
 from app.local.voice.apple_dialog import AppleDialog
 from tests.voice.unit.apple_fakes import FakeHelper, event
 from tests.voice.unit.reminder_fakes import ZONE, FakeClock
@@ -98,14 +102,16 @@ async def main():
     helper, pool, heard = await FakeHelper().start(), ToolPool(), []
     helper.events = [event("Dentist", "2026-11-20T20:00:00Z", "2026-11-20T21:00:00Z")]
     app = make_app(pool, profile=load_profile("personal"), vox_timezone=ZONE)
-    app.state.apple_helper_dir = helper.folder
-    dialog = AppleDialog(app, clock=FakeClock())
-    for n, words in enumerate(["what's on my calendar tomorrow", "add lunch with Sam to my calendar tomorrow at noon",
-                               "yes", "add milk to my Apple Reminders", "no"]):
+    app.state.apple_helper_dir, app.state.clock = helper.folder, FakeClock()
+    dialog = AppleDialog(app)
+    for n, words in enumerate(["add lunch with Sam to my calendar tomorrow at noon", "yes",
+                               "add milk to my Apple Reminders", "no"]):
         reply = await dialog.handle(words, session_id="s1", turn_id=f"t{n}", history=heard)
         line = " ".join(reply.sentences)
         print(f"> {words}\n  {line}")
         heard += [{"role": "user", "content": words}, {"role": "assistant", "content": line}]
+    ask, context = "what's on my calendar tomorrow", CallContext(session_id="s1", turn_id="t9")
+    print(f"> {ask}\n ", " ".join(await local_tools.answer(app, *local_tools.find(app, ask), context, ask)))
     print([(row["tool"], row["status"]) for row in pool.tool_calls])
     await helper.close()
 
@@ -189,5 +195,5 @@ older helper would misread needs a new protocol version on both sides. Each chan
 the permission again unless it is signed with a lasting certificate.
 
 `helper/uninstall.sh` removes the app, its start at sign-in, its folder and its permission. To remove the tool, do that,
-then delete `helper/`, the two Python files, the records, the `apple` line in `TOOLS`, its state in
+then delete `helper/`, the two Python files, the records, their lines in `LOCAL_TOOLS` and in the router, the `apple` line in `TOOLS`, its state in
 `app/local/tools/listing.py`, the two settings, the tests and this page.

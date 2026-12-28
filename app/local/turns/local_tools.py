@@ -1,9 +1,10 @@
 """Questions a rule recognises and one fast tool answers in the turn, with no model call
-(VOX-TLS-001 item 8): the calculator today.
+(VOX-TLS-001 item 8): the calculator, and what is on this Mac's calendars and in Apple Reminders.
 
 To add one, add a line to LOCAL_TOOLS. The first match wins, and the router asks them after
 reminders, timers and the clock. The tool runtime checks the arguments, bounds the call and writes
-its audit row. What is said is the record's own line, and the gate decides it like any other.
+its audit row. What is said is the record's own line, or what `say` makes of the result, and the gate
+decides each sentence like any other.
 """
 from __future__ import annotations
 
@@ -11,33 +12,41 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from app.local.tools import builtin, calc
+from app.local.tools import apple, builtin, calc
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.network import product_mode
 from app.local.tools.registry import canonical_mode, tool_registry
-from app.local.tools.runtime import CallContext
+from app.local.tools.runtime import CallContext, ToolOutcome, ToolResult
+from app.local.voice import apple_dialog
 
 
 @dataclass(frozen=True)
 class LocalTool:
     """route    what the turn's route is called, for the client and the log
     tool     the tool's record (app/local/tools/builtin.py): lane `fast`, and it does not ask first
-    match    the words -> the tool's arguments, or None when they are not its question. Pure
-    execute  (app, validated arguments) -> the result the record describes"""
+    match    (app, the words) -> the tool's arguments, or None when they are not its question. It
+             reads the app's clock and zone at most
+    execute  (app, validated arguments) -> the result the record describes
+    say      (app, the words, the outcome) -> the sentences; None: the outcome's own line"""
 
     route: str
     tool: str
-    match: Callable[[str], dict | None]
-    execute: Callable[[Any, dict], Awaitable[Mapping[str, Any]]]
+    match: Callable[[Any, str], dict | None]
+    execute: Callable[[Any, dict], Awaitable[Mapping[str, Any] | ToolResult]]
+    say: Callable[[Any, str, ToolOutcome], list[str]] | None = None
 
 
-def _sum(text: str) -> dict | None:
+def _sum(_app, text: str) -> dict | None:
     expression = calc.match(text)
     return {"expression": expression} if expression is not None else None
 
 
 LOCAL_TOOLS: tuple[LocalTool, ...] = (
     LocalTool("calculator", builtin.CALC, _sum, lambda _app, args: calc.execute(args)),
+    LocalTool(apple_dialog.ROUTE, builtin.APPLE_EVENTS, apple_dialog.events_asked,
+              lambda app, args: apple.executor(app, builtin.APPLE_EVENTS)(args), apple_dialog.answer),
+    LocalTool(apple_dialog.ROUTE, builtin.APPLE_REMINDERS, apple_dialog.reminders_asked,
+              lambda app, args: apple.executor(app, builtin.APPLE_REMINDERS)(args), apple_dialog.answer),
 )
 
 
@@ -49,13 +58,13 @@ def find(app, text: str) -> tuple[LocalTool, dict] | None:
         spec = tool_registry(app).get(local.tool)
         if spec is None or mode not in spec.modes:
             continue
-        args = local.match(text)
+        args = local.match(app, text)
         if args is not None:
             return local, args
     return None
 
 
-async def answer(app, local: LocalTool, args: dict, ctx: CallContext) -> str:
+async def answer(app, local: LocalTool, args: dict, ctx: CallContext, text: str) -> list[str]:
     outcome = await tool_runtime.call(app, local.tool, args, ctx,
                                       lambda valid: local.execute(app, valid))
-    return outcome.line
+    return local.say(app, text, outcome) if local.say is not None else [outcome.line]
