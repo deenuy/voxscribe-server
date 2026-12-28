@@ -64,7 +64,8 @@ async def hand_over(app, request: str, *, session_id: str | None, turn_id: str |
     if plan is not None:
         # Refused here, the person hears why at once and nothing is started (VOX-TLS-003).
         refused = await runtime.preflight(app, plan.calls[0].tool, CallContext(session_id=session_id, turn_id=turn_id))
-        if refused is not None:
+        # A named book is looked for on the web when there is no library to look in (team.py).
+        if refused is not None and rules.titled(request) is None:
             return Taken(line=refused.line)
     if (plan is None or plan.kind != rules.SUM) and await readiness.problem(app) is not None:
         return Taken(line=delivery.NO_MODEL_LINE)

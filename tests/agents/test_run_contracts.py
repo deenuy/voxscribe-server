@@ -105,6 +105,22 @@ def test_a_library_search_is_planned_by_rule(words, tool, query):
     assert (call.tool, call.args["query"]) == (tool, query)
 
 
+@pytest.mark.parametrize(("words", "title"), [
+    ("Who is the author for AI-Powered Search?", "AI-Powered Search"), ("who is the author of book AI-Powered Search?", "AI-Powered Search"),
+    ("Find AI-Powered Search book", "AI-Powered Search"), ("hey vox, find the book called Notes on Fog", "Notes on Fog"),
+    ("who wrote the book Dune", "Dune"), ("do I have the book Dune?", "Dune"), ("who are the authors of Notes on Fog", "Notes on Fog"),
+])
+def test_a_book_that_is_named_is_looked_for_by_its_title(words, title):
+    plan = rules.plan(words)
+    assert (plan.kind, plan.calls[0].tool, plan.calls[0].args["query"]) == (rules.LIBRARY, "books.find", title)
+
+
+@pytest.mark.parametrize("words", ["who wrote Hamlet", "find a book about tides", "find a restaurant", "book a table", "find me a good book",
+                                   "who is the president", "add an appointment to book a flight", "I read a book"])
+def test_other_questions_are_not_about_a_named_book(words):
+    assert rules.titled(words) is None
+
+
 @pytest.mark.parametrize("request_, names", [
     ("archive the newsletters in my inbox", ["mail.archive", "mail.search"]), ("which mails came today", ["mail.search"]),
     ("delete the newsletters in my inbox", ["mail.trash", "mail.search"]), ("what is on my calendar", ["calendar.events"]),
