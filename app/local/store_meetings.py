@@ -11,7 +11,7 @@ from psycopg_pool import AsyncConnectionPool
 
 from .timefmt import iso_z
 from .errors import ConflictError, EngineError, InvalidRequestError, NotFoundError
-from .models import Block, Citation, EnhancedBlock, Meeting, Segment
+from .models import Block, Citation, ConversationTurn, EnhancedBlock, Meeting, Segment
 
 
 # One lock number serialises starting a recording, so "only one meeting records at a time" holds under concurrency.
@@ -96,8 +96,10 @@ class MeetingStore:
         when: str | None = None,
         limit: int = 25,
         cursor: str | None = None,
+        kind: str | None = None,
     ) -> tuple[list[Meeting], str | None]:
-        """List meetings with filtering and cursor pagination."""
+        """List meetings with filtering and cursor pagination. `kind` is "recording" or "conversation"
+        (a conversation with the assistant, origin 'wake'); without it, both."""
         async with self.pool.connection() as conn:
             conn.row_factory = dict_row
             sql_query = "SELECT * FROM meetings WHERE 1=1"
@@ -106,6 +108,11 @@ class MeetingStore:
             if query:
                 sql_query += " AND (title ILIKE %s OR context ILIKE %s)"
                 params.extend([f"%{query}%", f"%{query}%"])
+
+            if kind == "conversation":
+                sql_query += " AND origin = 'wake'"
+            elif kind == "recording":
+                sql_query += " AND origin <> 'wake'"
 
             if when == "upcoming":
                 sql_query += " AND status IN ('scheduled', 'recording', 'processing')"
@@ -430,6 +437,20 @@ class MeetingStore:
             revision=row["revision"],
             edited=row["edited_at"] is not None,
         )
+
+    async def conversation_turns(self, meeting_id: str) -> list[ConversationTurn]:
+        """A conversation turn by turn: what the person said, and what the assistant said back. After an
+        interruption that is what was heard. A reply still being made has no text yet."""
+        async with self.pool.connection() as conn:
+            conn.row_factory = dict_row
+            rows = await (await conn.execute(
+                "SELECT t.turn_n, t.user_text, t.started_at,"
+                " CASE WHEN r.gate_category = 'pending' THEN '' ELSE COALESCE(r.text, '') END AS reply"
+                " FROM turns t LEFT JOIN LATERAL (SELECT text, gate_category FROM replies"
+                "   WHERE meeting_id = t.meeting_id AND turn_n = t.turn_n ORDER BY created_at DESC LIMIT 1) r ON true"
+                " WHERE t.meeting_id = %s ORDER BY t.turn_n", (meeting_id,))).fetchall()
+        return [ConversationTurn(turn=row["turn_n"], heard=row["user_text"] or "", reply=row["reply"],
+                                 at=str(row["started_at"])) for row in rows]
 
     async def transcript_state(self, meeting_id: str) -> tuple[bool, int]:
         """(editable, revision) for a meeting. Editable means published (status 'done')."""
