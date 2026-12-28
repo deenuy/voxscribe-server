@@ -31,9 +31,10 @@ from pathlib import Path
 log = logging.getLogger("app.local.gate")
 
 # Stamped on every record a floor rule decides. Bump it when a rule below changes.
-FLOOR_VERSION = "host-floor-v4"      # v2: G7 needs a receipt in this turn (PL43); v3: the
+FLOOR_VERSION = "host-floor-v7"      # v2: G7 needs a receipt in this turn (PL43); v3: the
                                      # timer and cancel claim forms, a truthful replacement (PL45);
-                                     # v4: the Apple Reminders claim forms (PL88)
+                                     # v4: the Apple Reminders claim forms (PL88); v5 and
+                                     # v6: PL86, PL91; v7: claims in a model's own words (PL87)
 
 # ── Fixed reply phrases (immutable per VOICE-AUTOPILOT.md) ──────────────────
 
@@ -190,11 +191,31 @@ ACTION_TOOL_TYPES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("alarm",    ("alarm",)),
     ("timer",    ("timer",)),
     ("calendar", ("calendar", "event", "appointment", "meeting")),
+    ("mail",     ("mail", "message", "newsletter", "inbox")),
 )
 
 _ACTION_CLAIM_RE = re.compile(
     "|".join(rf"\b{re.escape(k.lower())}\b" for k in ACTION_CLAIM_KEYWORDS)
 )
+
+# The same claims in a model's own words, which no list of phrases can hold: "Done, I set the timer",
+# "I went ahead and cancelled your appointment", "your meeting has been booked". Something the
+# assistant could have done has to be named, so "I set the scene" claims nothing, and a question, a
+# condition or a denial ("shall I", "if I", "I haven't") is no claim. What is only told about a mail
+# or a meeting ("the meeting was moved to Tuesday") is none either.
+_DONE = (r"(?:set|scheduled|created|saved|added|booked|started|stopped|cancell?ed|deleted|removed|sent|archived"
+         r"|trashed|moved|cleared|labell?ed|put)")
+_OWN = r"(?:reminders?|alarms?|timers?|appointments?|events?|meetings?|calendars?)"
+_MAIL = r"(?:e-?mails?|mails?|messages?|newsletters?|inbox)"
+_CLAIM_SHAPES_RE = re.compile("|".join((
+    rf"(?<!\bshall )(?<!\bshould )(?<!\bcould )(?<!\bcan )(?<!\bmay )(?<!\bdid )(?<!\bif )(?<!\bwhen )(?<!\bonce )"
+    rf"(?<!\bbefore )(?<!\buntil )\bi(?:'ve| have)?(?: just| already| now| also| gone ahead and| went ahead and)* {_DONE}\b"
+    rf"[^.?!]*\b(?:{_OWN}|{_MAIL})\b",
+    rf"\byour {_OWN} (?:is|are|has been|have been)(?: now| all| already)* {_DONE}\b",
+    rf"\b(?:reminder|alarm|timer|event|appointment|meeting) (?:created|added|scheduled|booked|saved|deleted|started)\b",
+    r"\b(?:the|your) (?:timer|alarm) is (?:now )?running\b",
+    r"\b(?:is|are|'s) (?:now on your calendar|on your calendar now)\b",
+)))
 
 
 def _normalise(sentence: str) -> str:
@@ -203,8 +224,9 @@ def _normalise(sentence: str) -> str:
 
 
 def find_action_claim(sentence: str) -> str | None:
-    """Return the matched action-completion keyword, or None. Cheap: no I/O."""
-    m = _ACTION_CLAIM_RE.search(_normalise(sentence))
+    """Return the matched claim of a completed action, or None. Cheap: no I/O."""
+    text = _normalise(sentence)
+    m = _ACTION_CLAIM_RE.search(text) or _CLAIM_SHAPES_RE.search(text)
     return m.group(0) if m else None
 
 
