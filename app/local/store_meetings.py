@@ -9,10 +9,9 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
-from .timefmt import iso_z
 from .errors import ConflictError, EngineError, InvalidRequestError, NotFoundError
 from .models import Block, Citation, ConversationTurn, EnhancedBlock, Meeting, Segment
-
+from .timefmt import iso_z
 
 # One lock number serialises starting a recording, so "only one meeting records at a time" holds under concurrency.
 _RECORDING_LOCK = 7_283_117_002
@@ -398,7 +397,7 @@ class MeetingStore:
 
         Used for scribes that were not recorded here, so the meeting goes straight from empty to having a transcript."""
         now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-        rows = [(f"imp_{i:06d}_{uuid.uuid4().hex[:8]}", meeting_id, l["startMs"], l["endMs"], "mic", l.get("speaker"), l["text"], "stable", now) for i, l in enumerate(lines)]
+        rows = [(f"imp_{i:06d}_{uuid.uuid4().hex[:8]}", meeting_id, line["startMs"], line["endMs"], "mic", line.get("speaker"), line["text"], "stable", now) for i, line in enumerate(lines)]
         async with self.pool.connection() as conn:
             async with conn.transaction():
                 async with conn.cursor() as cur:

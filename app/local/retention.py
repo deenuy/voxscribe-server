@@ -55,7 +55,7 @@ async def sweep_tenant(conn, wake_days: int, tool_call_days: int) -> dict[str, i
     return deleted
 
 
-async def run_sweep_once(pool: "TenantPool", wake_days: int, tool_call_days: int) -> None:
+async def run_sweep_once(pool: TenantPool, wake_days: int, tool_call_days: int) -> None:
     """Run the retention sweep across every tenant schema (or the shared schema when isolation is off)."""
     if wake_days == 0 and tool_call_days == 0:
         return

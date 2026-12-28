@@ -8,9 +8,8 @@ from fastapi.responses import JSONResponse
 from app.local import events
 from app.local.errors import ConflictError, InvalidRequestError, NotFoundError
 from app.local.model_service import (
-    build_model_list,
     assign_role,
-    set_selected_roles,
+    build_model_list,
 )
 from app.local.models import Model
 

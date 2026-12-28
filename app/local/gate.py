@@ -221,7 +221,7 @@ _CLAIM_SHAPES_RE = re.compile("|".join((
     rf"(?<!\bbefore )(?<!\buntil )\bi(?:'ve| have)?(?: just| already| now| also| gone ahead and| went ahead and)* {_DONE}\b"
     rf"[^.?!]*\b(?:{_OWN}|{_MAIL})\b",
     rf"\byour {_OWN} (?:is|are|has been|have been)(?: now| all| already)* {_DONE}\b",
-    rf"\b(?:reminder|alarm|timer|event|appointment|meeting) (?:created|added|scheduled|booked|saved|deleted|started)\b",
+    r"\b(?:reminder|alarm|timer|event|appointment|meeting) (?:created|added|scheduled|booked|saved|deleted|started)\b",
     r"\b(?:the|your) (?:timer|alarm) is (?:now )?running\b",
     r"(?:^|[,;:.!]\s*|\band |\bi )(?:will|i'll|i will) (?:now |also |just )?remind you\b",
     r"\b(?:is|are|'s) (?:now on your calendar|on your calendar now)\b",

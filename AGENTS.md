@@ -39,4 +39,8 @@ Verified at ROOM.
   database, because an engine migrates the database it is given.
 - The engine core is consumed only as the pinned wheel in `wheels/`.
 - Everything the assistant speaks passes the gate.
+- Extend what exists before adding a file, a tool or a folder. `tests/test_code_shape.py` stops a new
+  import circle between folders and a file over its limit: fix the shape, do not raise the number.
+- Prove a new test can fail: break what it guards, see it fail, put it back. Say in the pull request
+  what was broken.
 - A new tool ships with its page in `docs/tools/` (`docs/tools/README.md` says how to add one).

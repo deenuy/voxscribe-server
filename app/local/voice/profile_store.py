@@ -46,7 +46,7 @@ import logging
 import math
 import re
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from voxscribe.wake.gate import ASR_CONFIRM_PHRASE
 
