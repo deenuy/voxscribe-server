@@ -24,6 +24,11 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
   said. The voice client is asked first (`notification.line`) and fetches the line only when it may speak
   (`POST /v1/notifications/{id}/line`). Otherwise a banner on the Mac says it. While somebody speaks it waits, for a fifth of the time
   at most. In quiet hours nothing makes a sound. The name is the one in the person's profile. No model takes part.
+- "Are you prepared?" takes an answer (VOX-JDG-004): yes, no, help me prepare, remind me in 20 minutes, not today, stop. By voice within
+  two minutes, with the wake phrase; in the app as long as the entry has not begun (`POST /v1/occasions/{id}/answer`). A reminder that
+  would come after the start is not taken, and the latest time that helps is offered. "Help me prepare" says what the records have and
+  what they do not, by rule (`GET /v1/occasions/{id}/preparation`). `listenForAnswer` lets the microphone listen for eight seconds after
+  the question without the wake phrase. It is off.
 - While a conversation runs the voice client tells the app how loud the person and the assistant are (`wake.level`): two numbers, no sound.
 - What a spoken answer looks like goes to the app with its first words: `show` on `POST /v1/voice/turns`, and `look` in the voice
   client's `wake.reply`, with who answered and how long the first sentence took. An appointment that stands in two calendars with the same title and times is told, shown and counted once.

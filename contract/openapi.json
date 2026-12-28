@@ -3560,6 +3560,24 @@
         "title": "Figures",
         "type": "object"
       },
+      "Finding": {
+        "properties": {
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "text"
+        ],
+        "title": "Finding",
+        "type": "object"
+      },
       "GoogleAccount": {
         "properties": {
           "email": {
@@ -5877,10 +5895,20 @@
               "interview",
               "not_interview",
               "dont_tell",
-              "tell"
+              "tell",
+              "ready",
+              "not_today",
+              "later"
             ],
             "title": "Answer",
             "type": "string"
+          },
+          "minutes": {
+            "default": 20,
+            "maximum": 1440.0,
+            "minimum": 1.0,
+            "title": "Minutes",
+            "type": "integer"
           }
         },
         "required": [
@@ -5907,6 +5935,10 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "boolean"
           },
           "startsAt": {
             "format": "date-time",
@@ -5965,7 +5997,8 @@
           "startsAt",
           "endsAt",
           "state",
-          "tellAt"
+          "tellAt",
+          "question"
         ],
         "title": "OccasionItem",
         "type": "object"
@@ -6055,6 +6088,11 @@
             ],
             "default": 60,
             "title": "Interviewminutes"
+          },
+          "listenForAnswer": {
+            "default": false,
+            "title": "Listenforanswer",
+            "type": "boolean"
           }
         },
         "title": "OccasionSettings",
@@ -6105,6 +6143,11 @@
             ],
             "default": 60,
             "title": "Interviewminutes"
+          },
+          "listenForAnswer": {
+            "default": false,
+            "title": "Listenforanswer",
+            "type": "boolean"
           },
           "words": {
             "items": {
@@ -6428,6 +6471,39 @@
           "event"
         ],
         "title": "PowerEvent",
+        "type": "object"
+      },
+      "PreparationView": {
+        "properties": {
+          "entry": {
+            "title": "Entry",
+            "type": "string"
+          },
+          "found": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "title": "Found",
+            "type": "array"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          }
+        },
+        "required": [
+          "entry",
+          "found",
+          "missing"
+        ],
+        "title": "PreparationView",
         "type": "object"
       },
       "Preview": {
@@ -15367,6 +15443,49 @@
           }
         },
         "summary": "Answer",
+        "tags": [
+          "occasions"
+        ]
+      }
+    },
+    "/v1/occasions/{occasion_id}/preparation": {
+      "get": {
+        "description": "Every line has passed the gate; one that did not is left out.",
+        "operationId": "preparation_v1_occasions__occasion_id__preparation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "occasion_id",
+            "required": true,
+            "schema": {
+              "title": "Occasion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preparation",
         "tags": [
           "occasions"
         ]

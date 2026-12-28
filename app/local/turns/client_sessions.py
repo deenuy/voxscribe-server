@@ -45,6 +45,7 @@ from app.local import gate as floor
 from app.local.cards import Card, Preview, collecting
 from app.local.gate_records import ENDED_CATEGORY
 from app.local.observability import trace as traces
+from app.local.occasions import answers as occasion_answers
 from app.local.tools import audit
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.runtime import CallContext
@@ -405,6 +406,7 @@ class ClientSessions:
             if gate.faulted:
                 turn.route, source = ROUTE_GATE_FAULT, self._scripted(gate.fail_closed_phrase)
             elif closing:
+                await occasion_answers.stopped(self._app, text)
                 turn.route, source = ROUTE_CLOSING, self._scripted(self._pick_farewell(ctx))
             elif control is ControlIntent.REPEAT:
                 turn.route, source = ROUTE_REPEAT, self._scripted(*_repeatable(s.last_reply))
