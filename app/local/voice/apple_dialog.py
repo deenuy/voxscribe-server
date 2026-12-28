@@ -67,13 +67,11 @@ MAX_SPOKEN = 10
 # ── scripted lines ──────────────────────────────────────────────────────────
 
 EMPTY_LINE = "There's nothing on your calendar {when}."
-EVENTS_INTRO = "You have {count} {when}."
 NO_TITLE = "something with no title"
 UNSAYABLE = "something I can't read out"
 AND_MORE = "And {count} more."
 AT_LEAST = "at least {count}"
 NO_REMINDERS_LINE = "There's nothing open in your Apple Reminders."
-REMINDERS_INTRO = "You have {count} open in Apple Reminders."
 WHICH_DAYS_LINE = "I can look at a day, this week or next week."
 RECURRING_LINE = "I can't add anything that repeats yet."
 PASSED_LINE = "That time has already passed, so I didn't add it."
@@ -330,7 +328,7 @@ def say_events(events: Sequence[apple.Event], asked: st.DayRange, *, more: bool,
     if not events:
         return (EMPTY_LINE.format(when=asked.words),)
     count = _count(len(events), "event")
-    lines = [EVENTS_INTRO.format(count=AT_LEAST.format(count=count) if more else count,
+    lines = [apple.EVENTS_INTRO.format(count=AT_LEAST.format(count=count) if more else count,
                                  when=asked.words)]
     one_day = _whole_days(asked, tz)[1] - _whole_days(asked, tz)[0] == timedelta(days=1)
     lines += [_say_event(e, asked, one_day, now, tz) for e in events[:MAX_SPOKEN]]
@@ -359,7 +357,7 @@ def say_reminders(items: Sequence[apple.Reminder], *, more: bool, now: datetime,
     if not items:
         return (NO_REMINDERS_LINE,)
     count = _count(len(items), "reminder")
-    lines = [REMINDERS_INTRO.format(count=AT_LEAST.format(count=count) if more else count)]
+    lines = [apple.REMINDERS_INTRO.format(count=AT_LEAST.format(count=count) if more else count)]
     today = now.astimezone(tz).date()
     for item in items[:MAX_SPOKEN]:
         title, due = item.title or NO_TITLE, item.due

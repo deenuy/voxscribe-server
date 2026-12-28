@@ -22,11 +22,14 @@ def pytest_sessionstart(session):
 
 
 @pytest.fixture(autouse=True)
-def no_real_calendar_helper(monkeypatch):
-    """No test asks the calendar helper of the person at this Mac (app/local/tools/apple.py)."""
+def no_real_calendar_helper():
+    """No test asks the calendar helper of the person at this Mac (app/local/tools/apple.py). A patch of its own:
+    asking for `monkeypatch` here would undo every test's patches later than the test expects."""
     from app.local.tools import apple
 
-    monkeypatch.setattr(apple, "FOLDER", Path("/nonexistent/calendar-helper"))
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(apple, "FOLDER", Path("/nonexistent/calendar-helper"))
+        yield
 
 
 @pytest.fixture

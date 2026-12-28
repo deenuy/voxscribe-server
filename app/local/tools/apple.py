@@ -38,7 +38,7 @@ import stat
 import sys
 import unicodedata
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from pathlib import Path
@@ -348,6 +348,24 @@ def executor(app, name: str, *, key: str | None = None) -> Execute:
         return await run(args)
 
     return guarded
+
+
+# The first sentence of an answer that reads entries out (voice/apple_dialog.py fills it). It holds no
+# title; everything after it may.
+EVENTS_INTRO = "You have {count} {when}."
+REMINDERS_INTRO = "You have {count} open in Apple Reminders."
+_READ_OUT = re.compile(r"\bYou have (?:at least )?[a-z][a-z -]* (?:events? [^.]*|reminders? open in Apple Reminders)\.")
+
+
+def without_titles(history: Iterable[Mapping[str, Any]]) -> list[dict]:
+    """A conversation as a model may see it. A title is text from outside that never reaches one
+    (VOX-TLS-011 item 5), so what the assistant read out is cut after its first sentence."""
+    kept = []
+    for message in history:
+        said = message.get("content")
+        found = _READ_OUT.search(said) if message.get("role") == "assistant" and isinstance(said, str) else None
+        kept.append({**message, "content": said[:found.end()]} if found else dict(message))
+    return kept
 
 
 def _wire(at: datetime) -> str:
