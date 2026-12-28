@@ -29,9 +29,13 @@ Routing, in order, all before the reply model is called (T14/T16):
            submitted, one `refused` tool row is written and the scripted refusal is spoken.
            In the personal product with runs turned on the request becomes a run, and so do words a
            rule knows as one: several sums in a row, a search of the person's library
-  talker  the reply model, which has no tools; if it emits [DELEGATE: <request>] for something
-           that changes from day to day the request goes to the lane. The marker is never spoken,
-           and a reply with nothing to say is asked for once more
+  recall   "what do you remember about me", "what did I tell you about the dentist", "when is my pottery
+           class": answered from what the person asked to have remembered, and "no, it's Tuesday now"
+           after it (memory_store/recall.py). Asked after the dialogs above. Personal only
+  talker  the reply model, which has no tools, given the few remembered items that bear on the turn.
+           If it emits [DELEGATE: <request>] for something that changes from day to day the request
+           goes to the lane. The marker is never spoken, and a reply with nothing to say is asked for
+           once more
 
 The session's expressiveness (voice/expression.py, PL66) chooses the talker's prompt. In
 natural the talker's own sentences, and the thinker's summary, go through the register's
@@ -58,6 +62,7 @@ from voxscribe.session.ports import ReplyStream
 from app.local import reply_chain
 from app.local.agents import turns as runs
 from app.local.agents.approval_dialog import ApprovalDialog
+from app.local.memory_store import recall
 from app.local.tools.runtime import CallContext
 from app.local.turns import background, local_tools
 from app.local.voice import delegate_lane as dl
@@ -153,6 +158,7 @@ class TurnRouter:
                                         gate=reminder_gate)
         self.apple = AppleDialog(app, clock=clock, gate=reminder_gate)
         self.approvals = ApprovalDialog(app, clock=clock)
+        self.recall = recall.RecallDialog(app)
 
     @property
     def _settings(self):
@@ -188,6 +194,14 @@ class TurnRouter:
                     fallback=reply_chain.FALLBACK_PHRASE,
                 )
 
+        elif (known := await self.recall.handle(text, session_id=session_id, turn_id=turn_id, history=hist,
+                                                facts=system_prefix)) is not None:
+            if (cancel := getattr(speculation, "cancel", None)) is not None:
+                cancel()
+            log.info("voice delegate: route=%s session_id=%s", recall.ROUTE, session_id)
+            return ReplyStream(sentences=_each(known), source=recall.ROUTE, cue=_cue(text),
+                               fallback=reply_chain.FALLBACK_PHRASE)
+
         async def submit(request: str) -> str | None:
             self.handed = handed = await background.hand_over(
                 self._app, self.lane, request, said=text, session_id=session_id, turn_id=turn_id)
@@ -202,12 +216,17 @@ class TurnRouter:
         fixed, source, deliver = await self._route(
             text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id))
         if fixed is None:
+            remembered = await recall.for_reply(self._app, text)
+            if remembered and speculation is not None:      # it was asked without what is remembered
+                speculation.cancel()
+                speculation = None
+
             def ask(*, helper: bool) -> reply_chain.ReplySource:
                 return reply_chain.talker_sentences(
                     self._app, session_id, text, history=hist,
                     pre_stream=speculation if helper else None, system_note=system_note,
                     system_prefix=system_prefix, persona=session_persona(),
-                    expressiveness=session_register(), helper=helper)
+                    expressiveness=session_register(), helper=helper, remembered=remembered)
 
             first = ask(helper=True)
             own, source = self._talk(text, first, lambda: ask(helper=False), submit), first.source
@@ -391,6 +410,7 @@ class TurnRouter:
         self.reminders.forget()
         self.apple.forget()
         self.approvals.forget()
+        self.recall.forget()
         with contextlib.suppress(RuntimeError):         # no running loop: nothing runs either
             ending = asyncio.get_running_loop().create_task(runs.forget(self._app), name="runs-forget")
             self._writes.add(ending)
@@ -415,6 +435,7 @@ class TurnRouter:
         await self.reminders.session_closed(session_id)
         await self.apple.session_closed(session_id)
         await self.approvals.session_closed(session_id)
+        self.recall.session_closed(session_id)
 
 
 async def _prepend_then(prefix: list[str],

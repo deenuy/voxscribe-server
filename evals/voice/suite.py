@@ -124,9 +124,14 @@ async def ask(http: httpx.AsyncClient, text: str, session: str | None) -> Heard:
 
 async def hold(http: httpx.AsyncClient, conversation: dict, forget: Callable[[str], Awaitable[None]]) -> list[Judged]:
     """One conversation from its first turn to its last. The meetings it made are removed again, at once:
-    a session that ends is summarized by the large model, which would slow the next conversation."""
+    a session that ends is summarized by the large model, which would slow the next conversation. A turn
+    marked `new` comes after a goodbye, in a conversation of its own."""
     out, session, made = [], None, []
     for n, turn in enumerate(conversation["turns"], 1):
+        if turn.get("new") and session:
+            await ask(http, "Goodbye.", session)
+            await forget(session)
+            session = None
         heard = await ask(http, turn["say"], session)
         out.append(judge(conversation["id"], n, turn, heard))
         session = heard.session

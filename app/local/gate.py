@@ -183,9 +183,10 @@ ACTION_CLAIM_KEYWORDS: tuple[str, ...] = (
     "timer is cancelled",
     "reminder cancelled",
     "reminder is cancelled",
-    # The lines of memory.remember and memory.forget.
+    # The lines of memory.remember, memory.forget and memory.correct.
     "saved to memory",
     "removed from memory",
+    "changed in memory",
 )
 
 # Tool types that can back an action claim, each with the words that name it in a sentence.
@@ -196,7 +197,7 @@ ACTION_TOOL_TYPES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("timer",    ("timer",)),
     ("calendar", ("calendar", "event", "appointment", "meeting")),
     ("mail",     ("mail", "message", "newsletter", "inbox")),
-    ("memory",   ("to memory", "from memory")),
+    ("memory",   ("to memory", "from memory", "in memory")),
 )
 
 _ACTION_CLAIM_RE = re.compile(

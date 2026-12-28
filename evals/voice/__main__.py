@@ -76,6 +76,19 @@ async def _timers(http: httpx.AsyncClient) -> set[str]:
     return {i["id"] for i in items if i["state"] == "scheduled"}
 
 
+async def _remembered(http: httpx.AsyncClient) -> set[str]:
+    """The ids of everything remembered: what a run finds afterwards and was not here is its own."""
+    found, cursor = set(), None
+    while True:
+        res = await http.get("/v1/memory", params={"limit": 100, **({"cursor": cursor} if cursor else {})}, timeout=15)
+        if res.status_code != 200:
+            return found
+        page = res.json()
+        found |= {i["id"] for i in page["items"]}
+        if (cursor := page["nextCursor"]) is None:
+            return found
+
+
 def on_the_engines_machine(url: str) -> bool:
     host = urlsplit(url).hostname or ""
     try:
@@ -124,15 +137,21 @@ async def run(http: httpx.AsyncClient, url: str, args: argparse.Namespace) -> in
         with contextlib.suppress(httpx.HTTPError):
             await http.delete(f"/v1/meetings/{meeting}", timeout=15)
 
-    before, judged = await _timers(http), []
+    async def forget_what_was_told() -> None:
+        for item in await _remembered(http) - known:
+            await http.delete(f"/v1/memory/{item}", timeout=15)
+
+    before, known, judged = await _timers(http), await _remembered(http), []
     try:
         for _ in range(args.repeat):
             for conversation in suite.conversations():
                 if args.only and conversation["id"] not in args.only:
                     continue
                 judged += await suite.hold(http, conversation, forget)
+                await forget_what_was_told()
                 print(".", end="", file=sys.stderr, flush=True)
     finally:                    # a timer that a lost turn left running would ring for the person
+        await forget_what_was_told()
         for item in await _timers(http) - before:
             await http.delete(f"/v1/reminders/{item}", timeout=15)
         print(file=sys.stderr)

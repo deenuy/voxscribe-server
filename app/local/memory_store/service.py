@@ -46,7 +46,7 @@ async def read_for_role(app, *, run_id: str, agent: str, question: str) -> r.Rec
     try:
         found = await MemoryStore.for_app(app).recall(
             r.Reader(agent=agent, session_id=run.session_id), question,
-            **await _embedded_question(app, question))
+            **await embedded_question(app, question))
     except _DOWN as exc:
         log.warning("memory: read unavailable run=%s error=%s", run_id, type(exc).__name__)
         found = r.Recall(available=False)
@@ -105,7 +105,7 @@ async def _write(app, new: r.NewItem) -> tuple[r.Item, str]:
     item, event_id = await MemoryStore.for_app(app).write_with_event(new, flagged=found is not None)
     if found:
         log.info("memory: quarantined item=%s found=%s", item.id, found)
-    _in_background(app, embed_pending(app))
+    embed_soon(app)
     return item, event_id
 
 
@@ -124,6 +124,11 @@ def _in_background(app, work) -> None:
     task = asyncio.create_task(work)
     tasks.add(task)
     task.add_done_callback(tasks.discard)
+
+
+def embed_soon(app) -> None:
+    """Have the embeddings that are missing made, after this turn or request."""
+    _in_background(app, embed_pending(app))
 
 
 async def settle(app) -> None:
@@ -145,7 +150,9 @@ async def _embed(app, texts: list[str], timeout_s: float) -> list[list[float]] |
     return vectors
 
 
-async def _embedded_question(app, question: str) -> dict:
+async def embedded_question(app, question: str) -> dict:
+    """The question's vector and the model's name, as recall() and stated() take them; empty when the
+    model does not answer in time."""
     vectors = await _embed(app, [question], QUESTION_TIMEOUT_S) if question.strip() else None
     return {} if vectors is None else {"vector": vectors[0], "model": app.state.providers["embedding_provider"].name}
 

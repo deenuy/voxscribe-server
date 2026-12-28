@@ -47,6 +47,11 @@ _READABLE = """
               AND (memory_items.type <> 'procedural' OR g.owner_approved)))))
 """
 
+# What the assistant itself may bring up in a conversation: what the person stated or confirmed about
+# themselves or their household. Never a role's conclusion, never what came from outside.
+_STATED = ("deleted_at IS NULL AND state = 'active' AND trust IN ('user_stated', 'owner_asserted')"
+           " AND ((scope = 'person' AND person IS NULL) OR scope = 'tenant')")
+
 # No embedding of the model in use. Written as ranges, which the index on embedding_model answers;
 # IS DISTINCT FROM would look at every row.
 _NOT_EMBEDDED = "(embedding_model IS NULL OR embedding_model < %(model)s OR embedding_model > %(model)s)"
@@ -162,13 +167,14 @@ class MemoryStore:
             pinned = await self._select(conn, f"{_READABLE} AND type = 'pinned_profile'",
                                         {**params, "limit": r.MAX_PINNED_BLOCKS})
             searchable = f"{_READABLE} AND type <> 'pinned_profile'"
+            ((lexemes,),) = await _rows(conn, "SELECT tsvector_to_array(to_tsvector('english', %s))", (words,))
             if vector is None:
-                found = await self._by_words(conn, searchable, params, words)
+                found = await self._by_words(conn, searchable, params, lexemes)
             else:
                 # Those without an embedding first: one whose embedding lands between the two searches
                 # is then found by both, where the other way round it would be found by neither.
                 found = await self._by_words(conn, f"{searchable} AND {_NOT_EMBEDDED}",
-                                             {**params, "model": model}, words)
+                                             {**params, "model": model}, lexemes)
                 found += await self._by_meaning(conn, searchable, params, vector, model)
             items = r.choose(found, now)
             event_id = await self._event(conn, reader.agent, "read",
@@ -176,6 +182,49 @@ class MemoryStore:
         return r.Recall(pinned=r.pinned_blocks(pinned), event_id=event_id,
                         trusted=tuple(i for i in items if i.trust != r.EXTERNAL_UNTRUSTED),
                         untrusted=tuple(i for i in items if i.trust == r.EXTERNAL_UNTRUSTED))
+
+    async def has_stated(self) -> bool:
+        async with self._pool.connection() as conn:
+            return bool(await _rows(conn, f"SELECT 1 FROM memory_items WHERE {_STATED} LIMIT 1"))
+
+    async def waits_for_the_owner(self, words: Sequence[str]) -> bool:
+        """Whether something the person said, with all these words, is quarantined. Not what it says."""
+        async with self._pool.connection() as conn:
+            return bool(await _rows(
+                conn, "SELECT 1 FROM memory_items WHERE deleted_at IS NULL AND state = 'quarantined' AND trust = 'user_stated'"
+                      " AND tsvector_to_array(to_tsvector('english', content)) @> %s::text[] LIMIT 1", (list(words),)))
+
+    async def lexemes(self, text: str) -> list[str]:
+        """The words of `text` as the word search sees them, without those that carry no meaning."""
+        async with self._pool.connection() as conn:
+            ((found,),) = await _rows(conn, "SELECT tsvector_to_array(to_tsvector('english', %s))", (text,))
+        return found
+
+    async def stated(self, words: Sequence[str], *, vector: Sequence[float] | None = None, model: str | None = None,
+                     least: float = 0.0, all_words: bool = False, everything: bool = False, limit: int = 3) -> list[r.Item]:
+        """What the person stated or confirmed, for the conversation itself (recall.py): the pinned
+        blocks, then the items that hold one of `words` (or all of them) or are close in meaning to
+        `vector`, best first. With `everything`, all of it, newest first. A read event names what was
+        found; finding nothing leaves none."""
+        now = self._clock()
+        async with self._pool.connection() as conn, conn.transaction():
+            if everything:
+                items = await self._select(conn, _STATED, {"limit": limit})
+            else:
+                params = {"limit": r.CANDIDATES}
+                pinned = [] if all_words else await self._select(
+                    conn, f"{_STATED} AND type = 'pinned_profile'", {"limit": r.MAX_PINNED_BLOCKS})
+                where = f"{_STATED} AND type <> 'pinned_profile'"
+                found = await self._by_words(conn, where, params, words) if words else []
+                if all_words:
+                    found = [(item, share) for item, share in found if share >= 1.0]
+                if vector is not None:
+                    found += [(i, near) for i, near in await self._by_meaning(conn, where, params, vector, model)
+                              if near >= least]
+                items = [*pinned, *r.choose(found, now)][:limit]
+            if items:
+                await self._event(conn, r.ENGINE, "read", [i.id for i in items], now)
+        return items
 
     async def _by_meaning(self, conn, where: str, params: dict, vector: Sequence[float],
                           model: str | None) -> list[tuple[r.Item, float]]:
@@ -194,10 +243,9 @@ class MemoryStore:
             await conn.execute("SET LOCAL enable_indexscan = on")
         return [(_item(row[:-1]), row[-1]) for row in rows]
 
-    async def _by_words(self, conn, where: str, params: dict, words: str) -> list[tuple[r.Item, float]]:
+    async def _by_words(self, conn, where: str, params: dict, lexemes: Sequence[str]) -> list[tuple[r.Item, float]]:
         """Items that share a word with the question; the similarity is the share of its words they have."""
-        ((lexemes,),) = await _rows(conn, "SELECT tsvector_to_array(to_tsvector('english', %s))", (words,))
-        lexemes = lexemes[:32]
+        lexemes = list(lexemes)[:32]
         if not lexemes:
             return []
         query = " | ".join("'" + x.replace("\\", "\\\\").replace("'", "''") + "'" for x in lexemes)

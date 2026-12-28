@@ -67,7 +67,7 @@ def test_the_conversations_are_enough_and_well_formed():
     assert len({c["id"] for c in held}) == len(held)
     assert all(3 <= len(c["turns"]) <= 8 for c in held)
     turns = [t for c in held for t in c["turns"]]
-    assert len(turns) >= 60 and all(set(t) <= {"say", "route", "says", "never"} for t in turns)
+    assert len(turns) >= 60 and all(set(t) <= {"say", "route", "says", "never", "new"} for t in turns)
     # the fault that no unit test saw: a plain question, later than the second turn, in many conversations
     assert sum(t["say"] == FRANCE["say"] for c in held for t in c["turns"][2:]) >= 10
 
