@@ -12,12 +12,14 @@ The app talks to it over the pipes it started it with, one JSON object a line. N
            and {"event": "answer", "id": 1, "result": {...}} or {..., "error": "<code>"}
   stderr   the log: states, counts and times. Never words, the address or the token
 
-When stdin closes the app is gone and the client stops: no microphone is left open behind it. It
-starts with the microphone closed and opens it when it is told to arm.
+No microphone is left open behind the app (VOX-WAK-013): the client ends when stdin closes and when
+the process that started it is gone, whichever is first, and `Ending` makes sure of it even when
+something in here hangs. It starts with the microphone closed and opens it when it is told to arm.
 """
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import fcntl
 import json
 import logging
@@ -25,6 +27,7 @@ import os
 import signal
 import sys
 import threading
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -34,7 +37,10 @@ log = logging.getLogger("app.local.voice_client")
 
 EXIT_SETTINGS = 2
 EXIT_ALREADY_RUNNING = 3
-STOP_LIMIT_S = 4.0
+# The microphone is closed within two seconds of the app's end (VOX-WAK-013): the time to notice and
+# the time to stop in order, together.
+STOP_LIMIT_S = 1.4
+PARENT_POLL_S = 0.4
 # How long a pause ends a turn when nothing sets it. The product profile's own pause is six
 # seconds, made for a companion that never cuts anyone off; in a conversation with an assistant
 # nobody waits that long, they ask again (end_of_turn.PATIENT_PAUSE_S).
@@ -78,6 +84,36 @@ def only_one(path: Path | None = None):
         held.close()
         return None
     return held
+
+
+class Ending:
+    """The end of this process, for certain. Once it is asked for, or the app that started this
+    process is gone, `on_end` asks for an orderly stop and STOP_LIMIT_S later the process is over,
+    whatever it is doing.
+
+    It is a thread of its own because the event loop cannot be trusted with this: a call into the
+    audio system that never returns blocks the loop, and with it every timeout that lives there. That
+    left a microphone open after the app had quit. It logs nothing and takes no lock."""
+
+    def __init__(self) -> None:
+        self._asked = threading.Event()
+
+    def ask(self) -> None:
+        self._asked.set()
+
+    def watch(self, on_end) -> None:
+        parent = os.getppid()
+
+        def run() -> None:
+            while not self._asked.wait(PARENT_POLL_S):
+                if os.getppid() != parent:
+                    break
+            with contextlib.suppress(RuntimeError):      # the loop has ended already
+                on_end()
+            time.sleep(STOP_LIMIT_S)
+            os._exit(0)
+
+        threading.Thread(target=run, name="ending", daemon=True).start()
 
 
 def read_lines(fd: int, on_line, on_end) -> threading.Thread:
@@ -171,10 +207,11 @@ async def serve(address, pipe: AppPipe, *, commands_fd: int = 0) -> None:
     loop = asyncio.get_running_loop()
     ended = asyncio.Event()
     commands: asyncio.Queue[bytes] = asyncio.Queue()
+    ending = Ending()
+    ending.watch(lambda: loop.call_soon_threadsafe(ended.set))
     for sig in (signal.SIGTERM, signal.SIGINT):
-        loop.add_signal_handler(sig, ended.set)
-    read_lines(commands_fd, lambda line: loop.call_soon_threadsafe(commands.put_nowait, line),
-               lambda: loop.call_soon_threadsafe(ended.set))
+        loop.add_signal_handler(sig, ending.ask)
+    read_lines(commands_fd, lambda line: loop.call_soon_threadsafe(commands.put_nowait, line), ending.ask)
 
     async def obey() -> None:
         while True:                 # one at a time, in the order they were sent
@@ -186,13 +223,9 @@ async def serve(address, pipe: AppPipe, *, commands_fd: int = 0) -> None:
             asyncio.create_task(obey(), name="client-commands")]
     await ended.wait()
     log.info("client: stopping")
-    try:
-        async with asyncio.timeout(STOP_LIMIT_S):
-            for task in work:
-                await end_task(task)
-            await client.stop()
-    except TimeoutError:
-        log.warning("client: did not stop in %.0f s, ending now", STOP_LIMIT_S)
+    for task in work:               # `ending` ends the process if any of this takes too long
+        await end_task(task)
+    await client.stop()
 
 
 def run() -> None:
