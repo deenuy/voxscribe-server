@@ -19,6 +19,7 @@ from datetime import datetime
 from voxscribe.meeting.llm_json import complete_json
 
 from app.local import tenancy
+from app.local.chief_of_staff import watch
 from app.local.memory_store import records as r
 from app.local.memory_store import service
 from app.local.memory_store.scan import scan
@@ -100,12 +101,15 @@ async def run_once(app, *, night: bool) -> None:
     steps: list[tuple[str, Callable]] = [("expire", store.expire), ("embed", lambda: service.embed_pending(app))]
     if night and product_mode(app) == "personal":
         steps.insert(1, ("consolidate", lambda: consolidate(app)))
+    ok = True
     for name, step in steps:
         try:
             if done := await step():
                 log.info("memory: upkeep step=%s items=%d", name, done)
         except Exception as exc:  # noqa: BLE001
+            ok = False
             log.warning("memory: upkeep step=%s failed error=%s", name, type(exc).__name__)
+    await watch.done(app, watch.MEMORY, ok)
 
 
 async def _round(app) -> None:

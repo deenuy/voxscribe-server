@@ -31,11 +31,11 @@ from pathlib import Path
 log = logging.getLogger("app.local.gate")
 
 # Stamped on every record a floor rule decides. Bump it when a rule below changes.
-FLOOR_VERSION = "host-floor-v7"      # v2: G7 needs a receipt in this turn (PL43); v3: the
+FLOOR_VERSION = "host-floor-v8"      # v2: G7 needs a receipt in this turn (PL43); v3: the
                                      # timer and cancel claim forms, a truthful replacement (PL45);
                                      # v4: the Apple Reminders claim forms (PL88); v5: the
                                      # memory claim forms (PL86); v7: claims in a model's own words
-                                     # (PL87; v6 is PL91's)
+                                     # (PL87); v8: the commitment claim forms (PL91)
 
 # ── Fixed reply phrases (immutable per VOICE-AUTOPILOT.md) ──────────────────
 
@@ -197,6 +197,7 @@ ACTION_TOOL_TYPES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("calendar", ("calendar", "event", "appointment", "meeting")),
     ("mail",     ("mail", "message", "newsletter", "inbox")),
     ("memory",   ("to memory", "from memory")),
+    ("commitment", ("noted as yours", "noted that you're waiting", "marked")),
 )
 
 _ACTION_CLAIM_RE = re.compile(
@@ -213,6 +214,9 @@ _DONE = (r"(?:set|scheduled|created|saved|added|booked|started|stopped|cancell?e
 _OWN = r"(?:reminders?|alarms?|timers?|appointments?|events?|meetings?|calendars?)"
 _MAIL = r"(?:e-?mails?|mails?|messages?|newsletters?|inbox)"
 _CLAIM_SHAPES_RE = re.compile("|".join((
+    # The lines of commitment.note and commitment.close, and closing one in a model's words.
+    r"^\W*(?:noted as yours|noted that you're waiting|marked as done)\b",
+    r"(?<!\bif )(?<!\bonce )(?<!\bwhen )(?<!\buntil )\bi(?:'ve| have)?(?: just| already| now| also)* marked\b[^.?!]*\bdone\b",
     rf"(?<!\bshall )(?<!\bshould )(?<!\bcould )(?<!\bcan )(?<!\bmay )(?<!\bdid )(?<!\bif )(?<!\bwhen )(?<!\bonce )"
     rf"(?<!\bbefore )(?<!\buntil )\bi(?:'ve| have)?(?: just| already| now| also| gone ahead and| went ahead and)* {_DONE}\b"
     rf"[^.?!]*\b(?:{_OWN}|{_MAIL})\b",
