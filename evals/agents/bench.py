@@ -16,6 +16,8 @@ from collections.abc import AsyncIterator
 import psycopg
 
 from app.local.agents import evaluation
+from app.local.agents.budgets import Limits
+from app.local.agents.lane import RunLane
 from app.local.agents.models import Completion, ModelFailed
 from app.local.agents.roles import agent_roles
 from app.local.agents.store import AgentStore
@@ -117,8 +119,8 @@ async def bench(settings: Config) -> AsyncIterator[Bench]:
         await run_migrations(settings.database_url, schema=schema)
         with tempfile.TemporaryDirectory(prefix="voxscribe_eval_") as data_dir:
             app = await create_app(dataclasses.replace(
-                settings, providers="fake", data_dir=data_dir, identity_issuer="", identity_audience="", identity_jwks_url="",
-                run_limits={"tokens": 100_000}), auth_disabled=True, schema=schema)
+                settings, providers="fake", data_dir=data_dir, identity_issuer="", identity_audience="", identity_jwks_url=""), auth_disabled=True, schema=schema)
+            app.state.agent_runner = RunLane(app, Limits(tokens=100_000), model=Scripted([], False))
             async with app.router.lifespan_context(app):
                 yield Bench(app)
     finally:

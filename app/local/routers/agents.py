@@ -12,7 +12,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 
-from app.local.agents import records
+from app.local.agents import readiness, records
 from app.local.agents.port import agent_runner
 from app.local.agents.roles import COORDINATOR, Role, agent_roles
 from app.local.agents.store import AgentStore
@@ -100,7 +100,7 @@ def _role(request: Request, name: str) -> Role:
 
 @router.get("", response_model=AgentRoster)
 async def list_agents(request: Request) -> AgentRoster:
-    reason = agent_runner(request.app).unavailable_reason
+    reason = agent_runner(request.app).unavailable_reason or await readiness.problem(request.app)
     return AgentRoster(enabled=await AgentStore.for_app(request.app).enabled(), available=reason is None,
                        unavailableReason=reason,
                        agents=await _agents(request, list(agent_roles(request.app).values())))

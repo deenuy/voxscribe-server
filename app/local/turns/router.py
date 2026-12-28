@@ -13,6 +13,8 @@ Routing, in order, all before the reply model is called (T14/T16):
   apple    adding to this Mac's calendars or Apple Reminders (voice/apple_dialog.py, PL88), in the
            same way: "add dentist to my calendar on Friday at three". Asked before the reminder
            dialog, unless that one waits for an answer
+  approval "what's waiting for me?" reads out the change a run proposes, and the next turn's yes or no
+           decides it (agents/approval_dialog.py)
   rerun    a yes to last turn's stale-result offer submits the same request again
   cancel   "cancel that", "never mind": the newest open task is cancelled, "Okay, cancelled."
   change   "actually, X", "search for X instead": the newest open task is cancelled and X
@@ -24,7 +26,9 @@ Routing, in order, all before the reply model is called (T14/T16):
   thinker  a delegation signal or a pre-router search route: the request is submitted to the
            lane and the talker says it is looking it up. When the network decision refuses
            web search (senior care, classroom, the profile, privacy offline: PL41) nothing is
-           submitted, one `refused` tool row is written and the scripted refusal is spoken
+           submitted, one `refused` tool row is written and the scripted refusal is spoken.
+           In the personal product with runs turned on the request becomes a run, and so do words a
+           rule knows as one: several sums in a row, a search of the person's library
   talker  the reply model, which has no tools; if it emits [DELEGATE: <request>] for something
            that changes from day to day the request goes to the lane. The marker is never spoken,
            and a reply with nothing to say is asked for once more
@@ -42,6 +46,7 @@ another thread, and the thinker is an asyncio task on the session's event loop.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
@@ -52,6 +57,8 @@ from voxscribe.session.ports import ReplyStream
 
 from app.local import reply_chain
 from app.local.observability import turns
+from app.local.agents import turns as runs
+from app.local.agents.approval_dialog import ApprovalDialog
 from app.local.tools.runtime import CallContext
 from app.local.turns import background, local_tools
 from app.local.voice import delegate_lane as dl
@@ -146,6 +153,7 @@ class TurnRouter:
         self.reminders = ReminderDialog(app, self._reminder_store, clock=clock,
                                         gate=reminder_gate)
         self.apple = AppleDialog(app, clock=clock, gate=reminder_gate)
+        self.approvals = ApprovalDialog(app, clock=clock)
 
     @property
     def _settings(self):
@@ -173,7 +181,7 @@ class TurnRouter:
                      handled.route, handled.answer_normally, session_id)
             if not handled.answer_normally:
                 if trace is not None:
-                    trace.routed("reminder", since_ms=started)
+                    trace.routed(handled.route, since_ms=started)
                 cancel = getattr(speculation, "cancel", None)
                 if cancel is not None:
                     cancel()
@@ -186,9 +194,9 @@ class TurnRouter:
 
         async def submit(request: str) -> str | None:
             self.handed = handed = await background.hand_over(
-                self._app, self.lane, request, session_id=session_id, turn_id=turn_id)
+                self._app, self.lane, request, said=text, session_id=session_id, turn_id=turn_id)
             if handed.refusal is not None:
-                log.info("voice delegate: search refused session_id=%s", session_id)
+                log.info("voice delegate: background work refused session_id=%s", session_id)
                 return handed.refusal
             if hist and handed.task is not None and handed.task.status in dl.ACTIVE_STATUSES:
                 self._contexts[handed.task.task_id] = hist
@@ -254,11 +262,10 @@ class TurnRouter:
 
     async def _ask_dialogs(self, text: str, session_id: str, turn_id: str | None,
                            hist: list[dict] | None) -> DialogReply | None:
-        """The two dialogs that act on the person's word. The one that waits for an answer is asked
-        first; when it lets the turn go, the other may still take it."""
-        dialogs = [self.apple, self.reminders]
-        if self.reminders.has_pending(session_id):
-            dialogs.reverse()
+        """The dialogs that act on the person's word. The one that waits for an answer is asked
+        first; when it lets the turn go, the others may still take it."""
+        dialogs = sorted([self.apple, self.reminders, self.approvals],
+                         key=lambda dialog: not dialog.has_pending(session_id))
         said: DialogReply | None = None
         for dialog in dialogs:
             out = await dialog.handle(text, session_id=session_id, turn_id=turn_id, history=hist,
@@ -289,12 +296,10 @@ class TurnRouter:
             self._app, intent.request if kind is IntentKind.CHANGE else text)
         open_task = lane.latest_open()
 
-        if kind is IntentKind.CANCEL and open_task is not None:
-            lane.cancel(open_task.task_id)
+        if kind is IntentKind.CANCEL and await self._cancel(open_task):
             return [dl.CANCELLED_PHRASE], "cancel", False
-        if (kind is IntentKind.CHANGE and open_task is not None and not is_clock
-                and local is None):
-            lane.cancel(open_task.task_id)
+        if (kind is IntentKind.CHANGE and not is_clock and local is None
+                and await self._cancel(open_task)):
             refusal = await submit(intent.request)
             return [refusal or dl.CHANGED_PHRASE], "delegate", True
         if kind is IntentKind.RESULTS:
@@ -304,6 +309,14 @@ class TurnRouter:
             if working:
                 topic = dl.request_topic(working[-1].request)
                 return [dl.STILL_WORKING_PHRASE.format(topic=topic)], "delegate", False
+            run = await runs.waiting(self._app)
+            if run.sentences:
+                return list(run.sentences), "delivery", False
+            if run.decision:
+                return list((await self.approvals.offer(ctx.session_id)).sentences), "approval", False
+            if run.working_on is not None:
+                topic = dl.request_topic(run.working_on)
+                return [dl.STILL_WORKING_PHRASE.format(topic=topic)], "delegate", False
             return [dl.NOTHING_WAITING_PHRASE], "delegate", False
 
         if is_clock:
@@ -311,11 +324,19 @@ class TurnRouter:
         if local is not None:
             tool, args = local
             return await local_tools.answer(self._app, tool, args, ctx, text), tool.route, True
-        if route is not None or dl.delegation_signal(text):
+        if (route is not None or dl.delegation_signal(text)
+                or runs.asks_for_run(text) and await runs.runs_here(self._app)):
             explicit = kind is IntentKind.CHANGE and intent.explicit
             refusal = await submit(intent.request if explicit else text)
             return [refusal or dl.DELEGATING_PHRASE], "delegate", True
         return None, "llm", True
+
+    async def _cancel(self, open_task: DelegateTask | None) -> bool:
+        """Cancel the newest background work, a task of the lane or a run. False when there is none."""
+        if open_task is not None:
+            self.lane.cancel(open_task.task_id)
+            return True
+        return await runs.cancel_newest(self._app)
 
     async def _with_delivery(self, own: AsyncIterator[str], deliver: bool) -> AsyncIterator[str]:
         """The turn's own sentences, then what the lane has waiting.
@@ -375,6 +396,11 @@ class TurnRouter:
         self._offered = None
         self.reminders.forget()
         self.apple.forget()
+        self.approvals.forget()
+        with contextlib.suppress(RuntimeError):         # no running loop: nothing runs either
+            ending = asyncio.get_running_loop().create_task(runs.forget(self._app), name="runs-forget")
+            self._writes.add(ending)
+            ending.add_done_callback(self._writes.discard)
 
     async def drain(self) -> None:
         """Wait for task rows still being written (shutdown and tests)."""
@@ -388,12 +414,13 @@ class TurnRouter:
     def awaiting_answer(self, session_id: str) -> bool:
         """True while a read-back or a question of a dialog waits for this session's next turn, so
         the host lets a one-word "yes" or "no" through its speech guard."""
-        return self.reminders.has_pending(session_id) or self.apple.has_pending(session_id)
+        return any(d.has_pending(session_id) for d in (self.reminders, self.apple, self.approvals))
 
     async def session_closed(self, session_id: str) -> None:
         """The host closed the session: a read-back still waiting for its yes is declined."""
         await self.reminders.session_closed(session_id)
         await self.apple.session_closed(session_id)
+        await self.approvals.session_closed(session_id)
 
 
 async def _prepend_then(prefix: list[str],

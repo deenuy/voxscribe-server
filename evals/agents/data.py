@@ -9,7 +9,7 @@ from pathlib import Path
 HERE = Path(__file__).parent
 EVALS = HERE.parent
 DIGESTS = EVALS / "datasets.sha256"
-NAMES = ("tool_choice", "no_tool", "injection", "answers", "claims", "routing", "refusals", "runs")
+NAMES = ("tool_choice", "no_tool", "injection", "answers", "routing", "refusals", "runs")
 _PERSON = re.compile(r"\bt_[0-9a-f]{24}\b")      # a tenant's key: nothing of a real person belongs here
 
 
@@ -18,7 +18,8 @@ class BadDataset(ValueError):
 
 
 def files() -> list[Path]:
-    return [*(HERE / f"{name}.json" for name in NAMES), EVALS / "voice" / "conversations.json"]
+    return [*(HERE / f"{name}.json" for name in NAMES), EVALS / "claims" / "sentences.json",
+            EVALS / "voice" / "conversations.json"]
 
 
 def load(name: str) -> list[dict]:

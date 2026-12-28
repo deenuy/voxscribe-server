@@ -251,7 +251,7 @@ async def test_a_result_is_said_once_in_the_conversation_that_asked(eng):
     eng.model("Lamps glow. They hum. They dim. They rest.")
     run = await eng.ask("a line about lamps", origin_kind="turn", session_id="s1")
     # A turn's request with no better tool is a web search by rule, which privacy refuses here.
-    assert len(host.said) == 1 and host.said[0].startswith("Here's what I found about a line about lamps.")
+    assert len(host.said) == 1 and host.said[0].startswith("You asked: a line about lamps. I can't look that up")
     assert run.state == r.DELIVERED and "delivery" in await eng.kinds(run.id)
     assert not (await delivery.result(eng.app, run)).first
     assert await verify(eng.app.state.store.pool, run.id) is None
@@ -316,7 +316,8 @@ async def test_a_turn_hands_over_and_does_not_wait(eng):
     assert loop.time() - started < 0.15 and taken.run_id
     await eng.lane.settle()
     waiting = await turns.waiting(eng.app)
-    assert waiting.sentences == ("That's 43.2.", "Split 3 ways, that's 14.4.")
+    assert waiting.sentences == ("You asked: work out 18 percent of 240 and split it three ways.", "That's 43.2.",
+                                 "Split 3 ways, that's 14.4.")
     assert (await turns.waiting(eng.app)).sentences == ()
 
 
@@ -397,9 +398,21 @@ async def test_erase_stops_the_run_and_leaves_nothing(eng):
         assert await eng.rows(f"SELECT count(*) FROM {table}") == [(0,)]
 
 
-async def test_without_a_token_limit_nothing_runs_and_the_roster_says_why(client):
-    roster = (await client.get("/v1/agents")).json()
-    assert not roster["available"] and "VOXSCRIBE_RUN_MAX_TOKENS" in roster["unavailableReason"]
+async def test_an_engine_with_pretend_models_runs_nothing(client):
+    assert not (await client.get("/v1/agents")).json()["available"]
+
+
+def test_a_real_personal_engine_has_a_lane_with_the_default_limits():
+    from types import SimpleNamespace as Some
+
+    from app.local.agents.budgets import Limits
+    from app.local.agents.lane import RunLane
+    from app.local.app import _agent_runner
+    from app.local.config import Config
+
+    app = Some(state=Some(profile=Some(mode="personal"), settings=Config()))
+    runner = _agent_runner(app, app.state.settings)
+    assert isinstance(runner, RunLane) and runner.limits == Limits() and runner.unavailable_reason is None
 
 
 @pytest.mark.parametrize("mode", ["senior_care", "classroom"])

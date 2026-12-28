@@ -16,7 +16,8 @@ import httpx
 
 log = logging.getLogger("app.local.agents.models")
 
-NOT_LOCAL, UNREACHABLE, TIMED_OUT, BAD_ANSWER = "not_local", "unreachable", "timed_out", "bad_answer"
+NOT_LOCAL, NOT_INSTALLED = "not_local", "not_installed"
+UNREACHABLE, TIMED_OUT, BAD_ANSWER = "unreachable", "timed_out", "bad_answer"
 
 
 class ModelFailed(Exception):
@@ -71,6 +72,8 @@ class LocalModel:
             # trust_env off: a proxy named in the environment is not this machine.
             async with httpx.AsyncClient(timeout=timeout_s, transport=self.transport, trust_env=False) as client:
                 res = await client.post(f"{self._host}/api/chat", json=body)
+            if res.status_code == 404:
+                raise ModelFailed(NOT_INSTALLED)
             if res.status_code != 200:
                 raise ModelFailed(f"status_{res.status_code}")
             data = res.json()

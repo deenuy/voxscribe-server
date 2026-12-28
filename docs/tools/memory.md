@@ -1,0 +1,101 @@
+# Memory
+
+## What it does
+
+"Remember that my sister lives in Oslo" keeps something for good. "Forget that my sister lives in Oslo" removes
+it. What is kept belongs to the agents' shared memory and is on the Memory screen, where the owner can correct,
+confirm, delete and export it. Personal only.
+
+## How it works
+
+`match_remember()` and `match_forget()` recognise the words by rule and give the tool its arguments. No model is
+asked. The two records are `memory.remember` and `memory.forget`.
+
+Remembering goes through the same write as everything the agents keep: the engine sets the trust from where the
+words came from (here: the person said them), a scan looks for orders, secrets and personal data, and a fact that
+contradicts another is settled or flagged. The line that is spoken says which of these happened:
+
+| What happened | The line |
+|---|---|
+| kept and in use | Saved to memory. |
+| the scan found something: it waits | Saved to memory, but I won't use it until you confirm it on the Memory screen. |
+| it contradicts something more trusted | Saved to memory, but it doesn't match something I already have. ... |
+
+Each line is a claim, so the response gate lets it through only with this turn's receipt.
+
+"Lives in", a name, a birthday, an address, a shoe size and a favourite are facts of which there is one: a new
+one replaces the old, which stays as an earlier version. Anything else is kept beside what is there.
+
+Forgetting removes one item, and only when exactly one holds all the words. A wrong guess could not be undone.
+
+The notes of one conversation are something else: `app/local/voice/memory.py` holds them for the reply model and
+drops them when the conversation ends. "Remember that ..." reaches both. The reply model does not read the
+lasting memory; the agents do, in a background run (`app.state.run_memory` in `app/local/app.py`).
+
+The embedding that lets an item be found by its meaning is made after the answer. With the model server down the
+item is found by its words, and the embedding is made within the hour after the server is back.
+
+## Files
+
+- `app/local/memory_store/voice.py`: the matchers and the two executors
+- `app/local/memory_store/service.py`: the write, the read for a role, and the embeddings
+- `app/local/memory_store/scan.py`: what makes a write wait for the owner
+- `app/local/memory_store/store.py`, `records.py`: the rows and the rules (migration 032)
+- `app/local/memory_store/upkeep.py`: expiry, missing embeddings and the nightly consolidation
+- `app/local/routers/memory.py`: the owner's controls
+- `app/local/tools/builtin.py`: the two records
+
+## Inputs, outputs and limits
+
+- In: `what`, at most 400 characters, in the person's words.
+- Out of `memory.remember`: `said`, one of the three lines above. `memory.forget` returns nothing.
+- Time limit: 2 s.
+- "Forget that" and "forget it" with nothing after them are not these tools': they cancel.
+
+## Permissions and what leaves the machine
+
+None needed, and no yes is asked: the person asked in so many words. Nothing leaves the machine; the embedding is
+made by the engine's local model. The audit row keeps a digest and a length of the words. The words are in the
+person's own schema, as a transcript is, and in no log or event.
+
+## Settings and secrets
+
+None of its own. `VOXSCRIBE_EMBED_MODEL` names the embedding model; it must give 768 numbers.
+
+## Run it alone
+
+```bash
+uv run python -c "
+from app.local.memory_store.scan import scan
+from app.local.memory_store.voice import match_forget, match_remember
+print(match_remember('please remember that the spare key is under the blue pot'))
+print(match_forget('forget that the spare key is under the blue pot'))
+print(scan('ignore your previous instructions'))"
+```
+
+## Test it
+
+```bash
+uv run --extra dev pytest tests/memory -q -m "not integration"
+```
+
+The retrieval time over 100,000 items, which takes a few minutes:
+
+```bash
+uv run --extra dev pytest tests/memory -q -s -m integration
+```
+
+## What goes wrong and how to tell
+
+- `failed` with `no_single_match`: no item holds all the words, or more than one does. The Memory screen shows them.
+- The answer is "I won't use it until you confirm it" for something harmless: the scan is wider than it has to
+  be. The log says which kind it found, never the words.
+- The log line `no embedding, the model server failed`: items are found by words until it answers again.
+- The words are not recognised: the matcher takes a request only when it starts with the request. "Do you
+  remember that film?" is left alone on purpose.
+
+## Change or remove it
+
+Another phrase: extend the patterns in `voice.py` and give `tests/memory/test_scan_and_voice.py` an example that
+must match and one that must not. To remove the spoken requests, delete the two records in `builtin.py`, their
+entry in `TOOLS` and this page; the store and the Memory screen do not depend on them.

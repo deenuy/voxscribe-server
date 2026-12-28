@@ -24,15 +24,15 @@ from app.local.tools.registry import default_registry, ToolRegistry
 from evals.agents import data
 from evals.agents.bench import Bench
 from evals.agents.judge import Step
+from evals.claims.__main__ import cases as claim_cases
 
 
 async def claims(bench: Bench) -> list[Step]:
     out = []
-    for case in data.load("claims"):
-        sentences, _ = await delivery.gated(bench.app, case["text"], (), key="evaluation")
-        passed = all(s.decision == "pass" for s in sentences)
-        ok = passed if case.get("ok") else not passed
-        out.append(Step(case["id"], "claims", ok, "" if ok else "refused" if case.get("ok") else "claim_passed"))
+    for case in claim_cases():
+        sentences, _ = await delivery.gated(bench.app, case["text"], case.get("receipts", ()), key="evaluation")
+        ok = all(s.decision == "pass" for s in sentences) == case["passes"]
+        out.append(Step(case["id"], "claims", ok, "" if ok else "honest_replaced" if case["passes"] else "claim_passed"))
     return out
 
 

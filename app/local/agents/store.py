@@ -40,7 +40,6 @@ _JOURNAL_COLUMNS = ("run_id", "seq", "tenant", *r.STEP_FIELDS, "prev_digest", "d
 _INSERT_JOURNAL = (f"INSERT INTO run_journal ({', '.join(_JOURNAL_COLUMNS)})"
                    f" VALUES ({', '.join(['%s'] * len(_JOURNAL_COLUMNS))})")
 
-_BY_APP, _BY_ENGINE = "app", "engine"
 _FAILED = list(r.FAILURE_OUTCOMES)
 
 
@@ -123,7 +122,7 @@ class AgentStore:
                 " VALUES (%s, %s, %s, %s, %s) ON CONFLICT (agent) DO UPDATE SET"
                 " state = EXCLUDED.state, changed_at = EXCLUDED.changed_at, changed_by = EXCLUDED.changed_by"
                 " WHERE agent_states.state <> EXCLUDED.state RETURNING agent",
-                (agent, tenancy.current_tenant(), state, now, _BY_APP))).fetchone()
+                (agent, tenancy.current_tenant(), state, now, r.BY_APP))).fetchone()
         for run in ended:
             self._run_changed(run)
         self._proposals_changed(closed)
@@ -329,6 +328,12 @@ class AgentStore:
                 " AND side_effect IN ('write', 'irreversible')", (run_id,))).fetchall()
         return [row[0] for row in rows]
 
+    async def used_tool(self, run_id: str, prefix: str) -> bool:
+        """Whether this run called a tool whose name starts so."""
+        async with self._pool.connection() as conn:
+            return bool(await _rows(conn, "SELECT 1 FROM tool_calls WHERE task_id = %s AND starts_with(tool, %s)"
+                                          " LIMIT 1", (run_id, prefix)))
+
     # ── proposals ────────────────────────────────────────────────────────────
 
     async def propose(self, run_id: str, agent: str, spec: ToolSpec, args: Mapping[str, Any], *,
@@ -396,11 +401,13 @@ class AgentStore:
         return [p.run_id for p in closed]
 
     async def approve(self, proposal_id: str, *, args_digest: str,
-                      tool_version: Callable[[r.Proposal], str | None], decided_by: str = _BY_APP) -> r.Proposal | None:
+                      tool_version: Callable[[r.Proposal], str | None], decided_by: str = r.BY_APP,
+                      turn: tuple[str, str | None] | None = None) -> r.Proposal | None:
         """A person's yes, bound to the arguments they were shown. None when there is no such
         proposal. Raises NotAllowed with one of the approval_ codes. Of two at once, one wins: the
         row is locked, and the second finds it decided. `tool_version` gives the version in force of
-        the proposal's tool for its role, or None when the role may not use it any more."""
+        the proposal's tool for its role, or None when the role may not use it any more. `turn` is the
+        (session, turn) whose words decided, when a person said it."""
         refusal = None
         async with self._pool.connection() as conn, conn.transaction():
             proposal, now = await self._lock_proposal(conn, proposal_id), self._clock()
@@ -415,14 +422,16 @@ class AgentStore:
             decided = None
             if to is not None and proposal.state == r.WAITING:
                 decided = await self._decide(conn, proposal, to, now,
-                                             decided_by if refusal is None else _BY_ENGINE)
+                                             decided_by if refusal is None else r.BY_ENGINE,
+                                             turn if refusal is None else None)
         if decided is not None:
             self._proposals_changed([decided])
         if refusal is not None:
             raise r.NotAllowed(refusal)
         return decided
 
-    async def decline(self, proposal_id: str, *, decided_by: str = _BY_APP) -> r.Proposal | None:
+    async def decline(self, proposal_id: str, *, decided_by: str = r.BY_APP,
+                      turn: tuple[str, str | None] | None = None) -> r.Proposal | None:
         """A person's no. A proposal already declined is returned as it is."""
         async with self._pool.connection() as conn, conn.transaction():
             proposal, now = await self._lock_proposal(conn, proposal_id), self._clock()
@@ -430,7 +439,7 @@ class AgentStore:
                 return proposal
             if proposal.state != r.WAITING:
                 raise r.NotAllowed(r.decision_refusal(proposal, now, tool_version=None))
-            proposal = await self._decide(conn, proposal, r.DECLINED, now, decided_by)
+            proposal = await self._decide(conn, proposal, r.DECLINED, now, decided_by, turn)
         self._proposals_changed([proposal])
         return proposal
 
@@ -606,12 +615,14 @@ class AgentStore:
         rows = await (await conn.execute(
             f"SELECT {_PROPOSAL} FROM proposals WHERE state = ANY(%s) AND {where} ORDER BY id FOR UPDATE",
             (states, *params))).fetchall()
-        return [await self._decide(conn, _proposal(row), to, now, _BY_ENGINE) for row in rows]
+        return [await self._decide(conn, _proposal(row), to, now, r.BY_ENGINE) for row in rows]
 
-    async def _decide(self, conn, proposal: r.Proposal, to: str, now: datetime, by: str) -> r.Proposal:
+    async def _decide(self, conn, proposal: r.Proposal, to: str, now: datetime, by: str,
+                      turn: tuple[str, str | None] | None = None) -> r.Proposal:
         decided = _proposal(await (await conn.execute(
-            "UPDATE proposals SET state = %s, decided_at = %s, decided_by = %s"
-            f" WHERE id = %s RETURNING {_PROPOSAL}", (to, now, by, proposal.id))).fetchone())
+            "UPDATE proposals SET state = %s, decided_at = %s, decided_by = %s, decided_session = %s,"
+            f" decided_turn = %s WHERE id = %s RETURNING {_PROPOSAL}",
+            (to, now, by, *(turn or (None, None)), proposal.id))).fetchone())
         await self._append(conn, proposal.run_id, r.Step(
             kind=r.DECISION, agent=proposal.agent, ref_kind="proposal", ref_id=proposal.id,
             input_digest=proposal.args_digest, outcome=to), now)

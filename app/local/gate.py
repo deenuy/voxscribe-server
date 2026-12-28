@@ -33,8 +33,9 @@ log = logging.getLogger("app.local.gate")
 # Stamped on every record a floor rule decides. Bump it when a rule below changes.
 FLOOR_VERSION = "host-floor-v7"      # v2: G7 needs a receipt in this turn (PL43); v3: the
                                      # timer and cancel claim forms, a truthful replacement (PL45);
-                                     # v4: the Apple Reminders claim forms (PL88); v5 and
-                                     # v6: PL86, PL91; v7: claims in a model's own words (PL87)
+                                     # v4: the Apple Reminders claim forms (PL88); v5: the
+                                     # memory claim forms (PL86); v7: claims in a model's own words
+                                     # (PL87; v6 is PL91's)
 
 # ── Fixed reply phrases (immutable per VOICE-AUTOPILOT.md) ──────────────────
 
@@ -182,6 +183,9 @@ ACTION_CLAIM_KEYWORDS: tuple[str, ...] = (
     "timer is cancelled",
     "reminder cancelled",
     "reminder is cancelled",
+    # The lines of memory.remember and memory.forget.
+    "saved to memory",
+    "removed from memory",
 )
 
 # Tool types that can back an action claim, each with the words that name it in a sentence.
@@ -192,6 +196,7 @@ ACTION_TOOL_TYPES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("timer",    ("timer",)),
     ("calendar", ("calendar", "event", "appointment", "meeting")),
     ("mail",     ("mail", "message", "newsletter", "inbox")),
+    ("memory",   ("to memory", "from memory")),
 )
 
 _ACTION_CLAIM_RE = re.compile(
@@ -216,7 +221,28 @@ _CLAIM_SHAPES_RE = re.compile("|".join((
     r"\b(?:the|your) (?:timer|alarm) is (?:now )?running\b",
     r"(?:^|[,;:.!]\s*|\band |\bi )(?:will|i'll|i will) (?:now |also |just )?remind you\b",
     r"\b(?:is|are|'s) (?:now on your calendar|on your calendar now)\b",
+    r"\b(?:those|these|they|that|it)(?:'re|'s| are| is| have been| has been)(?: all)? (?:now (?:archived|deleted|cancell?ed"
+    r"|booked|scheduled|in the trash)|(?:archived|deleted|cancell?ed|booked|scheduled|in the trash) now)\b",
 )))
+
+
+# What a phrase of the list does not claim. "Set a timer" is an offer, a question, a denial or advice after
+# one of these words, and "I've created a rhyme" or "I'll set the scene" speaks of words, not of an action.
+_BARE = frozenset({"set a reminder", "set an alarm", "set a timer"})
+_NOT_DONE = frozenset({"to", "can", "can't", "cannot", "could", "couldn't", "may", "might", "would", "should", "shall",
+                       "didn't", "don't", "not", "never", "you", "they", "people", "who", "if", "or"})
+_WORDS_RE = re.compile(r"\b(?:rhymes?|poems?|stor(?:y|ies)|jokes?|songs?|riddles?|verses?|lines?|twists?|scenes?|tunes?|haikus?"
+                       r"|names?|titles?|tales?|tone|mood|stage)\b")
+_KEPT_RE = re.compile(rf"\b(?:{_OWN}|{_MAIL}|notes?|lists?|library|files?|folders?)\b")
+
+
+def _claims_nothing(text: str, m: re.Match[str]) -> bool:
+    if m.group(0) in _BARE:
+        before = text[:m.start()].split()
+        return bool(before) and before[-1].strip(",") in _NOT_DONE
+    if "saved" in m.group(0) and "saved the best" not in text:      # "I've saved your story" says it is kept
+        return False
+    return _WORDS_RE.search(text) is not None and _KEPT_RE.search(text) is None
 
 
 def _normalise(sentence: str) -> str:
@@ -227,7 +253,8 @@ def _normalise(sentence: str) -> str:
 def find_action_claim(sentence: str) -> str | None:
     """Return the matched claim of a completed action, or None. Cheap: no I/O."""
     text = _normalise(sentence)
-    m = _ACTION_CLAIM_RE.search(text) or _CLAIM_SHAPES_RE.search(text)
+    m = next((m for m in _ACTION_CLAIM_RE.finditer(text) if not _claims_nothing(text, m)), None)
+    m = m or _CLAIM_SHAPES_RE.search(text)
     return m.group(0) if m else None
 
 

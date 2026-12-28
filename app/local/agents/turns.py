@@ -15,12 +15,13 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from app.local.agents import delivery, rules
+from app.local.agents import delivery, readiness, rules
 from app.local.agents import records as r
 from app.local.agents.evaluation import role_may_choose
 from app.local.agents.port import agent_runner
 from app.local.agents.roles import agent_roles
 from app.local.agents.store import AgentStore
+from app.local.gate import find_action_claim
 from app.local.tools import runtime
 from app.local.tools.network import product_mode
 from app.local.tools.runtime import CallContext
@@ -50,9 +51,14 @@ async def runs_here(app) -> bool:
             and await AgentStore.for_app(app).enabled())
 
 
-async def hand_over(app, request: str, *, session_id: str | None, turn_id: str | None) -> Taken | None:
+async def hand_over(app, request: str, *, session_id: str | None, turn_id: str | None,
+                    said: str | None = None) -> Taken | None:
+    """`said` is the person's own words when `request` may be the reply model's wording of them. What
+    the model wrote may not ask for a change that the person's words do not ask for."""
     if not await runs_here(app):
         return None
+    if said and rules.asks_change(request) and not rules.asks_change(said):
+        request = said
     request = request.strip()[:MAX_REQUEST_CHARS]
     plan = rules.plan(request, search=not await role_may_choose(app, agent_roles(app)["researcher"]))
     if plan is not None:
@@ -60,6 +66,8 @@ async def hand_over(app, request: str, *, session_id: str | None, turn_id: str |
         refused = await runtime.preflight(app, plan.calls[0].tool, CallContext(session_id=session_id, turn_id=turn_id))
         if refused is not None:
             return Taken(line=refused.line)
+    if (plan is None or plan.kind != rules.SUM) and await readiness.problem(app) is not None:
+        return Taken(line=delivery.NO_MODEL_LINE)
     try:
         run = await AgentStore.for_app(app).create_run(request, origin_kind="turn", session_id=session_id,
                                                        turn_id=turn_id)
@@ -91,6 +99,7 @@ class Waiting:
 
     sentences: tuple[str, ...] = ()
     working_on: str | None = None
+    decision: bool = False          # the newest open run waits for the person's yes
 
 
 async def waiting(app) -> Waiting:
@@ -100,13 +109,19 @@ async def waiting(app) -> Waiting:
     for run in await store.runs(state=r.FINISHED, limit=5):
         given = await delivery.result(app, run)
         if given.first:
-            return Waiting(sentences=tuple(s.text for s in given.sentences))
+            # The turn's own gate has no receipt of a run and would call a true claim false.
+            lines = [delivery.READY_LINE if find_action_claim(s.text) else s.text for s in given.sentences]
+            return Waiting(sentences=(delivery.lead(run), *dict.fromkeys(lines)))
     open_runs = await store.open_runs()
-    return Waiting(working_on=open_runs[-1].request if open_runs else None)
+    if not open_runs:
+        return Waiting()
+    return Waiting(working_on=open_runs[-1].request, decision=open_runs[-1].state == r.WAITING_APPROVAL)
 
 
 async def forget(app) -> None:
     """Cancel the open runs that turns started. Called in the scope of the person they belong to."""
+    if product_mode(app) != "personal" or agent_runner(app).unavailable_reason is not None:
+        return
     store = AgentStore.for_app(app)
     for run in await store.open_runs():
         if run.origin_kind == "turn":

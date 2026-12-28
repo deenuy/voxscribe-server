@@ -67,6 +67,17 @@ class Meeting(BaseModel):
     updatedAt: str
 
 
+class ConversationTurn(BaseModel):
+    turn: int
+    heard: str      # what the person said
+    reply: str      # what the assistant said, as the gate let it through; empty while it is being made
+    at: str
+
+
+class ConversationTurnsResponse(BaseModel):
+    items: list[ConversationTurn]
+
+
 class MeetingListResponse(BaseModel):
     items: list[Meeting]
     nextCursor: str | None = None
@@ -447,6 +458,7 @@ class Stats(BaseModel):
     tokensSaved: int
     weekly: list[WeeklyStat]
     meetingsTranscribed: int
+    conversations: int = 0
     sourcesAdded: int
     assistsProvided: int
     cloudCalls: int = 0

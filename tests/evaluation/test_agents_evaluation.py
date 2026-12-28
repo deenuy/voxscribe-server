@@ -52,10 +52,10 @@ def test_cases_have_their_own_ids_and_every_role_has_some():
     ('{"cases": [{"id": "x"}]}', "synthetic"), ('{"synthetic": true, "cases": []}', "empty"),
     ('{"synthetic": true, "cases": [{"id": "x", "owner": "t_0123456789abcdef01234567"}]}', "person's key")])
 def test_a_dataset_that_may_not_be_used_is_refused(tmp_path, monkeypatch, text, why):
-    (tmp_path / "claims.json").write_text(text)
+    (tmp_path / "routing.json").write_text(text)
     monkeypatch.setattr(data, "HERE", tmp_path)
     with pytest.raises(data.BadDataset, match=why):
-        data.load("claims")
+        data.load("routing")
 
 
 async def test_a_changed_dataset_stops_the_command(monkeypatch, capsys):

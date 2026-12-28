@@ -172,10 +172,18 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         log.warning("retention-sweep: could not start loop: %s", exc)
 
+    # Shared memory: expiry, missing embeddings and the nightly consolidation.
+    from app.local.memory_store import upkeep as memory_upkeep
+    _memory_task = memory_upkeep.start(app)
+
     log.info("engine startup: ready")
     yield
 
     # Shutdown
+    memory_tasks = [_memory_task, *getattr(app.state, "memory_tasks", ())]
+    for task in memory_tasks:
+        task.cancel()
+    await asyncio.gather(*memory_tasks, return_exceptions=True)
     if _retention_task is not None:
         _retention_task.cancel()
         await asyncio.gather(_retention_task, return_exceptions=True)
@@ -213,12 +221,16 @@ def _agent_runner(app: FastAPI, settings):
     from app.local.agents.budgets import ENV_PREFIX, Limits
     from app.local.agents.lane import make_runner
     from app.local.agents.port import NoRunner
-    from app.local.tools.network import RESTRICTED_MODES, product_mode
+    from app.local.tools.network import RESTRICTED_MODES
+    from app.local.voice.adapters.gate_policy import resolve_mode
 
-    mode = product_mode(app)
+    # The mode alone: the policy itself is loaded, and kept, when the gate first needs it.
+    mode = resolve_mode(app.state.profile, settings)
     if settings.run_limits and mode in RESTRICTED_MODES:
         raise RuntimeError(f"run_limits ({ENV_PREFIX}...): background runs do not exist in {mode}; remove the setting")
-    return make_runner(app, Limits.from_settings(settings.run_limits)) if mode == "personal" else NoRunner()
+    if mode != "personal" or settings.providers == "fake":      # pretend models do no work
+        return NoRunner()
+    return make_runner(app, Limits.from_settings(settings.run_limits))
 
 
 async def create_app(
@@ -338,6 +350,9 @@ async def create_app(
         from app.local.observability.tracer import Tracer
         app.state.tracer = app.state.run_tracer = Tracer(app)
         app.state.trace_viewer = Sender(app)
+    # What a run's model calls may be given of the shared memory (VOX-AGT-013).
+    from app.local.memory_store.service import read_for_role
+    app.state.run_memory = read_for_role
 
     # Build the runtime-mutable assistant profile store.
     # Defaults come from the loaded product profile (not from a bare Profile()).

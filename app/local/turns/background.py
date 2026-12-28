@@ -2,13 +2,14 @@
 
 A turn never waits for a tool that leaves the device or for a run. The router (router.py) decides by
 rule, or from the reply model's marker, that a request is background work, and calls hand_over().
-Today the work is the delegate lane's web search. When the run lane exists (VOX-AGT-001), it is
-started here: the router, the voice host and the route do not change.
+In the personal product with runs turned on the work is a run (app/local/agents/turns.py). Everywhere
+else it is the delegate lane's web search.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 
+from app.local.agents import turns as runs
 from app.local.tools import builtin
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.runtime import CallContext
@@ -28,8 +29,12 @@ class Handover:
     run_id: str | None = None
 
 
-async def hand_over(app, lane: DelegateLane, request: str, *, session_id: str | None,
+async def hand_over(app, lane: DelegateLane, request: str, *, said: str, session_id: str | None,
                     turn_id: str | None) -> Handover:
+    """`request` is what to do; `said`, the person's own words of this turn."""
+    taken = await runs.hand_over(app, request, said=said, session_id=session_id, turn_id=turn_id)
+    if taken is not None:
+        return Handover(refusal=taken.line, run_id=taken.run_id)
     # The lane's one tool is web search: it is refused here, before the lane, so the person hears
     # why at once and no task is started (PL41).
     refused = await tool_runtime.preflight(

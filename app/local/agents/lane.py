@@ -44,8 +44,6 @@ log = logging.getLogger("app.local.agents.lane")
 KEEPER_S = 60.0
 QUIET_POLL_S = 0.05
 MAX_RETURNS = 20                # how often in a row one run may be picked up again
-NO_LIMIT = ("Background work has no token limit yet. Set VOXSCRIBE_RUN_MAX_TOKENS in the engine's settings"
-            " and restart it.")
 NOT_INSTALLED = "The part that runs background work is not installed on this engine."
 
 
@@ -239,6 +237,8 @@ class RunLane:
                     await _end([steps])
             if state.next == s.END:
                 self._deliver(await team.close(state), tenant)
+            elif state.next == s.APPROVAL:
+                self._say(delivery.announce, run, tenant, "run-announcement")
         except Interrupted:
             await self._stopped_early(run, tenant)
         except asyncio.CancelledError:
@@ -302,14 +302,18 @@ class RunLane:
 
     def _deliver(self, run: r.Run | None, tenant: str | None) -> None:
         """The client has been sent the event (the store does). The engine's own device may say it."""
-        if run is None or getattr(self._app.state, "voice_host", None) is None:
+        if run is not None:
+            self._say(delivery.speak, run, tenant, "run-delivery")
+
+    def _say(self, how, run: r.Run, tenant: str | None, name: str) -> None:
+        if getattr(self._app.state, "voice_host", None) is None:
             return
 
         async def say() -> None:
             with _scope(tenant):
-                await delivery.speak(self._app, run, tenant)
+                await how(self._app, run, tenant)
 
-        self._spawn(say(), tenant, "run-delivery")
+        self._spawn(say(), tenant, name)
 
 
 async def _end(tasks) -> None:
@@ -329,9 +333,7 @@ class Unavailable:
         return None
 
 
-def make_runner(app, limits: Limits | None) -> RunLane | Unavailable:
-    if limits is None:
-        return Unavailable(NO_LIMIT)
+def make_runner(app, limits: Limits) -> RunLane | Unavailable:
     try:
         return RunLane(app, limits)
     except ImportError as exc:

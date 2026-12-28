@@ -18,8 +18,8 @@ from tests.agents.run_fakes import MAIL_TOOLS, record
 ORIGIN = Provenance("t", "s1", "u1", "turn")
 
 
-def test_limits_have_maximums_and_the_token_limit_has_no_default():
-    assert Limits.from_settings({}) is None and Limits.from_settings({"handoffs": 3}) is None
+def test_limits_have_defaults_and_maximums():
+    assert Limits.from_settings({}) == Limits() and 0 < Limits().tokens < MAXIMA["tokens"]
     assert Limits.from_settings({"tokens": 5000, "seconds": 60}).run_seconds("typed") == 60
     for name, most in MAXIMA.items():
         for bad in (0, most + 1):

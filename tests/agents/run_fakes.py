@@ -7,12 +7,15 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 
 from app.local.agents import evaluation
+from app.local.agents.budgets import Limits
+from app.local.agents.lane import RunLane
 from app.local.agents.models import Completion, ModelFailed
 from app.local.agents.roles import agent_roles
 from app.local.agents.saved import SavedStates
 from app.local.agents.store import AgentStore
 from app.local.config import Config
 from app.local.tools.builtin import FIRST_PARTY
+from app.local.tools.network import product_mode
 from app.local.tools.registry import ToolRegistry
 from app.local.tools.runtime import ToolResult
 from tests.conftest import _DB_URL
@@ -163,6 +166,8 @@ async def engine(schema: str, data_dir, **settings):
     app = await create_app(settings=Config(
         database_url=_DB_URL, data_dir=str(data_dir), providers="fake",
         **{"run_limits": {"tokens": 100_000}, **settings}), auth_disabled=True, schema=schema)
+    if product_mode(app) == "personal":         # with pretend providers the engine makes none
+        app.state.agent_runner = RunLane(app, Limits.from_settings(app.state.settings.run_limits), model=FakeModel())
     context = app.router.lifespan_context(app)
     await context.__aenter__()
     try:

@@ -21,6 +21,7 @@ import logging
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -390,10 +391,13 @@ class Team:
             await runtime.record(self._app, call["tool"], self._context(st, call["id"]), status=audit.CANCELLED,
                                  reason="engine_stopped")
 
-    async def _call(self, st: s.RunState, spec: ToolSpec | None, call: dict) -> ToolOutcome:
+    async def _call(self, st: s.RunState, spec: ToolSpec | None, call: dict,
+                    proposal: r.Proposal | None = None) -> ToolOutcome:
         """Journal the call, then make it. A call the journal already has was under way when the
         engine stopped: it keeps its identifier, so it is one record and one row."""
         ctx = self._context(st, call["id"])
+        if proposal is not None and proposal.decided_turn is not None:      # said, not tapped
+            ctx = replace(ctx, session_id=proposal.decided_session, confirm_turn_id=proposal.decided_turn)
         if not await self._journalled(call):
             digest, chars = r.text_ref(self._run.id, _text(call["args"]))
             await self._record(r.Step(kind=r.TOOL_CALL, agent=st.agent, ref_kind="tool_call", ref_id=call["id"],
@@ -544,7 +548,7 @@ class Team:
                 await runtime.decline(self._app, spec.name, call["args"], self._context(st), state)
             st.lines.append(NOT_CHANGED[state])
             return True
-        outcome = await self._call(st, spec, call)
+        outcome = await self._call(st, spec, call, proposal)
         if spec is not None and spec.side_effect == "read" and outcome.executed:
             st.notes.append({"source": spec.name, "text": toolbox.as_read(outcome), "outside": _outside(spec)})
             st.next = st.agent
