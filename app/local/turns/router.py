@@ -61,15 +61,19 @@ from datetime import timedelta
 
 from voxscribe.session.ports import ReplyStream
 
-from app.local import reply_chain
+from app.local import cards, reply_chain
+from app.local.agents import rules
 from app.local.agents import turns as runs
 from app.local.agents.approval_dialog import ApprovalDialog
+from app.local.agents.library import recent
 from app.local.memory_store import recall
 from app.local.observability import trace as traces
+from app.local.tool_graphs import added as added_graph
 from app.local.tool_graphs.desk import Found, ToolDesk
-from app.local.tools.builtin import APPLE_EVENTS
+from app.local.tools.builtin import APPLE_EVENTS, MEMORY_RECALL, WEB_SEARCH
 from app.local.tools.network import product_mode
 from app.local.tools.runtime import CallContext
+from app.local.turns import about as page_of
 from app.local.turns import background, local_tools
 from app.local.voice import delegate_lane as dl
 from app.local.voice import expression, remind_me
@@ -158,6 +162,7 @@ class TurnRouter:
         self._task_store = PostgresDelegateTaskStore(app)
         self.lane = lane or DelegateLane(runner=self._think, on_change=self._task_changed)
         self._contexts: dict[str, list[dict]] = {}      # task id -> history when submitted
+        self._shown: dict[str, list[cards.Card]] = {}   # task id -> its result for a screen, until it is delivered
         self._offered: DelegateTask | None = None       # stale result offered last turn
         self._writes: set[asyncio.Task] = set()
         self.handed: background.Handover | None = None  # what the last turn handed over, if any
@@ -183,8 +188,9 @@ class TurnRouter:
     async def reply(self, turn_text: str, session_id: str, *, turn_id: str | None = None,
                     history: Sequence[dict] | None = None, speculation=None,
                     system_note: str | None = None,
-                    system_prefix: str | None = None, screen: bool = False) -> ReplyStream:
-        """`screen`: the answer is read there and not heard, so a long one is given whole."""
+                    system_prefix: str | None = None, screen: bool = False, about: str | None = None) -> ReplyStream:
+        """`screen`: the answer is read there and not heard, so a long one is given whole.
+        `about`: the tool whose page the words were typed on (turns/about.py). Nothing else answers them."""
         text = turn_text.strip()
         hist = list(history) if history else None
         self.handed = None
@@ -207,6 +213,15 @@ class TurnRouter:
             if speculation is not None:         # it was asked with the words before
                 speculation.cancel()
                 speculation = None
+
+        if about is not None:
+            sentences, source = await self._only(about, text, session_id, turn_id, hist, system_prefix, screen=screen)
+            if trace is not None:
+                trace.routed(source, since_ms=started)
+            log.info("voice delegate: route=%s about=page session_id=%s", source, session_id)
+            own = _each(sentences) if isinstance(sentences, list) else sentences
+            return ReplyStream(sentences=self._with_delivery(own, True, screen=screen, only_asked=True), source=source,
+                               cue=None, fallback=reply_chain.FALLBACK_PHRASE)
 
         # Reminders, timers and new calendar entries: deterministic, no model, every step through the
         # tool runtime (PL45, PL88). The read-back is spoken on one turn and acted on at the next.
@@ -239,15 +254,7 @@ class TurnRouter:
             return ReplyStream(sentences=_each(known), source=recall.ROUTE, cue=_cue(text),
                                fallback=reply_chain.FALLBACK_PHRASE)
 
-        async def submit(request: str) -> str | None:
-            self.handed = handed = await background.hand_over(
-                self._app, self.lane, request, said=text, session_id=session_id, turn_id=turn_id)
-            if handed.refusal is not None:
-                log.info("voice delegate: background work refused session_id=%s", session_id)
-                return handed.refusal
-            if hist and handed.task is not None and handed.task.status in dl.ACTIVE_STATUSES:
-                self._contexts[handed.task.task_id] = hist
-            return None
+        submit = self._submitter(text, session_id, turn_id, hist)
 
         offered, self._offered = self._offered, None
         fixed, source, deliver = await self._route(
@@ -276,10 +283,57 @@ class TurnRouter:
             trace.routed(source, since_ms=started)
         log.info("voice delegate: route=%s session_id=%s", source, session_id)
         return ReplyStream(sentences=self._with_delivery(_prepend_then(prefix, own),
-                                                         deliver),
+                                                         deliver, screen=screen),
                            source=source,
                            cue=_cue(text),
                            fallback=reply_chain.FALLBACK_PHRASE)
+
+    def _submitter(self, said: str, session_id: str, turn_id: str | None, hist: list[dict] | None,
+                   about: str | None = None) -> Submit:
+        async def submit(request: str) -> str | None:
+            self.handed = handed = await background.hand_over(
+                self._app, self.lane, request, said=said, session_id=session_id, turn_id=turn_id, about=about)
+            if handed.refusal is not None:
+                log.info("voice delegate: background work refused session_id=%s", session_id)
+                return handed.refusal
+            if hist and handed.task is not None and handed.task.status in dl.ACTIVE_STATUSES:
+                self._contexts[handed.task.task_id] = hist
+            return None
+        return submit
+
+    async def _only(self, about: str, text: str, session_id: str, turn_id: str | None, hist: list[dict] | None,
+                    facts: str | None, *, screen: bool) -> tuple[list[str] | AsyncIterator[str], str]:
+        """The answer of one tool, by its own rules, and the route: (sentences, source). A read-back that waits is
+        answered first, by the dialog that asked. Whatever the tool cannot answer goes nowhere else."""
+        ctx, owns = CallContext(session_id=session_id, turn_id=turn_id), page_of.owns(about)
+        dialogs = {"things": self.things, "apple": self.apple, "reminders": self.reminders}
+        waiting = next((name for name, dialog in dialogs.items() if dialog.has_pending(session_id)), None)
+        before: list[str] = []
+        for said in page_of.wordings(about, text):
+            for name, dialog in dialogs.items():
+                record = page_of.RECORDS[name](said)
+                if name != waiting and (record is None or not owns(record)):
+                    continue
+                out = await dialog.handle(said, session_id=session_id, turn_id=turn_id, history=hist, waited=_waited())
+                waiting = None if name == waiting else waiting
+                before += out.sentences if out is not None else ()
+                if out is not None and not out.answer_normally:
+                    return before, out.route
+            if (found := local_tools.find(self._app, said, owns)) is not None:
+                tool, args = found
+                return [*before, *await local_tools.answer(self._app, tool, args, ctx, said)], tool.route
+            if (graph := self.tools.find_only(said, session_id, owns)) is not None:
+                return [*before, *await self.tools.answer(graph, said, ctx)], graph.graph.route
+        if owns(MEMORY_RECALL) and (known := await self.recall.handle(text, session_id=session_id, turn_id=turn_id, history=hist,
+                                                                      facts=facts)) is not None:
+            return known, recall.ROUTE
+        if (added := await page_of.connector(self._app, about)) is not None and product_mode(self._app) == "personal":
+            found = Found(added_graph.GRAPH, added_graph.match(text, [added]) or {"connector": added, "words": text})
+            return self._first_then(found, text, ctx), added_graph.GRAPH.route
+        if owns(WEB_SEARCH) or rules.plan(text, recent=recent.here(), about=about) is not None:
+            refusal = await self._submitter(text, session_id, turn_id, hist, about)(text)
+            return [refusal or dl.DELEGATING_PHRASE], "delegate"
+        return [*before, *page_of.cannot(about, added)], page_of.ROUTE
 
     async def _talk(self, text: str, first: reply_chain.ReplySource,
                     again: Callable[[], reply_chain.ReplySource],
@@ -406,8 +460,10 @@ class TurnRouter:
             return True
         return await runs.cancel_newest(self._app)
 
-    async def _with_delivery(self, own: AsyncIterator[str], deliver: bool) -> AsyncIterator[str]:
-        """The turn's own sentences, then what the lane has waiting.
+    async def _with_delivery(self, own: AsyncIterator[str], deliver: bool, *, screen: bool = False,
+                             only_asked: bool = False) -> AsyncIterator[str]:
+        """The turn's own sentences, then what the lane has waiting. On a `screen` nobody listens to a silence, so what
+        this turn asked for is waited for until it ends. `only_asked`: nothing that an earlier turn asked for.
 
         A task is marked delivered as its first sentence is pulled, so a reply the gate stops
         early leaves later results waiting for the next turn. At most one stale result is
@@ -418,18 +474,30 @@ class TurnRouter:
             return
         lane = self.lane
         asked = self.handed.task if self.handed is not None else None
-        if asked is not None and (wait_s := getattr(self._settings, "voice_lookup_wait_s", 0)) > 0:
+        wait_s = dl.THINKER_TIMEOUT_S if screen else getattr(self._settings, "voice_lookup_wait_s", 0)
+        if asked is not None and wait_s > 0:
             # What this turn asked for is said in this turn when it comes soon. After that, or when the person
             # speaks first, it waits like any other result.
-            with contextlib.suppress(TimeoutError):
+            try:
                 async with asyncio.timeout(wait_s):
                     await lane.wait(asked.task_id)
+            except TimeoutError:
+                pass
+            except asyncio.CancelledError:
+                if screen:                      # the person pressed stop, and nobody waits for it any more
+                    lane.cancel(asked.task_id)
+                raise
         stale: DelegateTask | None = None
         for task in lane.get_pending():
+            if only_asked and task is not asked:
+                continue
             if lane.is_stale(task):
                 stale = stale or task
                 continue
+            shown = self._shown.pop(task.task_id, ())
             lane.mark_delivered(task.task_id)
+            for card in shown:
+                cards.show(card)
             if task.error is None and task is not asked:
                 yield dl.DELIVERY_LEAD.format(topic=dl.request_topic(task.request))
             found = _each(reply_chain.split_sentences(task.result or ""))
@@ -448,6 +516,8 @@ class TurnRouter:
         """Lane hook: keep the task's row current and tell the app its status."""
         if task.status not in dl.ACTIVE_STATUSES:
             self._contexts.pop(task.task_id, None)
+        if task.status in dl.FINISHED_STATUSES:
+            self._shown.pop(task.task_id, None)
         publish_event(TASK_EVENT, {"taskId": task.task_id, "meetingId": task.session_id,
                                        "status": task.status.value})
         try:
@@ -468,6 +538,7 @@ class TurnRouter:
         for task in [*lane.active(), *lane.get_pending()]:
             lane.cancel(task.task_id)
         self._contexts.clear()
+        self._shown.clear()
         self._offered = None
         self.reminders.forget()
         self.apple.forget()

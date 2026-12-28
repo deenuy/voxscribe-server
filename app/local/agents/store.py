@@ -26,7 +26,9 @@ import psycopg
 
 from app.local import events, tenancy
 from app.local.agents import records as r
+from app.local.agents import saved
 from app.local.agents.roles import COORDINATOR
+from app.local.agents.state import RunState
 from app.local.tools.spec import ToolSpec, args_digest
 
 log = logging.getLogger("app.local.agents.store")
@@ -158,8 +160,9 @@ class AgentStore:
     # ── runs ─────────────────────────────────────────────────────────────────
 
     async def create_run(self, request: str, *, origin_kind: str, session_id: str | None = None,
-                         turn_id: str | None = None) -> r.Run:
-        """Queue a run and write its start record. Raises NotAllowed: runs_disabled, queue_full."""
+                         turn_id: str | None = None, state: RunState | None = None) -> r.Run:
+        """Queue a run and write its start record. Raises NotAllowed: runs_disabled, queue_full.
+        `state` is where it begins, when more is known than its words: it is there before anybody can take the run."""
         if origin_kind not in r.ORIGINS:
             raise ValueError("unknown origin")
         run_id, now = str(uuid.uuid4()), self._clock()
@@ -178,6 +181,8 @@ class AgentStore:
             digest, chars = r.text_ref(run_id, request)
             await self._append(conn, run_id, r.Step(kind=r.START, ref_kind=origin_kind, outcome=r.QUEUED,
                                                     input_digest=digest, input_chars=chars), now)
+            if state is not None:
+                await saved.write(conn, run_id, state, now)
         self._run_changed(run)
         return run
 

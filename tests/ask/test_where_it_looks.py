@@ -21,6 +21,8 @@ from tests.ask.conftest import (
 
 NOT_SET_UP = "The Book library connector is not configured. You can set it up in Tools."
 
+pytestmark = pytest.mark.usefixtures("a_model_plans")
+
 
 def told(result) -> list[str]:
     return [n["text"] for n in result["notices"]]
@@ -129,9 +131,9 @@ async def test_the_days_text_used_up_in_the_middle(running, library):
                     reflects=[lacks((1, "seven eight nine"))])
     result, _ = await asked(app, "Tell me about boats?", models)
     assert result["checks"]["answered"] and told(result) == ["Book library has given all the text it allows for one day. It could not be read further for this answer."]
-    assert len(service.calls()) == 2
+    assert len(service.calls()) == 3                # they are asked side by side, and none after them
     again, _ = await asked(app, "And the bells?", Script(plan(call("search_passages", "bells of the pier"), simple=True)))
-    assert len(service.calls()) == 2 and "all the text it allows for one day" in told(again)[0]
+    assert len(service.calls()) == 3 and "all the text it allows for one day" in told(again)[0]
 
 
 async def test_a_slow_library_does_not_hold_the_answer_up(running, library, monkeypatch):

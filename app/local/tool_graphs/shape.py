@@ -28,6 +28,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any, TypedDict
 
+from app.local import cards
 from app.local.observability import trace as traces
 from app.local.tools.runtime import CallContext, ToolOutcome
 
@@ -129,6 +130,7 @@ class Graph:
         except Exception as exc:  # noqa: BLE001 - a person who asked gets an answer
             how = "late" if isinstance(exc, TimeoutError) else type(exc).__name__
             talk.said, talk.waits = [self.late], False
+            cards.show(cards.Trouble(reasonCode=how))
         log.info("tool graph: route=%s steps=%s tries=%d end=%s ms=%d", self.route, ",".join(talk.path), talk.tries,
                  how, int((time.monotonic() - started) * 1000))
         return talk

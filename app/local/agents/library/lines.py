@@ -6,7 +6,8 @@ A sentence that is spoken comes first and is short; a list or a page goes on aft
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 from app.local.agents.library.titles import Book, plain, same_work
 
@@ -19,8 +20,11 @@ NO_SUCH_TITLE = "I didn't find a book with that title in your library. Ask me to
 NOTHING_FOUND = "I didn't find that in your library. Some of your books may not have been read yet."
 NO_MORE = "That was all I found."
 ASK_FOR_MORE = "There are more, so ask me for the next ones."
+THREE_AT_MOST = "I read at most three pages at a time,"
 NO_PROOF = "That doesn't prove anything, because I only see the pages that come closest."
 LEFT_OUT = "I left some lines out, because they hold an address, a number, or something I may not say."
+
+Clean = Callable[[str], tuple[str, bool]]      # a text without what may not be given, and whether something went
 
 _FRONT = frozenset(("contents", "brief contents", "table of contents", "cover", "front cover", "back cover", "title page", "half title",
                     "copyright", "copyright page", "dedication", "index", "inside front cover", "inside back cover"))
@@ -104,7 +108,7 @@ def on(subject: str, sure: Sequence[Book], weak: Sequence[Book], *, yes: bool, m
                 f" The closest {'is' if len(weak) == 1 else 'are'} {listed([one(b) for b in weak[:3]])}, which may be about something else.")
     begin = "You also have" if further else "Yes, you have" if yes else "You have"
     said = [f"{begin} {counted(sure)} on {subject}: {listed([one(b) for b in sure])}."]
-    if pairs := _editions(sure):
+    if pairs := editions(sure):
         said.append(pairs)
     return " ".join([*said, *([ASK_FOR_MORE] if more else [])])
 
@@ -114,10 +118,10 @@ def by(name: str, books: Sequence[Book], *, yes: bool, or_more: bool) -> str:
         return f"I found nothing in your library that names {name} as an author."
     said = [f"{'Yes, you' if yes else 'You'} have {counted(books, or_more=or_more)} by {name}: "
             f"{listed([dated(b) for b in books])}."]
-    return " ".join([*said, *([pairs] if (pairs := _editions(books)) else [])])
+    return " ".join([*said, *([pairs] if (pairs := editions(books)) else [])])
 
 
-def _editions(books: Sequence[Book]) -> str:
+def editions(books: Sequence[Book]) -> str:
     """Said when a list holds one book twice: two editions are no two books."""
     for i, book in enumerate(books):
         if twins := [b for b in books[i + 1:] if same_work(book, b)]:
@@ -128,7 +132,7 @@ def _editions(books: Sequence[Book]) -> str:
 # ── chapters and summary ─────────────────────────────────────────────────────
 
 
-def _chapters(document: Book) -> list[dict]:
+def chapters_of(document: Book) -> list[dict]:
     own = plain(document["title"])
     kept = [c for c in document["chapters"] if plain(c["title"]) not in _FRONT and plain(c["title"]) != own and plain(c["title"])]
     return kept or list(document["chapters"])
@@ -141,7 +145,7 @@ def chapter(row: dict) -> str:
 
 
 def chapters(document: Book, *, cut: bool) -> str:
-    rows = _chapters(document)
+    rows = chapters_of(document)
     if not rows:
         return f"Your library has {document['title']}, but no list of its chapters."
     said = [f"Your library lists {'at least ' if cut else ''}{len(rows)} {'chapter' if len(rows) == 1 else 'chapters'} for {document['title']}."]
@@ -160,7 +164,7 @@ def summary(document: Book, text: str) -> str:
 
 
 def no_summary(document: Book) -> str:
-    title, rows = document["title"], _chapters(document)
+    title, rows = document["title"], chapters_of(document)
     said = [f"Your library has no summary of {title}."]
     if rows:
         said.append(f"Its chapters are {listed([chapter(r) for r in rows[:8]])}." if len(rows) <= 8
@@ -190,27 +194,35 @@ def cut(text: str, limit: int) -> tuple[str, bool]:
     return (text[:end + 1] if end > limit // 2 else text[:limit].rsplit(" ", 1)[0]), True
 
 
-def pages(document: Book, rows: Iterable[dict], first: int, last: int, *, too_many: bool, clean: Callable[[str], tuple[str, bool]]) -> str:
-    """The pages read out. `clean` takes out what may not be given, and says whether it did."""
-    rows, title = list(rows), document["title"]
-    named = f"page {first}" if first == last else f"pages {first} to {last}"
-    said = [f"This is {named} of {title}." if not too_many else f"I read at most three pages at a time, so this is {named} of {title}."]
-    if last == document["page_count"]:
-        said[0] = said[0][:-1] + ", the last one."
-    left = shorter = False
+@dataclass(frozen=True)
+class Read:
+    """Pages as they may be given: their texts, and what has to be said about what is missing."""
+
+    texts: list[tuple[int, str]]
+    missing: list[str]
+
+
+def read(rows: Sequence[dict], clean: Clean) -> Read:
+    texts, left, shorter = [], False, False
     for row in rows:
         text, dropped = clean(flat(row["text"]))
-        left = left or dropped
         text, gone = cut(text, (MAX_CHARS - 400) // max(1, len(rows)))
-        shorter = shorter or gone or row["text_truncated"]
-        if len(rows) > 1:
-            said.append(f"Page {row['page']}.")
-        said.append(ended(text) if text else "There is no text on it that I can read out." if not dropped else "")
-    if shorter:
-        said.append("That is not all of the text.")
-    if left:
-        said.append(LEFT_OUT)
-    return " ".join(s for s in said if s)
+        left, shorter = left or dropped, shorter or gone or row["text_truncated"]
+        texts.append((row["page"], ended(text) if text else "There is no text on it that I can read out." if not dropped else ""))
+    return Read(texts, [*(["That is not all of the text."] if shorter else []), *([LEFT_OUT] if left else [])])
+
+
+def pages(document: Book, found: Read, first: int, last: int, *, too_many: bool) -> str:
+    """The pages read out."""
+    title = document["title"]
+    named = f"page {first}" if first == last else f"pages {first} to {last}"
+    said = [f"This is {named} of {title}." if not too_many else f"{THREE_AT_MOST} so this is {named} of {title}."]
+    if last == document["page_count"]:
+        said[0] = said[0][:-1] + ", the last one."
+    for page, text in found.texts:
+        said += [f"Page {page}."] if len(found.texts) > 1 else []
+        said.append(text)
+    return " ".join(s for s in [*said, *found.missing] if s)
 
 
 def no_page(book: Book, page: int) -> str:
@@ -228,7 +240,7 @@ def place(rows: Sequence[dict]) -> str:
     return ", and ".join(parts) if len(parts) < 3 else f"{'; '.join(parts[:-1])}; and {parts[-1]}"
 
 
-def quote(row: dict, clean: Callable[[str], tuple[str, bool]]) -> str:
+def quote(row: dict, clean: Clean) -> str:
     """The passage in its own words, for when no model could put it into others."""
     text, _ = clean(flat(row["text"]))
     text, _ = cut(text, QUOTE_CHARS)

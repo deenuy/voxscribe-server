@@ -14,7 +14,9 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Iterable, Sequence
 
+from app.local import cards
 from app.local.tools import builtin
 
 log = logging.getLogger("app.local.tools.web_search")
@@ -22,9 +24,28 @@ log = logging.getLogger("app.local.tools.web_search")
 _SEARXNG_URL = os.environ.get("VOX_SEARXNG_URL", "http://127.0.0.1:8080")
 _TOP_N       = 5
 _TIMEOUT_S   = 6.0
+EXCERPT_CHARS = 240              # of a page, on a card
 
 # The HTTP transport: None is httpx's own. Tests put a fake here to count what would be sent.
 TRANSPORT = None
+
+
+class Results(str):
+    """The results as text, one line each, and `rows`: the same as (title, address, excerpt), for whoever shows them."""
+
+    rows: tuple[tuple[str, str, str], ...]
+
+    def __new__(cls, rows: Iterable[tuple[str, str, str]]) -> Results:
+        rows = tuple(rows)
+        made = super().__new__(cls, "\n".join(f"{n}. {title}: {text} ({url})" for n, (title, url, text) in enumerate(rows, 1)))
+        made.rows = rows
+        return made
+
+
+def card(items: Sequence[tuple[str, str, str]], *, answer: str = "", note: str = "") -> cards.Links:
+    """The pages that were found, those with an address that can be opened (cards.link)."""
+    found = [link for title, url, text in items if (link := cards.link(title, url, text[:EXCERPT_CHARS])) is not None]
+    return cards.Links(items=found[:_TOP_N], answer=answer or None, note=note or None)
 
 
 async def _call(arguments: dict) -> str:
@@ -52,12 +73,7 @@ async def _call(arguments: dict) -> str:
         return "[web_search: no results]"
 
     # A concise list, one line per result: the reply model writes the answer from it.
-    lines = []
-    for i, r in enumerate(results, 1):
-        title, snippet, src_url = (" ".join(str(r.get(key) or "").split())
-                                   for key in ("title", "content", "url"))
-        lines.append(f"{i}. {title}: {snippet} ({src_url})")
-    return "\n".join(lines)
+    return Results(tuple(" ".join(str(r.get(key) or "").split()) for key in ("title", "url", "content")) for r in results)
 
 
 def provider() -> str:
@@ -101,8 +117,8 @@ async def execute(args: dict):
         raise ToolFailed("too_many_calls", TOO_MANY_LINE)
     if text.startswith("[web_search: unavailable"):
         raise ToolFailed("unavailable")
-    return ToolResult(fields={"text": text[:_RESULT_MAX_CHARS],
-                              "result_count": _count_results(text)})
+    return ToolResult(fields={"text": text[:_RESULT_MAX_CHARS], "result_count": _count_results(text)},
+                      items=getattr(text, "rows", ()))
 
 
 async def is_reachable() -> bool:

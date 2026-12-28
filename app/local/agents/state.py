@@ -34,6 +34,8 @@ class RunState:
     results: list[dict] = field(default_factory=list)   # the answers of roles: agent, text, outside
     lines: list[str] = field(default_factory=list)      # scripted lines of the answer, in order
     library: dict | None = None     # a question about books: what is asked and what came back (library/desk.py)
+    about: str | None = None        # the tool whose page the request was typed on: nothing else may answer it
+    cards: list[dict] = field(default_factory=list)     # the answer for a screen (app/local/cards.py)
     answer: str | None = None
     limit: str | None = None
     error: str | None = None
@@ -46,10 +48,10 @@ _TYPES: dict[str, tuple[type, ...]] = {
     "next": (str,), "agent": (str,), "task": (str,), "path": (list,), "plan": (str, type(None)),
     "calls": (list,), "pending": (dict, type(None)), "proposal": (str, type(None)), "notes": (list,),
     "results": (list,), "lines": (list,), "answer": (str, type(None)), "limit": (str, type(None)),
-    "library": (dict, type(None)),
+    "library": (dict, type(None)), "about": (str, type(None)), "cards": (list,),
     "error": (str, type(None)), "used_s": (float, int), "since": (str, type(None)), "version": (int,),
 }
-_ITEMS: dict[str, type] = {"path": str, "calls": dict, "notes": dict, "results": dict, "lines": str}
+_ITEMS: dict[str, type] = {"path": str, "calls": dict, "notes": dict, "results": dict, "lines": str, "cards": dict}
 _KEYS = {
     "calls": {"tool": str, "args": dict, "say": str},
     "pending": {"id": str, "tool": str, "args": object, "say": str, "retried": bool},
@@ -70,7 +72,7 @@ def decode(raw: Any) -> RunState:
     except (ValueError, RecursionError):
         raise StateUnreadable("not JSON") from None
     if isinstance(data, dict):
-        data = {"library": None, **data}        # a run that waited when this engine was brought up to date
+        data = {"library": None, "about": None, "cards": [], **data}        # a run that waited when this engine was brought up to date
     if not isinstance(data, dict) or set(data) != {f.name for f in fields(RunState)}:
         raise StateUnreadable("not the engine's fields")
     if data["version"] != VERSION:

@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from fractions import Fraction
 
+from app.local.cards import Value
+
 MAX_CHARS = 200
 MAX_NUMBER_DIGITS = 30
 MAX_EXPONENT = 1_000
@@ -242,6 +244,11 @@ def evaluate(expression: str) -> Answer:
     if value != 0 and digits.strip("-") == "0":
         raise CalcError(OUT_OF_RANGE)
     return Answer(value=digits, answer=_spoken(value))
+
+
+def card(expression: str, result: Mapping) -> Value:
+    """The sum and what it comes to, for a screen."""
+    return Value(label=re.sub(r"\s+%", "%", expression), value=result["answer"])
 
 
 async def execute(args: Mapping) -> dict:

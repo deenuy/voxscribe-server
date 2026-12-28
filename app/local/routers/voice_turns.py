@@ -1,6 +1,6 @@
 """A voice turn for a client elsewhere (VOX-RPL-013, VOX-WAK-013, VOX-SAF; IDS-DSK-011).
 
-    POST /v1/voice/turns   {text, sessionId?, turnId?, screen?, answers?}
+    POST /v1/voice/turns   {text, sessionId?, turnId?, screen?, answers?, about?}
 
 A voice client on another machine sends the words it heard and speaks back only the sentences this
 route returns, in order. The turn is a turn of a voice session (app/local/turns/client_sessions.py):
@@ -15,12 +15,19 @@ With `screen: true` the answer also comes with `cards` (app/local/cards.py): an 
 is done only after a yes. A person who answers a preview on the screen sends their yes with `answers`, the `turnId` of
 the preview, within its `expiresAt`. A yes to any other preview does nothing.
 
+`about` is a tool's id (GET /v1/tools) when the words were typed on that tool's own page: "Who wrote AI-Powered Search?" is
+then about a book, and not about a play. It only narrows. That tool answers, with the rules and permissions of any turn, or
+the answer says kindly that it cannot; nothing else is asked, and nothing goes to the web in its place.
+
+A sentence with `progress: true` says that the work has begun ("I'm looking that up"). It is said like any other and is no
+part of the answer: with a `runId`, the answer is GET /v1/runs/{id}/result.
+
 With `Accept: text/event-stream` each sentence is sent as soon as the gate has decided it, then one
 `done`. The ids are also in the headers X-Voice-Session and X-Voice-Turn, which arrive before the
 first sentence, so that a client that stops a reply can go on in the same session. A client that
 disconnects stops the reply. Without it the answer is one JSON object when the turn is over.
 
-    event: sentence   {"index": 0, "text": "...", "decision": "pass", "category": "ok"}
+    event: sentence   {"index": 0, "text": "...", "decision": "pass", "category": "ok", "progress": false}
     event: done       {"turnId", "sessionId", "route", "policyVersion", "endSession", "runId"?, "cards"?}
 
 `decision` is `pass`, or `replace` when a scripted line of the engine's stands in the sentence's
@@ -44,7 +51,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.local.cards import Card
+from app.local.cards import AnyCard, Progress
 from app.local.errors import InvalidRequestError
 from app.local.turns.client_sessions import Done, RunningTurn, client_sessions
 from app.local.turns.text_reply import Sentence
@@ -65,16 +72,18 @@ class VoiceTurnRequest(BaseModel):
     screen: bool = False
     show: bool = False              # the answer is heard and also seen: `look` comes before its first sentence
     answers: UUID | None = None
+    about: Annotated[str, Field(max_length=80)] | None = None       # the id of the tool that these words are about
 
 
 class SpokenSentence(BaseModel):
     text: str
     decision: str     # "pass": speak the sentence as it is; "replace": speak this text instead
     category: str
+    progress: bool = False      # it says that the work has begun, and is no part of the answer
 
     @classmethod
     def of(cls, sentence: Sentence) -> SpokenSentence:
-        return cls(text=sentence.text, decision=sentence.decision, category=sentence.category)
+        return cls(text=sentence.text, decision=sentence.decision, category=sentence.category, progress=isinstance(sentence.text, Progress))
 
 
 class VoiceTurnDone(BaseModel):
@@ -86,7 +95,7 @@ class VoiceTurnDone(BaseModel):
     policyVersion: str
     endSession: bool    # the conversation is over: the next turn needs the wake phrase
     runId: str | None = None
-    cards: list[Annotated[Card, Field(discriminator="kind")]] | None = None    # the answer for a screen
+    cards: list[AnyCard] | None = None      # the answer for a screen
 
     @classmethod
     def fields_of(cls, done: Done) -> dict:
@@ -132,7 +141,7 @@ async def voice_turn(request: Request, body: VoiceTurnRequest):
         raise InvalidRequestError("the words heard are empty")
 
     turn = await client_sessions(request.app).start(
-        heard, screen=body.screen, show=body.show, answers=str(body.answers) if body.answers else None, session_id=body.sessionId, turn_id=str(body.turnId) if body.turnId else None,
+        heard, about=body.about, screen=body.screen, show=body.show, answers=str(body.answers) if body.answers else None, session_id=body.sessionId, turn_id=str(body.turnId) if body.turnId else None,
         tenant=getattr(request.state, "tenant", None),
         identity=getattr(request.state, "identity", None))
 

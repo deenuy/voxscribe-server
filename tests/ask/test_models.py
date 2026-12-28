@@ -11,7 +11,6 @@ import pytest
 
 from app.local.agents.models import ModelFailed
 from app.local.ask import models as asking
-from app.local.ask.state import FollowUps
 from app.local.config import Config
 from app.local.usage import meter
 from app.local.voice import replying
@@ -63,43 +62,32 @@ def made(answer, **settings) -> tuple[asking.Models, list[dict]]:
     return models, sent
 
 
-async def test_a_shape_is_asked_for_and_repaired_once(keeper):
-    says = iter(['{"questions": 3}', '```json\n{"questions": ["Why?"]}\n```'])
-    models, sent = made(lambda _b: next(says))
-    assert (await models.ask_json("suggest", FollowUps, "Rules.", "Data.", timeout_s=30)).questions == ["Why?"]
-    assert "not valid" in sent[1]["messages"][-1]["content"] and sent[0]["format"]["properties"]["questions"]
-    assert [(r.feature, r.status, r.tokens_in) for r in keeper.rows] == [("ask", "ok", 40)] * 2
+async def test_a_step_asks_for_lines_and_is_counted(keeper):
+    models, sent = made(lambda _b: "1 yes")
+    assert await models.ask("verify", f"Rules.{asking.TASK}Claims.", passages="[1] A bell.", timeout_s=5, most=40) == "1 yes"
+    assert "format" not in sent[0] and sent[0]["options"]["num_predict"] == 40 and [(r.feature, r.status, r.tokens_in) for r in keeper.rows] == [("ask", "ok", 40)]
 
 
-def test_the_shape_is_told_in_words_once():
-    from app.local.ask.state import Coverage
-    said = asking._fields(Coverage.model_json_schema())
-    assert said.splitlines()[0].startswith("- parts (list of objects") and "  - covered (boolean): True when" in said and '"properties"' not in said
-
-
-async def test_an_answer_inside_the_schemas_own_word_is_read():
-    models, sent = made(lambda _b: '{"properties": {"questions": ["Why?"]}}')
-    assert (await models.ask_json("suggest", FollowUps, "r", "d", timeout_s=30)).questions == ["Why?"] and len(sent) == 1
-
-
-async def test_no_second_try_past_the_time_that_is_left(keeper):
-    models, sent = made(lambda _b: "no JSON at all")
-    with pytest.raises(ValueError):
-        await models.ask_json("suggest", FollowUps, "r", "d", timeout_s=asking.REPAIR_S - 1)
-    assert len(sent) == 1
+async def test_every_step_with_passages_begins_the_same(keeper):
+    """The model server keeps what it has read for as long as the beginning is the same."""
+    models, sent = made(lambda b: ["x"] if b["stream"] else "x")
+    _ = [w async for w in models.stream("write", f"Write.{asking.TASK}Q", passages="[1] A bell.", timeout_s=5)]
+    for step in ("reflect", "verify", "suggest"):
+        await models.ask(step, f"{step}.{asking.TASK}Q", passages="[1] A bell.", timeout_s=5)
+    begins = {(b["messages"][0]["content"], b["messages"][1]["content"].split("Task:")[0], b["options"]["num_ctx"]) for b in sent}
+    assert len(sent) == 4 and len(begins) == 1 and "[1] A bell." in next(iter(begins))[1]
 
 
 async def test_words_come_as_they_are_written_and_are_counted(keeper):
     models, sent = made(lambda _b: ["The ", "bell."])
-    assert [w async for w in models.stream_text("write", "Rules.", "Data.", timeout_s=5)] == ["The ", "bell."]
+    assert [w async for w in models.stream("write", f"Rules.{asking.TASK}Data.", timeout_s=5)] == ["The ", "bell."]
     assert sent[0]["model"] == "gemma4:12b" and [(r.feature, r.status, r.tokens_out) for r in keeper.rows] == [("ask", "ok", 6)]
 
 
 async def test_another_model_may_check_than_the_one_that_writes():
-    models, sent = made(lambda b: ["x"] if b["stream"] else '{"verdicts": []}', ask_model="writer:7b", ask_check_model="checker:7b")
-    from app.local.ask.state import Verdicts
-    _ = [w async for w in models.stream_text("write", "r", "d", timeout_s=5)]
-    await models.ask_json("verify", Verdicts, "r", "d", timeout_s=5)
+    models, sent = made(lambda b: ["x"] if b["stream"] else "1 yes", ask_model="writer:7b", ask_check_model="checker:7b")
+    _ = [w async for w in models.stream("write", "r", timeout_s=5)]
+    await models.ask("verify", "r", timeout_s=5)
     assert [b["model"] for b in sent] == ["writer:7b", "checker:7b"]
 
 
@@ -109,9 +97,9 @@ async def test_a_slow_model_ends_with_its_time(keeper):
     began = time.monotonic()
     models, _ = made(lambda b: never(b))
     with pytest.raises(ModelFailed, match="timed_out"):
-        await models.ask_json("suggest", FollowUps, "r", "d", timeout_s=0.2)
+        await models.ask("suggest", "r", timeout_s=0.2)
     with pytest.raises(ModelFailed, match="timed_out"):
-        _ = [w async for w in models.stream_text("write", "r", "d", timeout_s=0.2)]
+        _ = [w async for w in models.stream("write", "r", timeout_s=0.2)]
     assert time.monotonic() - began < 3
 
 
@@ -119,20 +107,31 @@ async def test_a_slow_model_ends_with_its_time(keeper):
 async def test_what_is_kept_goes_to_no_other_machine_and_not_to_the_voices_model(settings, code):
     models, sent = made(lambda _b: ["x"], **settings)
     with pytest.raises(ModelFailed, match=code):
-        _ = [w async for w in models.stream_text("write", "r", "d", timeout_s=5)]
+        _ = [w async for w in models.stream("write", "r", timeout_s=5)]
     with pytest.raises(ModelFailed, match=code):
-        await models.ask_json("suggest", FollowUps, "r", "d", timeout_s=5)
+        await models.ask("suggest", "r", timeout_s=5)
     assert sent == []
 
 
 async def test_a_person_who_is_talking_goes_first(monkeypatch):
-    models, sent = made(lambda _b: '{"questions": []}')
+    models, sent = made(lambda _b: "NONE")
     monkeypatch.setattr(replying, "_POLL_S", 0.02)
     with replying.replying():
-        waiting = asyncio.create_task(models.ask_json("suggest", FollowUps, "r", "d", timeout_s=5))
+        waiting = asyncio.create_task(models.ask("suggest", "r", timeout_s=5))
         await asyncio.sleep(0.2)
         assert sent == []
     await waiting
+    assert len(sent) == 1
+
+
+async def test_nobody_talking_costs_nothing_and_a_suggestion_does_not_wait(monkeypatch):
+    monkeypatch.setattr(replying, "_heard_at", None)
+    models, sent = made(lambda _b: "NONE")
+    began = time.monotonic()
+    await models.ask("suggest", "r", timeout_s=5)
+    assert time.monotonic() - began < 0.5 and len(sent) == 1
+    with replying.replying(), pytest.raises(ModelFailed, match="busy"):
+        await models.ask("suggest", "r", timeout_s=5, patient=False)
     assert len(sent) == 1
 
 
@@ -141,10 +140,10 @@ async def test_a_server_that_does_not_answer_or_refuses():
         raise httpx.ConnectError("no")
     models, _ = made(gone)
     with pytest.raises(ModelFailed, match="unreachable"):
-        _ = [w async for w in models.stream_text("write", "r", "d", timeout_s=5)]
+        _ = [w async for w in models.stream("write", "r", timeout_s=5)]
     models, _ = made(lambda _b: httpx.Response(500, text="a secret"))
     with pytest.raises(ModelFailed, match="status_500"):
-        _ = [w async for w in models.stream_text("write", "r", "d", timeout_s=5)]
+        _ = [w async for w in models.stream("write", "r", timeout_s=5)]
 
 
 def test_the_two_settings(monkeypatch, tmp_path):

@@ -8,10 +8,29 @@ it looks is VoxScribe's own.
 
     plan -> act <-> reflect -> write <-> verify -> saved and shown -> suggest
 
-A model fills in each step; code picks the path. The reflection is one closed question for each part of the plan: covered, yes or
-no, and by which passages. Code decides: all covered, write; a part that is not, one search for exactly that part; nothing new for
-it, an open gap. A gap is told to the writer and shown to the reader ("Not found: ..."). A step that did not finish says so. At most 5 parts, 4 calls in a plan, 2 more rounds, 14 places, 1 revision and
-180 seconds. A call of a model has what is left of that time, with a minute kept for writing and half a minute for checking.
+Code picks the path, and does what it can prove. A model does the rest. At most 5 parts, 4 calls in a plan of a model, 2 more
+rounds, 14 places, 1 revision and 180 seconds. A call of a model has what is left of that time, with a minute kept for writing
+and half a minute for checking.
+
+## What a model is asked
+
+A model here writes 13 to 30 words a second, so what it does not have to write is what makes an answer quick.
+
+| Question | Plan | Is something missing | Answer | Check |
+|---|---|---|---|---|
+| one list answers it whole: "what do I have tomorrow", "what did I promise" (`rules.py`) | code | | code reads the list out | code: every line is an entry of the list |
+| something in one list: "when is my dentist appointment" | code | | model | model |
+| it stands alone: "what is a data race and how do I find one" | code: every place that holds text at once, for each part | code, when a passage has 60% of a part's words; else one call for all open parts | model | model, all sentences in one call |
+| all others: a word such as "my", a time, or something said before | model, up to 4 short lines. The question itself is looked for meanwhile | the same | model | model |
+
+A part is judged once. When it is not covered it is searched for once more, by its own words; nothing new makes it an open gap, and
+so does the writer's last line `NOT_FOUND:` with the numbers of the parts that no passage speaks of. Code takes that line out and
+tells the reader ("Not found: ..."). A step that did not finish says so.
+
+Steps answer in lines (`lines.py`), not in JSON: a plan of 200 tokens is now 30 to 80, a check of a sentence two or three. Every
+call that has passages begins with the same sentence and the same passages, which the model server then knows already. All ask for
+the context of `VOXSCRIBE_LLM_NUM_CTX`, as the runs of the agents do; summaries and `/v1/chat` name none and get the server's own.
+Suggestions have 60 tokens, are not begun while somebody talks, and end when a new question comes.
 
 ## Where it looks
 
@@ -51,8 +70,8 @@ The connector gives a key 30 calls a minute and 100,000 characters of text in 24
 
 | Question | Most characters | Of a day |
 |---|---|---|
-| simple: one search of four passages | 4,800 | 5% |
-| hard: four searches, then two more looks | 16,800 when nothing is found twice, never over 20,000 | 17% to 20% |
+| one part: one search of four passages | 4,800 | 5% |
+| up to three parts: a search for each, then one more for a part that is open | 16,800 when nothing is found twice, never over 20,000 | 17% to 20% |
 | a sentence on a cut passage that is doubted | 4,000 for its page, two pages at most | 4% to 8% |
 | a citation that is opened | 4,000, once in half an hour | 4% |
 
@@ -78,11 +97,19 @@ seconds while the assistant is answering somebody.
 
 ## How it does
 
-`python -m evals.ask --models <address>` asks 22 questions about an invented town. One run on 2026-12-28 with `gemma4:12b` on a
-home server that others use too, passages cut at 330 characters: the reflection found all open parts covered in 17 of 33
-looks; 43 of 45 sentences were backed, 42 without reading a cut passage's page; 5.2 calls of the model and 24 seconds to the
-answer for a typical question, 54 at most. All 6 questions with a part that nothing answers said so. Three faults that the run
-showed were put right afterwards, and only six questions were asked again, so these figures are of the version before. They are
-the checking model's own opinion of the writing model, over a very small library.
+`python -m evals.ask --models <address>` asks 22 questions about an invented town, with passages cut at 330 characters. On a home
+server that others use too, `gemma4:12b`, 2026-12-28:
+
+| | Before (22 questions, once) | After (11 of them, once) |
+|---|---|---|
+| Seconds to the answer, typical and most | 24 and 54 | 5 and 12 |
+| Calls of the model for a question | 5.2 | 3.7 |
+| Longest call | 31 s | 4 s |
+| Sentences backed | 43 of 45 | 19 of 19 |
+| Questions with a part nobody answers that said so | 6 of 6 | 6 of 6 |
+
+Two of the eleven were asked again after a fault they showed was put right, and count with their second answer; those two were
+quicker for it, because the server still knew their passages. The server was not equally busy both times: it wrote about 30 words a
+second in the second run. The library is very small, and the figures are the checking model's own opinion of the writing model.
 
 The numbers of a check say "backed by the passage it cites". They do not say that the passage is right.

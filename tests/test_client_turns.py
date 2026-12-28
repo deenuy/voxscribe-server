@@ -487,7 +487,7 @@ async def test_a_sentence_is_sent_as_soon_as_it_is_decided_and_on_record(running
                                json={"text": "tell me two things"}) as r:
             stream = frames(r)
             assert await anext(stream) == ("sentence", {
-                "index": 0, "text": "The first.", "decision": "pass", "category": "ok"})
+                "index": 0, "text": "The first.", "decision": "pass", "category": "ok", "progress": False})
             # The model has not said the second one yet, and the first is already in the ledger.
             assert [e for (e,) in await rows(app, "SELECT event FROM gate_records ORDER BY seq")] \
                 == ["policy_applied", "heard", "decision"]
@@ -515,6 +515,29 @@ async def test_a_client_that_disconnects_stops_the_reply(running, model, headers
         assert await rows(app, "SELECT category FROM gate_records WHERE event='outcome'") \
             == [("reply_cancelled",)]
         assert await rows(app, "SELECT text, barge_in FROM replies") == [("The first.", True)]
+
+
+async def test_stopping_a_search_asked_on_a_screen_stops_the_search(running, model, monkeypatch):
+    from app.local.tools import web_search
+    app, plain = running
+    began, stopped = asyncio.Event(), asyncio.Event()
+
+    async def slow(_query):
+        began.set()
+        try:
+            await asyncio.sleep(60)
+        finally:
+            stopped.set()
+    monkeypatch.setattr(web_search, "search", slow)
+    assert (await plain.put("/v1/settings", json={"privacyMode": "connectors"})).status_code == 200
+    async with served(app) as http:
+        request = asyncio.create_task(http.post("/v1/voice/turns", headers=STREAM, json={
+            "text": "height of the tower", "about": "web_search", "screen": True}))
+        await asyncio.wait_for(began.wait(), STEP_S)
+        request.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await request
+        await asyncio.wait_for(stopped.wait(), STEP_S)
 
 
 async def test_a_new_turn_stops_the_reply_and_knows_what_was_sent(running, model):
@@ -594,7 +617,7 @@ async def test_a_due_timer_reaches_the_client_that_set_it(running, monkeypatch):
 
     fetched = (await http.post(f"/v1/reminders/{item}/line")).json()
     assert fetched["sentences"] == [
-        {"text": "Your ten minute timer is done.", "decision": "pass", "category": "ok"}]
+        {"text": "Your ten minute timer is done.", "decision": "pass", "category": "ok", "progress": False}]
     assert (await http.post(f"/v1/reminders/{item}/line")).status_code == 409       # given once
     assert (await http.post("/v1/reminders/nothing/line")).status_code == 404
     assert await rows(app, "SELECT event, decision FROM gate_records WHERE session_id=%s"
@@ -613,6 +636,17 @@ async def test_a_line_nobody_fetched_is_said_after_the_next_sessions_first_reply
     assert [s["text"] for s in answer["sentences"]] \
         == ["I'm well.", "Earlier, your ten minute timer ended."]
     assert len((await say(http, "how are you", answer["sessionId"]))["sentences"]) == 1
+
+
+async def test_a_line_that_is_owed_is_not_told_beside_the_answer_on_a_tools_page(running):
+    app, http = running
+    clock = [datetime.now(UTC)]
+    _item, session = await _set_a_timer(app, http, clock)
+    await _fire(app, clock)
+    await say(http, "goodbye", session)
+    page = (await http.post("/v1/voice/turns", json={"text": "what is 2 plus 2", "about": "calculator", "screen": True})).json()
+    assert [s["text"] for s in page["sentences"]] == ["That's 4."]
+    assert "your ten minute timer ended" in str((await say(http, "how are you"))["sentences"])
 
 
 async def test_what_the_engine_itself_was_asked_still_goes_to_its_own_speaker(running):

@@ -11,6 +11,7 @@ from app.local.agents import records as r
 from app.local.agents import turns
 from app.local.agents.library import lines, recent
 from app.local.agents.models import ModelFailed
+from app.local.agents.state import RunState
 from app.local.agents.verify import verify
 from app.local.tools.builtin import BOOKS_TOOLS
 from tests.agents.run_fakes import record
@@ -247,5 +248,5 @@ async def test_each_example_on_the_tools_page_reaches_its_tool(eng, books, monke
     assert {e.uses for e in PROFILES[0].examples} == set(BOOKS_TOOLS)
     for example in PROFILES[0].examples:
         eng.model("To rank is to put in order [1].")
-        run = await eng.ask(example.text)
+        run = await eng.ask(example.text, origin_kind="turn", state=RunState(next="coordinator", agent="coordinator", task=example.text, about="book_library"))
         assert (await _tools(eng, run))[-1] == example.uses and title in run.result

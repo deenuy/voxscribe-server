@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import re
 
+from app.local.cards import Progress
 from app.local.connectors import added
 from app.local.tool_graphs.shape import CHECK, DO, END, SAY, UNDERSTAND, Graph, Talk
 from app.local.tools import builtin
@@ -114,5 +115,5 @@ async def say(talk: Talk) -> str:
 
 GRAPH = Graph(route="added_connector", tools=(builtin.ADDED_CALL,), asks=lambda _app, _text: None, answers=lambda _text: False,
               late=LATE, within_s=20.0, more={CHECK: (WRITE,), WRITE: (SAY,)}, asks_back=False,
-              first=lambda args: ASKING.format(title=args["connector"].title),
+              first=lambda args: Progress(ASKING.format(title=args["connector"].title)),
               steps={UNDERSTAND: understand, DO: do, CHECK: check, WRITE: write, SAY: say})

@@ -26,10 +26,12 @@ class Live:
         self.tenant, self.id, self.start, self.end = tenant, run, time.monotonic(), None
         self.events: list[dict] = []
         self.task: asyncio.Task | None = None
+        self.answered = False           # what is still being made are only questions to ask next
         self._news = asyncio.Event()
 
     def emit(self, e: dict) -> None:
         self.events.append(e)
+        self.answered = self.answered or e["type"] == "done"
         self._tell()
 
     def finish(self) -> None:
@@ -77,6 +79,9 @@ class Answers:
         """Start the work as a task of its own, in the caller's tenant."""
         for old in [k for k, r in self._runs.items() if r.end and time.monotonic() - r.end > KEEP_SECONDS]:
             del self._runs[old]
+        for other in self._runs.values():
+            if other.tenant == tenancy.current_tenant() and other.answered and other.end is None:
+                other.task.cancel()     # a new question is waiting for the model that is thinking of what to ask next
         live = self._runs[run] = Live(tenancy.current_tenant(), run)
 
         async def go() -> None:

@@ -14,6 +14,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from app.local import cards
 from app.local.chief_of_staff import voice as chief_of_staff
 from app.local.memory_store import voice as memory
 from app.local.tools import apple, builtin, calc, things
@@ -48,11 +49,17 @@ def _sum(_app, text: str) -> dict | None:
     return {"expression": expression} if expression is not None else None
 
 
+def _worked_out(_app, text: str, outcome: ToolOutcome) -> list[str]:
+    if outcome.executed:
+        cards.show(calc.card(calc.match(text) or "", outcome.result))
+    return [outcome.line]
+
+
 LOCAL_TOOLS: tuple[LocalTool, ...] = (
     *(LocalTool(*route, say=chief_of_staff.sentences, first=True) for route in chief_of_staff.ROUTES),
     LocalTool(apple_dialog.ROUTE, builtin.APPLE_EVENTS, apple_dialog.reminded,
               lambda app, args: apple.executor(app, builtin.APPLE_EVENTS)(args), apple_dialog.answer, first=True),
-    LocalTool("calculator", builtin.CALC, _sum, lambda _app, args: calc.execute(args)),
+    LocalTool("calculator", builtin.CALC, _sum, lambda _app, args: calc.execute(args), _worked_out),
     LocalTool("remember", builtin.MEMORY_REMEMBER, lambda _app, text: memory.match_remember(text),
               memory.remember),
     LocalTool("forget", builtin.MEMORY_FORGET, lambda _app, text: memory.match_forget(text), memory.forget),
@@ -67,13 +74,14 @@ LOCAL_TOOLS: tuple[LocalTool, ...] = (
 )
 
 
-def find(app, text: str) -> tuple[LocalTool, dict] | None:
+def find(app, text: str, only: Callable[[str], bool] | None = None) -> tuple[LocalTool, dict] | None:
     """The first local tool whose question this is, with its arguments. A tool the product mode
-    does not have is no route there, and the turn goes on as if it did not exist."""
+    does not have is no route there, and the turn goes on as if it did not exist. `only` says of a
+    record whether it may be thought of at all."""
     mode = canonical_mode(product_mode(app))
     for local in LOCAL_TOOLS:
         spec = tool_registry(app).get(local.tool)
-        if spec is None or mode not in spec.modes:
+        if spec is None or mode not in spec.modes or only is not None and not only(local.tool):
             continue
         args = local.match(app, text)
         if args is not None:

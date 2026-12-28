@@ -16,7 +16,9 @@ Answers from the person's own books in a Bookhound library. It can only read. Pe
 | "What does AI-Powered Search say about reranking?" | find the title, then passages, and only those of that book | one |
 | just after an answer: "who wrote it", "read that page", "show me more", "next page" | the same, for the book or the list just given | as above |
 
-A title of three words or more is known by its capitals. For a shorter one, or a title in small letters, say "the book":
+On the library's own page every question is about books (`about: "book_library"`): "who wrote hamlet", "find leadership" and a bare
+title are understood there, and a library that does not answer is not replaced by the web. Everywhere else a title of three words
+or more is known by its capitals. For a shorter one, or a title in small letters, say "the book":
 "what is the book Dune about". "What is Dune about" and "who wrote Hamlet" are not taken for the library.
 
 ## How it works
@@ -60,7 +62,7 @@ Nothing a book says is read for what to do next, and after the library was read 
 - `app/local/connectors/library.py`: what is kept of each answer
 - `app/local/connectors/catalog.py`: the connector `books`: its tools, digests, error codes and lines
 - `app/local/agents/library/`: the questions. `words.py` the grammar, `steps.py` the calls, `titles.py` which book,
-  `lines.py` the answers with no model, `sources.py` what a model wrote, `recent.py` "it" and "the next ones"
+  `lines.py` the answers with no model, `shown.py` the same as cards for a screen, `sources.py` what a model wrote, `recent.py` "it" and "the next ones"
 - `app/local/connector_secrets.py`: the encrypted store of credentials
 - `app/local/tools/builtin.py`: the records `books.find`, `books.details`, `books.passages` and `books.page`
 - `tests/connectors/library_service.py`: a pretend connector with an invented library
@@ -120,7 +122,7 @@ The test that is left out goes through the whole engine and needs the test datab
 ```bash
 make test-db
 uv run --extra dev pytest tests/connectors/test_library.py -q -k "encrypted_store"
-uv run --extra dev pytest tests/agents/test_library_runs.py -q
+uv run --extra dev pytest tests/agents/test_library_runs.py tests/agents/test_answer_cards.py -q
 ```
 
 ## What goes wrong and how to tell

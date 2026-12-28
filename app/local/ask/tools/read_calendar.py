@@ -32,7 +32,7 @@ async def _read(look: Look, start: datetime, end: datetime, words: str) -> dict:
         begins = e.start.astimezone(tz).date() if isinstance(e.start, datetime) else e.start
         days.append(max(begins, start.astimezone(tz).date()))
         lines.append(f"{when(e.start, tz)}{_until(e, tz)}: {e.title or 'no title'} ({e.calendar})")
-    return listed("calendar", TOOL.source, f"Calendar {words}", lines, _UNIT, days=days, more=outcome.result["more"],
+    return listed("calendar", TOOL.source, f"Calendar {words}", lines, _UNIT, where=f"on your calendar {words}", days=days, more=outcome.result["more"],
                   toolId=TOOL.source, start=start.isoformat(), end=end.isoformat(), words=words)
 
 

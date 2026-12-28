@@ -1279,6 +1279,112 @@
         "title": "Block",
         "type": "object"
       },
+      "Book": {
+        "properties": {
+          "authors": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Authors",
+            "type": "array"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "title",
+          "authors",
+          "year",
+          "pages"
+        ],
+        "title": "Book",
+        "type": "object"
+      },
+      "Books": {
+        "properties": {
+          "asked": {
+            "anyOf": [
+              {
+                "enum": [
+                  "authors",
+                  "year",
+                  "pages"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked"
+          },
+          "closest": {
+            "default": false,
+            "title": "Closest",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Book"
+            },
+            "maxItems": 30,
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "books",
+            "default": "books",
+            "title": "Kind",
+            "type": "string"
+          },
+          "more": {
+            "default": false,
+            "title": "More",
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Books",
+        "type": "object"
+      },
       "BriefLine": {
         "properties": {
           "aloud": {
@@ -1900,6 +2006,11 @@
           "timeZone": {
             "title": "Timezone",
             "type": "string"
+          },
+          "toDo": {
+            "default": true,
+            "title": "Todo",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1962,6 +2073,11 @@
           "answered": {
             "default": false,
             "title": "Answered",
+            "type": "boolean"
+          },
+          "byCode": {
+            "default": false,
+            "title": "Bycode",
             "type": "boolean"
           },
           "claims": {
@@ -4240,6 +4356,93 @@
         "title": "LimitsWanted",
         "type": "object"
       },
+      "Link": {
+        "properties": {
+          "site": {
+            "title": "Site",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "maxLength": 2000,
+            "pattern": "^https://",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "site",
+          "url"
+        ],
+        "title": "Link",
+        "type": "object"
+      },
+      "Links": {
+        "description": "Pages on the web. `answer` was written from them.",
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Link"
+            },
+            "maxItems": 5,
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "links",
+            "default": "links",
+            "title": "Kind",
+            "type": "string"
+          },
+          "more": {
+            "default": false,
+            "title": "More",
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Links",
+        "type": "object"
+      },
       "Location": {
         "properties": {
           "country": {
@@ -5843,6 +6046,167 @@
         "title": "Opened",
         "type": "object"
       },
+      "Outline": {
+        "description": "The chapters of one book.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OutlineItem"
+            },
+            "maxItems": 60,
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "outline",
+            "default": "outline",
+            "title": "Kind",
+            "type": "string"
+          },
+          "more": {
+            "default": false,
+            "title": "More",
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "items"
+        ],
+        "title": "Outline",
+        "type": "object"
+      },
+      "OutlineItem": {
+        "properties": {
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "page"
+        ],
+        "title": "OutlineItem",
+        "type": "object"
+      },
+      "Passage": {
+        "properties": {
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "text"
+        ],
+        "title": "Passage",
+        "type": "object"
+      },
+      "Passages": {
+        "description": "What a book says, with where it stands. `answer` was written from it; without one, the text is the answer.",
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Passage"
+            },
+            "maxItems": 5,
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "passages",
+            "default": "passages",
+            "title": "Kind",
+            "type": "string"
+          },
+          "more": {
+            "default": false,
+            "title": "More",
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Passages",
+        "type": "object"
+      },
       "Pin": {
         "properties": {
           "pinned": {
@@ -6832,6 +7196,11 @@
             "title": "Decision",
             "type": "string"
           },
+          "progress": {
+            "default": false,
+            "title": "Progress",
+            "type": "boolean"
+          },
           "text": {
             "title": "Text",
             "type": "string"
@@ -7602,6 +7971,28 @@
             "title": "Effect",
             "type": "string"
           },
+          "icon": {
+            "anyOf": [
+              {
+                "enum": [
+                  "person",
+                  "books",
+                  "page",
+                  "list",
+                  "calendar",
+                  "clock",
+                  "sum",
+                  "weather",
+                  "web"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
           "text": {
             "title": "Text",
             "type": "string"
@@ -7610,7 +8001,8 @@
         "required": [
           "text",
           "effect",
-          "available"
+          "available",
+          "icon"
         ],
         "title": "ToolExample",
         "type": "object"
@@ -7642,6 +8034,10 @@
             "title": "Parts",
             "type": "array"
           },
+          "placeholder": {
+            "title": "Placeholder",
+            "type": "string"
+          },
           "runsOn": {
             "title": "Runson",
             "type": "string"
@@ -7663,6 +8059,7 @@
           "setup",
           "can",
           "examples",
+          "placeholder",
           "limits"
         ],
         "title": "ToolGuide",
@@ -7810,9 +8207,16 @@
                 "discriminator": {
                   "mapping": {
                     "agenda": "#/components/schemas/Agenda",
+                    "books": "#/components/schemas/Books",
                     "checklist": "#/components/schemas/Checklist",
+                    "links": "#/components/schemas/Links",
                     "note": "#/components/schemas/Note",
-                    "preview": "#/components/schemas/Preview"
+                    "outline": "#/components/schemas/Outline",
+                    "passages": "#/components/schemas/Passages",
+                    "preview": "#/components/schemas/Preview",
+                    "trouble": "#/components/schemas/Trouble",
+                    "value": "#/components/schemas/Value",
+                    "weather": "#/components/schemas/Weather"
                   },
                   "propertyName": "kind"
                 },
@@ -7828,6 +8232,27 @@
                   },
                   {
                     "$ref": "#/components/schemas/Note"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Books"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Passages"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Outline"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Weather"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Links"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Value"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Trouble"
                   }
                 ]
               },
@@ -8249,6 +8674,33 @@
         "title": "Traces",
         "type": "object"
       },
+      "Trouble": {
+        "description": "The tool did not answer: the sentences say why, and `reasonCode` is why as a code. It stands alone: when something\ndid come back, that is shown.",
+        "properties": {
+          "kind": {
+            "const": "trouble",
+            "default": "trouble",
+            "title": "Kind",
+            "type": "string"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          }
+        },
+        "required": [
+          "reasonCode"
+        ],
+        "title": "Trouble",
+        "type": "object"
+      },
       "Unsupported": {
         "properties": {
           "reason": {
@@ -8667,6 +9119,31 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "Value": {
+        "description": "One figure: a sum, or how long is left.",
+        "properties": {
+          "kind": {
+            "const": "value",
+            "default": "value",
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "Value",
+        "type": "object"
+      },
       "Verdict": {
         "properties": {
           "comment": {
@@ -8711,6 +9188,18 @@
       },
       "VoiceTurnRequest": {
         "properties": {
+          "about": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "About"
+          },
           "answers": {
             "anyOf": [
               {
@@ -8779,9 +9268,16 @@
                   "discriminator": {
                     "mapping": {
                       "agenda": "#/components/schemas/Agenda",
+                      "books": "#/components/schemas/Books",
                       "checklist": "#/components/schemas/Checklist",
+                      "links": "#/components/schemas/Links",
                       "note": "#/components/schemas/Note",
-                      "preview": "#/components/schemas/Preview"
+                      "outline": "#/components/schemas/Outline",
+                      "passages": "#/components/schemas/Passages",
+                      "preview": "#/components/schemas/Preview",
+                      "trouble": "#/components/schemas/Trouble",
+                      "value": "#/components/schemas/Value",
+                      "weather": "#/components/schemas/Weather"
                     },
                     "propertyName": "kind"
                   },
@@ -8797,6 +9293,27 @@
                     },
                     {
                       "$ref": "#/components/schemas/Note"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Books"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Passages"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Outline"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Weather"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Links"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Value"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Trouble"
                     }
                   ]
                 },
@@ -9133,6 +9650,115 @@
         "title": "WakeTriggerResponse",
         "type": "object"
       },
+      "Weather": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/WeatherDay"
+            },
+            "maxItems": 7,
+            "title": "Days",
+            "type": "array"
+          },
+          "kind": {
+            "const": "weather",
+            "default": "weather",
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "now": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Now"
+          },
+          "place": {
+            "title": "Place",
+            "type": "string"
+          },
+          "sky": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sky"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "place",
+          "now",
+          "sky",
+          "days",
+          "source"
+        ],
+        "title": "Weather",
+        "type": "object"
+      },
+      "WeatherDay": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "high": {
+            "title": "High",
+            "type": "integer"
+          },
+          "low": {
+            "title": "Low",
+            "type": "integer"
+          },
+          "sky": {
+            "title": "Sky",
+            "type": "string"
+          },
+          "wet": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wet"
+          }
+        },
+        "required": [
+          "day",
+          "sky",
+          "high",
+          "low",
+          "wet"
+        ],
+        "title": "WeatherDay",
+        "type": "object"
+      },
       "app__local__routers__added_connectors__Look": {
         "properties": {
           "address": {
@@ -9201,6 +9827,63 @@
             "title": "Alreadydelivered",
             "type": "boolean"
           },
+          "cards": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "agenda": "#/components/schemas/Agenda",
+                  "books": "#/components/schemas/Books",
+                  "checklist": "#/components/schemas/Checklist",
+                  "links": "#/components/schemas/Links",
+                  "note": "#/components/schemas/Note",
+                  "outline": "#/components/schemas/Outline",
+                  "passages": "#/components/schemas/Passages",
+                  "preview": "#/components/schemas/Preview",
+                  "trouble": "#/components/schemas/Trouble",
+                  "value": "#/components/schemas/Value",
+                  "weather": "#/components/schemas/Weather"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Agenda"
+                },
+                {
+                  "$ref": "#/components/schemas/Checklist"
+                },
+                {
+                  "$ref": "#/components/schemas/Preview"
+                },
+                {
+                  "$ref": "#/components/schemas/Note"
+                },
+                {
+                  "$ref": "#/components/schemas/Books"
+                },
+                {
+                  "$ref": "#/components/schemas/Passages"
+                },
+                {
+                  "$ref": "#/components/schemas/Outline"
+                },
+                {
+                  "$ref": "#/components/schemas/Weather"
+                },
+                {
+                  "$ref": "#/components/schemas/Links"
+                },
+                {
+                  "$ref": "#/components/schemas/Value"
+                },
+                {
+                  "$ref": "#/components/schemas/Trouble"
+                }
+              ]
+            },
+            "title": "Cards",
+            "type": "array"
+          },
           "policyVersion": {
             "title": "Policyversion",
             "type": "string"
@@ -9216,7 +9899,8 @@
         "required": [
           "sentences",
           "policyVersion",
-          "alreadyDelivered"
+          "alreadyDelivered",
+          "cards"
         ],
         "title": "RunResult",
         "type": "object"

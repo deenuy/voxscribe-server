@@ -88,9 +88,9 @@ def _sum(request: str) -> Plan | None:
 # ── the person's library ─────────────────────────────────────────────────────
 
 
-def _library(request: str, recent: Recent | None) -> Plan | None:
+def _library(request: str, recent: Recent | None, *, here: bool = False) -> Plan | None:
     """The first call only: what follows depends on what comes back (library/steps.py)."""
-    ask = words.read(request, recent)
+    ask = words.read(request, recent, here=here)
     if ask is None:
         return None
     first = steps.step(ask, (), clean=lambda text: (text, False))
@@ -101,9 +101,13 @@ def web_search(request: str) -> Call:
     return Call(builtin.WEB_SEARCH, {"query": " ".join(request_topic(request).split())[:500]})
 
 
-def plan(request: str, *, search: bool = False, recent: Recent | None = None) -> Plan | None:
+def plan(request: str, *, search: bool = False, recent: Recent | None = None, about: str | None = None) -> Plan | None:
     """`search`: nothing better will answer, so a request for something current is a web search.
-    `recent`: what this conversation's last answer from the library was about."""
+    `recent`: what this conversation's last answer from the library was about.
+    `about`: the tool whose page the request was typed on. Only that one is thought of, and never the web in its place."""
+    if about is not None:
+        return (_library(request, recent, here=True) if about == builtin.TOOLS["books"].id
+                else _sum(request) if about == builtin.TOOLS["calc"].id else None)
     found = _sum(request) or _library(request, recent)
     if found is None and search:
         topic = " ".join(request_topic(request).split())[:500]

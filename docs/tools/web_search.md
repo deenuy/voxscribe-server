@@ -8,7 +8,7 @@ Personal and IdeaScribe only.
 ## How it works
 
 A rule sends the turn to the background lane. The assistant says that it is looking it up, and the turn waits up to
-8 seconds for the answer. When it comes later, or the person speaks first, it is said after a later turn. In the
+8 seconds for the answer. On a screen, where nobody listens to a silence, it waits until the search is over. When it comes later, or the person speaks first, it is said after a later turn. In the
 personal product a plain search no longer starts a run of the agents: the lane answers in 3 to 6 seconds.
 
 The steps are the tool's graph:

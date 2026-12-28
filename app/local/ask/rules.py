@@ -1,0 +1,96 @@
+"""What code can tell of a question before any model is asked.
+
+    lists(app, text, now)   the lists that the words ask for, and whether a list is the whole answer. The rules are the
+                            assistant's own (voice/apple_dialog.py, things_dialog.py, reminder_dialog.py, chief_of_staff)
+    parts(text)             the parts of a question that needs no plan: it stands alone, and no word of it points to a
+                            person's own list, a time or an earlier sentence. It is looked for everywhere at once
+
+Pure, but for the clock that is given.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from app.local.ask.offline import terms
+from app.local.ask.tools.base import Call
+from app.local.chief_of_staff import words as chief
+from app.local.tools import builtin
+from app.local.voice import apple_dialog, reminder_dialog, things_dialog
+from app.local.voice.calendar_words import plain
+
+_I = re.IGNORECASE
+
+
+@dataclass(frozen=True)
+class Lists:
+    call: Call
+    whole: bool         # the list is the answer: code writes it
+
+
+# Every word of a question that a list answers whole. One word more, such as "dentist" or "prepare", asks for something in it.
+_SAID = frozenset((
+    "what what's whats which when who how is are am was do does did have has had got get give show read tell list check find see look say know want need would like can could may let "
+    "me my mine i i'd we us our you your please vox hey ok okay so and the a an any some all of on in for to at from with it's there anything something nothing much many more else up "
+    "come coming going upcoming next this that rest open left still set scheduled planned booked happening lined free busy available today tonight tomorrow day days week weekend month "
+    "morning afternoon evening night few seven coming monday tuesday wednesday thursday friday saturday sunday now soon ahead calendar schedule agenda appointment meeting event booking plans plan "
+    "apple reminder reminders app things thing to-do todo to-dos todos do task list lists inbox someday anytime deadline deadlines due repeating "
+    "promise promised promises commitment owe owes owed waiting made").split())
+_MOST_WORDS = 16
+
+
+def _whole(text: str) -> bool:
+    return all(w in _SAID or w.removesuffix("s") in _SAID for w in re.findall(r"[a-z][a-z'-]*|\d+", text.lower().replace("’", "'")))
+
+
+def lists(text: str) -> Lists | None:
+    """At most one list: a question about two is planned."""
+    said = plain(text)
+    if len(said.split()) > _MOST_WORDS or len(re.findall(r"[?.!]+\s+\S", said)):
+        return None
+    found = _asked(said)
+    if found is None:
+        return None
+    tool, query = found
+    return Lists(Call(tool=tool, query=query, why="read the list"), _whole(said))
+
+
+def _asked(said: str) -> tuple[str, str] | None:
+    if (wanted := things_dialog.match(said)) is not None:
+        if wanted.tool == builtin.THINGS_LIST and "list" in wanted.args and not wanted.cost:
+            return "read_things", wanted.args["list"]
+        return None
+    apple = apple_dialog.match(said)
+    if apple is not None:
+        return {builtin.APPLE_EVENTS: ("read_calendar", said[:300]), builtin.APPLE_REMINDERS: ("read_apple_reminders", "")}.get(apple.tool)
+    if reminder_dialog.match_intent(said) == reminder_dialog.LIST_REMINDERS:
+        return "read_reminders", ""
+    owed = chief.asks_commitments(said)
+    return None if owed is None or owed[1] else ("read_promises", owed[0])
+
+
+# Words that a plan is needed for: the person's own lists and things, a time to be worked out, or something said before.
+_OWN = re.compile(r"\b(?:my|mine|our|ours|me|we|us|i|i'm|i've)\b", _I)
+# Said of anybody, and an "it" that points to nothing.
+_ANYBODY = re.compile(r"\bhow\s+(?:do|can|should|could|would)\s+i\b|\b(?:what|where|when)\s+(?:do|can|should)\s+i\s+(?:do|use|look|find|start|check|write)\b"
+                      r"|\b(?:does|will|would)\s+it\s+take\b|\bis\s+it\s+(?:possible|safe|better|worth|true)\b", _I)
+_TIME = re.compile(r"\b(?:today|tonight|tomorrow|yesterday|now|recent(?:ly)?|last|next|this|ago|(?:mon|tues|wednes|thurs|fri|satur|sun)day|latest|week|month)\b", _I)
+_LEANS = re.compile(r"^(?:and|but|so|then|also|or|it|they|he|she|that|those|these|more|why not|what about|how about|tell me more|go on)\b", _I)
+_SPLIT = re.compile(r"\?\s+(?=\w)|;\s+|(?:,\s+|,?\s+and\s+)(?=(?:how|what|why|when|where|who|which|is|are|was|were|does|do|did|can|may|should)\b)", _I)
+_POINTS = re.compile(r"\b(?:one|it|its|them|they|their|that|those|these|this|each|he|she|him|her|his)\b", _I)
+MOST_PARTS = 3
+
+
+def parts(text: str) -> list[tuple[str, str]] | None:
+    """(part, words to look for) of each part, or None when a model has to plan."""
+    said = " ".join(text.split())
+    if len(said.split()) > 40 or _OWN.search(_ANYBODY.sub("", said)) or _TIME.search(said) or _LEANS.match(said):
+        return None
+    pieces = [p.strip(" ?.!,") for p in _SPLIT.split(said) if p.strip(" ?.!,")]
+    if not 1 <= len(pieces) <= MOST_PARTS or any(len(p.split()) < 2 for p in pieces):
+        return None
+    # "How is it made?" points to something said before; "how do I moor a boat so that it does not hang" to its own boat.
+    if (points := _POINTS.search(first := _ANYBODY.sub("", pieces[0]))) and len(set(terms(first[: points.start()]))) < 2:
+        return None
+    # "how do I find one" is looked for together with what it points back to.
+    return [(p, p if not n or not _POINTS.search(p) else f"{p} ({pieces[0]})") for n, p in enumerate(pieces)]

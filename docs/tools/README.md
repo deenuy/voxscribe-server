@@ -100,6 +100,36 @@ the tool's page. A tool may add steps of its own with `more`.
 
 The other tools still answer in one call (`app/local/turns/local_tools.py`).
 
+## What an answer looks like on a screen
+
+An answer is sentences, and for a screen also `cards` (`app/local/cards.py`). A card is made by rule from what the tool returned,
+never from the sentences and never by a model. A client draws each `kind` and shows the sentences for one it does not know.
+
+| `kind` | What it is | Filled in |
+|---|---|---|
+| `books` | one book with the fact that was asked for, or several, or the closest | `app/local/agents/library/steps.py` |
+| `passages` | pages and passages with their book and page, and the answer written from them | `library/steps.py`, `library/desk.py` |
+| `outline` | the chapters of a book | `library/steps.py` |
+| `agenda` | calendar entries | `app/local/voice/apple_dialog.py` |
+| `checklist` | reminders, to-dos, promises; with `toDo: false` timers and what is remembered | the dialog of each, `chief_of_staff/voice.py`, `memory_store/recall.py` |
+| `preview` | something that waits for a yes | `app/local/tools/runtime.py` |
+| `weather` | the numbers of a forecast | `app/local/tool_graphs/weather.py` |
+| `links` | pages on the web, https only, and the answer written from them | `app/local/tool_graphs/web_search.py` |
+| `value` | one figure: a sum, or how long is left | `app/local/tools/calc.py`, `voice/reminder_dialog.py` |
+| `note` | a text of the engine's | `app/local/tool_pages/` |
+| `trouble` | the tool did not answer; `reasonCode` says why | `app/local/tools/runtime.py` |
+
+A list with no items means that nothing was found. Every word from outside (`Title`, `Text`) is put to the response gate before the
+card is sent: a title that may not be said becomes "something I can't read out", and such a text is left out. Lists and texts have
+a limit. A turn's cards come with `screen: true` and are not stored. A run's cards come with `GET /v1/runs/{id}/result`; they are in
+the run's working state beside what the run read, for seven days at most, and never in its row, the journal, an audit row, a trace or a log.
+
+## A tool's own page
+
+`about` of `POST /v1/voice/turns` is the id of the tool whose page the words were typed on (`app/local/turns/about.py`). On the
+library's page "Who wrote Hamlet?" is about a book, and on the weather's a town is a question. It only narrows: the same rules
+and permissions hold, that tool answers or nothing does, and nothing goes to the web in its place.
+
 ## A built-in tool and an MCP server
 
 | | Built-in tool | MCP server |

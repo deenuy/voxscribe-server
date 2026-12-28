@@ -28,6 +28,7 @@ from tests.connectors.library_service import LibraryService
 from tests.test_client_turns import engine
 from tests.testdb import TEST_DATABASE_URL, unsafe_reason
 
+COUNTS: list[tuple] = []        # of each call: tokens read, how many of them were still known, tokens written, seconds of writing
 CUT = 330
 _NUMBER = {title: n for n, title in enumerate(BOOKS, 1)}
 
@@ -59,7 +60,12 @@ class AsTheServerIsSet(httpx.AsyncBaseTransport):
         async with httpx.AsyncHTTPTransport() as real:
             sent = httpx.Request(request.method, request.url, json=body, extensions=request.extensions)
             answer = await real.handle_async_request(sent)
-            return httpx.Response(answer.status_code, content=await answer.aread())
+            told = await answer.aread()
+            for line in told.splitlines():
+                if b'"prompt_eval_count"' in line:
+                    said = json.loads(line)
+                    COUNTS.append((said["prompt_eval_count"], said.get("prompt_eval_cached_count") or 0, said["eval_count"], round(said["eval_duration"] / 1e9, 1)))
+            return httpx.Response(answer.status_code, content=told)
 
 
 class Timed(Models):
@@ -68,17 +74,17 @@ class Timed(Models):
         self.offline, self.took = False, []
         self.transport = self._local.transport = AsTheServerIsSet()
 
-    async def ask_json(self, purpose, *args, **kw):
+    async def ask(self, purpose, *args, **kw):
         began = time.monotonic()
         try:
-            return await super().ask_json(purpose, *args, **kw)
+            return await super().ask(purpose, *args, **kw)
         finally:
             self.took.append((purpose, round(time.monotonic() - began, 1)))
 
-    async def stream_text(self, purpose, *args, **kw):
+    async def stream(self, purpose, *args, **kw):
         began = time.monotonic()
         try:
-            async for word in super().stream_text(purpose, *args, **kw):
+            async for word in super().stream(purpose, *args, **kw):
                 yield word
         finally:
             self.took.append((purpose, round(time.monotonic() - began, 1)))
@@ -86,6 +92,7 @@ class Timed(Models):
 
 async def one(app, question: str, missing: int) -> dict:
     models, first = Timed(app), {}
+    COUNTS.clear()
     real = nodes._read_what_was_cut
 
     async def counted(d, s, checked):
@@ -106,19 +113,20 @@ async def one(app, question: str, missing: int) -> dict:
     return {"question": question, "missing_parts": missing, "answered": checks["answered"], "gaps": r["gaps"], "notices": [n["code"] for n in r["notices"]],
             "reflects": len(said), "enough": sum(t == "Enough to write" for t in said), "unfinished": sum("did not finish" in t for t in said),
             "claims": checks["claims"], "backed": checks.get("supported", 0), "unsure": len(checks.get("unsure", [])), "unsupported": [u["reason"] for u in checks["unsupported"]],
-            "first_check": first, "calls": models.took, "seconds_to_answer": round(r["ms"] / 1000, 1), "seconds": round(time.monotonic() - began, 1), "answer": r["answer"], "steps": [s["text"] for s in r["steps"]]}
+            "first_check": first, "calls": models.took, "tokens": list(COUNTS), "seconds_to_answer": round(r["ms"] / 1000, 1), "seconds": round(time.monotonic() - began, 1), "answer": r["answer"], "steps": [s["text"] for s in r["steps"]]}
 
 
 def summary(rows: list[dict]) -> dict:
     ok = [r for r in rows if "failed" not in r]
     total = lambda key: sum(r[key] for r in ok)     # noqa: E731
     before = [(r["first_check"]["backed"], r["first_check"]["claims"]) for r in ok if r["first_check"]]
-    calls = [s for r in rows for _, s in r["calls"]]
+    calls = [s for r in rows for _, s in r["calls"]] or [0]
     return {"questions": len(rows), "failed": len(rows) - len(ok), "answered": total("answered"), "reflections": total("reflects"), "enough": total("enough"),
             "unfinished": total("unfinished"), "claims": total("claims"), "backed": total("backed"), "unsure": total("unsure"),
             "last_check_before_pages": {"backed": sum(b for b, _ in before), "claims": sum(c for _, c in before)},
             "answers_with_a_missing_part_that_name_a_gap": f"{sum(bool(r['gaps']) or not r['answered'] for r in ok if r['missing_parts'])} of {sum(bool(r['missing_parts']) for r in ok)}",
             "answers_without_one_that_name_a_gap": f"{sum(bool(r['gaps']) or not r['answered'] for r in ok if not r['missing_parts'])} of {sum(not r['missing_parts'] for r in ok)}",
+            "tokens_a_question": {"read": round(sum(t[0] for r in ok for t in r["tokens"]) / len(ok)), "of_them_known": round(sum(t[1] for r in ok for t in r["tokens"]) / len(ok)), "written": round(sum(t[2] for r in ok for t in r["tokens"]) / len(ok))},
             "calls_a_question": round(len(calls) / len(rows), 1), "seconds_to_answer": {"median": statistics.median(r["seconds_to_answer"] for r in ok), "most": max(r["seconds_to_answer"] for r in ok)},
             "longest_call_s": max(calls)}
 

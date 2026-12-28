@@ -21,7 +21,8 @@ from app.local.agents.evaluation import role_may_choose
 from app.local.agents.library import recent
 from app.local.agents.library.steps import ELSEWHERE
 from app.local.agents.port import agent_runner
-from app.local.agents.roles import agent_roles
+from app.local.agents.roles import COORDINATOR, agent_roles
+from app.local.agents.state import RunState
 from app.local.agents.store import AgentStore
 from app.local.gate import find_action_claim
 from app.local.tools import runtime
@@ -30,6 +31,7 @@ from app.local.tools.runtime import CallContext
 
 log = logging.getLogger("app.local.agents.turns")
 
+OFF_LINE = "That is background work, and it is turned off. You can turn it on under Agents."
 QUEUE_FULL_LINE = "I already have three things waiting. Ask me again when one of them is done."
 MAX_REQUEST_CHARS = 2_000
 
@@ -55,27 +57,29 @@ async def runs_here(app) -> bool:
 
 
 async def hand_over(app, request: str, *, session_id: str | None, turn_id: str | None,
-                    said: str | None = None) -> Taken | None:
+                    said: str | None = None, about: str | None = None) -> Taken | None:
     """`said` is the person's own words when `request` may be the reply model's wording of them. What
-    the model wrote may not ask for a change that the person's words do not ask for."""
+    the model wrote may not ask for a change that the person's words do not ask for.
+    `about` is the tool whose page the words were typed on: it answers, or nothing does."""
     if not await runs_here(app):
-        return None
+        return Taken(line=OFF_LINE) if about is not None else None
     if said and rules.asks_change(request) and not rules.asks_change(said):
         request = said
     request = request.strip()[:MAX_REQUEST_CHARS]
-    plan = rules.plan(request, search=not await role_may_choose(app, agent_roles(app)["researcher"]), recent=recent.here())
+    plan = rules.plan(request, search=not await role_may_choose(app, agent_roles(app)["researcher"]), recent=recent.here(), about=about)
     if plan is not None and plan.calls:
         # Refused here, the person hears why at once and nothing is started (VOX-TLS-003).
         refused = await runtime.preflight(app, plan.calls[0].tool, CallContext(session_id=session_id, turn_id=turn_id))
         # A named book is looked for on the web when there is no library to look in (library/desk.py).
-        if refused is not None and (plan.ask is None or plan.ask.kind not in ELSEWHERE):
+        if refused is not None and (about is not None or plan.ask is None or plan.ask.kind not in ELSEWHERE):
             return Taken(line=refused.line)
     # A sum and a question about books need no model: without one, a passage is given in the book's own words.
     if (plan is None or plan.kind == rules.WEB) and await readiness.problem(app) is not None:
         return Taken(line=delivery.NO_MODEL_LINE)
     try:
+        begins = RunState(next=COORDINATOR, agent=COORDINATOR, task=request, about=about) if about is not None else None
         run = await AgentStore.for_app(app).create_run(request, origin_kind="turn", session_id=session_id,
-                                                       turn_id=turn_id)
+                                                       turn_id=turn_id, state=begins)
     except r.NotAllowed as exc:
         return Taken(line=QUEUE_FULL_LINE) if exc.code == "queue_full" else None
     if plan is not None and plan.kind == rules.LIBRARY:

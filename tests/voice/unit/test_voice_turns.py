@@ -226,8 +226,8 @@ def test_the_stream_sends_each_sentence_then_done(client, monkeypatch):
     assert r.headers["content-type"].startswith("text/event-stream")
     events = _events(r.text)
     assert events[:2] == [
-        ("sentence", {"index": 0, "text": PLAIN, "decision": "pass", "category": "ok"}),
-        ("sentence", {"index": 1, "text": "Ask me anything.", "decision": "pass", "category": "ok"})]
+        ("sentence", {"index": 0, "text": PLAIN, "decision": "pass", "category": "ok", "progress": False}),
+        ("sentence", {"index": 1, "text": "Ask me anything.", "decision": "pass", "category": "ok", "progress": False})]
     [(kind, done)] = events[2:]
     assert kind == "done"
     assert set(done) == {"turnId", "sessionId", "route", "policyVersion", "endSession"}

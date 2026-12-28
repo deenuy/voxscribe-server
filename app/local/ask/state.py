@@ -30,22 +30,10 @@ class PartSeen(BaseModel):
     tool: str = Field("", description="Only when it is not covered: where to look for it")
 
 
-class Coverage(BaseModel):
-    parts: list[PartSeen] = Field(description="One entry for each part, in their order", max_length=5)
-
-
 class Verdict(BaseModel):
     claim: int
     supported: bool
     reason: str = Field(description="Under fifteen words")
-
-
-class Verdicts(BaseModel):
-    verdicts: list[Verdict]
-
-
-class FollowUps(BaseModel):
-    questions: list[str] = Field(description="Questions to ask next, at most three. Empty when nothing is left to ask")
 
 
 class State(TypedDict, total=False):
@@ -67,6 +55,8 @@ class State(TypedDict, total=False):
     cut: bool           # the time ran out while it was written
     kept: bool          # a second draft was not finished, so the first one stands with its checks
     aims: list[int | None]          # for each call, the part it was made for
+    rule: bool                      # a list is the whole answer: code writes it and code can vouch for it
+    judged: list[int]               # the parts that code or a model has judged. Never twice
     dry: list[int]                  # the parts a search of their own found nothing new for. They are not searched again
     unfinished: bool                # the check for gaps did not finish
     gaps: list[str]                 # what was not found, for the writer and for the reader

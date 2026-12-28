@@ -105,8 +105,9 @@ def as_lines(answer: str, limit: int) -> str:
         rows = [(r["url"], r.get("title") or "", r.get("description") or "") for r in found if isinstance(r.get("url"), str)]
     except (ValueError, KeyError, TypeError, AttributeError):
         return "[web_search: unavailable: bad_answer]"
-    lines = [f"{n}. {_plain(title)[:200]}: {_plain(text)[:SNIPPET_CHARS]} ({url})" for n, (url, title, text) in enumerate(rows[:limit], 1)]
-    return "\n".join(lines) or "[web_search: no results]"
+    from app.local.tools.web_search import Results  # here: that module imports this one
+
+    return Results((_plain(title)[:200], url, _plain(text)[:SNIPPET_CHARS]) for url, title, text in rows[:limit]) or "[web_search: no results]"
 
 
 def _plain(markdown: str) -> str:

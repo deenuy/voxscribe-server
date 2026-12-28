@@ -11,14 +11,17 @@
 """
 from __future__ import annotations
 
+import json
 import re
 
+from app.local import cards
 from app.local.chief_of_staff.store import ChiefStore
 from app.local.connectors import executor as connectors
 from app.local.memory_store.store import MemoryStore
 from app.local.people import People
 from app.local.tool_graphs.shape import ASK, CHECK, DO, END, SAY, UNDERSTAND, Graph, Talk
 from app.local.tools import builtin
+from app.local.tools.runtime import ToolOutcome
 
 ROUTE = "weather"
 WHICH_PLACE = "For which town or city?"
@@ -162,13 +165,29 @@ async def say(talk: Talk) -> str:
         return END
     summary = out.result["summary"]
     when = talk.args["when"]
+    said = len(talk.said)
     if when not in ("today", "tomorrow", "week"):
         summary = _only(summary, ("saturday", "sunday") if when == "weekend" else (when,)) or summary
     if talk.args.get("wet") and when != "week" and (chances := [int(n) for n in _CHANCE.findall(summary)] or [0]):
         most = max(chances)
         talk.said.append("Yes, that looks likely." if most >= 60 else "It might." if most >= 30 else "Probably not.")
+    if (shown := card_of(out, when, " ".join(talk.said[said:]))) is not None:
+        cards.show(shown, talk.app)
     talk.said.append(summary)
     return END
+
+
+def card_of(out: ToolOutcome, when: str = "today", note: str = "") -> cards.Weather | None:
+    """The numbers of a forecast, of the days that were asked about. None from a server that gives none."""
+    try:
+        found = json.loads(out.result.get("forecast") or "")
+        days = [cards.WeatherDay(**d) for d in found["days"]]
+        named = ("saturday", "sunday") if when == "weekend" else (when,)
+        only = [d for d in days if f"{d.day:%A}".lower() in named] if when not in ("today", "tomorrow", "week") else days
+        return cards.Weather(place=found["place"], now=found.get("now") if days == only else None, sky=found.get("sky") if days == only else None,
+                             days=only or days, source=out.result["source"], note=note or None)
+    except (ValueError, KeyError, TypeError):
+        return None
 
 
 def _only(summary: str, days: tuple[str, ...]) -> str | None:

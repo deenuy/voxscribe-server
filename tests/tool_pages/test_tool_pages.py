@@ -10,7 +10,7 @@ import pytest
 pytest.importorskip("langgraph")
 
 from app.local import machine  # noqa: E402
-from app.local.agents.turns import asks_for_run  # noqa: E402
+from app.local.agents.rules import plan  # noqa: E402
 from app.local.tool_pages import apple as apple_page  # noqa: E402
 from app.local.tool_pages import page  # noqa: E402
 from app.local.tools import web_search  # noqa: E402
@@ -73,10 +73,10 @@ def test_every_tool_has_a_profile_that_names_each_of_its_records():
 @pytest.mark.parametrize(("tool", "example"), [(p.id, e) for p in page.PROFILES.values() for e in p.examples])
 async def test_the_assistant_answers_each_example_with_its_tool(running, model, tool, example):  # noqa: F811
     _app, http = running
-    if tool == "book_library":                                                   # a run answers it: tests/agents/test_library_runs.py
-        assert asks_for_run(example.text)
+    if tool == "book_library":                                                   # a run answers it: tests/agents/test_answer_cards.py
+        assert plan(example.text, about=tool) is not None
         return
-    answer = await turn(http, example.text)
+    answer = await turn(http, example.text, about=tool)                          # as the page sends it
     assert answer["route"] in ROUTES[tool].split(), (answer["route"], said(answer))
     if tool == "things":                                                         # its previews: test_things.py, with a Mac
         return
@@ -335,3 +335,50 @@ async def test_remind_me_is_talk_and_add_a_reminder_is_a_task(running, helper):
     assert asked["route"] == "reminder" and "Shall I set it?" in said(asked)
     assert (await http.get("/v1/reminders")).json()["items"] == []          # read back, not set
 
+
+
+# ── typed on the tool's own page ─────────────────────────────────────────────
+
+CALENDAR = "apple-calendar-and-reminders"
+
+
+async def test_a_preview_on_the_page_answers_only_its_own_yes(running, helper):
+    _app, http = running
+    asked = await turn(http, "Add lunch to my calendar tomorrow at noon", about=CALENDAR)
+    (card,) = asked["cards"]
+    assert card["kind"] == "preview" and helper.made == {}
+    session = asked["sessionId"]
+    other = await turn(http, "yes", session, about=CALENDAR, answers=str(uuid.uuid4()))
+    assert other["route"] == client_sessions.ROUTE_LOST and helper.made == {}
+    asked = await turn(http, "Add lunch to my calendar tomorrow at noon", session, about=CALENDAR)
+    done = await turn(http, "yes", session, about=CALENDAR, answers=asked["turnId"])
+    assert done["route"] == "apple" and len(helper.made) == 1
+    asked = await turn(http, "Add dinner to my calendar tomorrow at noon", session, about=CALENDAR)
+    assert "won't" in said(await turn(http, "no", session, about=CALENDAR, answers=asked["turnId"])) and len(helper.made) == 1
+
+
+async def test_another_question_drops_the_preview_and_is_still_about_the_tool(running, helper):
+    _app, http = running
+    helper.events = [event("Dentist", tomorrow(17), tomorrow(18))]
+    asked = await turn(http, "Add lunch to my calendar tomorrow at noon", about=CALENDAR)
+    answer = await turn(http, "What's on my calendar tomorrow?", asked["sessionId"], about=CALENDAR)
+    assert [c["kind"] for c in answer["cards"]] == ["agenda"] and helper.made == {}
+    asked = await turn(http, "Add lunch to my calendar tomorrow at noon", asked["sessionId"], about=CALENDAR)
+    answer = await turn(http, "set a timer for one minute", asked["sessionId"], about=CALENDAR)
+    assert answer["route"] == "about" and helper.made == {}
+
+
+async def test_the_page_of_the_calendar_knows_which_reminders_are_meant(running, helper):
+    _app, http = running
+    helper.reminders = [reminder("Milk")]
+    (card,) = (await turn(http, "What reminders do I have?", about=CALENDAR))["cards"]
+    assert [i["title"] for i in card["items"]] == ["Milk"]
+    (card,) = (await turn(http, "What reminders do I have?", about="reminders"))["cards"]
+    assert card["items"] == []                                                  # Vox's own
+
+
+async def test_a_tool_that_does_not_answer_is_trouble(running, helper):
+    _app, http = running
+    await helper.stop()
+    answer = await turn(http, "What's on my calendar tomorrow?", about=CALENDAR)
+    assert [c["kind"] for c in answer["cards"]] == ["trouble"] and "calendar" in said(answer)

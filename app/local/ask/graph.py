@@ -22,17 +22,19 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from app.local import graph_library
-from app.local.ask import nodes
+from app.local.ask import nodes, rules
 from app.local.ask.claims import split_claims
 from app.local.ask.models import Models
 from app.local.ask.nodes import MAX_SECONDS, Desk, sources_of
 from app.local.ask.state import State
 from app.local.ask.store import AskStore
-from app.local.ask.survey import survey
+from app.local.ask.survey import Source, Survey, survey
+from app.local.ask.tools import TOOLS
 from app.local.ask.tools.base import Look
 from app.local.context import device_zone, zone
 from app.local.graph_library import STOP
 from app.local.observability import trace as traces
+from app.local.tools import builtin, listing
 
 MAX_ROUNDS = 2      # extra research rounds after the first
 MAX_REVISIONS = 1
@@ -49,7 +51,8 @@ def _late(s: State) -> bool:
 
 
 def after_act(s: State) -> str:
-    enough = s["simple"] and s["evidence"]
+    judged = len({*s["judged"], *s["dry"]}) >= len(s["parts"])      # every part was looked at, and searched for once more where it had to be
+    enough = judged or s["simple"] and s["evidence"]
     # With no place free a search could find nothing that is used, so it is not asked what is missing either.
     return "write" if enough or s.get("fixed") is not None or s["rounds"] > MAX_ROUNDS or nodes.free(s) < 1 or _late(s) else "reflect"
 
@@ -64,7 +67,7 @@ def after_verify(s: State, *, offline: bool) -> str:
     if c["unsupported"] and s["revisions"] <= MAX_REVISIONS and not offline and not late and not s.get("cut"):
         return "write"
     # Late or not, the answer is on the screen by now, so the suggestions keep nobody waiting.
-    return "suggest" if c["answered"] and not offline else STOP
+    return "suggest" if c["answered"] and not offline and not s.get("rule") else STOP
 
 
 def build(desk: Desk, save: Callable):
@@ -99,6 +102,17 @@ class Question:
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
 
+def only_a_list(question: Question) -> Survey | None:
+    """For a question that one list answers whole, only that tool matters. Its own call says whether it can be used, and
+    nothing else is asked how it does."""
+    wanted = rules.lists(question.text)
+    if wanted is None or not wanted.whole:
+        return None
+    source = TOOLS[wanted.call.tool].source
+    known = next((t for t in builtin.TOOLS.values() if t.id == source), None)
+    return None if known is None or question.sources and source not in question.sources else Survey((Source(source, known.name, listing.READY),))
+
+
 async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: None, *, models: Models | None = None) -> dict:
     """Runs the graph, streams progress through `emit`, stores the run and returns it."""
     store, start, steps, result = AskStore(app.state.store.pool), time.monotonic(), [], {}
@@ -116,7 +130,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 (waiting if result else steps).append(event)
             emit(event)
 
-        desk = Desk(models or Models(app), look, await survey(app, question.sources), say)
+        emit({"type": "doing", "text": "Looking at what is connected"})
+        desk = Desk(models or Models(app), look, only_a_list(question) or await survey(app, question.sources), say)
 
         async def save(state: State) -> None:
             ms, answer = int((time.monotonic() - start) * 1000), state["answer"]
@@ -130,7 +145,10 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             emit({"type": "done", **result})
 
         first = {"question": question.text, "history": await store.history(thread, before=rid), "started": start}
-        await graph_library.walk(build(desk, save), first, max_steps=MAX_STEPS)
+        try:
+            await graph_library.walk(build(desk, save), first, max_steps=MAX_STEPS)
+        finally:
+            nodes.end_early(desk)
         if waiting:
             await store.add_steps(rid, waiting)
     return result

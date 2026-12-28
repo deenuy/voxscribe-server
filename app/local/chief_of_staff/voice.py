@@ -11,7 +11,7 @@ audit row and its receipt, and answered with a line filled from stored rows. No 
 """
 from __future__ import annotations
 
-from app.local import reply_chain
+from app.local import cards, reply_chain
 from app.local.chief_of_staff import brief, words
 from app.local.chief_of_staff.commitments import I_OWE, Commitment, Commitments
 from app.local.chief_of_staff.context import is_person
@@ -85,6 +85,9 @@ async def list_(app, args: dict) -> ToolResult:
     if person:
         found = [c for c in found if (c.person and (is_person(person, c.person) or is_person(c.person, person)))
                  or (not c.person and is_person(person, c.what))]
+    today = _today(app)
+    cards.show(cards.Checklist(timeZone=str(brief.now_and_zone(app)[1]), more=len(found) > cards.MOST, items=[
+        cards.ChecklistItem(title=c.what, due=c.due_on, overdue=c.days_late(today) > 0, list=c.person) for c in found[:cards.MOST]]), app)
     if not found:
         line = NOTHING_OWED if args["direction"] == I_OWE else NOTHING_AWAITED
         return ToolResult(fields={"said": line.format(who=f" for {person}" if person else ""), "count": 0})

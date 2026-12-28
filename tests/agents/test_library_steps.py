@@ -144,7 +144,7 @@ def test_a_page_that_is_not_there_is_not_asked_for():
 
 def test_a_long_page_is_cut_and_says_so():
     page = {"page": 3, "text": "A long line about eels. " * 600, "text_truncated": False}
-    text = lines.pages(FOG, [page], 3, 3, too_many=False, clean=lambda t: (t, True))
+    text = lines.pages(FOG, lines.read([page], lambda t: (t, True)), 3, 3, too_many=False)
     assert len(text) <= lines.MAX_CHARS and "That is not all of the text." in text and text.endswith(lines.LEFT_OUT)
     assert lines.flat("the fort-\nnight  after\n\nX-\nRay") == "the fortnight after X- Ray"
 

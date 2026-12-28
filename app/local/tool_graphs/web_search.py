@@ -21,6 +21,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from urllib.parse import urlsplit
 
+from app.local import cards
 from app.local.tool_graphs.shape import CHECK, DO, END, SAY, UNDERSTAND, Graph, Talk
 from app.local.tools import builtin, web_search
 from app.local.tools import runtime as tool_runtime
@@ -105,9 +106,12 @@ async def say(talk: Talk) -> str:
         talk.said = [out.line]
     elif not out.result["result_count"]:
         talk.said = [NOTHING]
+        cards.show(web_search.card(()))
     elif not talk.args.get("answer"):
         talk.said = [NOT_CLEAR]
+        cards.show(web_search.card(out.items, note=NOT_CLEAR), talk.app)
     else:
+        cards.show(web_search.card(out.items, answer="" if talk.args.get("quoted") else " ".join(talk.args["answer"])), talk.app)
         site = None if talk.args.get("quoted") else _site(talk.args["answer"], out.result["text"])
         talk.said = [*talk.args["answer"], *([f"That's from {site}."] if site else [])]
     return END
