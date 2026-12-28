@@ -1,4 +1,8 @@
-"""The person's own profile (VOX-PLT-017): GET and PATCH /v1/me, and their picture at /v1/me/picture.
+"""The person's own profile (VOX-PLT-017), and their picture.
+
+    GET    /v1/me            who they are and how much is kept for them
+    POST   /v1/me            save it. Only what is sent is changed. PATCH does the same
+    GET    /v1/me/picture    PUT with the image itself as the body, DELETE to go back to the initials
 
 It is the row of whoever is asking: with sign-in, the schema of their account; without it, the owner of this machine.
 An app shows `picture` when there is one, and else a circle with `initials`.
@@ -84,12 +88,13 @@ async def get_me(request: Request) -> Me:
     return await _me(request)
 
 
+@router.post("", response_model=Me, dependencies=[Depends(may_change)])
 @router.patch("", response_model=Me, dependencies=[Depends(may_change)])
-async def change_me(request: Request, body: MeChanges) -> Me:
+async def save_me(request: Request, body: MeChanges) -> Me:
     sent = body.model_dump(exclude_unset=True)
     changes = {_COLUMN[k]: v for k, v in sent.items() if k in _COLUMN}
     if "location" in sent:
-        changes |= {k: (sent["location"] or {}).get(k) for k in ("town", "region", "country")}
+        changes |= dict.fromkeys(("town", "region", "country")) if sent["location"] is None else sent["location"]
     identity = getattr(request.state, "identity", None)
     try:
         await people.People.for_app(request.app).write(subject=identity.subject if identity is not None else None, **changes)

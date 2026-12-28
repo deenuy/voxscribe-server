@@ -9724,7 +9724,7 @@
         ]
       },
       "patch": {
-        "operationId": "change_me_v1_me_patch",
+        "operationId": "save_me_v1_me_patch",
         "requestBody": {
           "content": {
             "application/json": {
@@ -9757,7 +9757,46 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Change Me",
+        "summary": "Save Me",
+        "tags": [
+          "me"
+        ]
+      },
+      "post": {
+        "operationId": "save_me_v1_me_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Me",
         "tags": [
           "me"
         ]

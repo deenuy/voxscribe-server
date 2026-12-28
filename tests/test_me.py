@@ -33,6 +33,16 @@ async def test_a_profile_is_empty_until_it_is_written_and_then_has_initials(runn
     assert (await http.patch("/v1/me", json={"location": None})).json()["location"]["town"] is None
 
 
+async def test_it_is_saved_with_post_and_only_what_is_sent_changes(running):
+    _app, http = running
+    made = await http.post("/v1/me", json={"name": "Ada Lovelace", "location": {"town": "London", "region": "Ontario", "country": "Canada"}})
+    assert made.status_code == 200 and made.json()["initials"] == "AL"
+    me = (await http.post("/v1/me", json={"location": {"town": "Ottawa"}})).json()
+    assert me["location"] == {"town": "Ottawa", "region": "Ontario", "country": "Canada"} and me["name"] == "Ada Lovelace"
+    assert (await http.get("/v1/me")).json() == me
+    assert (await http.post("/v1/me", json={"name": " "})).status_code == 400
+
+
 @pytest.mark.parametrize("change", [{"name": ""}, {"name": None}, {"name": "x" * 121}, {"timeZone": "Mars/Base"}, {"email": "no address"}])
 async def test_what_a_profile_does_not_take(running, change):
     _app, http = running
