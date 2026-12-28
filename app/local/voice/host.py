@@ -99,6 +99,7 @@ from app.local.voice.barge_in import (
     interruption_note,
     is_self_echo,
 )
+from app.local.voice.initiated import Initiated, InitiatedResult, chime_and_say, until_played
 
 log = logging.getLogger("app.local.wake")
 log_tts = logging.getLogger("app.local.tts")
@@ -1120,31 +1121,6 @@ class ReplyResult:
     text: str                      # recorded as spoken: the heard text after an interruption
     interruption: Interruption | None = None
     pre_roll: np.ndarray | None = None
-
-
-@dataclass(frozen=True)
-class Initiated:
-    """A line the device says without being asked: a reminder or timer that came due (PL46).
-    `line` is said if the gate passes it; otherwise `neutral` (the due time only), if that
-    passes; otherwise nothing. `tenant` is whose item it is: only their device says it."""
-
-    item_id: str
-    tenant: str | None
-    line: str
-    neutral: str | None = None
-
-
-@dataclass(frozen=True)
-class InitiatedResult:
-    """What became of an initiated line. `owed`: not said now, to be said at the next session.
-
-    reason  spoken | neutral (the gate refused the words; the time was said) | gate_refused
-            (nothing passed) | tenant_not_bound | voice_not_ready | person_speaking | failed"""
-
-    spoken: bool
-    owed: bool
-    reason: str
-    text: str | None = None
 
 
 class VoiceHost:
@@ -2769,9 +2745,10 @@ class VoiceHost:
 
         gate = TurnGate(p.gate)
         text, decision, category = choose_line(gate, u.line, u.neutral)
-        pre_roll = None
+        pre_roll, heard = None, False
         if text is not None:
-            speak = asyncio.create_task(self._chime_and_say(p, text), name="voice-initiated")
+            played = asyncio.Event()
+            speak = asyncio.create_task(chime_and_say(p, text, CHIME_DUE, played), name="voice-initiated")
             own = None
             if audio_q is None and watch and self._barge_in_enabled(p):
                 own = audio_q = p.audio_in.subscribe()
@@ -2781,6 +2758,7 @@ class VoiceHost:
                 if pre_roll is not None:
                     speak.cancel()
                 await asyncio.gather(speak, return_exceptions=True)
+                heard = pre_roll is None and await until_played(p.audio_out, played)
             finally:
                 if own is not None:
                     p.audio_in.unsubscribe(own)
@@ -2797,17 +2775,10 @@ class VoiceHost:
         reason = "spoken" if whole else ("neutral" if text else "gate_refused")
         log.info("voice host: initiated line item=%s outcome=%s interrupted=%s", u.item_id,
                  reason, pre_roll is not None)
-        return InitiatedResult(spoken=text is not None, owed=False, reason=reason,
-                               text=text), pre_roll
-
-    @staticmethod
-    async def _chime_and_say(p: VoicePorts, text: str) -> None:
-        try:
-            await p.audio_out.play_file(CHIME_DUE)
-        except Exception:
-            log.debug("voice host: due chime failed (non-critical)")
-        pcm = await p.talker.synthesize(text)
-        await p.audio_out.play(pcm, p.talker.sample_rate)
+        if text is not None and not speak.cancelled() and speak.exception() is not None:
+            log.error("voice host: an initiated line could not be spoken error=%s", type(speak.exception()).__name__)
+            return InitiatedResult(False, True, "failed", whole=False), pre_roll
+        return InitiatedResult(text is not None, False, reason, text, whole=heard), pre_roll
 
     # ------------------------------------------------------------------ hooks
 

@@ -1,0 +1,118 @@
+"""What the assistant told, or still has to tell (VOX-NTF).
+
+    GET  /v1/notifications                 what the person has not opened yet, newest first, for the app's list
+    GET  /v1/notifications/banners         what a banner is wanted for now, with the words for a locked screen beside it
+    POST /v1/notifications/{id}/receipts   what became of it on one channel. Said is the end of the line and not its
+                                           beginning; shown is what the system confirmed; seen is what the person opened
+
+An identifier is the same for every try and every channel, so a second banner replaces the first. A receipt that comes
+twice, or late, is accepted. Its reason is a code: words are refused.
+"""
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, StringConstraints
+
+from app.local.context import device_zone, zone
+from app.local.errors import NotFoundError
+from app.local.outbox import banner
+from app.local.outbox import store as o
+from app.local.routers._control import may_change
+from app.local.voice.adapters.gate_policy import passes
+
+router = APIRouter(prefix="/v1/notifications", tags=["notifications"])
+
+Kind = Literal["reminder", "timer", "brief", "interview", "appointment"]
+State = Literal["open", "taken", "told", "seen", "withdrawn", "missed"]
+
+
+class NotificationItem(BaseModel):
+    id: str
+    kind: Kind
+    ref: str                    # the reminder, the brief or the occasion it is about
+    text: str | None            # the person's own words, as the gate let them through
+    aboutAt: datetime
+    state: State
+    toldAt: datetime | None
+
+
+class NotificationList(BaseModel):
+    items: list[NotificationItem]
+
+
+class Words(BaseModel):
+    title: str
+    body: str
+
+
+class Banner(BaseModel):
+    id: str
+    kind: Kind
+    ref: str
+    words: Words
+    neutral: Words              # for a locked screen: the kind and the time only
+    silent: bool
+
+
+class BannerList(BaseModel):
+    items: list[Banner]
+
+
+class Receipt(BaseModel):
+    channel: Literal["voice", "banner", "list"]
+    state: Literal["said", "shown", "seen", "refused", "failed"]
+    reason: Annotated[str, StringConstraints(pattern=r"^[a-z_]{1,40}$")] | None = None
+
+
+def _now(request: Request) -> datetime:
+    clock = getattr(request.app.state, "clock", None)
+    return clock() if clock is not None else datetime.now(UTC)
+
+
+def _item(n: o.Notice) -> NotificationItem:
+    return NotificationItem(id=n.id, kind=n.kind, ref=n.ref, text=n.text, aboutAt=n.about_at, state=n.state, toldAt=n.told_at)
+
+
+@router.get("", response_model=NotificationList)
+async def list_notifications(request: Request) -> NotificationList:
+    return NotificationList(items=[_item(n) for n in await o.Outbox.for_app(request.app).unseen()])
+
+
+@router.get("/banners", response_model=BannerList)
+async def list_banners(request: Request) -> BannerList:
+    app, now = request.app, _now(request)
+    tz = zone(device_zone(getattr(app.state, "settings", None)))
+    wanted = []
+    for notice, sound in await o.Outbox.for_app(app).banners(now):
+        words, plain = banner.words(notice, now, tz), banner.neutral(notice, tz)
+        if not passes(app, plain[1]):
+            continue            # the gate is not there: nothing is shown, and the row stays open
+        if not passes(app, f"{words[0]}. {words[1]}"):
+            words = plain
+        wanted.append(Banner(id=notice.id, kind=notice.kind, ref=notice.ref, silent=not sound,
+                             words=Words(title=words[0], body=words[1]), neutral=Words(title=plain[0], body=plain[1])))
+    return BannerList(items=wanted)
+
+
+@router.post("/{notification_id}/receipts", response_model=NotificationItem, dependencies=[Depends(may_change)])
+async def take_receipt(request: Request, notification_id: str, body: Receipt) -> NotificationItem:
+    app, now = request.app, _now(request)
+    found = (await o.Outbox.for_app(app).receipt(notification_id, body.channel, body.state, now, reason=body.reason)
+             if _is_id(notification_id) else None)
+    if found is None:
+        raise NotFoundError(f"notification {notification_id} not found")
+    scheduler = getattr(app.state, "due_scheduler", None)
+    if scheduler is not None and found.waits:           # not told there: the next way is tried
+        scheduler.notify()
+    return _item(found)
+
+
+def _is_id(text: str) -> bool:
+    try:
+        return str(uuid.UUID(text)) == text.lower()
+    except ValueError:
+        return False

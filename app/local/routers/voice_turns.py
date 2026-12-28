@@ -86,13 +86,14 @@ class VoiceTurnDone(BaseModel):
     policyVersion: str
     endSession: bool    # the conversation is over: the next turn needs the wake phrase
     runId: str | None = None
+    told: list[str] | None = None   # notifications whose lines are in this reply. Report each to /v1/notifications/{id}/receipts
     cards: list[Annotated[Card, Field(discriminator="kind")]] | None = None    # the answer for a screen
 
     @classmethod
     def fields_of(cls, done: Done) -> dict:
         return dict(turnId=done.turn_id, sessionId=done.session_id, route=done.route,
                     policyVersion=done.policy_version, endSession=done.end_session,
-                    runId=done.run_id, cards=list(done.cards) or None)
+                    runId=done.run_id, told=list(done.told) or None, cards=list(done.cards) or None)
 
 
 class VoiceTurnResponse(VoiceTurnDone):

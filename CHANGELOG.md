@@ -5,6 +5,13 @@
 Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`. Migration 028 adds the table `connector_secrets`. Migrations 029 to 033 and the one for `run_states` add the tables for agents, runs, the run journal, proposals, shared memory, traces and evaluation results, and let a tool call be recorded without a voice session.
 
 ### New Features
+- What the assistant tells by itself is written down before it is told (VOX-NTF, `app/local/outbox/`): reminders, timers and the morning
+  brief. A reminder that nobody received stays open: it is said in the next conversation, and `GET /v1/notifications` has it for an app
+  that connects later. A stop between telling and writing it down no longer tells it twice, and a brief that a stop cut off is made
+  again. `spoken` is now true only when the line was played to its end: whoever plays a line reports it to
+  `POST /v1/notifications/{id}/receipts`, and fetching it says nothing any more. `GET /v1/notifications/banners` has what a banner is
+  wanted for, with other words for a locked screen. The event `notification.changed` carries identifiers only. Migration 043 adds the
+  tables. Personal product only; the others tell as before.
 - While a conversation runs the voice client tells the app how loud the person and the assistant are (`wake.level`): two numbers, no sound.
 - What a spoken answer looks like goes to the app with its first words: `show` on `POST /v1/voice/turns`, and `look` in the voice
   client's `wake.reply`, with who answered and how long the first sentence took. An appointment that stands in two calendars with the same title and times is told, shown and counted once.

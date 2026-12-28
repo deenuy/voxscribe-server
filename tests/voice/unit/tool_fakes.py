@@ -10,6 +10,8 @@ from types import SimpleNamespace
 
 import httpx
 
+from tests.voice.unit.outbox_fakes import MemoryOutbox
+
 _INSERT_RE = re.compile(r"INSERT INTO (\w+)\s*\(([^)]*)\)", re.IGNORECASE)
 
 SEARCH_BODY = {"results": [{"title": "Weather", "content": "Sunny, high of 20.",
@@ -111,7 +113,8 @@ def settings(**over):
 
 def make_app(pool: ToolPool, *, profile=None, **settings_over):
     return SimpleNamespace(state=SimpleNamespace(
-        settings=settings(**settings_over), store=SimpleNamespace(pool=pool), profile=profile))
+        settings=settings(**settings_over), store=SimpleNamespace(pool=pool), profile=profile,
+        outbox=MemoryOutbox()))
 
 
 def load_profile(mode: str):

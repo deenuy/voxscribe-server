@@ -190,6 +190,15 @@ class ReminderLine(_Payload):
     sessionId: str
 
 
+class NotificationChanged(_Payload):
+    """Something to tell came into the outbox, was told, seen, withdrawn or missed. Identifiers and a state only: GET
+    /v1/notifications and /v1/notifications/banners have the rest."""
+
+    notificationId: str
+    kind: Literal["reminder", "timer", "brief", "interview", "appointment"]
+    state: Literal["open", "taken", "told", "seen", "withdrawn", "missed"]
+
+
 class AgentStateChanged(_Payload):
     """The owner paused, resumed or stopped an agent. Like the five below: identifiers and states only."""
 
@@ -276,6 +285,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "capture_health": CaptureHealthPayload,
     "reminder.due": ReminderDue,
     "reminder.line": ReminderLine,
+    "notification.changed": NotificationChanged,
     "agent.state": AgentStateChanged,
     "run.state": RunStateChanged,
     "run.result": RunResultReady,

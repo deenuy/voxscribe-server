@@ -154,7 +154,7 @@ class VoiceClient:
             self._loading = FAILED
             self._changed()
             return
-        self.host = ClientHost(self._config, ports, publish=self._publish, scope=self._scope)
+        self.host = ClientHost(self._config, ports, publish=self._publish, scope=self._scope, report=self._told)
         if self._make_watchdog is not None:
             self._watchdog = self._make_watchdog(ports, self.host.on_capture_health)
             self._watchdog.start()
@@ -189,6 +189,12 @@ class VoiceClient:
             log.exception("client: a due line failed")
         else:
             log.info("client: a reminder or timer is due, said=%s", said)
+
+    def _told(self, notification: str, state: str, reason: str | None) -> None:
+        """Tell the engine what became of a line, without holding the voice up."""
+        task = asyncio.create_task(self._link.report(notification, state, reason), name="receipt")
+        self._due.add(task)
+        task.add_done_callback(self._due.discard)
 
     async def stop(self) -> None:
         for task in (*self._tasks, *self._due):

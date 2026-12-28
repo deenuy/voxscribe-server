@@ -1,0 +1,42 @@
+"""The words of a banner on the person's Mac (VOX-NTF-004). Pure: fixed templates, the time, and the words the gate let
+into the outbox.
+
+    words(...)          what it says while somebody is at the Mac
+    neutral(...)        the same for a locked screen: the kind and the time, and nothing the person wrote
+
+A time and not "in one hour" stands in the title, because a banner stays in the list of the system after that hour.
+"""
+from __future__ import annotations
+
+from datetime import datetime, tzinfo
+
+from app.local.outbox import store as o
+
+ASK_FROM_MINUTES = 10           # nearer than this nobody is asked whether they are prepared
+
+
+def _in(minutes: int) -> str:
+    known = {60: "one hour", 120: "two hours", 1: "one minute"}
+    return f"In {known.get(minutes, f'{minutes} minutes')}."
+
+
+def words(notice: o.Notice, now: datetime, tz: tzinfo) -> tuple[str, str]:
+    """(title, body)."""
+    at = notice.about_at.astimezone(tz).strftime("%H:%M")
+    minutes = round((notice.about_at - now).total_seconds() / 60)
+    if notice.kind == o.REMINDER:
+        return "Reminder", notice.text or f"You set it for {at}."
+    if notice.kind == o.TIMER:
+        return "Timer", f"It ended at {at}." if minutes < -1 else "It is done."
+    if notice.kind == o.BRIEF:
+        return "Your brief is ready", "Open it when you like."
+    title = f"{'Interview' if notice.kind == o.INTERVIEW else notice.text or 'Appointment'} at {at}"
+    if minutes < 1:
+        return title, "It begins now."
+    return title, _in(minutes) + (" Are you prepared?" if notice.kind == o.INTERVIEW and minutes >= ASK_FROM_MINUTES else "")
+
+
+def neutral(notice: o.Notice, tz: tzinfo) -> tuple[str, str]:
+    at = notice.about_at.astimezone(tz).strftime("%H:%M")
+    return "VoxScribe", {o.REMINDER: f"A reminder for {at}.", o.TIMER: "A timer has ended.",
+                         o.BRIEF: "Your brief is ready."}.get(notice.kind, f"An appointment at {at}.")

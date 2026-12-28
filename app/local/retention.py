@@ -1,7 +1,7 @@
 """Retention sweep: delete old wake candidate rows and tool-call records per tenant.
 
 Trace records are always bounded, by age and by size, and so are single calls of an AI model, whose days are summed up
-before they go (app/local/usage/store.py). For the others retention is off by default
+before they go (app/local/usage/store.py). What the assistant told loses its words after 30 days and its rows after 90. For the others retention is off by default
 (days = 0 means keep forever). When a positive number is
 configured, the sweep deletes rows older than that many days. The sweep runs once at
 startup and then on a fixed 24-hour interval using a plain asyncio loop so no scheduler
@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING
 
 from app.local.context import device_zone
 from app.local.observability import store
+from app.local.outbox import store as outbox
 from app.local.usage import store as usage_store
 
 if TYPE_CHECKING:
@@ -38,7 +39,7 @@ _SWEEP_INTERVAL_S = 24 * 60 * 60  # 24 hours
 
 async def sweep_tenant(conn, wake_days: int, tool_call_days: int, trace_days: int = 0,
                        trace_bytes: int = 0, *, usage_days: int = 0, usage_sums_days: int = 0,
-                       zone: str = "UTC") -> dict[str, int]:
+                       zone: str = "UTC", told: bool = False) -> dict[str, int]:
     """Delete rows older than the configured retention inside the connection's current schema.
 
     Returns a dict of {table: rows_deleted} for logging.
@@ -66,6 +67,9 @@ async def sweep_tenant(conn, wake_days: int, tool_call_days: int, trace_days: in
     if usage_days > 0:
         deleted["ai_usage"] = await usage_store.sweep(conn, days=usage_days, sums_days=usage_sums_days, fallback_zone=zone)
 
+    if told:
+        deleted["notifications"] = await outbox.sweep(conn)
+
     return deleted
 
 
@@ -73,7 +77,7 @@ async def run_sweep_once(pool: TenantPool, wake_days: int, tool_call_days: int, 
                          trace_bytes: int = 0, **usage) -> None:
     """Run the retention sweep across every tenant schema (or the shared schema when isolation is off). `usage`: the
     limits of the ledger of AI usage, as sweep_tenant takes them."""
-    if not (wake_days or tool_call_days or trace_days or usage.get("usage_days")):
+    if not (wake_days or tool_call_days or trace_days or usage.get("usage_days") or usage.get("told")):
         return
 
     from app.local import tenancy
@@ -120,6 +124,7 @@ def start_retention_loop(app) -> asyncio.Task:
                     usage_days=settings.usage_retention_days,
                     usage_sums_days=settings.usage_sums_retention_days,
                     zone=device_zone(settings),
+                    told=True,
                 )
             except asyncio.CancelledError:
                 raise

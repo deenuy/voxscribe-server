@@ -184,7 +184,7 @@ class ReminderStore:
         """The delivery attempt is over: fired (or missed), with what happened. Only a row this
         deliverer claimed changes."""
         rows = await self._rows(
-            "UPDATE reminders SET status=%s, fired_at=%s, spoken=%s, speak_owed=%s, missed=%s"
+            "UPDATE reminders SET status=%s, fired_at=%s, spoken=spoken OR %s, speak_owed=%s, missed=%s"
             " WHERE id=%s AND status=%s" + _RETURNING,
             (MISSED if missed else FIRED, _utc(at), spoken, owed, missed, item_id, FIRING))
         return bool(rows)

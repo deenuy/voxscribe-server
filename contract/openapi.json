@@ -1252,6 +1252,65 @@
         "title": "BackupHealth",
         "type": "object"
       },
+      "Banner": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "reminder",
+              "timer",
+              "brief",
+              "interview",
+              "appointment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "neutral": {
+            "$ref": "#/components/schemas/Words"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "silent": {
+            "title": "Silent",
+            "type": "boolean"
+          },
+          "words": {
+            "$ref": "#/components/schemas/Words"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "ref",
+          "words",
+          "neutral",
+          "silent"
+        ],
+        "title": "Banner",
+        "type": "object"
+      },
+      "BannerList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Banner"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BannerList",
+        "type": "object"
+      },
       "Block": {
         "properties": {
           "blockId": {
@@ -5694,6 +5753,96 @@
         "title": "Notice",
         "type": "object"
       },
+      "NotificationItem": {
+        "properties": {
+          "aboutAt": {
+            "format": "date-time",
+            "title": "Aboutat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "reminder",
+              "timer",
+              "brief",
+              "interview",
+              "appointment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "taken",
+              "told",
+              "seen",
+              "withdrawn",
+              "missed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "toldAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Toldat"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "ref",
+          "text",
+          "aboutAt",
+          "state",
+          "toldAt"
+        ],
+        "title": "NotificationItem",
+        "type": "object"
+      },
+      "NotificationList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "NotificationList",
+        "type": "object"
+      },
       "Offered": {
         "properties": {
           "tools": {
@@ -6214,6 +6363,48 @@
         "title": "ProviderStatus",
         "type": "object"
       },
+      "Receipt": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "voice",
+              "banner",
+              "list"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z_]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "state": {
+            "enum": [
+              "said",
+              "shown",
+              "seen",
+              "refused",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "state"
+        ],
+        "title": "Receipt",
+        "type": "object"
+      },
       "RecentItem": {
         "properties": {
           "at": {
@@ -6318,8 +6509,19 @@
         "type": "object"
       },
       "ReminderLineResponse": {
-        "description": "`sentences` is empty when the gate passed neither the reminder's words nor the time.",
+        "description": "`sentences` is empty when the gate passed neither the reminder's words nor the time. `notificationId` is where to\nreport whether the line was played to its end (POST /v1/notifications/{id}/receipts): fetching it says nothing.",
         "properties": {
+          "notificationId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notificationid"
+          },
           "policyVersion": {
             "title": "Policyversion",
             "type": "string"
@@ -8842,6 +9044,20 @@
             "title": "Sessionid",
             "type": "string"
           },
+          "told": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Told"
+          },
           "turnId": {
             "title": "Turnid",
             "type": "string"
@@ -9131,6 +9347,24 @@
           "state"
         ],
         "title": "WakeTriggerResponse",
+        "type": "object"
+      },
+      "Words": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "body"
+        ],
+        "title": "Words",
         "type": "object"
       },
       "app__local__routers__added_connectors__Look": {
@@ -14589,6 +14823,100 @@
         "summary": "Select Model",
         "tags": [
           "models"
+        ]
+      }
+    },
+    "/v1/notifications": {
+      "get": {
+        "operationId": "list_notifications_v1_notifications_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Notifications",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/v1/notifications/banners": {
+      "get": {
+        "operationId": "list_banners_v1_notifications_banners_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BannerList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Banners",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/v1/notifications/{notification_id}/receipts": {
+      "post": {
+        "operationId": "take_receipt_v1_notifications__notification_id__receipts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "title": "Notification Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Receipt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Take Receipt",
+        "tags": [
+          "notifications"
         ]
       }
     },
