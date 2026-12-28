@@ -149,6 +149,6 @@ def test_every_connector_serves_tools_of_the_registry():
 
 async def test_over_http_it_needs_the_token(authed_client):
     answer = await authed_client.get("/v1/tools")
-    assert answer.status_code == 200 and [t["id"] for t in answer.json()["tools"]] == IDS
+    assert answer.status_code == 200 and [t["id"] for t in answer.json()["tools"]] == [*IDS, "langfuse"]
     refused = await authed_client.get("/v1/tools", headers={"Authorization": ""})
     assert refused.status_code == 401

@@ -390,7 +390,8 @@ async def test_the_dashboard_matches_seeded_rows(client, app):
 
 async def test_trace_status_counts_the_stored_records(client, app):
     assert await _ok(client.get("/v1/traces/status")) == {
-        "viewer": "not_configured", "stored": 0, "waiting": 0, "oldestAt": None}
+        "viewer": "not_configured", "reason": None, "checkedAt": None, "stored": 0, "waiting": 0, "oldestAt": None,
+        "removedUnsent": 0, "dropped": 0, "eraseOwed": False}
     async with app.state.store.pool.connection() as conn:
         for n, exported in enumerate((None, None, datetime.now(UTC))):
             await conn.execute(

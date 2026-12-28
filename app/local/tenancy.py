@@ -28,6 +28,7 @@ from psycopg import sql
 log = logging.getLogger(__name__)
 
 _SYSTEM = "<system>"
+_DROP_TRIES = 5
 _current: contextvars.ContextVar[str | None] = contextvars.ContextVar("voxscribe_tenant", default=None)
 
 
@@ -115,12 +116,19 @@ class _Provisioner:
         """Drop a tenant's schema (erase). Under the tenant's lock, so no provisioning runs meanwhile, the tenant
         leaves the ready set first and the schema goes second: a borrow from here on provisions a new, empty schema
         instead of trusting one that is being dropped. A borrow already holding a connection keeps its locks and
-        the drop waits for it."""
+        the drop waits for it. One that goes on to lock more tables (an export) can deadlock with the drop; when
+        PostgreSQL ends the drop for that, it is tried again, so an erase is not refused because of a read."""
         lock = self._locks.setdefault(key, asyncio.Lock())
         async with lock:
             self._ready.discard(key)
             async with await psycopg.AsyncConnection.connect(self.database_url, autocommit=True) as conn:
-                await conn.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(key)))
+                for left in reversed(range(_DROP_TRIES)):
+                    try:
+                        await conn.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(key)))
+                        break
+                    except psycopg.errors.DeadlockDetected:
+                        if not left:
+                            raise
         log.info("Tenant schema %s dropped", key)
 
     def evict(self, key: str) -> None:

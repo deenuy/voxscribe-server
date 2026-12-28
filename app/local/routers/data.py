@@ -26,7 +26,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from psycopg import sql as psql
 
 from app.local import events, finalize, meeting_bus, tenancy
-from app.local.errors import InvalidRequestError
+from app.local.errors import ConflictError, InvalidRequestError
 from app.local.observability.sending import sender
 from app.local.observability.tracer import tracer
 
@@ -150,6 +150,47 @@ async def _settle_voice_work(voice_host, tenant_key: str | None) -> None:
         log.warning("erase: the delegate's cancelled work did not finish within %d s", _SETTLE_S)
 
 
+class _Exports:
+    """The exports under way in this process, by tenant. An export locks one table after another and keeps the locks,
+    so the drop of an erase would deadlock with it: an erase ends the tenant's exports first, and no new one begins
+    until it is over."""
+
+    def __init__(self) -> None:
+        self._running: dict[str | None, set[asyncio.Event]] = {}        # an export -> asked to stop
+        self._erasing: set[str | None] = set()
+
+    @contextlib.contextmanager
+    def one(self, tenant: str | None):
+        stop = asyncio.Event()
+        self._running.setdefault(tenant, set()).add(stop)
+        try:
+            yield stop
+        finally:
+            self._running[tenant].discard(stop)
+
+    def refused(self, tenant: str | None) -> bool:
+        return tenant in self._erasing
+
+    @contextlib.asynccontextmanager
+    async def erasing(self, tenant: str | None):
+        self._erasing.add(tenant)
+        try:
+            for stop in self._running.get(tenant, ()):
+                stop.set()
+            async with asyncio.timeout(_SETTLE_S):
+                while self._running.get(tenant):
+                    await asyncio.sleep(0.01)
+        except TimeoutError:
+            log.warning("erase: an export did not stop within %d s", _SETTLE_S)
+        try:
+            yield
+        finally:
+            self._erasing.discard(tenant)
+
+
+_exports = _Exports()
+
+
 async def _forget_in_memory(app, tenant_key: str | None) -> None:
     """Drop what the engine holds in memory for this tenant: voice sessions of clients elsewhere, running finalisations, the event stream and its replay
     buffer (which holds transcript and reply text), the meeting buses and their held events, the profile cache."""
@@ -227,7 +268,7 @@ async def delete_all_data(
     keeper, viewer = tracer(app), sender(app)
     traces_held = keeper.erasing(tenant_key) if hasattr(keeper, "erasing") else contextlib.nullcontext()
     viewer_held = viewer.erasing(tenant_key) if viewer is not None else contextlib.nullcontext("none")
-    async with held, runs_held, traces_held, viewer_held as at_viewer:
+    async with _exports.erasing(tenant_key), held, runs_held, traces_held, viewer_held as at_viewer:
         if pool.enforced and tenant_key:
             await pool.provisioner.drop(tenant_key)
             log.info("erase: dropped schema tenant=%s", tenant_key)
@@ -344,8 +385,15 @@ async def export_data(
     data_dir: Path = request.app.state.data_dir
     pool = store.pool
     tenant_key = tenancy.current_tenant()
+    if _exports.refused(tenant_key):
+        raise ConflictError("this data is being erased")
 
     async def _generate():
+        with _exports.one(tenant_key) as stop:
+            async for chunk in _archive(stop):
+                yield chunk
+
+    async def _archive(stop: asyncio.Event):
         writer = await asyncio.to_thread(_ArchiveWriter)
         counts: dict[str, int] = {}
         schema_version = 0
@@ -360,6 +408,8 @@ async def export_data(
                     schema_version = 0
 
                 for table in await _tenant_tables(conn):
+                    if stop.is_set():       # the archive ends broken: nobody takes half of it for the whole
+                        raise RuntimeError("the export was ended by an erase")
                     await asyncio.to_thread(writer.begin_table)
                     count = 0
                     try:
