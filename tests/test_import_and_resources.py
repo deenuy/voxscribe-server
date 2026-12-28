@@ -152,6 +152,22 @@ async def test_importing_a_transcript_file_makes_a_finished_scribe_with_every_li
 
 
 @pytest.mark.asyncio
+async def test_an_import_is_not_done_before_its_words_are_counted(client, monkeypatch):
+    from app.local.store_meetings import MeetingStore
+
+    seen, mark_done = [], MeetingStore.mark_done
+
+    async def slowly(self, meeting_id):
+        seen.append((await self.get_meeting(meeting_id)).status)
+        return await mark_done(self, meeting_id)
+
+    monkeypatch.setattr(MeetingStore, "mark_done", slowly)
+    res = await client.post("/v1/meetings/import", json={"kind": "text", "title": "T", "text": "One thought."})
+    assert (await wait_done(client, res.json()["meetingId"]))["wordCount"] == 2
+    assert seen and "done" not in seen
+
+
+@pytest.mark.asyncio
 async def test_pasted_text_into_a_project_with_a_title(client):
     project = (await client.post("/v1/projects", json={"name": "Plan"})).json()
     res = await client.post("/v1/meetings/import", json={"kind": "text", "title": "My notes", "text": "One thought.\n\nAnother thought.", "projectId": project["id"]})
