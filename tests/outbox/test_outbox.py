@@ -329,3 +329,19 @@ async def test_one_person_never_sees_what_another_was_told(tenant_engine):
     assert (await client.get("/v1/notifications", headers=ben)).json()["items"] == []
     got = await client.post(f"/v1/notifications/{notice.id}/receipts", headers=ben, json={"channel": "list", "state": "seen"})
     assert got.status_code == 404
+
+
+async def test_a_line_that_follows_a_reply_is_said_once_its_player_says_so(app, client, clock, reminders, monkeypatch):
+    from app.local import llm_adapter
+
+    async def talk(*_a, **_k):
+        yield "Of course."
+
+    monkeypatch.setattr(llm_adapter, "stream_reply", talk)
+    item = await due(reminders, clock)
+    await fire(app, clock)
+    answer = (await client.post("/v1/voice/turns", json={"text": "how are you today"})).json()
+    assert answer["sentences"][-1]["text"].startswith("Earlier, you had a reminder") and len(answer["told"]) == 1
+    assert (await reminders.get(item.id)).spoken is False
+    await client.post(f"/v1/notifications/{answer['told'][0]}/receipts", json={"channel": "voice", "state": "said"})
+    assert (await reminders.get(item.id)).spoken is True
