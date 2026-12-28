@@ -13,6 +13,8 @@ Routing, in order, all before the reply model is called (T14/T16):
   apple    adding to this Mac's calendars or Apple Reminders (voice/apple_dialog.py, PL88), in the
            same way: "add dentist to my calendar on Friday at three". Asked before the reminder
            dialog, unless that one waits for an answer
+  occasion an answer to "you have an interview in one hour. Are you prepared?", within two minutes of it
+           (occasions/answers.py): yes, no, help me prepare, remind me in twenty minutes, not today
   approval "what's waiting for me?" reads out the change a run proposes, and the next turn's yes or no
            decides it (agents/approval_dialog.py)
   rerun    a yes to last turn's stale-result offer submits the same request again
@@ -68,6 +70,7 @@ from app.local.agents.approval_dialog import ApprovalDialog
 from app.local.agents.library import recent
 from app.local.memory_store import recall
 from app.local.observability import trace as traces
+from app.local.occasions.answers import OccasionDialog
 from app.local.tool_graphs import added as added_graph
 from app.local.tool_graphs.desk import Found, ToolDesk
 from app.local.tools.builtin import APPLE_EVENTS, MEMORY_RECALL, WEB_SEARCH
@@ -174,6 +177,7 @@ class TurnRouter:
         self.rest = CalendarRest()
         self.things = ThingsDialog(app, clock=clock, gate=reminder_gate)
         self.approvals = ApprovalDialog(app, clock=clock)
+        self.occasion = OccasionDialog(app)
         self.recall = recall.RecallDialog(app)
         self.tools = ToolDesk(app)
 
@@ -203,6 +207,15 @@ class TurnRouter:
                 trace.routed(CALENDAR, since_ms=started)
             return ReplyStream(sentences=_each(rest), source=CALENDAR, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
         text = self.rest.whole(session_id, text)
+
+        if not any(d.has_pending(session_id) for d in self._asking):
+            said = await self.occasion.handle(text, session_id=session_id, turn_id=turn_id)
+            if said is not None:
+                if (cancel := getattr(speculation, "cancel", None)) is not None:
+                    cancel()
+                if trace is not None:
+                    trace.routed(said.route, since_ms=started)
+                return ReplyStream(sentences=_each(said.sentences), source=said.route, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
 
         # "Remind me what's on tomorrow" wants to be told; "add a reminder" is a task (voice/remind_me.py).
         # The person's own assistant only: elsewhere "remind me about my pills" keeps asking for the time.
@@ -545,6 +558,7 @@ class TurnRouter:
         self.rest.forget()
         self.things.forget()
         self.approvals.forget()
+        self.occasion.forget()
         self.recall.forget()
         self.tools.forget()
         with contextlib.suppress(RuntimeError):         # no running loop: nothing runs either
@@ -564,7 +578,12 @@ class TurnRouter:
     def awaiting_answer(self, session_id: str) -> bool:
         """True while a read-back, a question of a dialog or an offer waits for this session's next turn, so
         the host lets a one-word "yes" or "no" through its speech guard."""
-        return any(d.has_pending(session_id) for d in (self.rest, self.reminders, self.apple, self.things, self.approvals))
+        return any(d.has_pending(session_id) for d in (*self._asking, self.occasion))
+
+    @property
+    def _asking(self) -> tuple:
+        """The dialogs that put a question of their own; an answer goes to the one that did."""
+        return self.rest, self.reminders, self.apple, self.things, self.approvals
 
     async def session_closed(self, session_id: str) -> None:
         """The host closed the session: a read-back still waiting for its yes is declined."""
@@ -573,6 +592,7 @@ class TurnRouter:
         await self.things.session_closed(session_id)
         await self.approvals.session_closed(session_id)
         self.rest.session_closed(session_id)
+        self.occasion.session_closed(session_id)
         self.recall.session_closed(session_id)
         self.tools.session_closed(session_id)
 

@@ -9,9 +9,10 @@ import pytest
 from app.local.voice import host as base
 from app.local.voice.capture_watchdog import CaptureHealth
 from app.local.voice_client import around as mac
-from tests.voice_client.fake_engine import FakeEngine
+from tests.voice.unit.fakes import EndlessQueue
+from tests.voice_client.fake_engine import FakeEngine, says
 from tests.voice_client.test_client import App, Talker, _stopped
-from tests.voice_client.test_client_host import _until
+from tests.voice_client.test_client_host import Mic, _until
 
 
 class Room:
@@ -168,3 +169,109 @@ async def test_a_line_without_an_end_is_not_called_said():
         await app.client.command("arm", {})
         await app.ask(engine)
         assert engine.receipts == [("n1", {"channel": "voice", "state": "refused", "reason": "interrupted"})]
+
+
+# ── listening for the answer ─────────────────────────────────────────────────
+
+
+class Counted(Mic):
+    """A microphone in a quiet room that counts what each listener took from it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.taken = []             # every listener there ever was
+
+    def subscribe(self):
+        self.taken.append(EndlessQueue())
+        return self.taken[-1]
+
+
+async def _asked(engine, app) -> None:
+    engine.notices = {"n1": LINE}
+    await app.client.command("arm", {})
+    await app.ask(engine)
+
+
+async def given_to_the_conversation(app, engine) -> int:
+    """Ask once more, and count what the conversation that opens by itself takes from the microphone."""
+    host, before = app.client.host, len(engine.receipts)
+    opened, trigger = [], host.trigger
+
+    async def counted():
+        opened.append(len(app.mic.taken))
+        return await trigger()
+
+    host.trigger = counted
+    engine.notices = {"n2": LINE}
+    engine.happened.append({"event": "notification.line", "data": {"notificationId": "n2"}})
+    assert await _until(lambda: len(engine.receipts) > before and opened and app.client.status == "ready" and not host._claimed)
+    queue = app.mic.taken[opened[0]]
+    taken = queue.reads
+    await asyncio.sleep(0.05)
+    assert queue.reads == taken
+    return taken
+
+
+def listening(app) -> list[dict]:
+    return [m for m in app.sent if m["event"] == "state" and m["status"] == "listening"]
+
+
+async def test_it_does_not_listen_after_the_question_unless_the_person_turned_that_on():
+    async with FakeEngine() as engine, Hears(engine, heard=["help me prepare"]) as app:
+        await _asked(engine, app)
+        await asyncio.sleep(0.3)
+        assert engine.asked == [] and listening(app) == []
+
+
+async def test_the_microphone_closes_after_eight_seconds_and_with_the_app():
+    mic = Counted()
+    async with FakeEngine() as engine:
+        engine.listen = True
+        async with Hears(engine, mic=mic) as app:
+            await _asked(engine, app)
+            assert await _until(lambda: listening(app)), "it is seen while it listens"
+            assert await _until(lambda: app.client.status == "ready")
+            # By the sound it was given, 32 ms a piece: 250 pieces, and not one more once it has closed.
+            taken = await given_to_the_conversation(app, engine)
+            assert taken * base.CHUNK_FRAMES / base.SAMPLE_RATE == pytest.approx(8, abs=0.1) and engine.asked == []
+            assert base.CHIME_CLOSED not in app.client.host.ports.audio_out.files
+            await app.client.command("disarm", {})
+            assert await _until(lambda: not mic.is_open)
+        assert not mic.is_open
+
+
+async def test_it_ends_with_the_app_while_it_listens(monkeypatch):
+    mic = Counted()
+    async with FakeEngine() as engine:
+        engine.listen = True
+        app = Hears(engine, mic=mic)
+        await app.__aenter__()
+        monkeypatch.setattr(EndlessQueue, "get", _slowly(EndlessQueue.get))
+        await _asked(engine, app)
+        assert await _until(lambda: listening(app)) and mic.is_open
+        await app.client.stop()             # and if this hangs, `Ending` ends the process (test_ends_with_the_app.py)
+        assert not mic.is_open
+
+
+def _slowly(get):
+    async def slow(self):
+        await asyncio.sleep(0.03)
+        return await get(self)
+    return slow
+
+
+async def test_the_answer_is_a_turn_and_the_conversation_ends_after_it():
+    async with FakeEngine(says("Good luck.")) as engine:
+        engine.listen = True
+        async with Hears(engine, heard=["yes"]) as app:
+            await _asked(engine, app)
+            assert await _until(lambda: engine.asked)
+            assert engine.asked[0]["text"] == "yes"         # one word, and an answer
+            assert await _until(lambda: app.client.status == "ready") and len(engine.asked) == 1
+
+
+async def test_with_the_wake_phrase_one_word_is_an_answer_too():
+    async with FakeEngine(says("Good luck.", end=True)) as engine, Hears(engine, heard=["yes"]) as app:
+        await _asked(engine, app)
+        await app.client.command("start", {})
+        assert await _until(lambda: engine.asked) and engine.asked[0]["text"] == "yes"

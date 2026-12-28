@@ -18,6 +18,10 @@ What differs from the host on the engine's own machine, and why:
     of the question.
   - A reminder or timer that comes due is said here when the room allows it. The engine gives its
     line once, so it is asked for only at that moment, and is told whether it was played to its end.
+  - After a question that Vox put by itself it can listen for the answer for eight seconds, without the
+    wake phrase. Only when the person turned that on: the engine says so with the line. It is a
+    conversation like any other for the app, so it is seen while it is open, and it ends after the
+    answer, unless the reply asks something back.
   - The host starts off and opens the microphone when it is armed or a conversation is started by
     hand, and closes it afterwards. Armed is said once the microphone is open, never before.
 """
@@ -143,8 +147,10 @@ class ClientHost(VoiceHost):
 
         super().__init__(replace(config, expressiveness=PLAIN), ports=ports, publish=tell,
                          scope=scope or ClientScope())
+        self._listen_after = False      # the engine's word with the last line: listen for the answer
         self._report = report or (lambda _notification, _state, _reason: None)
         self._armed_at_start = False
+        self._unasked = False           # the conversation was opened by Vox, to hear an answer
         self._by_hand = False           # the microphone is open for one conversation only
 
     # ------------------------------------------------------------------ the microphone
@@ -181,6 +187,7 @@ class ClientHost(VoiceHost):
         finally:
             await levels.stop()
             self.ports.talker.reset()
+            self._unasked = False
             if self._by_hand:
                 self._by_hand = False
                 await self.ports.audio_in.stop()
@@ -240,6 +247,8 @@ class ClientHost(VoiceHost):
         if control and goes_on:
             done = self.ports.talker.apply(control)
             await self.ports.audio_out.play_file(CHIME_ACK if done else CHIME_ERR)
+        if self._unasked and not self.ports.delegate.asks and not (self._open is not None and self._open.ignored):
+            return False                # answered, and nothing was asked back. A noise is no answer: the eight seconds go on
         return goes_on and not self.ports.delegate.end_session
 
     async def _reply(self, *args, **kw):
@@ -284,8 +293,22 @@ class ClientHost(VoiceHost):
             return reason
         if not await self._quiet_room(NOTICE_QUIET_S):
             return "person_speaking"
+        self._listen_after = False
         result = await self.speak_initiated(Notice(notification_id, None, "", why_not=why_not))
+        if result.spoken and result.whole and self._listen_after and self.state == WakeState.ARMED:
+            await self._hear_answer()
         return result.reason if not result.spoken and result.owed else None
+
+    async def _closing_cue(self, p: VoicePorts) -> None:
+        if not self._unasked:           # nobody answered, and nobody asked for this conversation: it ends in silence
+            await super()._closing_cue(p)
+
+    async def _hear_answer(self) -> None:
+        """Open a conversation without the wake phrase. With no word in FIRST_TURN_WAIT_S it closes by itself."""
+        self._unasked = True
+        log.info("voice host: listening for an answer")
+        self._publish_state(WakeState.LISTENING)        # seen before it hears anything
+        await self.trigger()
 
     async def _say_initiated(self, p: VoicePorts, u: Initiated, **kw):
         if isinstance(u, Notice):
@@ -296,6 +319,7 @@ class ClientHost(VoiceHost):
             line = await p.delegate.due_line(u.item_id)
         if line is None:
             return InitiatedResult(False, False, "nothing_to_say", whole=False), None
+        self._listen_after = line.listen
         result, pre_roll = await super()._say_initiated(p, replace(u, line=line), **kw)
         if (notification := line.notification) is not None:
             whole = result.spoken and result.whole
