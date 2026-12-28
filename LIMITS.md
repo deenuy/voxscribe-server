@@ -127,6 +127,9 @@ in the current build, with the measured number and the reason.
   - A spoken result that names a change ("Reminder set.") is said as "What you asked for is done. The details are
     in the app.", because the host's own gate check has no receipt of a run.
   - One change per run, and no revision by the reviewer (VOX-AGT-007 item 3). No schedules (VOX-AGT-012).
+  - A finished run takes no follow-up: "and the one before that?" is a new request with no memory of the last. Only
+    a correction to a change that was read out carries the first request with it.
+  - A role that lacks a detail cannot ask the person for it. It answers with what it has, or says it could not finish.
   - Text a run read cannot add a tool or cause a change, but a model that may choose tools could still let it
     influence the words of a further read with a tool the request already permits. The evaluation gate
     measures that (VOX-OBS-007); until it has a pass, no model chooses a tool.
