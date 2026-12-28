@@ -40,6 +40,7 @@ tomorrow", so no title reaches a model.
 - `app/local/voice/apple_dialog.py`: the matcher, days and times, the lines and the read-back
 - `app/local/turns/local_tools.py`, `app/local/turns/router.py`: where a voice turn uses them
 - `app/local/tools/apple.py`: the client, the executors, who may use it, and the codes
+- `app/local/tool_pages/apple.py`: what its page shows: whether the helper is installed and runs, each permission, the next step
 - `app/local/tools/builtin.py`: the records `apple.calendar_events`, `apple.reminders`, `apple.create_calendar_event`
   and `apple.create_reminder`
 - `helper/Core/`: the wire format, the handler and the socket server, with no EventKit
@@ -196,4 +197,4 @@ the permission again unless it is signed with a lasting certificate.
 
 `helper/uninstall.sh` removes the app, its start at sign-in, its folder and its permission. To remove the tool, do that,
 then delete `helper/`, the two Python files, the records, their lines in `LOCAL_TOOLS` and in the router, the `apple` line in `TOOLS`, its state in
-`app/local/tools/listing.py`, the two settings, the tests and this page.
+`app/local/tools/listing.py`, its profile in `app/local/tool_pages/`, the two settings, the tests and this page.
