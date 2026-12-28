@@ -219,3 +219,4 @@ In the engine's log, look for lines that start with `tools: call` and `connector
 | [Timers](timers.md) | in the engine | nothing |
 | [Apple Calendar and Reminders](apple-calendar-and-reminders.md) | in the engine, over a helper app on the same Mac | nothing |
 | [Web search](web_search.md) | in the engine | The words you ask to look up, to web search engines |
+| [Trace viewer](langfuse.md) | a client in the engine, for developers | nothing |

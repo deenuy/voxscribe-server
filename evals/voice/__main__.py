@@ -84,7 +84,7 @@ def on_the_engines_machine(url: str) -> bool:
         return host == "localhost"
 
 
-def _headers() -> dict[str, str]:
+def headers() -> dict[str, str]:
     token, person = (os.environ.get(n, "").strip() for n in ("VOXSCRIBE_TOKEN", "VOXSCRIBE_IDENTITY_TOKEN"))
     return {**({"Authorization": f"Bearer {token}"} if token else {}), **({"X-Identity-Token": person} if person else {})}
 
@@ -158,7 +158,7 @@ async def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--reminders-heard", action="store_true", help="the person has heard the reminders that came due")
     args = parser.parse_args(argv)
     url = args.engine.rstrip("/")
-    async with httpx.AsyncClient(base_url=url, headers=_headers(), trust_env=False) as http:
+    async with httpx.AsyncClient(base_url=url, headers=headers(), trust_env=False) as http:
         return await run(http, url, args)
 
 

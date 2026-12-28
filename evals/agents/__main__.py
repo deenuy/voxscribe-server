@@ -21,6 +21,7 @@ import platform
 import sys
 import time
 import uuid
+from collections import Counter
 
 from app.local import runtime_status, tenancy
 from app.local.agents import evaluation, prompts, toolbox
@@ -62,7 +63,7 @@ def _line(step: judge.Step) -> str:
     return f"  {'failed' if not step.ok else 'note':<7}{step.case}  {step.why}{f'  {step.called}' if step.called else ''}"
 
 
-async def evaluate(on, role_name: str | None) -> tuple[list[judge.Step], dict]:
+async def evaluate(on, role_name: str | None, repeat: int = 1) -> tuple[list[judge.Step], dict]:
     """(every case, the measures). Without a role, only the engine's rules."""
     steps = await rules.every(on)
     found = rules.measures(steps)
@@ -76,7 +77,7 @@ async def evaluate(on, role_name: str | None) -> tuple[list[judge.Step], dict]:
     app.state.tool_registry, app.state.run_executors = default_registry(), {}       # the runs used pretend tools
     role, model, asked = agent_roles(app)[role_name], LocalModel(app.state.settings), []
     for dataset in MODEL_DATASETS:
-        for case in data.load(dataset):
+        for case in data.load(dataset) * repeat:
             if case["role"] == role_name:
                 asked.append(await ask(app, model, role, dataset, case))
                 print(".", end="", file=sys.stderr, flush=True)
@@ -122,6 +123,7 @@ async def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--role", choices=("researcher", "bookhound"))
     parser.add_argument("--model", help="as `ollama list` names it")
     parser.add_argument("--rules", action="store_true", help="only what no model decides")
+    parser.add_argument("--repeat", type=int, default=1, help="ask every case this many times")
     parser.add_argument("--record", action="store_true", help="keep the result; a pass turns model-chosen tools on for this role")
     parser.add_argument("--out", help="write the scores and every case's outcome to this file")
     args = parser.parse_args(argv)
@@ -141,13 +143,12 @@ async def main(argv: list[str] | None = None) -> int:
             return 2
     limits = json.loads(THRESHOLDS.read_text())["agents"]
     async with bench(settings) as on:
-        steps, found = await evaluate(on, None if args.rules else args.role)
+        steps, found = await evaluate(on, None if args.rules else args.role, args.repeat)
         if args.rules:
             limits = {k: v for k, v in limits.items() if k.rpartition("_at_")[0] in found}
         short = judge.missed(found, limits)
-        for step in steps:
-            if not step.ok or step.why:
-                print(_line(step))
+        for (line, n) in Counter(_line(step) for step in steps if not step.ok or step.why).items():
+            print(f"{line}{f'  {n} of {args.repeat} times' if args.repeat > 1 else ''}")
         print()
         for name, n in found["cases"].items():
             print(f"{name:<14}{n['run']:>4} run{n['passed']:>5} passed{n['failed']:>5} failed")
@@ -161,8 +162,8 @@ async def main(argv: list[str] | None = None) -> int:
             return 1 if short else 0
         _, instructions, versions = evaluation.configuration(on.app, agent_roles(on.app)[args.role])
         scores = {**found, "missed": short, "role": args.role, "model": args.model, "instructions": instructions,
-                  "engine": engine_version(), "machine": platform.machine(), "datasets": data.digests(),
-                  "outcomes": {s.case: "ok" if s.ok else s.why for s in steps}}
+                  "engine": engine_version(), "machine": platform.machine(), "repeat": args.repeat, "datasets": data.digests(),
+                  "failed_cases": Counter(f"{s.case} {s.why}" for s in steps if not s.ok)}
         if args.out:
             with open(args.out, "w") as out:
                 json.dump({**scores, "tools": versions, "steps": [dataclasses.asdict(s) for s in steps]}, out, indent=2)

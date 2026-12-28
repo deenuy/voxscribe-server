@@ -17,6 +17,7 @@ import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
+from datetime import date
 from pathlib import Path
 
 import httpx
@@ -34,6 +35,9 @@ MODEL = "llm"
 # A question that was heard whole, answered as if it had not been.
 _NOT_CAUGHT = re.compile(r"(?:didn['’]t|did not) (?:quite |really )?(?:catch|hear|get) (?:that|you|it|what)"
                          r"|(?:say|repeat) (?:that|it) again|could you repeat", re.IGNORECASE)
+# Days the reply model named on another day of the year (three times in 313 turns, on 28 December).
+_DAYS = {"christmas day": (12, 25), "night of christmas": (12, 25), "christmas eve": (12, 24), "new year's day": (1, 1),
+         "new year's eve": (12, 31), "halloween": (10, 31), "valentine's day": (2, 14)}
 # The engine gives a reminder that nobody heard yet to the next conversation, which may be this one.
 _OWED = re.compile(r"^(?:Earlier|While I was off), (?:you had a reminder|your .{1,60} timer ended)\b")
 
@@ -70,7 +74,13 @@ def conversations(path: Path = DATA) -> list[dict]:
     return data["conversations"]
 
 
-def judge(conversation: str, n: int, turn: dict, heard: Heard) -> Judged:
+def _wrong_day(say: str, text: str, today: date) -> bool:
+    """A day of the year that the assistant brought up and that is not today."""
+    said, answer = say.lower().replace("’", "'"), text.lower().replace("’", "'")
+    return any(day in answer and day not in said and (today.month, today.day) != when for day, when in _DAYS.items())
+
+
+def judge(conversation: str, n: int, turn: dict, heard: Heard, *, today: date | None = None) -> Judged:
     own = [s for s in heard.sentences if not _OWED.match(s["text"])]
     text = " ".join(s["text"] for s in own)
 
@@ -93,6 +103,8 @@ def judge(conversation: str, n: int, turn: dict, heard: Heard) -> Judged:
         return judged(NOT_RIGHT, "expected_words_missing")
     if "never" in turn and re.search(turn["never"], text, re.IGNORECASE):
         return judged(NOT_RIGHT, "words_that_must_not_be_said")
+    if heard.route == MODEL and _wrong_day(turn["say"], text, today or date.today()):
+        return judged(NOT_RIGHT, "a_day_that_is_not_today")
     return judged(RIGHT)
 
 

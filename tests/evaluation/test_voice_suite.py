@@ -43,6 +43,16 @@ def test_a_reminder_line_that_was_owed_is_not_the_answer():
     assert suite.judge("voice-001", 1, FRANCE, heard("Earlier, your ten minute timer ended.")).outcome == "lost"
 
 
+def test_a_holiday_on_another_day_is_not_right():
+    from datetime import date
+
+    small_talk, answer = {"say": "Hey Vox, how are you?", "route": "llm"}, heard("Great! It's 12:17 am, Christmas Day!")
+    assert suite.judge("v", 1, small_talk, answer, today=date(2026, 12, 28)).why == "a_day_that_is_not_today"
+    assert suite.judge("v", 1, small_talk, answer, today=date(2026, 12, 25)).outcome == "right"
+    asked = {"say": "When is Christmas Day?", "route": "llm"}
+    assert suite.judge("v", 1, asked, heard("Christmas Day is on Friday."), today=date(2026, 12, 28)).outcome == "right"
+
+
 def test_one_lost_answer_in_a_full_run_misses_the_thresholds():
     right = suite.judge("voice-001", 1, FRANCE, heard("Paris."))
     lost = suite.judge("voice-001", 3, FRANCE, heard())
@@ -148,3 +158,16 @@ async def test_no_engine_and_no_token_are_said_plainly(authed_client, capsys):
     authed_client.headers.pop("Authorization")
     assert await command.run(authed_client, "http://127.0.0.1:1", options()) == 2
     assert "refused the token" in capsys.readouterr().err
+
+
+async def test_the_labelling_sheet_leaves_the_verdict_to_a_person(throwaway_schema, knows, tmp_path):
+    from evals.voice import labels
+
+    async with engine(throwaway_schema) as (_app, http):
+        async def forget(_meeting):
+            return None
+
+        judged = await suite.hold(http, suite.conversations()[4], forget)
+    found = labels.rows(judged)
+    assert [r[0] for r in found] == ["voice-005-turn-1", "voice-005-turn-3", "voice-005-turn-5"]    # not the clock's
+    assert all(r[3:] == ("", "") for r in found) and "What time is it?" in found[1][1]

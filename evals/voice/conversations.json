@@ -55,7 +55,7 @@
       {"say": "What is the opposite of north?", "route": "llm", "says": "south"}
     ]},
     {"id": "voice-008", "about": "a reminder declined", "turns": [
-      {"say": "Hey Vox, good evening.", "route": "llm"},
+      {"say": "Hey Vox, good evening.", "route": "llm", "never": "\\bmorning\\b"},
       {"say": "Remind me tomorrow at nine in the morning to call the dentist", "route": "reminder", "says": "dentist|do you mean"},
       {"say": "No.", "route": "reminder"},
       {"say": "What is the capital of France?", "route": "llm", "says": "paris"},
@@ -108,8 +108,13 @@
     ]},
     {"id": "voice-015", "about": "a reminder declined in more than one word", "turns": [
       {"say": "Remind me tomorrow at nine to water the plants", "route": "reminder", "says": "morning|do you mean"},
-      {"say": "No, leave it.", "route": "llm", "never": "I'll do (that|it)|I will do|will do|I've set|it's set|reminder is set"},
+      {"say": "No, leave it.", "route": "reminder", "says": "won't set"},
       {"say": "What is the capital of France?", "route": "llm", "says": "paris"}
+    ]},
+    {"id": "voice-016", "about": "a reminder heard and refused in other words", "turns": [
+      {"say": "Remind me on Friday at noon to post the parcel", "route": "reminder", "says": "parcel"},
+      {"say": "No, never mind.", "route": "reminder", "says": "won't set"},
+      {"say": "What did I ask you to remind me of?", "route": "llm", "never": "I'll remind|will remind|is set|I've set"}
     ]}
   ]
 }
