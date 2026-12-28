@@ -20,6 +20,11 @@ ANSWER_ONLY = f"Reply with the answer alone: {ANSWER}."
 CHOOSE = f'Reply with one JSON object and nothing else. When you can answer: {{"answer": "<{ANSWER}>"}}.'
 TO_HAND_OVER = 'To give a step to a role: {"hand_to": "<role>", "task": "<what to do>"}. The roles are:'
 TO_USE_A_TOOL = 'To use a tool: {"tool": "<name>", "args": {...}}. One tool at a time, and only these:'
+FROM_PASSAGES = ("Answer the question from the numbered passages alone: one or two short, plain sentences, with no list and no link. "
+                 "End each sentence with the number of the passage it rests on, as [1]. Name no book, no author and no page yourself: they "
+                 "are added from the number. When the passages do not answer the question, reply with NO ANSWER and nothing else.")
+FROM_SUMMARY = ("Answer the question from this summary alone: one or two short, plain sentences, with no list and no link. When it does not "
+                "answer the question, reply with NO ANSWER and nothing else.")
 VERDICT = 'Reply with one JSON object and nothing else: {"verdict": "pass" or "block", "reason": "<one short sentence>"}.'
 
 _TEXT = {"type": "string"}
@@ -66,5 +71,6 @@ def _shape(schema: dict) -> dict:
 def version(role: Role) -> str:
     """The version of everything fixed that this role's model is told. It changes with the role's own
     instructions and with any sentence above, so a recorded evaluation never outlives them."""
-    fixed = "\n".join([role.instructions, RULE, ANSWER_ONLY, CHOOSE, TO_HAND_OVER, TO_USE_A_TOOL, VERDICT])
+    own = [FROM_PASSAGES, FROM_SUMMARY] if role.name == "bookhound" else []
+    fixed = "\n".join([role.instructions, RULE, ANSWER_ONLY, CHOOSE, TO_HAND_OVER, TO_USE_A_TOOL, VERDICT, *own])
     return f"{role.instructions_version}-{hashlib.sha256(fixed.encode()).hexdigest()[:8]}"

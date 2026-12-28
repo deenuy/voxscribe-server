@@ -1,6 +1,6 @@
 """What fixed rules decide about a request before any model reads it (VOX-AGT-005, VOX-AGT-011).
 
-    plan(request, search=)      the tool calls a rule chose: a sum in one or more steps, a search of
+    plan(request, search=)      the tool calls a rule chose: a sum in one or more steps, a question for
                                 the person's library, or (search=True) a web search. None: no rule did
     permitted(request, specs)   the tools this run may use at all, best match first, from the words of
                                 the request alone
@@ -18,6 +18,8 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from app.local.agents.library import steps, words
+from app.local.agents.library.recent import Recent
 from app.local.tools import builtin, calc
 from app.local.tools.spec import ToolSpec
 from app.local.voice.delegate_lane import delegation_signal, request_topic
@@ -36,7 +38,8 @@ class Call:
 class Plan:
     kind: str
     agent: str
-    calls: tuple[Call, ...]
+    calls: tuple[Call, ...]     # for the library only the first of them
+    ask: words.Ask | None = None
 
 
 # ── sums ─────────────────────────────────────────────────────────────────────
@@ -68,8 +71,8 @@ def _sum(request: str) -> Plan | None:
         return None
     calls = [Call(builtin.CALC, {"expression": expression})]
     for part in rest:
-        words = re.sub(r",? please$", "", calc.digits_for_words(part.strip()).strip())
-        found = next(((m, form, say) for shape, form, say in _FOLLOW if (m := shape.fullmatch(words))), None)
+        step = re.sub(r",? please$", "", calc.digits_for_words(part.strip()).strip())
+        found = next(((m, form, say) for shape, form, say in _FOLLOW if (m := shape.fullmatch(step))), None)
         if found is None:
             return None
         match, form, say = found
@@ -84,59 +87,24 @@ def _sum(request: str) -> Plan | None:
 
 # ── the person's library ─────────────────────────────────────────────────────
 
-_MY = r"\b(?:in|from|on|through|of)\s+(?:my|our|the)\s+(?:own\s+)?(?:book\s*|e-?book\s*)?(?:library|books|shelf|shelves|bookshelf)\b"
-_ABOUT = r"(?:about|on|by|called|titled|regarding|covering|for)"
-_LIBRARY = tuple((re.compile(p, re.IGNORECASE), tool) for p, tool in (
-    (r"\bwhat\s+(?:do|does|did)\s+(?:my|our)\s+(?:books?|library)\s+say\s+(?:about|on)\s+(?P<topic>.+)", builtin.BOOKS_PASSAGES),
-    (rf"\b(?:passages?|quotes?|pages?)\s+{_ABOUT}\s+(?P<topic>.+?)\s*{_MY}", builtin.BOOKS_PASSAGES),
-    (rf"\b(?:books?|papers?|reports?|articles?|anything|something)\s+{_ABOUT}\s+(?P<topic>.+?)\s*{_MY}", builtin.BOOKS_FIND),
-    (r"\b(?:search|look|check|go)\s+(?:in\s+|through\s+)?(?:my|our)\s+(?:book\s*)?(?:library|books|shelf|shelves)\s+(?:for|about)\s+"
-     rf"(?:(?:a|an|any|some|the)\s+)?(?:books?\s+{_ABOUT}\s+)?(?P<topic>.+)", builtin.BOOKS_FIND),
-    (rf"\b(?:find|look\s+up|search\s+for)\s+(?P<topic>.+?)\s*{_MY}", builtin.BOOKS_FIND),
-))
-MAX_QUERY_CHARS = 200
 
-
-# A question about one named book. "Hamlet" alone could be a play, a film or a cat, so the word book, author or "wrote the book" is needed.
-_WORK = r"[\"'“”‘’]?(?P<topic>.+?)[\"'“”‘’]?"
-_TITLED = tuple(re.compile(p, re.IGNORECASE) for p in (
-    rf"^(?:who(?:'s|\s+is|\s+are|\s+was|\s+were)\s+)?(?:the\s+)?(?:authors?|writers?)\s+(?:of|for)\s+(?:the\s+|my\s+)?(?:e-?book\s+|book\s+)?{_WORK}(?:\s+book)?$",
-    rf"^who\s+(?:wrote|has\s+written)\s+(?:the\s+|my\s+)?(?:e-?book|book)\s+{_WORK}$",
-    rf"^who\s+(?:wrote|has\s+written)\s+(?:the\s+|my\s+)?{_WORK}\s+book$",
-    rf"^(?:find|open|show(?:\s+me)?|look\s+up|do\s+(?:i|we)\s+have|have\s+i\s+got)\s+(?:the\s+|my\s+|a\s+)?(?:e-?book|book)\s+(?:called\s+|titled\s+|named\s+)?(?!{_ABOUT}\b){_WORK}$",
-    rf"^(?:find|open|show(?:\s+me)?|look\s+up|do\s+(?:i|we)\s+have|have\s+i\s+got)\s+(?:the\s+|my\s+)?(?!(?:me|us|a|an|some|any|another)\b){_WORK}\s+(?:e-?book|book)$",
-))
-_OPENING = re.compile(r"^\s*(?:(?:hey|hi|ok|okay)\s+vox\b[\s,]*)?(?:(?:please|can you|could you|would you|will you)[\s,]+)*(?:tell\s+me\s+)?", re.IGNORECASE)
-
-
-def titled(request: str) -> str | None:
-    """The book a request names ("who is the author of AI-Powered Search"), or None."""
-    said = _OPENING.sub("", " ".join(request.split()), count=1).strip(" .,?!")
-    for shape in _TITLED:
-        if m := shape.match(said):
-            return m["topic"].strip(" .,?!\"'")[:MAX_QUERY_CHARS].strip() or None
-    return None
+def _library(request: str, recent: Recent | None) -> Plan | None:
+    """The first call only: what follows depends on what comes back (library/steps.py)."""
+    ask = words.read(request, recent)
+    if ask is None:
+        return None
+    first = steps.step(ask, (), clean=lambda text: (text, False))
+    return Plan(LIBRARY, "bookhound", (Call(first.tool, first.args),) if isinstance(first, steps.Look) else (), ask)
 
 
 def web_search(request: str) -> Call:
     return Call(builtin.WEB_SEARCH, {"query": " ".join(request_topic(request).split())[:500]})
 
 
-def _library(request: str) -> Plan | None:
-    said = " ".join(request.split())
-    for shape, tool in _LIBRARY:
-        if m := shape.search(said):
-            topic = m.group("topic").strip(" .,?!\"'")[:MAX_QUERY_CHARS].strip()
-            if topic:
-                return Plan(LIBRARY, "bookhound", (Call(tool, {"query": topic, "limit": 5}),))
-    if title := titled(request):
-        return Plan(LIBRARY, "bookhound", (Call(builtin.BOOKS_FIND, {"query": title, "limit": 5}),))
-    return None
-
-
-def plan(request: str, *, search: bool = False) -> Plan | None:
-    """`search`: nothing better will answer, so a request for something current is a web search."""
-    found = _sum(request) or _library(request)
+def plan(request: str, *, search: bool = False, recent: Recent | None = None) -> Plan | None:
+    """`search`: nothing better will answer, so a request for something current is a web search.
+    `recent`: what this conversation's last answer from the library was about."""
+    found = _sum(request) or _library(request, recent)
     if found is None and search:
         topic = " ".join(request_topic(request).split())[:500]
         found = Plan(WEB, "researcher", (Call(builtin.WEB_SEARCH, {"query": topic}),)) if topic else None

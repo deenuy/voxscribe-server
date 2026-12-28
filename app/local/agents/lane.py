@@ -31,6 +31,7 @@ from app.local.agents import delivery
 from app.local.agents import records as r
 from app.local.agents import state as s
 from app.local.agents.budgets import Limits
+from app.local.agents.library import recent
 from app.local.agents.models import LocalModel, RoleModel
 from app.local.agents.port import trace_run
 from app.local.agents.roles import COORDINATOR, agent_roles
@@ -96,6 +97,8 @@ class RunLane:
         try:
             worker = self._workers.get(tenant)
             await _end([worker.task if worker else None, *(t for t, owner in self._others.items() if owner == tenant)])
+            with _scope(tenant):
+                recent.forget()
             yield
         finally:
             self._erasing.discard(tenant)

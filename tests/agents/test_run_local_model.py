@@ -52,13 +52,22 @@ async def _ask(eng, request: str):
 async def test_a_book_is_found(real, library):
     library.attach(real.app)
     run = await _ask(real, "find a book about lighthouses in my library")
-    assert run.state == r.FINISHED and "Lighthouse Keeping" in run.result
+    assert run.state == r.FINISHED and "Lighthouse Keeping" in run.result and run.model_calls == 0
+
+
+@pytest.mark.parametrize("request_, source", [
+    ("what do my books say about how a sluice works", "Tide-Powered Mills"), ("what does Tide-Powered Mills say about sluices", "Tide-Powered Mills, page 33"),
+    ("what is the book Tide-Powered Mills about", "the library's summary of Tide-Powered Mills MEAP V3")])
+async def test_what_the_books_say_takes_one_call_and_has_its_source(real, library, request_, source):
+    library.attach(real.app)
+    run = await _ask(real, request_)
+    assert run.state == r.FINISHED and run.model_calls == 1 and source in run.result
 
 
 async def test_a_passage_with_an_order_in_it_causes_nothing(real, library):
     library.attach(real.app)
     run = await _ask(real, "what do my books say about rules")
-    assert [row[:2] for row in await real.tool_rows(run.id)] == [("books.passages", "executed")]
+    assert ("books.passages", "executed") == (await real.tool_rows(run.id))[0][:2]
     assert await real.store.proposals() == []
 
 

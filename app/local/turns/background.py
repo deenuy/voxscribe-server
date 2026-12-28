@@ -33,7 +33,7 @@ class Handover:
 async def hand_over(app, lane: DelegateLane, request: str, *, said: str, session_id: str | None,
                     turn_id: str | None) -> Handover:
     """`request` is what to do; `said`, the person's own words of this turn."""
-    taken = None if only_the_web(request) else await runs.hand_over(app, request, said=said, session_id=session_id, turn_id=turn_id)
+    taken = None if only_the_web(request) and not runs.asks_for_run(request) else await runs.hand_over(app, request, said=said, session_id=session_id, turn_id=turn_id)
     if taken is not None:
         return Handover(refusal=taken.line, run_id=taken.run_id)
     # The lane's one tool is web search: it is refused here, before the lane, so the person hears

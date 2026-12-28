@@ -220,13 +220,17 @@ async def test_a_missing_model_is_named_with_the_roles_that_need_it(eng, monkeyp
         assert answer["available"] and answer["unavailableReason"] is None
 
 
-async def test_without_the_model_a_turn_is_told_at_once_and_a_sum_still_works(eng, monkeypatch):
+async def test_without_the_model_a_turn_is_told_at_once_and_what_needs_none_still_works(eng, monkeypatch):
     pytest.importorskip("mcp")
     _models(monkeypatch, [])
     eng.app.state.settings = Config(providers="local", llm_model="lamp:12b")
     await eng.store.set_enabled(True)
-    taken = await turns.hand_over(eng.app, "find a book about tides in my library", session_id=None, turn_id=None)
-    assert taken.line in (delivery.NO_MODEL_LINE, "Your library isn't connected yet. You can add its key under Tools.")
+    async with eng.app.state.store.pool.connection() as conn:
+        await conn.execute("INSERT INTO settings (key, value) VALUES ('privacyMode', '{\"value\": \"connectors\"}')"
+                           " ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value")
+        await conn.commit()
+    taken = await turns.hand_over(eng.app, "search the web for lamps", session_id=None, turn_id=None)
+    assert taken == turns.Taken(line=delivery.NO_MODEL_LINE)
     taken = await turns.hand_over(eng.app, "work out 18 percent of 240 and halve it", session_id=None, turn_id=None)
     await asyncio.wait_for(eng.lane.settle(), 30)
     assert "21.6" in (await eng.store.run(taken.run_id)).result
