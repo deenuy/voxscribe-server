@@ -220,6 +220,18 @@ class MemoryChanged(_Payload):
     itemId: str
 
 
+class BriefReady(_Payload):
+    """A brief was made; GET /v1/brief has it."""
+
+    briefId: str
+    kind: Literal["day", "week"]
+
+
+class CommitmentChanged(_Payload):
+    commitmentId: str
+    state: Literal["suggested", "open", "waiting", "done", "dropped"]
+
+
 class StreamReset(_Payload):
     """Sent instead of a replay when the events a reconnecting client missed are no longer held
     (or its last id is not from this stream: the engine restarted). The client reloads the state
@@ -252,6 +264,8 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "approval.waiting": ApprovalWaiting,
     "approval.decided": ApprovalDecided,
     "memory.changed": MemoryChanged,
+    "brief.ready": BriefReady,
+    "commitment.changed": CommitmentChanged,
     RESET: StreamReset,
 }
 

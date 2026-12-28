@@ -7,7 +7,7 @@ on:
     branches: ["**"]
 
 # The checks here are the ones the suite passes locally. Two are deliberately absent and are debt:
-# a full ruff lint of app/ and tests/ (173 findings at 0.10.0) and a pyright run (not a dependency).
+# a ruff lint of tests/ and evals/, and a pyright run (not a dependency).
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -41,8 +41,8 @@ jobs:
       - name: Install dependencies
         run: uv sync --extra dev --python 3.13
 
-      - name: Undefined names in app/ (F821)
-        run: uv run --extra dev ruff check app/ --select F821
+      - name: Lint app/
+        run: uv run --extra dev ruff check app/
 
       # The tests migrate throwaway schemas. The vector type has to be visible from all of them, so
       # the extension is installed once in public, as it is on a development machine.

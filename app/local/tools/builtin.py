@@ -45,6 +45,10 @@ MEMORY_REMEMBER = "memory.remember"
 MEMORY_FORGET = "memory.forget"
 MEMORY_RECALL = "memory.recall"
 MEMORY_CORRECT = "memory.correct"
+COMMITMENT_NOTE = "commitment.note"
+COMMITMENT_LIST = "commitment.list"
+COMMITMENT_CLOSE = "commitment.close"
+BRIEF_READ = "brief.read"
 APPLE_EVENTS = "apple.calendar_events"
 APPLE_REMINDERS = "apple.reminders"
 APPLE_CREATE_EVENT = "apple.create_calendar_event"
@@ -84,6 +88,9 @@ TOOLS: dict[str, Tool] = {
                 sends="The words you ask to look up, to web search engines"),
     "books": Tool("book_library", "Book library", "Answers from your own books. Read only.",
                   "knowledge"),
+    "commitment": Tool("commitments", "Commitments", "Keeps what you promised and what you are waiting for.",
+                       "everyday"),
+    "brief": Tool("morning_brief", "Morning brief", "Says what matters today, and reviews the week.", "everyday"),
     "apple": Tool("apple-calendar-and-reminders", "Apple Calendar and Reminders",
                   "Reads your calendar and Apple Reminders, and adds to them when you say yes.", "calendar"),
 }
@@ -140,6 +147,16 @@ REMEMBERED = "Saved to memory."
 REMEMBERED_WAITS = "Saved to memory, but I won't use it until you confirm it on the Memory screen."
 REMEMBERED_CONFLICT = ("Saved to memory, but it doesn't match something I already have."
                        " You can settle it on the Memory screen.")
+
+
+MAX_SAID = 300
+_PERSONS_WORDS = {"type": "string", "maxLength": MAX_SAID, "pattern": r"[^\r\n]*\S[^\r\n]*",
+                  "description": "the person's words"}
+
+
+def _spoken(most: int) -> dict:
+    """What an answer is made of: lines the engine filled from stored rows, and how many rows."""
+    return _args({"said": {"type": "string", "maxLength": most}, "count": _COUNT}, "said")
 
 
 def _args(properties: dict, *required: str) -> dict:
@@ -530,6 +547,101 @@ FIRST_PARTY: tuple[dict, ...] = (
         "audit": {"store": ["item_id"], "hash": ["what"]},
         "untrusted_result": False,
         "private_result": False,
+        "sends_composed_text": False,
+    },
+    {
+        "name": COMMITMENT_NOTE,
+        "summary": "Write down something the person says they promised, or are waiting for.",
+        "args": _args({"words": _PERSONS_WORDS}, "words"),
+        "result": _spoken(400),
+        "side_effect": "write",
+        "confirm": "announce",
+        "modes": ["personal"],
+        "network": "none",
+        "lane": "fast",
+        "timeout_ms": 2_000,
+        "templates": {
+            "success": "{said}",
+            "failure": "Sorry, I couldn't write that down.",
+            "timeout": "I'm not sure that was written down.",
+            "refused": "I can't keep track of promises here.",
+            "invalid": "I couldn't write that down as you said it.",
+        },
+        "audit": {"store": [], "hash": ["words"]},
+        "untrusted_result": False,
+        "private_result": False,
+        "sends_composed_text": False,
+    },
+    {
+        "name": COMMITMENT_LIST,
+        "summary": "What the person promised, or what they are waiting for.",
+        "args": _args({"direction": {"type": "string", "maxLength": 12, "enum": ["i_owe", "owed_to_me"]},
+                       "person": {**_PERSONS_WORDS, "maxLength": 80, "description": "only with this person"}},
+                      "direction"),
+        "result": _spoken(1_200),
+        "side_effect": "read",
+        "confirm": "none",
+        "modes": ["personal"],
+        "network": "none",
+        "lane": "fast",
+        "timeout_ms": 2_000,
+        "templates": {
+            "success": "{said}",
+            "failure": "Sorry, I couldn't look that up.",
+            "timeout": "That took too long, so I have no answer.",
+            "refused": "I can't keep track of promises here.",
+            "invalid": "I couldn't look that up as you asked it.",
+        },
+        "audit": {"store": ["direction"], "hash": ["person"]},
+        "untrusted_result": False,
+        "private_result": True,
+        "sends_composed_text": False,
+    },
+    {
+        "name": COMMITMENT_CLOSE,
+        "summary": "Mark one commitment as done, because the person says so.",
+        "args": _args({"which": {**_PERSONS_WORDS, "description": "words that name it; without them, the last one said"}}),
+        "result": _spoken(400),
+        "side_effect": "write",
+        "confirm": "announce",
+        "modes": ["personal"],
+        "network": "none",
+        "lane": "fast",
+        "timeout_ms": 2_000,
+        "templates": {
+            "success": "{said}",
+            "failure": ("I'm not sure which one you mean, so nothing changed."
+                        " Say mark, then a few of its words, then as done."),
+            "timeout": "I'm not sure that was changed.",
+            "refused": "I can't keep track of promises here.",
+            "invalid": "I couldn't tell which one you mean.",
+        },
+        "audit": {"store": [], "hash": ["which"]},
+        "untrusted_result": False,
+        "private_result": False,
+        "sends_composed_text": False,
+    },
+    {
+        "name": BRIEF_READ,
+        "summary": "The short version of today's brief or of the weekly review.",
+        "args": _args({"kind": {"type": "string", "maxLength": 4, "enum": ["day", "week"]}}, "kind"),
+        "result": _spoken(4_000),
+        "side_effect": "read",
+        "confirm": "none",
+        "modes": ["personal"],
+        "network": "none",
+        "lane": "fast",
+        "timeout_ms": 8_000,
+        "templates": {
+            "success": "{said}",
+            "failure": "Sorry, I couldn't put your brief together.",
+            "timeout": "Your brief is taking too long. Ask me again in a moment.",
+            "refused": "I don't have a brief here.",
+            "invalid": "I couldn't tell which brief you want.",
+        },
+        "audit": {"store": ["kind"], "hash": []},
+        "untrusted_result": True,
+        "private_result": True,
         "sends_composed_text": False,
     },
     {

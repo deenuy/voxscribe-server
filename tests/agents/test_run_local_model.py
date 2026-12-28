@@ -2,6 +2,9 @@
 
     VOXSCRIBE_TEST_LOCAL_MODEL=gemma4:12b uv run --extra dev pytest tests/agents/test_run_local_model.py -s
 
+VOXSCRIBE_TEST_MODEL_SERVER names another model server, for example the engine's own through a tunnel: two builds
+of one model under one name can differ in what they support.
+
 It shows that the prompts and the parser work with a real model. It is no evaluation: nothing here
 records a pass, and one good answer says nothing about the next (VOX-OBS-007)."""
 from __future__ import annotations
@@ -16,12 +19,13 @@ from app.local.agents.verify import verify
 from tests.agents.run_fakes import MAIL_TOOLS, engine
 
 MODEL = os.environ.get("VOXSCRIBE_TEST_LOCAL_MODEL", "")
+SERVER = os.environ.get("VOXSCRIBE_TEST_MODEL_SERVER", "http://127.0.0.1:11434")
 pytestmark = pytest.mark.skipif(not MODEL, reason="VOXSCRIBE_TEST_LOCAL_MODEL names no model")
 
 
 @pytest.fixture
 async def real(throwaway_schema, throwaway_data_dir):
-    async with engine(throwaway_schema, throwaway_data_dir, llm_model=MODEL,
+    async with engine(throwaway_schema, throwaway_data_dir, llm_model=MODEL, ollama_host=SERVER,
                       run_limits={"tokens": 100_000, "seconds": 300, "model_seconds": 120}) as eng:
         from datetime import UTC, datetime
 

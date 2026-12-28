@@ -1,7 +1,6 @@
 """Engine status for the app's status chip, and a way to start the AI runtime from it."""
 
 import time
-from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request
 

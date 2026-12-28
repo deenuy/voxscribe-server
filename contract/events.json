@@ -121,6 +121,30 @@
       "title": "AudioWarning",
       "type": "object"
     },
+    "BriefReady": {
+      "additionalProperties": true,
+      "description": "A brief was made; GET /v1/brief has it.",
+      "properties": {
+        "briefId": {
+          "title": "Briefid",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "day",
+            "week"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "briefId",
+        "kind"
+      ],
+      "title": "BriefReady",
+      "type": "object"
+    },
     "CaptureHealthPayload": {
       "additionalProperties": true,
       "description": "The device's capture health (a stall, a reopen). Device level, like wake_state.",
@@ -252,6 +276,32 @@
         "kind"
       ],
       "title": "Citation",
+      "type": "object"
+    },
+    "CommitmentChanged": {
+      "additionalProperties": true,
+      "properties": {
+        "commitmentId": {
+          "title": "Commitmentid",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "suggested",
+            "open",
+            "waiting",
+            "done",
+            "dropped"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "commitmentId",
+        "state"
+      ],
+      "title": "CommitmentChanged",
       "type": "object"
     },
     "ConnectorTokenNeeded": {
@@ -1539,7 +1589,9 @@
     "agent.state": "#/$defs/AgentStateChanged",
     "approval.decided": "#/$defs/ApprovalDecided",
     "approval.waiting": "#/$defs/ApprovalWaiting",
+    "brief.ready": "#/$defs/BriefReady",
     "capture_health": "#/$defs/CaptureHealthPayload",
+    "commitment.changed": "#/$defs/CommitmentChanged",
     "connector.token_needed": "#/$defs/ConnectorTokenNeeded",
     "idea.delete": "#/$defs/IdeaDelete",
     "idea.update": "#/$defs/IdeaUpdate",

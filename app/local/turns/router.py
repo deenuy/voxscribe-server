@@ -178,7 +178,10 @@ class TurnRouter:
 
         # Reminders, timers and new calendar entries: deterministic, no model, every step through the
         # tool runtime (PL45, PL88). The read-back is spoken on one turn and acted on at the next.
-        handled = await self._ask_dialogs(text, session_id, turn_id, hist)
+        # A local tool that goes first takes its words before them, unless one waits for an answer.
+        handled = None
+        if self.awaiting_answer(session_id) or not local_tools.goes_first(self._app, text):
+            handled = await self._ask_dialogs(text, session_id, turn_id, hist)
         prefix: list[str] = list(handled.sentences) if handled is not None else []
         if handled is not None:
             log.info("voice delegate: route=%s answer_normally=%s session_id=%s",

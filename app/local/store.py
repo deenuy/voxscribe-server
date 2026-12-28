@@ -7,7 +7,6 @@ from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
 from .db import reset_connection
-from .tenancy import TenantPool
 from .errors import DatabaseUnavailableError, NotFoundError
 from .models import (
     Block,
@@ -20,6 +19,7 @@ from .models import (
     Source,
     Thread,
 )
+from .tenancy import TenantPool
 
 
 def _iso(value):

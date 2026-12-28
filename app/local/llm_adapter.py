@@ -23,7 +23,6 @@ import httpx
 
 from app.local.config import Config
 from app.local.tools.apple import without_titles
-
 from app.local.voice.replying import while_replying
 
 log = logging.getLogger("app.local.llm_adapter")

@@ -10,7 +10,6 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 from app.local import pipeline
 from app.local.errors import (
-    ConflictError,
     ConsentRequiredError,
     EngineError,
     InvalidRequestError,
@@ -18,15 +17,14 @@ from app.local.errors import (
     NotFoundError,
     ProviderUnavailableError,
 )
-from app.local.http_utils import json_object, parse_model
 from app.local.export import export_meeting_markdown
+from app.local.http_utils import json_object, parse_model
 from app.local.models import (
     ConversationTurnsResponse,
     CreateMeetingRequest,
     EditEnhancedRequest,
     EditSegmentRequest,
     EnhancedResponse,
-    EnhanceJobResponse,
     EnhanceRequest,
     ImportMeetingRequest,
     ImportMeetingResponse,
@@ -440,7 +438,6 @@ async def import_meeting(request: Request):
     leaves no half-made scribe behind."""
     from app.local import youtube_import
     from app.local.job_runner import get_runner
-    from app.local.models import ImportMeetingRequest
     from app.local.store_sources import SourceStore
     from app.local.transcript_import import TranscriptError, parse_transcript
 

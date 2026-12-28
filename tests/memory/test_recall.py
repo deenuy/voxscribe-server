@@ -10,9 +10,8 @@ import time
 import pytest
 
 from app.local import tenancy
-from app.local.memory_store import recall
+from app.local.memory_store import recall, service
 from app.local.memory_store import records as r
-from app.local.memory_store import service
 from app.local.memory_store.store import MemoryStore
 from tests.agents.helpers import MARKER
 from tests.test_client_turns import engine, model, rows, said, say  # noqa: F401 - fixture

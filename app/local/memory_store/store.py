@@ -302,6 +302,17 @@ class MemoryStore:
             await self._event(conn, r.OWNER, "read", [i.id for i in items], self._clock())
         return items
 
+    async def stated_facts(self, predicate: str) -> list[r.Item]:
+        """The person's own facts with this predicate that they stated or confirmed, ordered by subject."""
+        async with self._pool.connection() as conn, conn.transaction():
+            items = await self._select(
+                conn, "deleted_at IS NULL AND state = 'active' AND scope = 'person' AND person IS NULL"
+                      " AND type = 'semantic' AND predicate = %(predicate)s AND trust = ANY(%(stated)s)",
+                {"predicate": predicate, "stated": [r.OWNER_ASSERTED, r.USER_STATED], "limit": None})
+            if items:
+                await self._event(conn, r.OWNER, "read", [i.id for i in items], self._clock())
+        return sorted(items, key=lambda i: i.subject)
+
     async def earlier_versions(self, items: Sequence[r.Item]) -> dict[str, list[r.Item]]:
         """For each item id, the superseded versions of it, newest first. For an item that is itself
         superseded, only those before it."""

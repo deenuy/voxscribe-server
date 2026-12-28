@@ -19,8 +19,8 @@ from app.local.models import (
     UpdateIdeaRequest,
     UpdateProjectRequest,
 )
-from app.local.store_meetings import MeetingStore
 from app.local.store_ideas import FeatureStore, IdeaStore, ProjectStore, _iso_datetime
+from app.local.store_meetings import MeetingStore
 
 log = logging.getLogger(__name__)
 

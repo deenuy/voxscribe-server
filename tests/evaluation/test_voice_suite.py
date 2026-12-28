@@ -124,6 +124,20 @@ async def test_a_timer_that_was_left_running_is_cancelled(throwaway_schema, mode
         assert sorted(i["state"] for i in items) == ["cancelled", "scheduled"]      # the person's own stays
 
 
+async def test_only_what_the_suite_told_it_is_forgotten_after_a_run(throwaway_schema, model, monkeypatch):  # noqa: F811
+    hold = suite.hold
+
+    async with engine(throwaway_schema) as (_app, http):
+        async def and_meanwhile(*args):
+            await http.post("/v1/voice/turns", json={"text": "Remember that my bike is green"})     # the person, in the same minute
+            return await hold(*args)
+
+        monkeypatch.setattr(suite, "hold", and_meanwhile)
+        model.reply = ["Paris."]
+        await command.run(http, "http://127.0.0.1:1", options(only=["voice-016"]))
+        assert [i["content"] for i in (await http.get("/v1/memory")).json()["items"]] == ["My bike is green"]
+
+
 @pytest.mark.parametrize(("installed", "words"), [
     (["gemma4:12b", "nomic-embed-text:latest"], "llama3.2, the model that answers in a conversation, is not installed"),
     (None, "The local model server on the engine's machine does not answer"),

@@ -155,3 +155,47 @@ async def test_a_model_that_is_not_on_this_machine_is_not_called(host, model, lo
         with pytest.raises(models.ModelFailed, match="not_local"):
             await client.complete(model, [], max_tokens=5, timeout_s=5)
         assert sent == []
+
+
+@pytest.mark.parametrize("model", ["llama3.2", "llama3.2:latest", "LLAMA3.2"])
+async def test_a_run_never_takes_the_model_that_answers_the_person(model):
+    sent = []
+    client = models.LocalModel(Config(voice_reply_model="llama3.2"))
+    client.transport = httpx.MockTransport(lambda request: sent.append(request))
+    with pytest.raises(models.ModelFailed, match="reserved_for_voice"):
+        await client.complete(model, [], max_tokens=5, timeout_s=5)
+    assert sent == []
+
+
+async def test_a_model_that_cannot_be_held_to_a_shape_is_asked_for_it_in_words():
+    """Seen on 2026-12-28: the model server answered 501 to every step of every run, and each run failed."""
+    sent = []
+
+    def answer(request):
+        sent.append(json.loads(request.content))
+        if "format" in sent[-1]:
+            return httpx.Response(501, json={"error": "structured output is unavailable"})
+        return httpx.Response(200, json={"message": {"content": '```json\n{"answer": "four"}\n```'}})
+
+    client = models.LocalModel(Config())
+    client.transport = httpx.MockTransport(answer)
+    form = {"type": "object", "properties": {"answer": {"type": "string"}}}
+    messages = [{"role": "system", "content": "rules"}, {"role": "user", "content": "from outside"}]
+    done = await client.complete("some-model", messages, max_tokens=5, timeout_s=5, form=form)
+    assert replies.read(done.text) == replies.Answer("four")
+    assert [m["role"] for m in sent[1]["messages"]] == ["system", "system", "user"]
+    assert json.dumps(form, separators=(",", ":")) in sent[1]["messages"][1]["content"]
+    assert len(messages) == 2
+
+    await client.complete("some-model", messages, max_tokens=5, timeout_s=5, form=form)
+    assert len(sent) == 3                               # it is not tried with the shape again
+    await client.complete("some-model", messages, max_tokens=5, timeout_s=5)
+    assert len(sent[3]["messages"]) == 2                # and nothing is added to a call without a shape
+
+
+async def test_another_501_is_a_failure():
+    client = models.LocalModel(Config())
+    client.transport = httpx.MockTransport(lambda _: httpx.Response(501))
+    for form in (None, {"type": "object"}):
+        with pytest.raises(models.ModelFailed, match="status_501"):
+            await client.complete("some-model", [], max_tokens=5, timeout_s=5, form=form)

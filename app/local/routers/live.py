@@ -1,7 +1,7 @@
 """Live WebSocket endpoint for meetings."""
 
-import hmac
 import asyncio
+import hmac
 import json
 import logging
 from typing import Annotated
@@ -11,8 +11,8 @@ from voxscribe.speech import SpeechDetectorUnavailable
 
 from app.local import meeting_bus, tenancy
 from app.local.audio_ring import AudioRing
-from app.local.identity import AccessDenied, IdentityError, tenant_for
 from app.local.enrichment import EnrichmentService
+from app.local.identity import AccessDenied, IdentityError, tenant_for
 from app.local.live_support import (
     ENERGY_DETECTOR,
     LEVEL_INTERVAL_MS,

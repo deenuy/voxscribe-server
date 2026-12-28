@@ -101,13 +101,13 @@ async def _sentence_stream_from_tokens(
 async def warm_phrase_cache(extra: tuple[str, ...] = ()) -> None:
     """Pre-render all fixed gate phrases at startup for zero-latency refusals (V1-P03).
     `extra`: the loaded policy pack's scripted fallback line."""
-    from app.local.tts_engine import prerender_phrase
     from app.local.gate import (
         ACTION_CLAIM_PHRASE,
-        DEFAULT_REFUSAL_PHRASE,
         CLASSROOM_REFUSAL_PHRASE,
+        DEFAULT_REFUSAL_PHRASE,
         SENIORCARE_ESCALATION_PHRASE,
     )
+    from app.local.tts_engine import prerender_phrase
     for phrase in (_THINKING_PHRASE, DEFAULT_REFUSAL_PHRASE,
                    CLASSROOM_REFUSAL_PHRASE, SENIORCARE_ESCALATION_PHRASE,
                    ACTION_CLAIM_PHRASE, *extra):

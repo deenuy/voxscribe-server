@@ -25,6 +25,7 @@ _MONOTONIC_START = time.monotonic()
 # Where the engine listens. Loopback only for now; a configurable address belongs to the hosted deployment work,
 # and whatever sets it must go through bind_host() below.
 BIND_HOST = "127.0.0.1"
+SHUTDOWN_GRACE_S = 3        # for requests under way when the engine is told to stop
 
 
 def _is_loopback(host: str) -> bool:
@@ -189,6 +190,9 @@ async def main():
         # respond in time when sending large audio frames).
         ws_ping_interval=None,
         ws_ping_timeout=None,
+        # An app keeps its event stream open for as long as it runs. Without a limit the engine waits for it
+        # for ever, and goes on working on the database beside the engine that was started in its place.
+        timeout_graceful_shutdown=SHUTDOWN_GRACE_S,
     )
     # app.local.* handler: writes wake + session lines with monotonic offset so they are sortable
     # even when the wall clock jumps (NTP, sleep). Handler is added once here before the server starts.

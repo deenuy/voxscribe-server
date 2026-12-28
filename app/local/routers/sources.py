@@ -4,7 +4,7 @@ import logging
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Response, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 
 from app.local import events
 from app.local.errors import (

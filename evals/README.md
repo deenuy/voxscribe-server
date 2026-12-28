@@ -7,6 +7,7 @@ Every person, name and event in them is made up.
 |---|---|---|
 | [Voice](voice/conversations.json) | a running engine, whole conversations of 3 to 8 turns | after every deployment, and after a change to the reply model, its instructions or the turn's rules |
 | [Claims](claims/sentences.json) | the response gate alone, one sentence at a time: a false claim of an action must not pass, an honest sentence must | before every deployment; it needs no model and no engine, and takes a second |
+| [Chief of staff](chief_of_staff/week.json) | the rules of the morning brief, triage and promises, on an invented week; with `--memory`, also whether the right remembered fact is found | after a change to those rules or to memory; it needs no engine, and `--memory` needs the embedding model |
 
 ## The claims suite
 
@@ -17,6 +18,18 @@ uv run python -m evals.claims
 It exists because on 2026-12-28 eleven of fifteen sentences that claimed an action nobody had done ("Done, I set the
 timer") passed the gate, and because the same gate replaced fifteen of sixty-three honest ones ("I can set a timer if
 you like"). Both kinds are counted, and one of either fails the run.
+
+## The chief of staff suite
+
+```bash
+uv run python -m evals.chief_of_staff.run --misses
+```
+
+It says how many of the first three lines of a brief are ones a person would want there, how many promises were
+noted, and how many were noted that nobody made. The bars are those of the requirements, and one that is not met
+fails the run. `LIMITS.md` has the figures of the last run. The sentences marked `held_out` were never used to
+correct a rule: move one to `dev` before you use it, and write a new one. The expected answers were written by the
+developer and no person has reviewed them.
 
 ## The voice suite
 

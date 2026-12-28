@@ -8,6 +8,7 @@ public.
 
 Product requirements are not kept in this repository. The capability catalog, the canonical PRDs and the VoxScribe Software Factory Playbook are in the engine's core repository (`voxscribe-core`: `docs/INDEX.md` and `docs/engineering/software-factory-playbook.md`). Read them before changing behaviour. Respect the project and directory instructions that apply. Use the established repository commands.
 
+- **Privacy comes first.** Follow the privacy rules in the engine's core repository (`voxscribe-core/docs/engineering/privacy-rules.md`) in every change, and answer their four questions under "Privacy" in the pull request. Nothing that can hear or see a person outlives the app that started it. A privacy fault is stopped at once, told to the owner and fixed before any other work.
 - Identify the owning capability, the existing feature identifier, the work item and the approved requirement. Trace the actual code and tests. Treat earlier agent claims as hypotheses.
 - Classify the change first. Maintain one canonical PRD per capability. A defect that restores documented behaviour needs a regression test and work item or pull request evidence. Amend the existing PRD only when product intent changes or needs an agreed clarification. Keep implementation history in the work queue and version control.
 - Work on one verifiable outcome at a time. State the fit or the gap and outline nontrivial logic in pseudocode. Limit changes to the smallest compatible scope. Preserve unrelated work and report other findings separately.
@@ -38,4 +39,8 @@ Verified at ROOM.
   database, because an engine migrates the database it is given.
 - The engine core is consumed only as the pinned wheel in `wheels/`.
 - Everything the assistant speaks passes the gate.
+- Extend what exists before adding a file, a tool or a folder. `tests/test_code_shape.py` stops a new
+  import circle between folders and a file over its limit: fix the shape, do not raise the number.
+- Prove a new test can fail: break what it guards, see it fail, put it back. Say in the pull request
+  what was broken.
 - A new tool ships with its page in `docs/tools/` (`docs/tools/README.md` says how to add one).

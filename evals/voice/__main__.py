@@ -76,15 +76,16 @@ async def _timers(http: httpx.AsyncClient) -> set[str]:
     return {i["id"] for i in items if i["state"] == "scheduled"}
 
 
-async def _remembered(http: httpx.AsyncClient) -> set[str]:
-    """The ids of everything remembered: what a run finds afterwards and was not here is its own."""
-    found, cursor = set(), None
+async def _told(http: httpx.AsyncClient) -> set[str]:
+    """The ids of the remembered items that say, word for word, what the suite asks to have remembered.
+    Nothing else is ever listed here, because what this returns is deleted after the run."""
+    found, cursor, told = set(), None, suite.told()
     while True:
         res = await http.get("/v1/memory", params={"limit": 100, **({"cursor": cursor} if cursor else {})}, timeout=15)
         if res.status_code != 200:
             return found
         page = res.json()
-        found |= {i["id"] for i in page["items"]}
+        found |= {i["id"] for i in page["items"] if suite.plain(i["content"]) in told}
         if (cursor := page["nextCursor"]) is None:
             return found
 
@@ -138,10 +139,10 @@ async def run(http: httpx.AsyncClient, url: str, args: argparse.Namespace) -> in
             await http.delete(f"/v1/meetings/{meeting}", timeout=15)
 
     async def forget_what_was_told() -> None:
-        for item in await _remembered(http) - known:
+        for item in await _told(http) - known:
             await http.delete(f"/v1/memory/{item}", timeout=15)
 
-    before, known, judged = await _timers(http), await _remembered(http), []
+    before, known, judged = await _timers(http), await _told(http), []
     try:
         for _ in range(args.repeat):
             for conversation in suite.conversations():

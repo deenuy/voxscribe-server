@@ -42,8 +42,10 @@ def test_every_first_party_record_validates_with_its_own_version():
     assert names == [builtin.WEB_SEARCH, builtin.REMINDER_CREATE, builtin.REMINDER_LIST,
                      builtin.REMINDER_CANCEL, builtin.TIMER_START, builtin.TIMER_STATUS,
                      builtin.TIMER_CANCEL, builtin.MEMORY_REMEMBER, builtin.MEMORY_FORGET,
-                     builtin.MEMORY_RECALL, builtin.MEMORY_CORRECT, builtin.CALC, builtin.WEATHER,
-                     *builtin.BOOKS_TOOLS, *builtin.APPLE_TOOLS]
+                     builtin.MEMORY_RECALL, builtin.MEMORY_CORRECT,
+                     builtin.COMMITMENT_NOTE, builtin.COMMITMENT_LIST, builtin.COMMITMENT_CLOSE,
+                     builtin.BRIEF_READ, builtin.CALC, builtin.WEATHER, *builtin.BOOKS_TOOLS,
+                     *builtin.APPLE_TOOLS]
     versions = [s.version for s in registry.specs()]
     assert all(len(v) == 16 for v in versions) and len(set(versions)) == len(versions)
     assert default_registry().get(builtin.WEB_SEARCH).version == versions[0]   # stable

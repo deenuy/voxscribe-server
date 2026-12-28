@@ -96,6 +96,16 @@ def judge(conversation: str, n: int, turn: dict, heard: Heard) -> Judged:
     return judged(RIGHT)
 
 
+def plain(text: str) -> str:
+    return " ".join(text.lower().split()).rstrip(".")
+
+
+def told() -> set[str]:
+    """What the conversations ask to have remembered, so that a run removes that and nothing else."""
+    return {plain(re.sub(r"^remember that ", "", turn["say"], flags=re.IGNORECASE))
+            for c in conversations() for turn in c["turns"] if turn["route"] == "remember"}
+
+
 async def ask(http: httpx.AsyncClient, text: str, session: str | None) -> Heard:
     """One turn, streamed as a voice client reads it."""
     body, sentences, done, first, event = {"text": text, **({"sessionId": session} if session else {})}, [], {}, None, ""
