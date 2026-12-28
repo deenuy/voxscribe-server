@@ -173,10 +173,12 @@ MAX_CLAUSE_WORDS=25
 VOXSCRIBE_BOOKHOUND_URL=                  # Bookhound's own connector; unset: http://127.0.0.1:8600/mcp
 VOXSCRIBE_WEATHER_PROVIDER=               # open-meteo (no key; non-commercial use; show its name)
 
-# Background runs (needs the `agents` extra, personal product only; the person turns them on)
+# Traces of what the assistant did, never of what was said
 VOXSCRIBE_TRACE_RETENTION_DAYS=30        # traces of turns and runs, 1 to 365 days (docs/tools/langfuse.md)
 VOXSCRIBE_TRACE_MAX_MB=1024              # and at most this much for each person; neither can be switched off
 VOXSCRIBE_TRACE_VIEWER_URL=http://127.0.0.1:3000   # a Langfuse on this machine; its key is entered in the app
+
+# Background runs (needs the `agents` extra, personal product only; the person turns them on)
 VOXSCRIBE_RUN_MAX_TOKENS=60000            # what one run may read and write, at most 200000
 VOXSCRIBE_RUN_MAX_SECONDS=120             # also _MODEL_CALLS=12 _TOOL_CALLS=8 _HANDOFFS=6 and others:
                                           # app/local/agents/budgets.py lists them with their maximums
