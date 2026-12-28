@@ -9,8 +9,10 @@ import asyncio
 import contextlib
 import json
 import subprocess
+import sys
 import time
 import uuid
+from pathlib import Path
 
 import httpx
 import psycopg
@@ -102,6 +104,26 @@ def _boot_and_health(url):
         if proc.poll() is None:
             proc.kill()
             proc.wait()
+
+
+def test_an_open_event_stream_does_not_keep_a_stopped_engine_alive():
+    """Seen on 2026-12-28: the app held its stream, the old engine never left, and two engines worked on one
+    database. The engine itself is started here, and not through uv, so that it is the one waited for."""
+    engine = Path(sys.executable).with_name("voxscribe-engine")
+    with _throwaway_database_url() as url:
+        proc = subprocess.Popen([engine, "--port", "0", "--providers", "fake", "--no-auth", "--database-url", url],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            port = json.loads(proc.stdout.readline())["port"]
+            with httpx.stream("GET", f"http://127.0.0.1:{port}/v1/events", timeout=10) as stream:
+                assert stream.status_code == 200
+                proc.terminate()
+                errors = proc.communicate(timeout=10)[1]
+            assert "engine shutdown: complete" in errors        # it put its work away, and was not just killed
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
 
 
 def test_subprocess_without_token_fails_with_auth():
