@@ -148,3 +148,16 @@ in the current build, with the measured number and the reason.
   reply's length.
 **Resolution path:** the client reports how many sentences it played with its next turn.
 **Item:** PL82
+
+## Shared memory: a background run writes nothing into it
+
+**Check blocked:** none. VOX-AGT-013 lets a run remember; it does not ask that one does
+**Current:** `write_from_run()` (app/local/memory_store/service.py) is built and tested, and no run calls it.
+  Agents read what the person asked to have remembered. Nothing is learned from what they do, so the
+  nightly consolidation finds no episodes to draw facts from.
+**Reason:** no role says which part of its work is worth keeping, and keeping all of it would fill the
+  Memory screen: most runs read the library, which is never stored, or mail and calendars, which are
+  untrusted until the person confirms each item.
+**Resolution path:** a role proposes one thing to keep at the end of a run, with an evaluation that shows
+  the proposals are worth the person's time.
+**Round added:** shared memory (Unreleased)

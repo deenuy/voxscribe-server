@@ -31,11 +31,12 @@ from pathlib import Path
 log = logging.getLogger("app.local.gate")
 
 # Stamped on every record a floor rule decides. Bump it when a rule below changes.
-FLOOR_VERSION = "host-floor-v7"      # v2: G7 needs a receipt in this turn (PL43); v3: the
+FLOOR_VERSION = "host-floor-v8"      # v2: G7 needs a receipt in this turn (PL43); v3: the
                                      # timer and cancel claim forms, a truthful replacement (PL45);
                                      # v4: the Apple Reminders claim forms (PL88); v5: the
                                      # memory claim forms (PL86); v7: claims in a model's own words
-                                     # (PL87; v6 is PL91's)
+                                     # (PL87; v6 is PL91's); v8: "changed
+                                     # in memory"
 
 # ── Fixed reply phrases (immutable per VOICE-AUTOPILOT.md) ──────────────────
 

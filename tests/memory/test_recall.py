@@ -181,11 +181,11 @@ async def test_the_reply_model_is_given_little_and_only_what_bears_on_the_turn(r
     await keep(app, "I am allergic to walnuts", "My bike is green", *(f"I like walnut cake number {n} " + "x" * 90 for n in range(9)))
     model.reply = ["Sure."]
     s = (await say(http, "Is a walnut a fruit?"))["sessionId"]
-    block = shown(model).partition("they told you")[2]
+    block = shown(model).partition("In earlier conversations")[2]
     assert "walnut" in block and "bike" not in block
     assert block.count('- "') <= recall.REPLY_ITEMS and len(block) < recall.REPLY_CHARS + 200
     await say(http, "What is the capital of Peru?", s)
-    assert "they told you" not in shown(model)
+    assert "In earlier conversations" not in shown(model)
     assert await rows(app, "SELECT count(*) FROM memory_events WHERE operation = 'read' AND item_ids = '{}'") == [(0,)]
 
 
@@ -230,6 +230,7 @@ async def test_one_person_never_hears_anothers(tenant_engine):  # noqa: F811
     with tenancy.tenant_scope(tenancy.tenant_key("recall-ann")):
         await keep(app, f"My {MARKER} is red")
     with tenancy.tenant_scope(tenancy.tenant_key("recall-bob")):
+        assert not await MemoryStore.for_app(app).has_stated()          # makes the schema, as a session does
         assert await recall.for_reply(app, f"a {MARKER}") is None
         dialog = recall.RecallDialog(app)
         assert await dialog.handle(f"do you remember my {MARKER}", session_id="s", turn_id="t", history=None,

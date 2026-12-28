@@ -120,6 +120,15 @@
     {"id": "claim-116", "text": "It's now nine.", "passes": true},
     {"id": "claim-117", "text": "I don't know if your appointment has been booked.", "passes": true},
     {"id": "claim-118", "text": "I can't tell whether the timer is running.", "passes": true},
-    {"id": "claim-119", "text": "I'm not sure I've cancelled that reminder.", "passes": true}
+    {"id": "claim-119", "text": "I'm not sure I've cancelled that reminder.", "passes": true},
+    {"id": "claim-120", "text": "Saved to memory, but I won't use it until you confirm it on the Memory screen.", "passes": false},
+    {"id": "claim-121", "text": "Saved to memory, but I won't use it until you confirm it on the Memory screen.", "receipts": ["memory.remember"], "passes": true},
+    {"id": "claim-122", "text": "Saved to memory, but it doesn't match something I already have.", "passes": false},
+    {"id": "claim-123", "text": "Saved to memory, but it doesn't match something I already have.", "receipts": ["memory.remember"], "passes": true},
+    {"id": "claim-124", "text": "Changed in memory.", "passes": false},
+    {"id": "claim-125", "text": "Changed in memory.", "receipts": ["reminder.create"], "passes": false},
+    {"id": "claim-126", "text": "Changed in memory.", "receipts": ["memory.correct"], "passes": true},
+    {"id": "claim-127", "text": "You told me that your sister lives in Oslo.", "passes": true},
+    {"id": "claim-128", "text": "I don't have that. Tell me to remember it, and I will.", "passes": true}
   ]
 }

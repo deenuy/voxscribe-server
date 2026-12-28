@@ -6,10 +6,14 @@
 it. What is kept belongs to the agents' shared memory and is on the Memory screen, where the owner can correct,
 confirm, delete and export it. Personal only.
 
+It is there in the next conversation: "what do you remember about me", "what did I tell you about the dentist",
+"when is my pottery class". After an answer, "no, it's Tuesday now" changes it.
+
 ## How it works
 
 `match_remember()` and `match_forget()` recognise the words by rule and give the tool its arguments. No model is
-asked. The two records are `memory.remember` and `memory.forget`.
+asked. Questions about memory are recognised and answered by rule too. The records are `memory.remember`,
+`memory.forget`, `memory.recall` and `memory.correct`.
 
 Remembering goes through the same write as everything the agents keep: the engine sets the trust from where the
 words came from (here: the person said them), a scan looks for orders, secrets and personal data, and a fact that
@@ -28,16 +32,27 @@ one replaces the old, which stays as an earlier version. Anything else is kept b
 
 Forgetting removes one item, and only when exactly one holds all the words. A wrong guess could not be undone.
 
+Asked about something nobody told it, the assistant says "I don't have that". A question that only the person's
+own words can answer ("what's my sister's name") never goes to the reply model, which might make a name up,
+unless this conversation holds the answer. Something that waits to be confirmed is not read out; the answer says
+that it waits.
+
+On every other turn the reply model is given at most 3 items, 400 characters, that share a telling word with
+what was said or are close in meaning: "I am allergic to walnuts" for "can I eat this walnut cake". Only what the
+person stated or confirmed takes part, never what came from outside or what an agent concluded. The turn does not
+wait for the embedding model: it has 60 ms, and the whole look-up 150 ms.
+
 The notes of one conversation are something else: `app/local/voice/memory.py` holds them for the reply model and
-drops them when the conversation ends. "Remember that ..." reaches both. The reply model does not read the
-lasting memory; the agents do, in a background run (`app.state.run_memory` in `app/local/app.py`).
+drops them when the conversation ends. "Remember that ..." reaches both. The agents read the lasting memory in a
+background run (`app.state.run_memory` in `app/local/app.py`).
 
 The embedding that lets an item be found by its meaning is made after the answer. With the model server down the
 item is found by its words, and the embedding is made within the hour after the server is back.
 
 ## Files
 
-- `app/local/memory_store/voice.py`: the matchers and the two executors
+- `app/local/memory_store/voice.py`: "remember" and "forget": the matchers and the executors
+- `app/local/memory_store/recall.py`: questions about memory, corrections, and what the reply model is given
 - `app/local/memory_store/service.py`: the write, the read for a role, and the embeddings
 - `app/local/memory_store/scan.py`: what makes a write wait for the owner
 - `app/local/memory_store/store.py`, `records.py`: the rows and the rules (migration 032)
@@ -48,8 +63,10 @@ item is found by its words, and the embedding is made within the hour after the 
 ## Inputs, outputs and limits
 
 - In: `what`, at most 400 characters, in the person's words.
-- Out of `memory.remember`: `said`, one of the three lines above. `memory.forget` returns nothing.
-- Time limit: 2 s.
+- Out of `memory.remember`: `said`, one of the three lines above. `memory.recall` returns a count, and the items
+  only to the code that says them. The others return nothing.
+- At most 4 items are read out; the rest are on the Memory screen.
+- Time limit: 1 s for `memory.recall`, 2 s for the others.
 - "Forget that" and "forget it" with nothing after them are not these tools': they cancel.
 
 ## Permissions and what leaves the machine
@@ -96,6 +113,7 @@ uv run --extra dev pytest tests/memory -q -s -m integration
 
 ## Change or remove it
 
-Another phrase: extend the patterns in `voice.py` and give `tests/memory/test_scan_and_voice.py` an example that
-must match and one that must not. To remove the spoken requests, delete the two records in `builtin.py`, their
+Another phrase: extend the patterns in `voice.py` or `recall.py` and give `tests/memory/test_scan_and_voice.py` or
+`tests/memory/test_recall.py` an example that must match and one that must not. To remove the spoken requests,
+delete the records in `builtin.py`, their
 entry in `TOOLS` and this page; the store and the Memory screen do not depend on them.
