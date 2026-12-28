@@ -57,7 +57,8 @@ async def test_the_conversation_goes_on_after_an_interruption(engine, model):
     model.reply, model.hold = ["The first.", "The second."], asyncio.Event()
     link = EngineLink(served.address)
     events = link.turn("tell me two things", turn_id="6f0c5c1e-3f0e-4a86-9d5e-0b8a4f7f1c11")
-    began, first = await anext(events), await anext(events)
+    began, look, first = await anext(events), await anext(events), await anext(events)
+    assert look.look["route"] == "llm" and look.look["cards"] == []
     assert isinstance(began, Began) and first == Sentence("The first.", "pass")
     await events.aclose()                                         # the person spoke over it
     model.reply, model.hold = ["Sure."], None

@@ -50,6 +50,7 @@ from app.local.voice.host import (
     VoicePorts,
     WakeState,
 )
+from app.local.voice_client.levels import Levels
 
 log = logging.getLogger("app.local.voice_client")
 
