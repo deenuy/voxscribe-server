@@ -33,6 +33,15 @@ def without_marker(reply: str, *, a_subject: bool) -> tuple[str, list[str]]:
     return re.sub(r"\n{3,}", "\n\n", _PART.sub("", reply)).strip(), [x for x in labels if x]
 
 
+_LAST = re.compile(rf"\n[ \t`'\"*-]*{MARKER}[ \t`'\"*:]*(?P<parts>\d[\d, and]*)[ \t`'\"*.]*$")
+
+
+def without_last_line(reply: str) -> tuple[str, list[int]]:
+    """(the answer, the numbers of the parts that the writer found nothing for)."""
+    found = _LAST.search(reply.rstrip())
+    return (reply[: found.start()].rstrip(), [int(n) for n in re.findall(r"\d+", found["parts"])]) if found else (reply, [])
+
+
 _LACKING = re.compile(r"(?:^|(?<=[.!?\]])[ \t]+|(?<=\n))(?:however, |but )?(?:the|these|my)?\s*(?:provided |given |available )?(?:passages|sources|documents|texts?)\s+"
                       r"(?:do|does) not (?:contain|mention|say|provide|specify|state|include|give)\b[^.!?\n]*[.!?]?(?![ \t]*\[)", re.I)
 

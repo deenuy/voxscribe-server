@@ -9,7 +9,6 @@ import pytest
 from app.local.agents.models import ModelFailed
 from app.local.ask import graph, nodes
 from app.local.ask import library as shelf
-from app.local.ask.state import Coverage, PartSeen
 from tests.ask.conftest import (
     SLOW,
     Script,
@@ -25,6 +24,8 @@ from tests.ask.conftest import (
 )
 
 SEARCH = "search_passages"
+
+pytestmark = pytest.mark.usefixtures("a_model_plans")
 
 
 def steps(result) -> list[str]:
@@ -59,23 +60,22 @@ async def test_a_plan_of_titles_only_gets_a_search_too(running, library):
 
 async def test_a_simple_question_does_not_reflect(running, library):
     library(passages=[book_passage(1)])
-    result, _ = await asked(running[0], "A fact about the harbour?", Script(plan(call(SEARCH, "harbour"), simple=True)))
-    assert "reflect" not in steps(result)
+    models = Script(plan(call(SEARCH, "harbour"), simple=True))
+    result, _ = await asked(running[0], "A fact about the harbour?", models)
+    assert models.saw("reflect") == [] and result["sources"]
 
 
-async def test_at_most_two_more_rounds_and_one_search_for_exactly_the_part_that_is_open(running, library):
-    service = library(passages=[book_passage(1), book_passage(2, "The bell is made of bronze.", **{"for": "bronze"}), book_passage(3, "A rope hangs from it.", **{"for": "rope"}),
-                                book_passage(4, "Nobody asks for this one.", **{"for": "again"})])
-    models = Script(plan(call(SEARCH, "harbour boats"), parts=["the boats", "the bell"]), reflects=[lacks((2, "bell bronze")), lacks((2, "bell rope")), lacks((2, "bell again"))])
+async def test_one_search_for_exactly_the_part_that_is_open_and_no_part_is_judged_twice(running, library):
+    service = library(passages=[book_passage(1), book_passage(2, "The bell is made of bronze.", **{"for": "bronze"})])
+    models = Script(plan(call(SEARCH, "harbour boats"), parts=["the boats", "the bell"]), reflects=[lacks((2, "bell bronze")), lacks((2, "bell again"))])
     result, _ = await asked(running[0], "What is it?", models)
-    assert steps(result).count("reflect") == 2 and [q["query"] for q in service.queries] == ["harbour boats", "bell bronze", "bell rope"]
+    assert steps(result).count("reflect") == 1 and [q["query"] for q in service.queries] == ["harbour boats", "bell bronze"]
 
 
 # point 1: open questions were answered with "something is missing" nearly every time
 async def test_a_part_is_covered_only_by_passages_that_exist(running, library):
     service = library(passages=[book_passage(1)])
-    claims_too_much = Coverage(parts=[PartSeen(part=1, covered=True, passages=[9]), PartSeen(part=2, covered=True, passages=[1])])
-    models = Script(plan(call(SEARCH, "harbour"), parts=["the age of the pier", "the boats"]), reflects=[claims_too_much])
+    models = Script(plan(call(SEARCH, "harbour"), parts=["the age of the pier", "the boats"]), reflects=["1 yes 9\n2 yes 1"])
     result, _ = await asked(running[0], "What is it?", models)
     assert [q["query"] for q in service.queries] == ["harbour", "the age of the pier"]        # its own words, for the model gave none
     assert result["gaps"] == ["the age of the pier"]
@@ -98,8 +98,7 @@ async def test_a_part_that_nothing_is_found_for_is_a_gap_the_writer_and_the_read
     result, _ = await asked(running[0], "What about the boats and the price of the bell?", models)
     assert result["gaps"] == ["the price of the bell"] and result["notices"] == [] and len(service.queries) == 2
     assert nodes._LEAVE_OUT in models.saw("write")[0] and "- the price of the bell" in models.saw("write")[0]
-    [asked_again] = models.saw("reflect")[1:]
-    assert "part 1:" in asked_again and "part 2:" not in asked_again          # it is not asked about a third time
+    assert len(models.saw("reflect")) == 1                                     # and it is not asked about again
 
 
 # point 2
@@ -146,7 +145,7 @@ async def test_never_more_than_fourteen_places(running, library):
     models = Script(plan(call(SEARCH, "alpha one"), call(SEARCH, "alpha two three"), parts=["one", "two", "three"]),
                     reflects=[lacks((1, "beta one"), (2, "beta two four")), lacks((1, "gamma one"), (2, "gamma five six"), (3, "gamma seven eight"))])
     result, _ = await asked(running[0], "Everything?", models)
-    assert 9 < len(result["sources"]) <= nodes.MAX_EVIDENCE
+    assert 5 < len(result["sources"]) <= nodes.MAX_EVIDENCE
 
 
 async def test_one_revision_and_what_is_still_unsupported_is_told(running, library):
@@ -248,13 +247,13 @@ async def test_a_plan_and_a_reflection_that_fail_leave_a_plain_search(running, l
 async def test_a_check_that_fails_is_never_passed_off_as_a_pass(running, library):
     library(passages=[book_passage(1)])
     models = Script(plan(call(SEARCH, "harbour"), simple=True))
-    real = models.ask_json
+    real = models.ask
 
     async def fails(purpose, *args, **kw):
         if purpose == "verify":
             raise ModelFailed("unreachable")
         return await real(purpose, *args, **kw)
-    models.ask_json = fails
+    models.ask = fails
     result, _ = await asked(running[0], "What about it?", models)
     assert result["checks"]["complete"] is False and result["steps"][-1]["text"] == "The support check did not finish"
 
@@ -333,7 +332,7 @@ async def test_a_stopped_answer_leaves_the_question(running, library):
     async def forever(*_a, **_k):
         await asyncio.sleep(60)
         yield ""
-    models.stream_text = forever
+    models.stream = forever
     task = asyncio.create_task(graph.ask(app, graph.Question("What about the harbour?"), models=models))
     await asyncio.sleep(1)
     task.cancel()

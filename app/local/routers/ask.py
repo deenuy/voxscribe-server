@@ -10,7 +10,7 @@
     GET    /v1/ask/recent                   the newest questions and searches; PUT pins one, DELETE removes it for good
     POST   /v1/ask/search                   the same places without a model
 
-The events: `started` {id, threadId, ms}, `step`, `sources`, `notice`, `reset` (a draft begins), `token`, `done` (the
+The events: `started` {id, threadId, ms}, `doing` {text}, `step`, `sources`, `notice`, `reset` (a draft begins), `token`, `done` (the
 whole run), `error` {code, text}. A step with the name `suggest` comes after `done`.
 """
 from __future__ import annotations
@@ -109,6 +109,7 @@ class Checks(BaseModel):
     unsupported: list[Unsupported] = []
     unsure: list[Unsupported] = []  # they cite a passage that was cut, and its page could not be read
     complete: bool = False          # false: the check did not finish
+    byCode: bool = False            # the answer is a list read out by code: no model wrote or judged it
     gapsChecked: bool = True        # false: whether something is missing was not checked to the end
     unchecked: int = 0              # short sentences with no citation and no number
 

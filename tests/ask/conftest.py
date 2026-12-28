@@ -8,8 +8,9 @@ from datetime import UTC, datetime
 import pytest
 
 from app.local.agents.models import ModelFailed
-from app.local.ask import graph
-from app.local.ask.state import Coverage, FollowUps, PartSeen, Plan, Verdict, Verdicts
+from app.local.ask import graph, nodes, rules
+from app.local.ask.models import TASK
+from app.local.ask.state import PartSeen, Plan
 from app.local.ask.tools.base import Call
 from app.local.connectors import executor
 from tests import test_tenancy
@@ -32,9 +33,24 @@ def lacks(*searches: tuple[int, str], tool: str = "search_passages") -> dict[int
     return {part: PartSeen(part=part, covered=False, search=words, tool=tool) for part, words in searches}
 
 
+# Whether the plan that is under way is a simple one: its one part then counts as covered. Kept beside the engine's own
+# module, because pytest loads this file under a second name.
+SIMPLE = nodes.__dict__.setdefault("_simple_in_a_test", {})
+
+
+@pytest.fixture
+def a_model_plans(monkeypatch):
+    """What code can tell by itself is left to the script, so that a test can say what a plan and a reflection hold."""
+    monkeypatch.setattr(rules, "parts", lambda _text: None)
+    monkeypatch.setattr(rules, "lists", lambda _text: None)
+    monkeypatch.setattr(nodes, "_has_its_words", lambda _part, _evidence: [1] if SIMPLE.get("now") else [])
+    monkeypatch.setattr(nodes, "begin_early", lambda *_: None)
+
+
 class Script:
-    """Models that answer from a script. `reflects` says which parts are not covered; the others are, by passage 1. `writes` are the drafts in their order, `sees` every call with its texts. A
-    check says yes to everything unless `verdict` says otherwise."""
+    """Models that answer from a script, in the lines a model writes. `reflects` says which parts are not covered; the
+    others are, by passage 1. `writes` are the drafts in their order, `sees` every call with its texts. A check says yes
+    to everything unless `verdict` says otherwise."""
 
     writer = checker = "gemma4:12b"
     offline = False
@@ -43,33 +59,45 @@ class Script:
         self.plan, self.reflects, self.writes, self.verdict = plan_, list(reflects), list(writes), verdict or (lambda _text: (True, ""))
         self.suggests, self.sees, self.limits = list(suggests), [], []
 
-    async def ask_json(self, purpose, shape, system, user, *, timeout_s, form=None):
-        self.sees.append((purpose, system, user))
-        self.limits.append((purpose, timeout_s))
-        if purpose == "verify":
-            claims = [line for line in user.split("Claims:\n")[1].splitlines() if line.startswith("claim ")]
-            out = []
-            for line in claims:
-                head, _, text = line.partition(": ")
-                ok, why = self.verdict(text)
-                out.append(Verdict(claim=int(head.removeprefix("claim ")), supported=ok, reason=why))
-            return Verdicts(verdicts=out)
-        said = {"plan": lambda: self.plan, "suggest": lambda: FollowUps(questions=self.suggests),
-                "reflect": lambda: self._reflected(user)}[purpose]()
+    async def ask(self, purpose, task, *, passages="", timeout_s, most=400, patient=True):
+        told, about = self._heard(purpose, task, passages, timeout_s)
+        said = {"plan": self._planned, "suggest": lambda _a: "\n".join(self.suggests) or "NONE", "reflect": self._reflected, "verify": self._checked}[purpose](about)
         if isinstance(said, Exception):
             raise said
         return said
 
-    def _reflected(self, user):
-        said = self.reflects.pop(0) if self.reflects else {}
-        if isinstance(said, (Exception, Coverage)):
-            return said
-        asked = [int(line.split(":")[0].removeprefix("part ")) for line in user.split("Parts:\n")[1].splitlines()]
-        return Coverage(parts=[said.get(n) or PartSeen(part=n, covered=True, passages=[1]) for n in asked])
-
-    async def stream_text(self, purpose, system, user, *, timeout_s):
-        self.sees.append((purpose, system, user))
+    def _heard(self, purpose, task, passages, timeout_s):
+        told, _, about = task.partition(TASK)
+        self.sees.append((purpose, told, f"{passages}\n{about}"))
         self.limits.append((purpose, timeout_s))
+        return told, about
+
+    def _planned(self, _about):
+        p = self.plan
+        SIMPLE["now"] = getattr(p, "simple", True)
+        if isinstance(p, Exception) or p is None:
+            return p or ModelFailed("unreachable")
+        parts = [*p.parts[:len(p.calls) - 1], "; ".join(p.parts[len(p.calls) - 1:])] if len(p.parts) >= len(p.calls) else [*p.parts, *([p.parts[-1]] * 4)]
+        lines = [f"{c.tool} | {c.query or ' '.join(str(x) for x in (c.document_id, c.start_page, c.end_page) if x)} | {parts[0] if p.simple else parts[n]}" for n, c in enumerate(p.calls)]
+        return "\n".join([*lines, *(f"ELSEWHERE: {x}" for x in p.elsewhere), *(["CHANGE"] if p.changes else [])])
+
+    def _checked(self, about):
+        out = []
+        for line in about.split("Claims:\n")[1].splitlines():
+            n, _, text = line.partition(". ")
+            ok, why = self.verdict(text)
+            out.append(f"{n} yes" if ok else f"{n} no: {why}")
+        return "\n".join(out)
+
+    def _reflected(self, about):
+        said = self.reflects.pop(0) if self.reflects else {}
+        if isinstance(said, (Exception, str)):
+            return said
+        asked = [int(line.partition(".")[0]) for line in about.split("Parts:\n")[1].splitlines()]
+        return "\n".join(f"{n} no: {said[n].search}" if n in said else f"{n} yes 1" for n in asked)
+
+    async def stream(self, purpose, task, *, passages="", timeout_s):
+        self._heard(purpose, task, passages, timeout_s)
         draft = self.writes.pop(0)
         for word in draft if isinstance(draft, (list, tuple)) else draft.split(" "):
             if isinstance(word, Exception):

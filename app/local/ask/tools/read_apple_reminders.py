@@ -7,7 +7,7 @@ from app.local.tools import apple, builtin
 async def _read(look: Look) -> dict:
     outcome = await through_the_runtime(look, builtin.APPLE_REMINDERS, {}, apple.executor(look.app, builtin.APPLE_REMINDERS))
     lines = [f"{r.title or 'no title'} ({r.list}){f', due {when(r.due, look.now.tzinfo)}' if r.due else ''}" for r in outcome.items]
-    return listed("apple_reminders", TOOL.source, "Open in Apple Reminders", lines, ("reminder", "reminders"), more=outcome.result["more"], toolId=TOOL.source)
+    return listed("apple_reminders", TOOL.source, "Open in Apple Reminders", lines, ("reminder", "reminders"), where="open in Apple Reminders", more=outcome.result["more"], toolId=TOOL.source)
 
 
 async def run(_c: Call, look: Look) -> Found:

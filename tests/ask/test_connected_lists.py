@@ -20,6 +20,8 @@ from tests.voice.unit.apple_fakes import FakeHelper
 
 APPLE = "apple-calendar-and-reminders"
 
+pytestmark = pytest.mark.usefixtures("a_model_plans")
+
 
 @pytest.fixture
 async def helper(running):

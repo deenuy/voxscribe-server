@@ -83,7 +83,7 @@ async def test_a_failure_is_told_to_a_page_that_comes_back_without_its_words(run
         raise RuntimeError("a secret prompt")
     monkeypatch.setattr(graph, "survey", broken)
     got = frames((await http.post("/v1/ask", json={"question": Q})).text)
-    assert [e["type"] for e in got] == ["started", "error"] and "secret" not in str(got) + caplog.text
+    assert [e["type"] for e in got] == ["started", "doing", "error"] and "secret" not in str(got) + caplog.text
     assert frames((await http.get(f"/v1/ask/runs/{got[0]['id']}/live")).text)[-1] == got[-1]
 
 

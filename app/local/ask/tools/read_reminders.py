@@ -13,7 +13,7 @@ async def _read(look: Look) -> dict:
     items = (await through_the_runtime(look, builtin.REMINDER_LIST, {}, read)).items
     tz = look.now.tzinfo
     return listed("reminders", TOOL.source, "Reminders to come", [f"{when(i.fire_at, tz)}: {i.text or 'reminder'}" for i in items], ("reminder", "reminders"),
-                  days=[i.fire_at.astimezone(tz).date() for i in items], toolId=TOOL.source)
+                  where="to come", days=[i.fire_at.astimezone(tz).date() for i in items], toolId=TOOL.source)
 
 
 async def run(_c: Call, look: Look) -> Found:

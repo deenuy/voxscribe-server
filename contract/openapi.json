@@ -1964,6 +1964,11 @@
             "title": "Answered",
             "type": "boolean"
           },
+          "byCode": {
+            "default": false,
+            "title": "Bycode",
+            "type": "boolean"
+          },
           "claims": {
             "default": 0,
             "title": "Claims",

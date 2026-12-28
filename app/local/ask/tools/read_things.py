@@ -17,7 +17,7 @@ async def _read(look: Look, args: dict) -> dict:
         about = [f"for {when(t.when, tz)}" if t.when else "", f"due {when(t.deadline, tz)}" if t.deadline else "", f"in {t.project}" if t.project else "", ", ".join(t.tags)]
         lines.append("; ".join([t.title or "no title", *filter(None, about)]))
     title = f"Things, {args['list']}" if "list" in args else f"Things, to-dos with {args['query']}"
-    return listed("todos", TOOL.source, title, lines, ("to-do", "to-dos"), more=outcome.result["more"], toolId=TOOL.source, args=args)
+    return listed("todos", TOOL.source, title, lines, ("to-do", "to-dos"), where=f"in Things, {args['list']}" if "list" in args else f"in Things with {args['query']}", more=outcome.result["more"], toolId=TOOL.source, args=args)
 
 
 async def run(c: Call, look: Look) -> Found:

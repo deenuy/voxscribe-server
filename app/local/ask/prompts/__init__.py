@@ -4,8 +4,8 @@ A file holds exactly what the model reads. `{tools}` is a value filled in by the
 twice. Git keeps the history. A second file is for the time when two versions are compared, or when going back must be
 one line.
 
-Copied from Bookhound (Apache License 2.0, see app/local/ask/__init__.py). v1 of each is as it was there. v2 of plan
-and suggest, and v3 of reflect, speak of more places than books. A change needs a better number (docs/ask.md).
+Copied from Bookhound (Apache License 2.0, see app/local/ask/__init__.py). v1 of each is as it was there. The
+later ones of plan, reflect and suggest speak of more places than books, and answer in short lines. A change needs a better number (docs/ask.md).
 """
 from __future__ import annotations
 
@@ -16,11 +16,11 @@ HERE = Path(__file__).parent
 
 # The version in use.
 CURRENT = {
-    "plan": "v2",       # split the question and choose where to look
-    "reflect": "v3",    # is each part covered, yes or no
+    "plan": "v3",       # split the question and choose where to look, in short lines
+    "reflect": "v4",    # is each part covered, yes or no
     "write": "v1",      # the answer, with citations. v2 asks for lists, tables and code, and was less reliable in Bookhound
-    "verify": "v1",     # does each passage support its claim
-    "suggest": "v2",    # what to ask next
+    "verify": "v2",     # does each passage support its claim. v1 with the form of its answer
+    "suggest": "v3",    # what to ask next
 }
 
 
