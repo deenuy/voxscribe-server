@@ -50,6 +50,8 @@ def _sum(_app, text: str) -> dict | None:
 
 LOCAL_TOOLS: tuple[LocalTool, ...] = (
     *(LocalTool(*route, say=chief_of_staff.sentences, first=True) for route in chief_of_staff.ROUTES),
+    LocalTool(apple_dialog.ROUTE, builtin.APPLE_EVENTS, apple_dialog.reminded,
+              lambda app, args: apple.executor(app, builtin.APPLE_EVENTS)(args), apple_dialog.answer, first=True),
     LocalTool("calculator", builtin.CALC, _sum, lambda _app, args: calc.execute(args)),
     LocalTool("remember", builtin.MEMORY_REMEMBER, lambda _app, text: memory.match_remember(text),
               memory.remember),

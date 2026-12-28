@@ -84,7 +84,7 @@ def test_which_days_a_question_is_about(said, words, days):
 
 
 @pytest.mark.parametrize("said", ["what was on my calendar yesterday", "what's on my calendar last week",
-                                  "what's on my calendar next month", "what's on my calendar in May"])
+                                  "what's on my calendar next year", "what's on my calendar in May"])
 def test_a_stretch_that_cannot_be_read_is_not_taken_for_today(said):
     assert ad.question_range(said, now=START, tz=TZ) is None
 
@@ -401,3 +401,80 @@ async def test_no_word_of_a_turn_is_logged(helper, caplog):
 
 def test_the_names_are_those_of_the_records():
     assert {ad.READ_EVENTS, ad.ADD_EVENT, ad.READ_REMINDERS, ad.ADD_REMINDER} == set(builtin.APPLE_TOOLS)
+
+
+# Said by people, the first by the owner on 2026-12-28, when it set out to make a reminder.
+ASKED = [
+    "remind me on my upcoming appointments in calendar for next week",
+    "remind me of my upcoming appointments for next week",
+    "remind me about my appointments next week",
+    "Can you help me understand what are the upcoming appointments?",
+    "what are my upcoming appointments next week",
+    "tell me my appointments for next week",
+    "any meetings next week",
+    "what do I have next week",
+    "what do I have tomorrow?",
+    "am I free on Friday",
+    "am I busy tomorrow afternoon",
+    "what am I doing this weekend",
+    "when is my next meeting",
+    "when is my next appointment?",
+    "show me my events this month",
+    "do I have anything on my calendar next month",
+    "remind me what's on my calendar tomorrow",
+    "remind me when my dentist appointment is",
+    "what's coming up this week",
+    "let me know about my upcoming meetings",
+    "I want to know my schedule for next week",
+    "what appointments do I have on Monday",
+    "what's happening tomorrow",
+    "give me my meetings for today",
+    "what's on tomorrow",
+    "how busy is my week",
+]
+NOT_ASKED = [
+    "remind me to check my calendar tomorrow at nine",
+    "remind me about my meeting tomorrow at nine",
+    "remind me of the dentist appointment tomorrow",
+    "remind me to call Sam",
+    "remind me about my appointment in two hours",
+    "what are the best events in Toronto this weekend",
+    "what upcoming events in history should I know",
+    "tell me about historical events",
+    "what do I have to do today",
+    "what's on TV tonight",
+    "what is on my mind",
+    "what's happening in the world",
+    "are meetings useful",
+    "how to run good meetings",
+    "what's coming up in the news",
+    "what do I have in Things today",
+    "add lunch to my calendar tomorrow",
+    "what is a calendar",
+    "find events near me",
+    "what happened yesterday",
+    "any plans to add video",
+    "how do I plan a meeting",
+    "how do I sync my calendar",
+    "can you fix my calendar app",
+]
+
+
+@pytest.mark.parametrize("text", ASKED)
+def test_a_question_about_ones_own_days_is_heard_however_it_is_put(text):
+    assert ad.match(text) == ad.Request(builtin.APPLE_EVENTS)
+
+
+@pytest.mark.parametrize("text", NOT_ASKED)
+def test_what_only_sounds_like_one_is_left_alone(text):
+    found = ad.match(text)
+    assert found is None or found.tool != builtin.APPLE_EVENTS
+
+
+@pytest.mark.parametrize(("text", "words", "days"), [
+    ("remind me on my upcoming appointments in calendar for next week", "next week", 7), ("what are the upcoming appointments", "in the next seven days", 7),
+    ("what do I have next month", "next month", 31), ("what's on my calendar tomorrow", "tomorrow", 1)])
+def test_which_days_are_meant(text, words, days):
+    from zoneinfo import ZoneInfo
+    found = ad.question_range(text, now=datetime(2026, 12, 28, 18, tzinfo=UTC), tz=ZoneInfo("America/Toronto"))
+    assert found.words == words and round((found.end - found.start).total_seconds() / 86400) == days

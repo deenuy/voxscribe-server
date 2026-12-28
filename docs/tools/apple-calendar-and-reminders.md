@@ -6,7 +6,10 @@
 from two to three in the afternoon", "what's in my Apple Reminders?", "add milk to my Apple Reminders". Personal
 and IdeaScribe. It can read, and add after a yes. It cannot change or delete anything.
 
-"Remind me" and "what reminders do I have?" are [the engine's own reminders](reminders.md), not this. Apple Reminders
+A question about one's own days is heard however it is put: "what do I have tomorrow", "am I free on Friday", "when is my next
+meeting", "remind me of my appointments next week". "Upcoming" is the next seven days.
+
+Other than that, "Remind me" and "what reminders do I have?" are [the engine's own reminders](reminders.md), not this. Apple Reminders
 is used when it is named, or for "my reminders list"; while the helper cannot be used, that phrase gets the engine's
 own reminders.
 
