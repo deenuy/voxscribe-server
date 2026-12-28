@@ -765,3 +765,12 @@ async def test_the_engines_own_time_is_inside_the_budgets(running, model, capsys
     if os.getloadavg()[0] > os.cpu_count():
         pytest.skip(f"p95 not judged: load {os.getloadavg()[0]:.0f} on {os.cpu_count()} cores")
     assert p95 == budgets                    # over budget three times running: show both
+
+
+async def test_no_leave_it_ends_a_reminder_and_no_model_is_asked(running, model):
+    """The reply model was asked, and promised the reminder the person had just refused (PL87, voice suite)."""
+    app, http = running
+    first = await say(http, REMIND)
+    answer = await say(http, "No, leave it.", first["sessionId"])
+    assert (said(answer), answer["route"]) == ("Okay, I won't set it.", "reminder")
+    assert model.asked == [] and await rows(app, "SELECT 1 FROM reminders") == []
