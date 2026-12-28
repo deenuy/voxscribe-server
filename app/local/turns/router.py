@@ -20,7 +20,9 @@ Routing, in order, all before the reply model is called (T14/T16):
   thinker  a delegation signal or a pre-router search route: the request is submitted to the
            lane and the talker says it is looking it up. When the network decision refuses
            web search (senior care, classroom, the profile, privacy offline: PL41) nothing is
-           submitted, one `refused` tool row is written and the scripted refusal is spoken
+           submitted, one `refused` tool row is written and the scripted refusal is spoken.
+           In the personal product with runs turned on the request becomes a run, and so do words a
+           rule knows as one: several sums in a row, a search of the person's library
   talker  the reply model, which has no tools; if it emits [DELEGATE: <request>] the request
            goes to the lane and the marker is never spoken
 
@@ -37,6 +39,7 @@ another thread, and the thinker is an asyncio task on the session's event loop.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from datetime import timedelta
@@ -44,6 +47,7 @@ from datetime import timedelta
 from voxscribe.session.ports import ReplyStream
 
 from app.local import reply_chain
+from app.local.agents import turns as runs
 from app.local.tools.runtime import CallContext
 from app.local.turns import background, local_tools
 from app.local.voice import delegate_lane as dl
@@ -171,9 +175,9 @@ class TurnRouter:
 
         async def submit(request: str) -> str | None:
             self.handed = handed = await background.hand_over(
-                self._app, self.lane, request, session_id=session_id, turn_id=turn_id)
+                self._app, self.lane, request, said=text, session_id=session_id, turn_id=turn_id)
             if handed.refusal is not None:
-                log.info("voice delegate: search refused session_id=%s", session_id)
+                log.info("voice delegate: background work refused session_id=%s", session_id)
                 return handed.refusal
             if hist and handed.task is not None and handed.task.status in dl.ACTIVE_STATUSES:
                 self._contexts[handed.task.task_id] = hist
@@ -219,12 +223,10 @@ class TurnRouter:
             self._app, intent.request if kind is IntentKind.CHANGE else text)
         open_task = lane.latest_open()
 
-        if kind is IntentKind.CANCEL and open_task is not None:
-            lane.cancel(open_task.task_id)
+        if kind is IntentKind.CANCEL and await self._cancel(open_task):
             return [dl.CANCELLED_PHRASE], "cancel", False
-        if (kind is IntentKind.CHANGE and open_task is not None and not is_clock
-                and local is None):
-            lane.cancel(open_task.task_id)
+        if (kind is IntentKind.CHANGE and not is_clock and local is None
+                and await self._cancel(open_task)):
             refusal = await submit(intent.request)
             return [refusal or dl.CHANGED_PHRASE], "delegate", True
         if kind is IntentKind.RESULTS:
@@ -234,6 +236,12 @@ class TurnRouter:
             if working:
                 topic = dl.request_topic(working[-1].request)
                 return [dl.STILL_WORKING_PHRASE.format(topic=topic)], "delegate", False
+            run = await runs.waiting(self._app)
+            if run.sentences:
+                return list(run.sentences), "delivery", False
+            if run.working_on is not None:
+                topic = dl.request_topic(run.working_on)
+                return [dl.STILL_WORKING_PHRASE.format(topic=topic)], "delegate", False
             return [dl.NOTHING_WAITING_PHRASE], "delegate", False
 
         if is_clock:
@@ -241,11 +249,19 @@ class TurnRouter:
         if local is not None:
             tool, args = local
             return [await local_tools.answer(self._app, tool, args, ctx)], tool.route, True
-        if route is not None or dl.delegation_signal(text):
+        if (route is not None or dl.delegation_signal(text)
+                or runs.asks_for_run(text) and await runs.runs_here(self._app)):
             explicit = kind is IntentKind.CHANGE and intent.explicit
             refusal = await submit(intent.request if explicit else text)
             return [refusal or dl.DELEGATING_PHRASE], "delegate", True
         return None, "llm", True
+
+    async def _cancel(self, open_task: DelegateTask | None) -> bool:
+        """Cancel the newest background work, a task of the lane or a run. False when there is none."""
+        if open_task is not None:
+            self.lane.cancel(open_task.task_id)
+            return True
+        return await runs.cancel_newest(self._app)
 
     async def _with_delivery(self, own: AsyncIterator[str], deliver: bool) -> AsyncIterator[str]:
         """The turn's own sentences, then what the lane has waiting.
@@ -304,6 +320,10 @@ class TurnRouter:
         self._contexts.clear()
         self._offered = None
         self.reminders.forget()
+        with contextlib.suppress(RuntimeError):         # no running loop: nothing runs either
+            ending = asyncio.get_running_loop().create_task(runs.forget(self._app), name="runs-forget")
+            self._writes.add(ending)
+            ending.add_done_callback(self._writes.discard)
 
     async def drain(self) -> None:
         """Wait for task rows still being written (shutdown and tests)."""
