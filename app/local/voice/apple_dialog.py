@@ -23,6 +23,9 @@ An event with no length said lasts an hour, and the read-back says so. One with 
 asked about; "all day" is an answer. A repeating event, or a stretch of time this cannot read, gets a
 scripted line and nothing is guessed.
 
+By voice a long answer is told a part at a time (voice/calendar_rest.py), and voice/calendar_words.py takes the "um" and the
+wake phrase out of a question before the rules here look at it.
+
 A title comes from outside, so it is spoken only as a title in a sentence of its own, and the gate
 judges that sentence like any other. One the gate would refuse is named as something that cannot be
 read out, so the entries after it are still heard. No title is logged and no log line says what was asked.

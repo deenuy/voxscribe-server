@@ -353,8 +353,9 @@ def executor(app, name: str, *, key: str | None = None) -> Execute:
 # The first sentence of an answer that reads entries out (voice/apple_dialog.py fills it). It holds no
 # title; everything after it may.
 EVENTS_INTRO = "You have {count} {when}."
+EVENTS_REST = "Here's the rest of your calendar."          # the same, for the others of a long answer (voice/calendar_rest.py)
 REMINDERS_INTRO = "You have {count} open in Apple Reminders."
-_READ_OUT = re.compile(r"\bYou have (?:at least )?[a-z][a-z -]* (?:events? [^.]*|reminders? open in Apple Reminders|to-dos? in [^.]*)\.")
+_READ_OUT = re.compile(r"\bYou have (?:at least )?[a-z][a-z -]* (?:events? [^.]*|reminders? open in Apple Reminders|to-dos? in [^.]*)\.|\bHere's the rest of your calendar\.")
 
 
 def without_titles(history: Iterable[Mapping[str, Any]]) -> list[dict]:

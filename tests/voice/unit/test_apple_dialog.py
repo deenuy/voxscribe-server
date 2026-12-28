@@ -193,7 +193,9 @@ async def test_a_day_is_read_out(helper):
                      event("", "2026-11-20T17:00:00Z", "2026-11-20T18:00:00Z")]
     s = Session(helper)
     assert await s.say("what's on my calendar tomorrow?") == (
-        "You have five events tomorrow. All day, Holiday. Until two in the morning, Night shift. "
+        "You have five events tomorrow. First, all day, Holiday. Shall I go through the rest?")
+    assert await s.say("yes") == (
+        "Here's the rest of your calendar. Until two in the morning, Night shift. "
         "All through, Offsite. At noon, something with no title. At three in the afternoon, Dentist.")
     helper.events = []
     assert await s.say("what's on my calendar today") == "There's nothing on your calendar today."
@@ -208,7 +210,8 @@ async def test_a_week_is_read_out_with_its_days_and_a_limit(helper):
         "Tomorrow at nine in the morning, Stand-up. On Saturday the twenty-first at nine in the morning, Stand-up.")
     helper.events, helper.truncated = [event("X", "2026-11-19T20:00:00Z", "2026-11-19T21:00:00Z")] * 14, True
     reply = await s.say("what's on my calendar today")
-    assert reply.startswith("You have at least fourteen events today.") and reply.endswith("And four more.")
+    assert reply == "You have at least fourteen events today. First, at three in the afternoon, X. Shall I go through the rest?"
+    assert (await s.say("yes please")).endswith("At three in the afternoon, X. And four more.")
 
 
 async def test_apple_reminders_are_read_out(helper):

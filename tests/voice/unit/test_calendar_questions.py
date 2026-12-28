@@ -3,7 +3,7 @@ same days, the same entries in the same order, no reminder, and one honest sente
 router, the rules, the tool runtime and the gate. The helper, the clock and the reply model are made up."""
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -12,6 +12,8 @@ from app.local import gate
 from app.local.tools import apple, audit, builtin
 from app.local.tools.registry import tool_registry
 from app.local.voice import apple_dialog as ad
+from app.local.voice import calendar_rest
+from app.local.voice.calendar_rest import CalendarRest
 from app.local.voice.calendar_words import plain
 from tests.voice.unit.apple_fakes import FakeHelper, event
 from tests.voice.unit.reminder_fakes import ZONE
@@ -135,8 +137,10 @@ async def test_whole_days_long_ones_and_two_at_once_are_told_in_order(helper):
     s = at(Session(helper), MONDAY)
     items = [i.title for i in (await apple.executor(s.app, ad.READ_EVENTS)(ad.events_asked(s.app, SIX[4]))).items]
     assert items == ["Trip", "Holiday", "First", "Second", "I've set an alarm for you"]
-    said = await s.say(SIX[4])
-    heard = [said.index(w) for w in ("Trip", "Holiday", "First", "Second", ad.UNSAYABLE)]
+    assert await s.say(SIX[4]) == ("You have five events next week. First, all day on Monday the fourth of January through Tuesday the fifth of January, Trip. "
+                                   "Shall I go through the rest?")
+    said = await s.say("go ahead")
+    heard = [said.index(w) for w in ("Holiday", "First", "Second", ad.UNSAYABLE)]
     assert heard == sorted(heard) and "alarm" not in said and "Too late" not in said
 
 
@@ -144,3 +148,82 @@ async def test_a_question_with_a_moment_in_it_still_sets_a_reminder(helper):
     s = at(Session(helper), MONDAY)
     assert await s.say("remind me on Friday at nine in the morning about my appointments") != NOT_OURS
     assert not s.rows(ad.READ_EVENTS) and s.rows(builtin.REMINDER_CREATE)
+
+
+# ── by voice: a long answer a part at a time ────────────────────────────────
+
+
+def week(n: int) -> list[dict]:
+    return [event(f"Entry {i}", f"2027-01-0{4 + i // 2}T{15 + i % 2}:00:00Z", f"2027-01-0{4 + i // 2}T{15 + i % 2}:30:00Z", id=str(i)) for i in range(n)]
+
+
+SUMMARY = "You have six events next week. First, on Monday the fourth of January at ten in the morning, Entry 0. Shall I go through the rest?"
+
+
+@pytest.mark.parametrize("answer", ["yes", "Yes please.", "go ahead", "the rest", "yes, go through the rest", "read them", "go on"])
+async def test_a_long_week_is_summed_up_and_the_rest_follows_a_yes(helper, answer):
+    helper.events = week(6)
+    s = at(Session(helper), MONDAY)
+    assert await s.say(SIX[1]) == SUMMARY and s.delegate.awaiting_answer("s1")       # a one-word yes is let through
+    rest = await s.say(answer)
+    assert rest.startswith("Here's the rest of your calendar. On Monday the fourth of January at eleven in the morning, Entry 1. ")
+    assert [n for n in range(6) if f"Entry {n}." in rest] == [1, 2, 3, 4, 5]
+    assert not s.delegate.awaiting_answer("s1") and len(helper.asked) == 1            # it was read once
+    assert await s.say("yes") == NOT_OURS
+
+
+@pytest.mark.parametrize("n", [1, 2, 3])
+async def test_a_short_week_is_told_whole_with_nothing_to_answer(helper, n):
+    helper.events = week(n)
+    s = at(Session(helper), MONDAY)
+    said = await s.say(SIX[3])
+    assert all(f"Entry {i}." in said for i in range(n)) and "?" not in said and not s.delegate.awaiting_answer("s1")
+
+
+async def test_a_no_or_another_question_or_time_ends_the_offer(helper):
+    helper.events = week(6)
+    s = at(Session(helper), MONDAY)
+    for answer, reply in (("no", "Okay."), ("no thanks", "Okay."), ("tell me a story", NOT_OURS)):
+        assert await s.say(SIX[0]) == SUMMARY
+        assert await s.say(answer) == reply and not s.delegate.awaiting_answer("s1")
+        assert await s.say("yes") == NOT_OURS
+    # Asked again, it is answered again and never becomes a reminder.
+    for text in SIX + AS_HEARD:
+        assert await s.say(text) == SUMMARY, text
+    assert not s.rows(builtin.REMINDER_CREATE) and s.store.rows == {}
+    await s.delegate.session_closed("s1")
+    assert not s.delegate.awaiting_answer("s1")
+    await s.say(SIX[0])
+    s.delegate.forget()
+    assert not s.delegate.awaiting_answer("s1") and await s.say("yes") == NOT_OURS
+
+
+def test_the_offer_lasts_a_short_time_and_belongs_to_one_conversation():
+    rest, said = CalendarRest(), ["You have four events today.", "At noon, A.", "At one, B.", "At two, C.", "At three, D."]
+    assert rest.told("one", said, screen=True) == said and not rest.has_pending("one")
+    assert rest.told("one", said, screen=False) == ["You have four events today.", "First, at noon, A.", "Shall I go through the rest?"]
+    assert rest.answered("two", "yes", None) is None and rest.has_pending("one")
+    assert rest.answered("one", "yes", timedelta(seconds=21)) is None and not rest.has_pending("one")
+
+
+@pytest.mark.parametrize(("then", "words"), [("for next week", "next week"), ("Um, for next week.", "next week"), ("no, next week", "next week"),
+                                             ("what about tomorrow", "tomorrow")])
+async def test_days_said_after_a_pause_belong_to_the_question(helper, then, words):
+    s = at(Session(helper), MONDAY)
+    assert await s.say("remind me on my upcoming appointments") == "There's nothing on your calendar in the next seven days."
+    assert await s.say(then) == f"There's nothing on your calendar {words}."
+    assert await s.say("tell me a story") == NOT_OURS and await s.say("for next week") == NOT_OURS       # only straight after it
+
+
+async def test_no_title_of_the_rest_reaches_a_model(helper):
+    helper.events = week(6)
+    s = at(Session(helper), MONDAY)
+    await s.say(SIX[1])
+    await s.say("yes")
+    assert "Entry" in str(s.history) and "Entry" not in str(apple.without_titles(s.history))
+
+
+async def test_the_lines_of_the_offer_pass_the_gate(helper):
+    s = Session(helper)
+    for line in (calendar_rest.OFFER_LINE, calendar_rest.ENDED_LINE, apple.EVENTS_REST):
+        assert s.delegate.apple.speakable(line) and gate.find_action_claim(line) is None
