@@ -35,7 +35,8 @@ _DAY_NAMED = re.compile(rf"\b(?P<day>{_DAY})$", _I)
 
 
 def _things(when: str) -> str:
-    return " ".join(f"what's in Things {re.sub(r'^\s*for\s+', '', when)}".split())
+    day = re.sub(r"^\s*for\s+", "", when)
+    return " ".join(f"what's in Things {day}".split())
 
 
 def told(text: str) -> str | None:

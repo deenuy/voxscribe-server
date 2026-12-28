@@ -67,8 +67,8 @@ from app.local.agents.approval_dialog import ApprovalDialog
 from app.local.memory_store import recall
 from app.local.observability import trace as traces
 from app.local.tool_graphs.desk import Found, ToolDesk
-from app.local.tools.runtime import CallContext
 from app.local.tools.network import product_mode
+from app.local.tools.runtime import CallContext
 from app.local.turns import background, local_tools
 from app.local.voice import delegate_lane as dl
 from app.local.voice import expression, remind_me
