@@ -213,6 +213,22 @@ async def test_a_memory_that_does_not_answer_leaves_the_reply_alone(running, mod
     assert said(await say(http, "What is the capital of France?")) == "Paris."
 
 
+@pytest.mark.parametrize("fault", ["raises", "hangs"])
+async def test_a_question_is_answered_when_the_look_up_fails(running, model, monkeypatch, fault):  # noqa: F811
+    async def broken(*_a, **_k):
+        if fault == "hangs":
+            await asyncio.sleep(30)
+        raise ConnectionError
+
+    _app, http = running
+    monkeypatch.setattr(MemoryStore, "lexemes", broken)
+    model.reply = ["Rome."]
+    everyday = await say(http, "What is the capital of Italy?")
+    assert (everyday["route"], said(everyday)) == ("llm", "Rome.")
+    assert said(await say(http, "What did I tell you about my canoe?")) == recall.CANNOT_LOOK
+    assert len(model.asked) == 1            # a model that knows nothing of it is not asked to answer
+
+
 @pytest.mark.parametrize("mode", ["senior_care", "classroom"])
 async def test_other_products_have_none_of_it(running, mode):
     app, _http = running

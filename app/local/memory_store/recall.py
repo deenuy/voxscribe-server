@@ -99,6 +99,7 @@ async def for_reply(app, text: str) -> str | None:
 SPOKEN_ITEMS = 4
 MISSING = "I don't have that. Tell me to remember it, and I will."
 NOTHING = "I don't have anything from before this conversation. Tell me to remember something, and I will."
+CANNOT_LOOK = "I can't look at my memory right now."
 WAITING = "You told me something about that, and it waits for your yes on the Memory screen."
 ALL_WAITING = "What you told me waits for your yes on the Memory screen."
 NOT_EXACTLY = "I don't have exactly that."
@@ -264,10 +265,20 @@ class RecallDialog:
     async def handle(self, text: str, *, session_id: str, turn_id: str | None, history: Sequence[dict] | None,
                      facts: str | None) -> list[str] | None:
         """The sentences that answer, or None when this is not a question for memory. `facts` is what
-        this conversation's own notes hold (app/local/voice/memory.py)."""
+        this conversation's own notes hold (app/local/voice/memory.py). Never raises: a memory that
+        does not answer costs an everyday question nothing, and a question about memory is told so."""
         last = self._last.pop(session_id, None)
         if product_mode(self._app) != "personal":
             return None
+        try:
+            return await self._answer(text, last, session_id, turn_id, history, facts)
+        except Exception as exc:  # noqa: BLE001 - whatever went wrong, the person still gets an answer
+            log.warning("memory: a question was not looked up error=%s", type(exc).__name__)
+            asked = match(text)
+            return [CANNOT_LOOK] if asked is not None and asked.sure else None
+
+    async def _answer(self, text: str, last: r.Item | None, session_id: str, turn_id: str | None,
+                      history: Sequence[dict] | None, facts: str | None) -> list[str] | None:
         ctx = CallContext(session_id=session_id, turn_id=turn_id)
         if last is not None and (new := corrected(last.content, text)) is not None:
             return await self._correct(last, new, ctx, session_id)
@@ -285,9 +296,10 @@ class RecallDialog:
 
         if not asked.sure:
             # An everyday question: a rule answers only when a record does, and leaves no trace otherwise.
-            found = await self._find(asked)
-            if not found:
-                return [WAITING] if await self._waits(asked.topic) else None
+            async with asyncio.timeout(TURN_WAIT_S):
+                found = await self._find(asked)
+                if not found:
+                    return [WAITING] if await self._waits(asked.topic) else None
         outcome = await tool_runtime.call(self._app, builtin.MEMORY_RECALL, {"about": (asked.topic or "everything")[:200]}, ctx,
                                           look if asked.sure else _given(found))
         if not outcome.executed:
