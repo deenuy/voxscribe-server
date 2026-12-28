@@ -59,7 +59,12 @@ class Preview(BaseModel):
     expiresAt: datetime | None = None
 
 
-Card = Agenda | Checklist | Preview
+class Note(BaseModel):
+    kind: Literal["note"] = "note"
+    text: str
+
+
+Card = Agenda | Checklist | Preview | Note
 
 _shown: ContextVar[list[Card] | None] = ContextVar("voxscribe_cards", default=None)
 

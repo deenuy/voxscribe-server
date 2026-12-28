@@ -3,12 +3,21 @@ from __future__ import annotations
 
 from urllib.parse import urlsplit
 
+from app.local.cards import Note
 from app.local.chief_of_staff.store import ChiefStore
 from app.local.connectors import executor
 from app.local.people import People
 from app.local.tool_graphs import weather as weather_graph
 from app.local.tool_graphs import web_search as search_graph
-from app.local.tool_pages.contracts import Connection, Example, Profile, Setting, Verified, used
+from app.local.tool_pages.contracts import (
+    Connection,
+    Example,
+    Now,
+    Profile,
+    Setting,
+    Verified,
+    used,
+)
 from app.local.tools import builtin, firecrawl, runtime, web_search
 from app.local.tools.runtime import CallContext, ToolOutcome
 
@@ -23,8 +32,19 @@ def host(address: str) -> str:
 async def _weather_settings(app) -> list[Setting]:
     env = getattr(app.state.settings, "connector_env", None) or {}
     return [Setting("Provider", env.get("VOXSCRIBE_WEATHER_PROVIDER") or None, "VOXSCRIBE_WEATHER_PROVIDER", ("open-meteo",)),
-            Setting("Your town, when you name none", (await ChiefStore.for_app(app).settings()).place
-                    or getattr(await People.for_app(app).read(), "lives_in", None))]
+            Setting("Your town, when you name none", await _town(app))]
+
+
+async def _town(app) -> str | None:
+    return (await ChiefStore.for_app(app).settings()).place or getattr(await People.for_app(app).read(), "lives_in", None)
+
+
+async def _weather_now(app) -> list[Now]:
+    town = await _town(app)
+    if not town:
+        return [Now("Where you live", Note(text=""), "Set your town on the Account page to see its weather here.")]
+    out = await executor.run(app, builtin.WEATHER, {"place": town, "period": "today"}, _NOBODY)
+    return [Now(town, Note(text=out.line) if out.executed else None, "There is no weather for it.", out.error_code)]
 
 
 async def _ask_the_weather(app) -> list[Verified]:
@@ -59,7 +79,7 @@ PROFILES = (
     Profile("weather", {builtin.WEATHER: "Say the weather for a place"}, "Only the name of the place is sent.",
             (Example("What's the weather in Toronto?"), Example("Will it rain in Halifax tomorrow?")),
             connection=lambda _app: Connection("mcp", "stdio", "voxscribe-weather", None, "Open-Meteo", "engine"),
-            settings=_weather_settings, steps=lambda: weather_graph.GRAPH.edges, verify=_ask_the_weather, asks="The weather in Toronto today"),
+            settings=_weather_settings, steps=lambda: weather_graph.GRAPH.edges, now=_weather_now, verify=_ask_the_weather, asks="The weather in Toronto today"),
     Profile("web_search", {builtin.WEB_SEARCH: "Look something up"},
             "Vox sends only the words to look up, and never signs in to a page for you.",
             (Example("Search the web for the latest version of Python"), Example("Look up the height of the CN Tower")),

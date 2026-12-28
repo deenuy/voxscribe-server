@@ -477,16 +477,23 @@ class AppleDialog(ReminderDialog):
             return [self._line(outcome)]
         now, tz, more = self.now(), rs.zone(self.zone_name()), outcome.result["more"]
         items = self._sayable(outcome.items)
-        shown, over = items[:cards.MOST], more or len(items) > cards.MOST
+        cards.show(self.card(outcome, items))
         if outcome.tool == READ_REMINDERS:
-            cards.show(cards.Checklist(timeZone=self.zone_name(), more=over, items=[
-                cards.ChecklistItem(title=i.title or NO_TITLE, due=i.due, overdue=_overdue(i, now, tz), list=self._name(i.list))
-                for i in shown]))
             return list(say_reminders(items, more=more, now=now, tz=tz))
-        cards.show(cards.Agenda(timeZone=self.zone_name(), more=over, items=[
-            cards.AgendaItem(title=i.title or NO_TITLE, start=i.start, end=i.end, allDay=i.all_day, calendar=self._name(i.calendar))
-            for i in shown]))
         return list(say_events(items, question_range(text, now=now, tz=tz), more=more, now=now, tz=tz))
+
+    def card(self, outcome: ToolOutcome, items: Sequence | None = None) -> cards.Agenda | cards.Checklist:
+        """What was read, for a screen. `items` when their titles have been through the gate already."""
+        items = self._sayable(outcome.items) if items is None else items
+        now, tz = self.now(), rs.zone(self.zone_name())
+        shown, more = items[:cards.MOST], outcome.result["more"] or len(items) > cards.MOST
+        if outcome.tool == READ_REMINDERS:
+            return cards.Checklist(timeZone=self.zone_name(), more=more, items=[
+                cards.ChecklistItem(title=i.title or NO_TITLE, due=i.due, overdue=_overdue(i, now, tz), list=self._name(i.list))
+                for i in shown])
+        return cards.Agenda(timeZone=self.zone_name(), more=more, items=[
+            cards.AgendaItem(title=i.title or NO_TITLE, start=i.start, end=i.end, allDay=i.all_day, calendar=self._name(i.calendar))
+            for i in shown])
 
     async def _my_reminders_list(self, text: str, ctx: CallContext) -> DialogReply | None:
         """Apple Reminders when it can be read; else None, and the engine's own reminders answer."""
@@ -642,5 +649,10 @@ def answer(app, text: str, outcome: ToolOutcome) -> list[str]:
     return AppleDialog(app).answer(text, outcome)
 
 
-__all__ = ["AppleDialog", "Request", "answer", "events_asked", "match", "parse_event", "parse_reminder",
+def card_of(app, outcome: ToolOutcome) -> cards.Agenda | cards.Checklist:
+    """The entries of a call that ran, for a page that shows them (tool_pages/apple.py)."""
+    return AppleDialog(app).card(outcome)
+
+
+__all__ = ["AppleDialog", "Request", "answer", "card_of", "events_asked", "match", "parse_event", "parse_reminder",
            "question_range", "reminders_asked", "say_events", "say_reminders", "title_of"]
