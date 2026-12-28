@@ -1,6 +1,7 @@
 """Retention sweep: delete old wake candidate rows and tool-call records per tenant.
 
-Retention is off by default (days = 0 means keep forever). When a positive number is
+Trace records are always bounded, by age and by size. For the others retention is off by default
+(days = 0 means keep forever). When a positive number is
 configured, the sweep deletes rows older than that many days. The sweep runs once at
 startup and then on a fixed 24-hour interval using a plain asyncio loop so no scheduler
 dependency is needed.
@@ -22,6 +23,8 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
+from app.local.observability import store
+
 if TYPE_CHECKING:
     from app.local.tenancy import TenantPool
 
@@ -30,7 +33,8 @@ log = logging.getLogger(__name__)
 _SWEEP_INTERVAL_S = 24 * 60 * 60  # 24 hours
 
 
-async def sweep_tenant(conn, wake_days: int, tool_call_days: int) -> dict[str, int]:
+async def sweep_tenant(conn, wake_days: int, tool_call_days: int, trace_days: int = 0,
+                       trace_bytes: int = 0) -> dict[str, int]:
     """Delete rows older than the configured retention inside the connection's current schema.
 
     Returns a dict of {table: rows_deleted} for logging.
@@ -52,12 +56,16 @@ async def sweep_tenant(conn, wake_days: int, tool_call_days: int) -> dict[str, i
         )
         deleted["tool_calls"] = cur.rowcount
 
+    if trace_days > 0:
+        deleted["trace_records"] = await store.sweep(conn, days=trace_days, max_bytes=trace_bytes)
+
     return deleted
 
 
-async def run_sweep_once(pool: "TenantPool", wake_days: int, tool_call_days: int) -> None:
+async def run_sweep_once(pool: "TenantPool", wake_days: int, tool_call_days: int, trace_days: int = 0,
+                         trace_bytes: int = 0) -> None:
     """Run the retention sweep across every tenant schema (or the shared schema when isolation is off)."""
-    if wake_days == 0 and tool_call_days == 0:
+    if not (wake_days or tool_call_days or trace_days):
         return
 
     from app.local import tenancy
@@ -68,7 +76,7 @@ async def run_sweep_once(pool: "TenantPool", wake_days: int, tool_call_days: int
             with tenancy.tenant_scope(key):
                 try:
                     async with pool.connection() as conn:
-                        deleted = await sweep_tenant(conn, wake_days, tool_call_days)
+                        deleted = await sweep_tenant(conn, wake_days, tool_call_days, trace_days, trace_bytes)
                     if any(deleted.values()):
                         log.info("retention sweep tenant=%s deleted=%s", key, deleted)
                 except Exception:
@@ -78,7 +86,7 @@ async def run_sweep_once(pool: "TenantPool", wake_days: int, tool_call_days: int
         with tenancy.system_scope():
             try:
                 async with pool.connection() as conn:
-                    deleted = await sweep_tenant(conn, wake_days, tool_call_days)
+                    deleted = await sweep_tenant(conn, wake_days, tool_call_days, trace_days, trace_bytes)
                 if any(deleted.values()):
                     log.info("retention sweep (shared) deleted=%s", deleted)
             except Exception:
@@ -99,6 +107,8 @@ def start_retention_loop(app) -> asyncio.Task:
                     pool,
                     wake_days=settings.wake_candidate_retention_days,
                     tool_call_days=settings.tool_call_retention_days,
+                    trace_days=settings.trace_retention_days,
+                    trace_bytes=settings.trace_max_mb * 1024 * 1024,
                 )
             except asyncio.CancelledError:
                 raise

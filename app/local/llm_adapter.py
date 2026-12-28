@@ -24,6 +24,7 @@ import httpx
 from app.local.config import Config
 from app.local.tools.apple import without_titles
 
+from app.local.observability import turns
 from app.local.voice.replying import while_replying
 
 log = logging.getLogger("app.local.llm_adapter")
@@ -111,6 +112,7 @@ async def stream_reply(
 
     log.info("llm_adapter: request model=%s history_turns=%d prompt_len=%d", model,
              len(history) // 2 if history else 0, len(user_text))
+    trace, started, status, first_ms, counts = turns.current(), turns.now_ms(), "stopped", None, {}
     try:
         async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT) as client:
             async with client.stream("POST", chat_url(), json=payload) as resp:
@@ -125,11 +127,21 @@ async def stream_reply(
                         continue
                     token = obj.get("message", {}).get("content", "")
                     if token:
+                        first_ms = turns.now_ms() - started if first_ms is None else first_ms
                         yield token
                     if obj.get("done"):
+                        status, counts = "ok", obj
                         break
     except httpx.ConnectError as exc:
+        status = "unreachable"
         raise RuntimeError("the reply model's server is not reachable") from exc
+    except (httpx.HTTPError, RuntimeError):
+        status = "failed"
+        raise
+    finally:
+        if trace is not None:
+            trace.model_call(model, since_ms=started, status=status, first_token_ms=first_ms,
+                             tokens_in=counts.get("prompt_eval_count"), tokens_out=counts.get("eval_count"))
 
 
 async def collect_reply(

@@ -32,6 +32,7 @@ from app.local.agents import records as r
 from app.local.agents import state as s
 from app.local.agents.budgets import Limits
 from app.local.agents.models import LocalModel, RoleModel
+from app.local.agents.port import trace_run
 from app.local.agents.roles import COORDINATOR, agent_roles
 from app.local.agents.saved import SavedStates
 from app.local.agents.store import AgentStore
@@ -256,12 +257,16 @@ class RunLane:
         store, saved = self._store(), self._saved()
         now = await store.run(run.id)
         if now is None or now.state != r.RUNNING:
+            if now is not None and now.state in r.ENDED_STATES:
+                trace_run(self._app, now)
             return
         state = await saved.load(run.id)
         role = (await store.agent_states()).get(self._needs(state), r.AGENT_RUNNING)
         with contextlib.suppress(r.NotAllowed):
             if role == r.AGENT_STOPPED:
-                await store.move_run(run.id, r.CANCELLED, error_code="agent_stopped")
+                stopped = await store.move_run(run.id, r.CANCELLED, error_code="agent_stopped")
+                if stopped is not None:
+                    trace_run(self._app, stopped)
             elif role == r.AGENT_PAUSED:
                 if state is not None and state.since:
                     away = (self._clock() - datetime.fromisoformat(state.since)).total_seconds()
@@ -271,7 +276,10 @@ class RunLane:
 
     async def _fail(self, run: r.Run, code: str, tenant: str | None) -> None:
         with contextlib.suppress(r.NotAllowed):
-            self._deliver(await self._store().move_run(run.id, r.FAILED, error_code=code), tenant)
+            failed = await self._store().move_run(run.id, r.FAILED, error_code=code)
+            if failed is not None:
+                trace_run(self._app, failed)
+            self._deliver(failed, tenant)
 
     async def _interrupt(self, worker: _Worker, tenant: str | None) -> None:
         """A change came in while a run is at work. When it stops this run or its role, do not wait for

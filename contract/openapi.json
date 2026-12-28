@@ -3192,6 +3192,26 @@
       },
       "TraceStatus": {
         "properties": {
+          "checkedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkedat"
+          },
+          "dropped": {
+            "title": "Dropped",
+            "type": "integer"
+          },
+          "eraseOwed": {
+            "title": "Eraseowed",
+            "type": "boolean"
+          },
           "oldestAt": {
             "anyOf": [
               {
@@ -3203,6 +3223,26 @@
               }
             ],
             "title": "Oldestat"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "key_lost",
+                  "credential_refused",
+                  "keychain_unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "removedUnsent": {
+            "title": "Removedunsent",
+            "type": "integer"
           },
           "stored": {
             "title": "Stored",
@@ -3224,9 +3264,14 @@
         },
         "required": [
           "viewer",
+          "reason",
+          "checkedAt",
           "stored",
           "waiting",
-          "oldestAt"
+          "oldestAt",
+          "removedUnsent",
+          "dropped",
+          "eraseOwed"
         ],
         "title": "TraceStatus",
         "type": "object"
@@ -5011,7 +5056,7 @@
     },
     "/v1/data": {
       "delete": {
-        "description": "Erase all data for this tenant.\n\nRefused with 409 session_in_progress while this tenant's voice session runs (another tenant's session does not\nblock it). Then, in this order: the voice host is taken off this tenant if it works for them, and the delegate's\nwork for them is cancelled and waited out; their running finalisations are cancelled; their event stream, replay\nbuffer, meeting buses and profile cache entry are dropped; then their rows go and their files.\n\nWith tenant isolation on the tenant's schema is dropped, under the provisioner's lock and after the tenant\nleaves its ready set, so the next request starts from a new, empty schema. With isolation off every\ntenant-owned table is emptied in one transaction (the gate ledger through its erase door); the shared schema\nand schema_migrations stay.\n\nFiles: only the tenant's directory under the data directory (tenant_files_dir). Downloaded models only with\n?models=true.\n\nRequires header: X-Confirm: delete-all\nReturns 204 on success. The contract specifies no body on 204.",
+        "description": "Erase all data for this tenant.\n\nRefused with 409 session_in_progress while this tenant's voice session runs (another tenant's session does not\nblock it). Then, in this order: the voice host is taken off this tenant if it works for them, and the delegate's\nwork for them is cancelled and waited out; their running finalisations are cancelled; their event stream, replay\nbuffer, meeting buses and profile cache entry are dropped; then their rows go and their files.\n\nWith tenant isolation on the tenant's schema is dropped, under the provisioner's lock and after the tenant\nleaves its ready set, so the next request starts from a new, empty schema. With isolation off every\ntenant-owned table is emptied in one transaction (the gate ledger through its erase door); the shared schema\nand schema_migrations stay.\n\nFiles: only the tenant's directory under the data directory (tenant_files_dir). Downloaded models only with\n?models=true.\n\nRequires header: X-Confirm: delete-all\nReturns 204 on success. The contract specifies no body on 204. The header X-Trace-Viewer says what became of\nthis tenant's traces at the viewer: none, removed, or owed (removed when it runs again with a key stored).",
         "operationId": "delete_all_data_v1_data_delete",
         "parameters": [
           {

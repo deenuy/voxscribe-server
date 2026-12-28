@@ -5,6 +5,7 @@ then from built-in defaults. Environment variables take precedence.
 """
 
 import dataclasses
+import ipaddress
 import os
 import re
 import sys
@@ -13,6 +14,7 @@ from datetime import datetime
 from datetime import time as dtime
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 # Turn detectors the live path can run: the two energy gates in core's LiveTranscriber, and the two real detectors
 # of core's speech capability. Order is the order a person reads in an error message.
@@ -262,6 +264,13 @@ class Config:
     # The limits of a background run (VOXSCRIBE_RUN_MAX_<NAME>; app/local/agents/budgets.py lists them
     # with their maximums). "tokens" has no default, and nothing runs in the background without it.
     run_limits: dict[str, int] = dataclasses.field(default_factory=dict)
+
+    # Traces (app/local/observability). The records are kept this long and to this size for each person, whether
+    # or not a viewer is set up (VOXSCRIBE_TRACE_RETENTION_DAYS, VOXSCRIBE_TRACE_MAX_MB); neither can be
+    # switched off. The viewer is on this machine only (VOXSCRIBE_TRACE_VIEWER_URL); its key is a connector secret.
+    trace_retention_days: int = 30
+    trace_max_mb: int = 1024
+    trace_viewer_url: str = "http://127.0.0.1:3000"
 
     # Maximum request body size for uploads and imports, in bytes (VOXSCRIBE_MAX_UPLOAD_BYTES).
     # Requests that declare a larger Content-Length are refused before the body is read into memory.
@@ -639,11 +648,32 @@ class Config:
             name.strip().casefold() for name in env_vars.get("VOXSCRIBE_APPLE_CALENDARS_EXCLUDE", "").split(",")
             if name.strip())
 
+        for env_name, field, most in (("VOXSCRIBE_TRACE_RETENTION_DAYS", "trace_retention_days", 365),
+                                      ("VOXSCRIBE_TRACE_MAX_MB", "trace_max_mb", 100_000)):
+            value = _parse_int(env_vars, env_name, getattr(cls, field))
+            if not 1 <= value <= most:
+                _fail(env_name, f"must be between 1 and {most}: traces are always bounded, got {value}")
+            config_dict[field] = value
+        viewer = env_vars.get("VOXSCRIBE_TRACE_VIEWER_URL", "").strip()
+        if viewer:
+            if not _on_this_machine(viewer):
+                _fail("VOXSCRIBE_TRACE_VIEWER_URL", "must be an http address of this machine, like http://127.0.0.1:3000")
+            config_dict["trace_viewer_url"] = viewer
+
         config_dict["max_upload_bytes"] = _parse_int(
             env_vars, "VOXSCRIBE_MAX_UPLOAD_BYTES", cls.max_upload_bytes
         )
 
         return cls(**config_dict)
+
+
+def _on_this_machine(url: str) -> bool:
+    parts = urlsplit(url)
+    try:
+        here = ipaddress.ip_address(parts.hostname or "").is_loopback
+    except ValueError:
+        here = parts.hostname == "localhost"
+    return here and parts.scheme == "http" and not (parts.username or parts.password)
 
 
 def _parse_env_file(path: str) -> dict[str, str]:

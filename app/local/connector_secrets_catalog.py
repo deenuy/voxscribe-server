@@ -28,6 +28,7 @@ CONNECTORS: tuple[Connector, ...] = (
     Connector("google_calendar", "consent", NOT_CONFIRMED),
     Connector("google_maps", "api_key", NO_KEY),
     Connector("weather", "api_key", NO_PROVIDER),
+    Connector("langfuse", "account_and_password"),      # the trace viewer, on this machine (VOX-OBS-003)
     Connector("books", "api_key"),       # Bookhound's own connector, on this machine (VOX-TLS-016)
 )
 
