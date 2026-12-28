@@ -15,8 +15,9 @@ connection, for a few seconds, because a laptop that has just woken has no netwo
 a request whose connection broke before any of the reply came. The turn's id makes that safe: the
 engine answers a turn it has finished as it did, and does not run it twice.
 
-`events()` is the engine's event stream, for the one thing the engine starts by itself: a reminder
-or timer set from here that has come due (`due_line()`, VOX-TLS-008).
+`events()` is the engine's event stream, for what the engine starts by itself: a reminder or timer set
+from here that has come due (`due_line()`, VOX-TLS-008), and something in the calendar (`notice_line()`,
+VOX-JDG). `report()` says afterwards whether the line was played to its end.
 """
 from __future__ import annotations
 
@@ -43,6 +44,7 @@ PROFILE_PATH = "/v1/assistant/profile"
 EVENTS_PATH = "/v1/events"
 DUE_LINE_PATH = "/v1/reminders/{id}/line"
 RECEIPT_PATH = "/v1/notifications/{id}/receipts"
+NOTICE_LINE_PATH = "/v1/notifications/{id}/line"
 
 CONNECT_TIMEOUT_S = 3.0
 CHECK_TIMEOUT_S = 3.0
@@ -55,6 +57,7 @@ CHECK_AGAIN_S = 5.0             # while the engine does not answer
 KEEPALIVE_S = 20.0
 REPORT_FOR_S = 110.0            # how long a receipt is kept for an engine that does not answer (it waits two minutes)
 REPORT_AGAIN_S = 2.0
+LAST_LOOK_S = 12.0              # the engine reads the calendar once more before it gives a line about it
 EVENTS_SILENCE_S = 45.0         # the event stream sends a comment every 15 s; past this it is dead
 
 # Whether the engine answers.
@@ -114,13 +117,15 @@ class Done:
 
 
 class Line(str):
-    """Words the engine wants said by itself, and the notification to report on once they were."""
+    """Words the engine wants said by itself, and the notification to report on once they were. `listen`:
+    the person allowed the microphone to listen for an answer after it."""
 
     notification: str | None
+    listen: bool
 
-    def __new__(cls, text: str, notification: str | None = None) -> Line:
+    def __new__(cls, text: str, notification: str | None = None, *, listen: bool = False) -> Line:
         line = super().__new__(cls, text)
-        line.notification = notification
+        line.notification, line.listen = notification, listen
         return line
 
 
@@ -253,9 +258,16 @@ class EngineLink:
     async def due_line(self, reminder_id: str) -> Line | None:
         """The line of a reminder or timer that has come due, decided by the engine's gate. The
         engine gives it once: ask when it can be said. None when there is nothing to say."""
+        return await self._line(DUE_LINE_PATH, reminder_id)
+
+    async def notice_line(self, notification_id: str) -> Line | None:
+        """The same for a notification: the engine looks at the calendar once more first."""
+        return await self._line(NOTICE_LINE_PATH, notification_id, LAST_LOOK_S)
+
+    async def _line(self, path: str, item_id: str, timeout_s: float = CHECK_TIMEOUT_S) -> Line | None:
         try:
-            res = await apart(self._http.post(DUE_LINE_PATH.format(id=quote(reminder_id, safe="")),
-                                              headers=self._headers()))
+            res = await apart(self._http.post(path.format(id=quote(item_id, safe="")), headers=self._headers(),
+                                              timeout=httpx.Timeout(timeout_s, connect=CONNECT_TIMEOUT_S)))
             if not self._answered(res.status_code):
                 return None
             answer = _json(res.text)
@@ -263,7 +275,7 @@ class EngineLink:
         except (httpx.HTTPError, RuntimeError) as exc:
             log.warning("engine: a due line was not given: %s", type(exc).__name__)
             return None
-        return Line(" ".join(said), _text(answer, "notificationId")) if said else None
+        return Line(" ".join(said), _text(answer, "notificationId"), listen=answer.get("listen") is True) if said else None
 
     async def report(self, notification_id: str, state: str, reason: str | None = None) -> bool:
         """What became of a line, by voice. An engine that is away for a moment gets it when it is back:

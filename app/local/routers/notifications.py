@@ -2,6 +2,9 @@
 
     GET  /v1/notifications                 what the person has not opened yet, newest first, for the app's list
     GET  /v1/notifications/banners         what a banner is wanted for now, with the words for a locked screen beside it
+    POST /v1/notifications/{id}/line       the line about something in the calendar, for the voice client that was asked by the
+                                           event `notification.line` and may speak now. Given once. 409: nothing to say
+                                           any more. Reminders have their own (/v1/reminders/{id}/line)
     POST /v1/notifications/{id}/receipts   what became of it on one channel. Said is the end of the line and not its
                                            beginning; shown is what the system confirmed; seen is what the person opened
 
@@ -18,10 +21,13 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, StringConstraints
 
 from app.local.context import device_zone, zone
-from app.local.errors import NotFoundError
+from app.local.errors import ConflictError, NotFoundError
+from app.local.occasions.tell import Teller
 from app.local.outbox import banner
 from app.local.outbox import store as o
 from app.local.routers._control import may_change
+from app.local.routers.voice_turns import SpokenSentence
+from app.local.turns import due
 from app.local.voice.adapters.gate_policy import passes
 
 router = APIRouter(prefix="/v1/notifications", tags=["notifications"])
@@ -68,6 +74,15 @@ class Receipt(BaseModel):
     reason: Annotated[str, StringConstraints(pattern=r"^[a-z_]{1,40}$")] | None = None
 
 
+class NotificationLine(BaseModel):
+    """`sentences` is empty when the gate let nothing through. `listen`: the person turned on that the microphone listens
+    for an answer after this line without the wake phrase, for eight seconds."""
+
+    sentences: list[SpokenSentence]
+    notificationId: str
+    listen: bool = False
+
+
 def _now(request: Request) -> datetime:
     clock = getattr(request.app.state, "clock", None)
     return clock() if clock is not None else datetime.now(UTC)
@@ -98,6 +113,19 @@ async def list_banners(request: Request) -> BannerList:
     return BannerList(items=wanted)
 
 
+@router.post("/{notification_id}/line", response_model=NotificationLine, dependencies=[Depends(may_change)])
+async def notification_line(request: Request, notification_id: str) -> NotificationLine:
+    app, teller = request.app, Teller(request.app)
+    opening = await teller.opening(notification_id) if _is_id(notification_id) else None
+    if opening is None:
+        raise ConflictError("there is nothing to say")
+    sentence = await due.decided_line(app, notification_id, opening.line, opening.neutral)
+    if sentence is not None and not await teller.given(notification_id):
+        raise ConflictError("it was given before")
+    return NotificationLine(sentences=[SpokenSentence.of(sentence)] if sentence else [], notificationId=notification_id,
+                            listen=opening.listen and sentence is not None)
+
+
 @router.post("/{notification_id}/receipts", response_model=NotificationItem, dependencies=[Depends(may_change)])
 async def take_receipt(request: Request, notification_id: str, body: Receipt) -> NotificationItem:
     app, now = request.app, _now(request)
@@ -105,6 +133,7 @@ async def take_receipt(request: Request, notification_id: str, body: Receipt) ->
              if _is_id(notification_id) else None)
     if found is None:
         raise NotFoundError(f"notification {notification_id} not found")
+    await Teller(app).received(found, body.state)
     scheduler = getattr(app.state, "due_scheduler", None)
     if scheduler is not None and found.waits:           # not told there: the next way is tried
         scheduler.notify()

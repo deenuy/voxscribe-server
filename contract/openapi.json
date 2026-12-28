@@ -5827,6 +5827,33 @@
         "title": "NotificationItem",
         "type": "object"
       },
+      "NotificationLine": {
+        "description": "`sentences` is empty when the gate let nothing through. `listen`: the person turned on that the microphone listens\nfor an answer after this line without the wake phrase, for eight seconds.",
+        "properties": {
+          "listen": {
+            "default": false,
+            "title": "Listen",
+            "type": "boolean"
+          },
+          "notificationId": {
+            "title": "Notificationid",
+            "type": "string"
+          },
+          "sentences": {
+            "items": {
+              "$ref": "#/components/schemas/SpokenSentence"
+            },
+            "title": "Sentences",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sentences",
+          "notificationId"
+        ],
+        "title": "NotificationLine",
+        "type": "object"
+      },
       "NotificationList": {
         "properties": {
           "items": {
@@ -15113,6 +15140,48 @@
           }
         },
         "summary": "List Banners",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/v1/notifications/{notification_id}/line": {
+      "post": {
+        "operationId": "notification_line_v1_notifications__notification_id__line_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "title": "Notification Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationLine"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Notification Line",
         "tags": [
           "notifications"
         ]

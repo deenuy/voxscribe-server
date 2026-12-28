@@ -977,6 +977,21 @@
       "title": "NotificationChanged",
       "type": "object"
     },
+    "NotificationLine": {
+      "additionalProperties": true,
+      "description": "To the voice client: may you speak now? If so, POST /v1/notifications/{notificationId}/line gives the words, once.\nIf not, a receipt says why. An identifier only.",
+      "properties": {
+        "notificationId": {
+          "title": "Notificationid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "notificationId"
+      ],
+      "title": "NotificationLine",
+      "type": "object"
+    },
     "OccasionChanged": {
       "additionalProperties": true,
       "description": "Something ahead in the calendar was found, moved, is gone, was told or answered. GET /v1/occasions has it.",
@@ -1732,6 +1747,7 @@
     "memory.changed": "#/$defs/MemoryChanged",
     "model.progress": "#/$defs/Model",
     "notification.changed": "#/$defs/NotificationChanged",
+    "notification.line": "#/$defs/NotificationLine",
     "occasion.changed": "#/$defs/OccasionChanged",
     "project.update": "#/$defs/ProjectUpdate",
     "reminder.due": "#/$defs/ReminderDue",

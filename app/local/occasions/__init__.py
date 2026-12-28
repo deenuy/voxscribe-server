@@ -3,6 +3,8 @@
     rules.py    whether an entry is an interview: words and calendars, no model
     store.py    the occasions, what the person said about them, and the settings
     look.py     looks at the calendar every five minutes and follows what moved and what is gone
+    tell.py     tells it once: the last look, may I speak, the line, the receipt, or a banner
+    lines.py    the words
     routes      app/local/routers/occasions.py
 
 A title is read again when it is needed and is never stored with an occasion. It is text from outside: it is looked at by

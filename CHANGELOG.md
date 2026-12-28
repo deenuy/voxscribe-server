@@ -20,6 +20,11 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
 - The voice client knows whether it may speak by itself (`may_speak`, VOX-JDG-003): the wake phrase is on, no conversation and no mute,
   the screen is not locked, somebody used this Mac in the last five minutes, and no other program uses the microphone. It answers yes,
   or no with a code. What macOS cannot say counts as no. No new permission is needed, and which program it is stays on that Mac.
+- Vox says by itself that an interview is near (VOX-JDG): "Robin, you have an interview in one hour. Are you prepared?", once for an
+  entry and its start, with the time that is really left. The calendar is read once more right before, so a cancelled entry is never
+  said. The voice client is asked first (`notification.line`) and fetches the line only when it may speak
+  (`POST /v1/notifications/{id}/line`). Otherwise a banner on the Mac says it. While somebody speaks it waits, for a fifth of the time
+  at most. In quiet hours nothing makes a sound. The name is the one in the person's profile. No model takes part.
 - While a conversation runs the voice client tells the app how loud the person and the assistant are (`wake.level`): two numbers, no sound.
 - What a spoken answer looks like goes to the app with its first words: `show` on `POST /v1/voice/turns`, and `look` in the voice
   client's `wake.reply`, with who answered and how long the first sentence took. An appointment that stands in two calendars with the same title and times is told, shown and counted once.

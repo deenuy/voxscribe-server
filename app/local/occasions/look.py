@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -91,10 +90,11 @@ class LookAhead:
             seen.running = asyncio.create_task(self._look(seen, now), name="look-ahead")
         done, _ = await asyncio.wait({seen.running}, timeout=wait_s or WAIT_S)
         if not done:                    # it goes on; whoever waits for a time is told when it is there
-            seen.running.add_done_callback(lambda _task: self._wake())
+            seen.running.add_done_callback(lambda _task: self.wake())
         return bool(done) and seen.state == sources.OK
 
-    def _wake(self) -> None:
+    def wake(self) -> None:
+        """Something changed: the scheduler plans its next look at the clock again."""
         scheduler = getattr(self._app.state, "due_scheduler", None)
         if scheduler is not None:
             scheduler.notify()
@@ -107,7 +107,8 @@ class LookAhead:
                 log.info("look ahead: calendar %s", reading.state)
                 return
             entries = _entries(reading.items, now)
-            await s.OccasionStore.for_app(self._app).follow(entries, now, now + AHEAD)
+            if await s.OccasionStore.for_app(self._app).follow(entries, now, now + AHEAD):
+                self.wake()
             seen.titles = {(e.entry, e.starts_at): e.title for e in entries}
             seen.good_at = now
             if seen.noted_at is None or now - seen.noted_at >= timedelta(hours=1):
@@ -137,8 +138,8 @@ class LookAhead:
         times = [t for x in await store.ahead(now) if (t := tell_at(x, settings)) is not None]
         return max(min(times), now + AT_ONCE) if times else None
 
-    async def due(self) -> Callable[[], Awaitable[None]] | None:
-        return None                     # nothing is said yet
+    async def due(self) -> None:
+        return None                     # telling is Teller's (tell.py)
 
 
 def tell_at(x: s.Occasion, settings: s.Settings) -> datetime | None:

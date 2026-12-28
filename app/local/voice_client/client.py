@@ -201,11 +201,27 @@ class VoiceClient:
 
     async def _follow_engine(self) -> None:
         async for kind, data in self._link.events():
-            ref = data.get("reminderId") if kind == "reminder.line" else None
-            if isinstance(ref, str) and ref:
-                task = asyncio.create_task(self._say_due(ref), name="due-line")
-                self._due.add(task)
-                task.add_done_callback(self._due.discard)
+            if kind == "reminder.line":
+                self._in_background(self._say_due, data.get("reminderId"))
+            elif kind == "notification.line":
+                self._in_background(self._say_notice, data.get("notificationId"))
+
+    def _in_background(self, say, ref) -> None:
+        if isinstance(ref, str) and ref:
+            task = asyncio.create_task(say(ref), name="due-line")
+            self._due.add(task)
+            task.add_done_callback(self._due.discard)
+
+    async def _say_notice(self, notification_id: str) -> None:
+        """The engine asks whether something may be said now. The answer is a receipt with a code, or the line."""
+        try:
+            reason = await self.host.say_notice(notification_id, self.why_silent)
+        except Exception:
+            log.exception("client: a line about the calendar failed")
+            reason = "failed"
+        log.info("client: something in the calendar, reason=%s", reason)
+        if reason is not None:
+            self._told(notification_id, "refused", reason)
 
     async def _say_due(self, reminder_id: str) -> None:
         try:

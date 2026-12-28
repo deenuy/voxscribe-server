@@ -27,7 +27,7 @@ import asyncio
 import functools
 import logging
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -60,7 +60,15 @@ ACK_OVER_ROOM = 4.0             # a voice is this many times louder than the roo
 PHRASE_TAIL_S = 0.65            # how long the rest of the phrase can sound after its reported end
 PHRASE_PAUSE_S = 0.25           # quiet this long is a pause; the stop inside "vox" is half of it
 PHRASE_PAUSE_END_S = 0.15       # the same, where the audio heard so far ends in it
+NOTICE_QUIET_S = 2.0            # somebody is talking: the engine asks again later, it does not wait here
 PHRASE_QUIET = 0.06             # quiet: under this share of the loudest sound before it
+
+
+@dataclass(frozen=True)
+class Notice(Initiated):
+    """A line about something in the calendar: said only when `why_not` has no reason against it."""
+
+    why_not: Callable[[], str | None] = lambda: None
 
 
 def without_phrase_tail(audio: np.ndarray, room: float = 0.0) -> np.ndarray:
@@ -268,8 +276,24 @@ class ClientHost(VoiceHost):
         result = await self.speak_initiated(Initiated(reminder_id, None, ""))
         return result.spoken
 
+    async def say_notice(self, notification_id: str, why_not: Callable[[], str | None]) -> str | None:
+        """Say the engine's line about something in the calendar. None when it was fetched and begun, and
+        reported on here; otherwise the reason it was not, which is the caller's to report. `why_not` is
+        asked at once and again when the room is quiet, right before the line is fetched."""
+        if (reason := why_not()) is not None:
+            return reason
+        if not await self._quiet_room(NOTICE_QUIET_S):
+            return "person_speaking"
+        result = await self.speak_initiated(Notice(notification_id, None, "", why_not=why_not))
+        return result.reason if not result.spoken and result.owed else None
+
     async def _say_initiated(self, p: VoicePorts, u: Initiated, **kw):
-        line = await p.delegate.due_line(u.item_id)
+        if isinstance(u, Notice):
+            if (reason := u.why_not()) is not None:
+                return InitiatedResult(False, True, reason, whole=False), None
+            line = await p.delegate.notice_line(u.item_id)
+        else:
+            line = await p.delegate.due_line(u.item_id)
         if line is None:
             return InitiatedResult(False, False, "nothing_to_say", whole=False), None
         result, pre_roll = await super()._say_initiated(p, replace(u, line=line), **kw)

@@ -58,10 +58,10 @@ class ClientLines:
 
 async def _decided(app, item: rs.Item, now: datetime, how: str) -> Sentence | None:
     neutral = due_lines.neutral(item, now=now, how=how) if item.kind == rs.KIND_REMINDER else None
-    return await _decided_line(app, item.id, due_lines.line(item, now=now, how=how), neutral)
+    return await decided_line(app, item.id, due_lines.line(item, now=now, how=how), neutral)
 
 
-async def _decided_line(app, item_id: str, line: str, neutral: str | None) -> Sentence | None:
+async def decided_line(app, item_id: str, line: str, neutral: str | None) -> Sentence | None:
     """The line, decided by the gate and on record; None when nothing of it may be said."""
     gate = TurnGate(CorePolicyGate(session_policy(app)))
     text, decision, category = choose_line(gate, line, neutral)
@@ -106,7 +106,7 @@ async def owed_lines(app, store, now: datetime, window: timedelta) -> AsyncItera
                 yield sentence, notice_id
     also = getattr(getattr(app.state, "due_scheduler", None), "also", None)
     greeting = await also.greeting() if also is not None else None
-    if greeting is not None and (said := await _decided_line(app, *greeting, None)) is not None:
+    if greeting is not None and (said := await decided_line(app, *greeting, None)) is not None:
         may, notice_id = await _given(app, store, o.BRIEF, greeting[0], now)
         if may:
             yield said, notice_id
