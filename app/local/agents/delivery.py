@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -45,6 +46,8 @@ MORE_IN_APP = "The rest is in the app."
 READY_LINE = "What you asked for is done. The details are in the app."
 STALE_LINE = "I have an older result for {topic}. It's in the app."
 LEAD = "You asked: {request}."
+CHANGE_WAITS = "I have a change ready for you. Ask me what's waiting, and I'll read it to you."
+NO_MODEL_LINE = "I couldn't finish that. The model I need for it is not installed."
 MAX_TOPIC_CHARS = 80
 # What is given for a run with no result. Scripted, and gated like any other sentence.
 ENDED_LINES = {r.FAILED: "I couldn't finish that.", r.CANCELLED: "That was cancelled."}
@@ -54,6 +57,7 @@ class _Desk:
     def __init__(self) -> None:
         self.deciding = asyncio.Lock()      # who gives a result: held for one lookup, never while speaking
         self.saying: dict[str, bool] = {}   # a run whose result the device has -> a client asked meanwhile
+        self.answered: set[str] = set()     # runs whose result the turn that decided them will say
 
 
 def _desk(app) -> _Desk:
@@ -108,6 +112,8 @@ def lead(run: r.Run) -> str:
 
 
 def _text(run: r.Run) -> str:
+    if run.state == r.FAILED and run.error_code == "model_not_installed":
+        return NO_MODEL_LINE
     return ENDED_LINES.get(run.state) or run.result or ENDED_LINES[r.FAILED]
 
 
@@ -156,12 +162,23 @@ def _quiet_hours(app, now: datetime) -> bool:
         window, now.astimezone(zone(device_zone(getattr(app.state, "settings", None)))))
 
 
+@contextmanager
+def answered_in_turn(app, run_id: str):
+    """While a turn decides a run's proposal and waits for its end, the device leaves the result to it."""
+    answered = _desk(app).answered
+    answered.add(run_id)
+    try:
+        yield
+    finally:
+        answered.discard(run_id)
+
+
 class _WhileOpen:
     """What the host is asked to say (host.Initiated). The host holds a line until a turn ends, and a
     session that closes meanwhile would have it said into an empty room: then there is no line."""
 
-    def __init__(self, app, run: r.Run, tenant: str | None, line: str) -> None:
-        self._app, self._run, self._line = app, run, line
+    def __init__(self, app, run: r.Run, tenant: str | None, line: str, neutral: str | None = READY_LINE) -> None:
+        self._app, self._run, self._line, self._neutral = app, run, line, neutral
         self.item_id, self.tenant = run.id, tenant
 
     @property
@@ -170,14 +187,26 @@ class _WhileOpen:
 
     @property
     def neutral(self) -> str | None:
-        return READY_LINE if self.line else None
+        return self._neutral if self.line else None
+
+
+async def announce(app, run: r.Run, tenant: str | None) -> bool:
+    """A proposal waits: say so in the open conversation that asked. Its words are said only when the
+    person asks for them, so that a yes always answers a read-back that was heard."""
+    if not _open_here(app, run) or _quiet_hours(app, _now(app)):
+        return False
+    return (await app.state.voice_host.speak_initiated(_WhileOpen(app, run, tenant, CHANGE_WAITS, None))).spoken
+
+
+def _now(app) -> datetime:
+    return (getattr(app.state, "clock", None) or (lambda: datetime.now(UTC)))()
 
 
 async def speak(app, run: r.Run, tenant: str | None) -> bool:
     """True when it was said. The host waits for a reply in progress and for a quiet room, and never
     speaks over a person (VoiceHost.speak_initiated); it puts the whole line to the gate once more."""
-    now = (getattr(app.state, "clock", None) or (lambda: datetime.now(UTC)))()
-    if not _open_here(app, run) or _quiet_hours(app, now):
+    now = _now(app)
+    if run.id in _desk(app).answered or not _open_here(app, run) or _quiet_hours(app, now):
         return False
     store = AgentStore.for_app(app)
     receipts = await store.write_receipts(run.id)

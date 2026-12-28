@@ -13,12 +13,10 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from app.local.agents import records
-from app.local.agents.port import agent_runner
-from app.local.agents.roles import agent_roles
+from app.local.agents.port import agent_runner, version_in_force
 from app.local.agents.store import AgentStore
 from app.local.errors import EngineError, NotFoundError
 from app.local.routers._control import may_change, personal_only
-from app.local.tools.registry import tool_registry
 
 router = APIRouter(prefix="/v1/approvals", tags=["approvals"], dependencies=[Depends(personal_only)])
 
@@ -94,13 +92,8 @@ async def _decided(request: Request, decision) -> Approval:
 @router.post("/{approval_id}/approve", response_model=Approval, dependencies=[Depends(may_change)])
 async def approve(request: Request, approval_id: str, body: ApproveRequest) -> Approval:
     app = request.app
-
-    def version_in_force(proposal: records.Proposal) -> str | None:
-        role, spec = agent_roles(app).get(proposal.agent), tool_registry(app).get(proposal.tool)
-        return spec.version if role is not None and spec is not None and role.may_use(spec.name) else None
-
     return await _decided(request, AgentStore.for_app(app).approve(
-        approval_id, args_digest=body.argsDigest, tool_version=version_in_force))
+        approval_id, args_digest=body.argsDigest, tool_version=lambda proposal: version_in_force(app, proposal)))
 
 
 @router.post("/{approval_id}/decline", response_model=Approval, dependencies=[Depends(may_change)])

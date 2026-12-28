@@ -260,7 +260,7 @@ class Config:
     apple_calendars_exclude: tuple[str, ...] = ()
 
     # The limits of a background run (VOXSCRIBE_RUN_MAX_<NAME>; app/local/agents/budgets.py lists them
-    # with their maximums). "tokens" has no default, and nothing runs in the background without it.
+    # with their defaults and maximums). Here are only those the operator set.
     run_limits: dict[str, int] = dataclasses.field(default_factory=dict)
 
     # Maximum request body size for uploads and imports, in bytes (VOXSCRIBE_MAX_UPLOAD_BYTES).
