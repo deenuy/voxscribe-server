@@ -1,0 +1,41 @@
+"""The to-do app Things on the person's own Mac: one of its lists when the words name it, else to-dos with these words."""
+import re
+
+from app.local.ask.lists import listed, when
+from app.local.ask.offline import terms
+from app.local.ask.tools.base import Call, Found, Look, Tool, through_the_runtime
+from app.local.tools import builtin, things
+
+_LISTS = re.compile(r"\b(" + "|".join(things.LISTS) + r")\b", re.I)
+
+
+async def _read(look: Look, args: dict) -> dict:
+    name = builtin.THINGS_LIST if "list" in args else builtin.THINGS_FIND
+    outcome = await through_the_runtime(look, name, args, things.executor(look.app, name))
+    tz, lines = look.now.tzinfo, []
+    for t in outcome.items:
+        about = [f"for {when(t.when, tz)}" if t.when else "", f"due {when(t.deadline, tz)}" if t.deadline else "", f"in {t.project}" if t.project else "", ", ".join(t.tags)]
+        lines.append("; ".join([t.title or "no title", *filter(None, about)]))
+    title = f"Things, {args['list']}" if "list" in args else f"Things, to-dos with {args['query']}"
+    return listed("todos", TOOL.source, title, lines, ("to-do", "to-dos"), more=outcome.result["more"], toolId=TOOL.source, args=args)
+
+
+async def run(c: Call, look: Look) -> Found:
+    named = _LISTS.search(c.query) or _LISTS.search(look.question)
+    if named:
+        place = await _read(look, {"list": named[1].lower()})
+    else:
+        # Things looks for the words as they stand, so the longest one is asked for before everything that is open.
+        word = max(terms(c.query or look.question), key=len, default="")
+        place = await _read(look, {"query": word}) if word else None
+        if place is None or place["counts"] == [0]:
+            place = await _read(look, {"list": "anytime"})
+    return [place], place["text"].splitlines()[0]
+
+
+async def again(look: Look, ref: dict) -> str:
+    return (await _read(look, ref["args"]))["text"]
+
+
+TOOL = Tool("read_things", "read the person's open to-dos in the app Things. Put today, tomorrow, upcoming, anytime, someday, inbox or deadlines in query for a list, or a word of a to-do", run,
+            "things", "Looking in Things", (builtin.THINGS_LIST, builtin.THINGS_FIND))

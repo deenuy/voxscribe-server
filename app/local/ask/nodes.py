@@ -64,6 +64,7 @@ class Desk:
     emit: Callable[[dict], None]
     clock: Callable[[], float] = time.monotonic
     notices: dict[tuple, Notice] = field(default_factory=dict)
+    added: set[str] = field(default_factory=set)    # tools that code put into the plan
     counted: dict = field(default_factory=dict)     # what the step says of itself in the trace: counts and codes
 
     def step(self, name: str, text: str, **detail) -> None:
@@ -82,13 +83,16 @@ class Desk:
 
 def where(e: dict) -> str:
     """The name of a place as the models read it: one line, whatever a title says."""
-    kind = {"book": "book", "document": "document", "recording": "recording", "conversation": "conversation"}.get(e["kind"], e["kind"])
+    kind = {"book": "book", "document": "document", "recording": "recording", "conversation": "conversation",
+            "calendar": "calendar", "todos": "to-do list", "memory": "remembered"}.get(e["kind"], e["kind"].replace("_", " "))
     return ", ".join(filter(None, (e["title"], f"page {e['page']}" if e["page"] else "", e["section"], e["locator"] if not e["page"] else "", kind)))
 
 
 def _passages(evidence: list[dict], limit: int = 2400) -> str:
-    limit = min(limit, PASSAGES_CHARS // max(len(evidence), 1))
-    return "\n\n".join(f"[{i}] {where(e)}\n{e['text'][:limit]}" for i, e in enumerate(evidence, 1))
+    """A list is one place and is told whole: half a week of a calendar would be a wrong answer."""
+    lists = sum(len(e["text"]) for e in evidence if "counts" in e)
+    limit = min(limit, max(300, (PASSAGES_CHARS - lists) // max(sum("counts" not in e for e in evidence), 1)))
+    return "\n\n".join(f"[{i}] {where(e)}\n{e['text'] if 'counts' in e else e['text'][:limit]}" for i, e in enumerate(evidence, 1))
 
 
 def _form(shape, names: list[str]) -> dict:
@@ -152,17 +156,19 @@ async def plan(d: Desk, s: State) -> State:
         asked = []                      # the person named one place, and it is not there: no other one stands in for it
     if not asked and not d.notices:
         asked = calls
-    if asked and not d.notices and not named and "search_own" in can and not any(tools.TOOLS[c.tool].source in OWN_TOOLS for c in asked):
+    # A calendar or a list is asked for by name; a search in books may as well be answered by what the person keeps.
+    if asked and not d.notices and not named and "search_own" in can and {tools.TOOLS[c.tool].source for c in asked} <= {"book_library", "earlier_questions"}:
+        d.added.add("search_own")
         # It costs nothing and finds little that does not fit, so it goes first and leaves its room to the others.
         asked = [Call(tool="search_own", why="look through what you keep", query=p.question[:300]), *asked]
+    if asked and "search_passages" in can and all(tools.TOOLS[c.tool].alone or c.tool == "search_own" for c in asked) and any(tools.TOOLS[c.tool].source == "book_library" for c in asked):
+        # Titles and chapters are no evidence: a look that only names books would leave the first round with nothing.
+        asked = [*asked, Call(tool="search_passages", why="find passages on the question", query=p.question[:300])]
     if not asked:
         d.step("plan", "That needs something that cannot be used now")
     else:
         d.step("plan", "One search should answer this" if p.simple else f"Split into {len(p.parts)} parts", parts=p.parts)
     return {**empty, "question": p.question, "simple": p.simple, "parts": p.parts, "calls": asked, "fixed": None if asked else ""}
-
-
-OWN_TOOLS = frozenset({"own", "recordings", "documents", "ideas", "conversations"})
 
 
 def _only_reads(d: Desk, empty: dict) -> State:
@@ -223,12 +229,16 @@ async def act(d: Desk, s: State) -> State:
         notes.append(f"{call.tool}({call.query or call.document_id}): {note}")
         d.step("act", call.why, tool=call.tool, doing=tool.doing, query=call.query, found=len(fresh),
                places=[{"kind": k, "title": t} for k, t in {(e["kind"], e["title"]): None for e in fresh}])
-    for source in d.survey.sources:
-        if (code := d.look.failed.get(source.id)) is not None:
-            d.tell(source.notice(code))
+    for key, code in d.look.failed.items():
+        source, _, part = key.partition("/")
+        if (known := next((x for x in d.survey.sources if x.id == source), None)) is not None:
+            d.tell(known.notice(code, part))
     d.counted = {"items": len(evidence)}
     d.emit({"type": "sources", "sources": sources_of(evidence)})
-    return {"evidence": evidence, "notes": notes, "dry": sorted(set(dry)), "rounds": s["rounds"] + 1, "tried": s.get("tried", []) + done}
+    after = {"evidence": evidence, "notes": notes, "dry": sorted(set(dry)), "rounds": s["rounds"] + 1, "tried": s.get("tried", []) + done}
+    if not evidence and d.look.failed and not _looked(d, after):
+        after["fixed"] = ""             # all that the plan asked for could not be used: that is the answer, and nothing stands in for it
+    return after
 
 
 def _tried(tool: str, words: set[str], tried: list[tuple[str, set[str]]]) -> bool:
@@ -289,7 +299,7 @@ MOST_CALLS_AGAIN = 3
 
 def _look_for(d: Desk, part: str, seen: PartSeen | None, tried: list) -> Call | None:
     """One search for exactly this part: the model's words where it says, else the part's own words where most is."""
-    can = [n for n in d.survey.usable() if tools.TOOLS[n].source not in d.look.failed and not tools.TOOLS[n].alone and n != "read_pages"]
+    can = [n for n in d.survey.usable() if d.look.why_not(tools.TOOLS[n]) is None and not tools.TOOLS[n].alone and n != "read_pages"]
     first = [seen.tool] if seen and seen.tool in can else []
     for words in filter(None, (seen.search.strip() if seen else "", part[:300])):
         for tool in dict.fromkeys([*first, *(n for n in ("search_passages", "search_own") if n in can), *can[:1]]):
@@ -307,8 +317,7 @@ async def write(d: Desk, s: State) -> State:
     critique = s.get("checks", {}).get("unsupported", [])
     d.step("write", "Revising unsupported statements" if critique else "Writing from the passages")
     if not s["evidence"]:
-        # Nothing was found because nothing could be looked at: the notice says so, and there is no answer beside it.
-        return {"answer": "" if d.look.failed and len(d.notices) and not _looked(d, s) else NOTHING, "cut": False}
+        return {"answer": NOTHING, "cut": False}
     if d.models.offline:
         gaps = [s["parts"][i] for i in s["dry"]]
         answer = offline.write(s["question"], [e["text"] for e in s["evidence"]])
@@ -318,7 +327,7 @@ async def write(d: Desk, s: State) -> State:
     subject = any(claims.MARKER in e["text"] for e in s["evidence"])
     prompt = f"Question: {s['question']}\n\nToday is {d.look.now:%A, %d %B %Y}.\n\nPassages:\n{_passages(s['evidence'])}"
     if gaps:
-        prompt += "\n\nNothing was found for these parts. The reader is told so beside your answer, so leave them out:\n" + "\n".join(f"- {g}" for g in gaps)
+        prompt += f"\n\n{_LEAVE_OUT}\n" + "\n".join(f"- {g}" for g in gaps)
     if critique:
         prompt += f"\n\nYour draft:\n{s['answer']}\n\nThese statements are not supported by their citations. Fix or remove them:\n" + "\n".join(f"- {c['text']} ({c['reason']})" for c in critique)
     text, shown, cut = "", 0, False
@@ -338,7 +347,7 @@ async def write(d: Desk, s: State) -> State:
         d.tell(Notice("time", reasons.OUT_OF_TIME))
     if claims.found_nothing(text):
         return {"answer": NOT_FOUND, "cut": False, "gaps": []}
-    answer, labels = claims.without_marker(text, a_subject=subject)
+    answer, labels = claims.without_marker(claims.without_note(text, gaps), a_subject=subject)
     if not answer:
         return {"kept": True} if critique else {"answer": NOT_FOUND, "cut": False, "gaps": []}
     # What the writer found no answer for, in the words of the plan where it is one of its parts.
@@ -348,9 +357,14 @@ async def write(d: Desk, s: State) -> State:
     return {"answer": answer, "cut": cut, "gaps": list(dict.fromkeys(gaps))}
 
 
+# Told to the writer, not to the reader: claims.without_note takes it out where a model repeats it.
+_LEAVE_OUT = "The reader is already told that these parts were not found. Say nothing about them:"
+
+
 def _looked(d: Desk, s: State) -> bool:
-    """Whether any place could be searched, though it had nothing."""
-    return any(tools.TOOLS[tool].source not in d.look.failed for tool, _ in s.get("tried", []))
+    """Whether any place of the plan could be searched, though it had nothing. What code added does not count: that it had
+    nothing says little when the one that was asked for could not be used."""
+    return any(d.look.why_not(tools.TOOLS[tool]) is None for tool, _ in s.get("tried", []) if tool not in d.added)
 
 
 # ── verify ───────────────────────────────────────────────────────────────────

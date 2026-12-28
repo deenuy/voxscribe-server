@@ -5,8 +5,17 @@ from datetime import UTC, datetime
 
 from app.local.ask import library, marks, own
 from app.local.ask.survey import survey
+from app.local.ask.tools import (
+    read_apple_reminders,
+    read_calendar,
+    read_promises,
+    read_reminders,
+    read_things,
+    recall_memory,
+)
 from app.local.ask.tools.base import Look, Unavailable
 from app.local.ask.tools.search_recordings import AROUND_MS
+from app.local.context import device_zone, zone
 
 _GONE = "This is not there any more."
 
@@ -16,7 +25,7 @@ async def opened(app, run: dict, n: int) -> dict | None:
     source = next((s for s in run["sources"] if s["n"] == n), None)
     if source is None:
         return None
-    look = Look(app, run["question"], run["threadId"], datetime.now(UTC))
+    look = Look(app, run["question"], run["threadId"], datetime.now(UTC).astimezone(zone(device_zone(app.state.settings))))
     text, mark, cut, problem = "", None, False, None
     if source["kind"] == "book":
         try:
@@ -28,10 +37,12 @@ async def opened(app, run: dict, n: int) -> dict | None:
             problem = known.notice(getattr(exc, "code", None)).text if known else _GONE
     else:
         text = await _own(look, source)
-        problem = None if text else _GONE
+        problem = None if text else _GONE if source["kind"] not in _LISTS else "This could not be read again now."
     return {**source, "text": text, "mark": {"start": mark[0], "end": mark[1]} if mark else None, "cut": cut, "problem": problem}
 
 
+# A list is told as it is now: an entry that was added or done since is in it, or gone.
+_LISTS = {"calendar": read_calendar, "apple_reminders": read_apple_reminders, "todos": read_things, "reminders": read_reminders, "promises": read_promises, "memory": recall_memory}
 _READ = {
     "document": ("SELECT text FROM source_chunks WHERE id = %s", "chunkId"),
     "idea": ("SELECT concat_ws(E'\\n', summary, 'Status: ' || status) FROM ideas WHERE id = %s", "ideaId"),
@@ -43,6 +54,11 @@ _READ = {
 
 async def _own(look: Look, source: dict) -> str:
     kind, ref = source["kind"], source["ref"]
+    if (tool := _LISTS.get(kind)) is not None:
+        try:
+            return await tool.again(look, ref)
+        except Unavailable:
+            return ""
     if kind == "recording" and "startMs" in ref:
         near = await own.rows(look, "SELECT start_ms, speaker, text FROM transcript_segments WHERE meeting_id = %s AND start_ms BETWEEN %s AND %s"
                                     " ORDER BY start_ms, source, id", (ref["meetingId"], ref["startMs"] - AROUND_MS, ref["startMs"] + AROUND_MS))

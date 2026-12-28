@@ -6,7 +6,7 @@ import string
 
 import pytest
 
-from app.local.ask import claims, marks, prompts, reasons, tools
+from app.local.ask import claims, marks, prompts, reasons, survey, tools
 from app.local.ask.claims import split_claims
 from app.local.tools.registry import default_registry
 
@@ -138,3 +138,25 @@ def test_each_reason_has_a_sentence_of_its_own():
     assert reasons.about("things", "Things", "helper_absent").text == "The Things connector is not configured. You can set it up in Tools."
     assert reasons.about("things", "Things", "never_heard_of", "off").text.startswith("Things is turned off")
     assert reasons.no_connector("Gmail").text == "VoxScribe has no connector for Gmail, so it could not look there."
+
+
+def test_a_note_that_the_writer_repeats_is_taken_out():
+    assert claims.without_note("There were eleven keepers [2].\n\nNothing was found for these parts:\n- Pay for each keeper", ["Pay for each keeper"]) == "There were eleven keepers [2]."
+    said = "There were eleven keepers in all [2].\n\nThe provided passages do not contain information regarding what each keeper was paid."
+    assert claims.without_note(said, ["pay for each keeper"]) == "There were eleven keepers in all [2]." and claims.without_note(said, []) == said
+    kept = "There were eleven keepers [2].\n\nTheir pay:\n- one shilling [1]"
+    assert claims.without_note(kept, ["Pay for each keeper"]) == kept
+
+
+@pytest.mark.parametrize("question, names", [
+    ("Who was Mira Tolland and what is in her weather book?", set()), ("What did we learn from things that failed?", set()), ("What is the schedule of the pier project?", set()),
+    ("What did the report on the web team say?", set()), ("What's in Things today?", {"things"}), ("What is the weather in Oslo?", {"weather"}), ("Will it rain?", {"weather"}),
+    ("What do my books say about fog?", {"book_library"}), ("What's on my calendar next week?", {"apple-calendar-and-reminders"}), ("Search the web for it", {"web_search"})])
+def test_a_source_is_named_only_by_words_that_ask_for_it(question, names):
+    assert {key for key, words in survey._NAMED.items() if words.search(question)} == names
+
+
+def test_what_a_model_calls_a_service_has_to_be_named_as_one():
+    assert survey.elsewhere("What is the population of the town?", ["population", "Town"]) == []
+    assert survey.elsewhere("Who was Mira Tolland, and what is in her book?", ["Mira Tolland"]) == []
+    assert survey.elsewhere("Is it in Fastmail or in my Slack?", ["Fastmail", "Slack"]) == ["Slack", "Fastmail"]

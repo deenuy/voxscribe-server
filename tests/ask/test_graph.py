@@ -51,6 +51,12 @@ async def test_plan_act_reflect_write_verify_then_saved_then_suggest(running, li
     assert "noon" not in str(sources)           # the text of a passage is not kept
 
 
+async def test_a_plan_of_titles_only_gets_a_search_too(running, library):
+    service = library(passages=[book_passage(1)])
+    result, _ = await asked(running[0], "What about the harbour?", Script(plan(call("search_library", "harbour books"), simple=True)))
+    assert service.calls() == ["bookhound_find_documents", "bookhound_search_passages"] and result["sources"]
+
+
 async def test_a_simple_question_does_not_reflect(running, library):
     library(passages=[book_passage(1)])
     result, _ = await asked(running[0], "A fact about the harbour?", Script(plan(call(SEARCH, "harbour"), simple=True)))
@@ -91,7 +97,7 @@ async def test_a_part_that_nothing_is_found_for_is_a_gap_the_writer_and_the_read
     models = Script(plan(call(SEARCH, "harbour"), parts=["the boats", "the price of the bell"]), reflects=[lacks((2, "price bell"))])
     result, _ = await asked(running[0], "What about the boats and the price of the bell?", models)
     assert result["gaps"] == ["the price of the bell"] and result["notices"] == [] and len(service.queries) == 2
-    assert "Nothing was found for these parts" in models.saw("write")[0] and "- the price of the bell" in models.saw("write")[0]
+    assert nodes._LEAVE_OUT in models.saw("write")[0] and "- the price of the bell" in models.saw("write")[0]
     [asked_again] = models.saw("reflect")[1:]
     assert "part 1:" in asked_again and "part 2:" not in asked_again          # it is not asked about a third time
 

@@ -20,21 +20,23 @@ OWN = {"recordings": "Recordings", "documents": "Documents", "ideas": "Ideas and
 # Tools of the assistant that have nothing to look something up in.
 _NOTHING_KEPT = frozenset({"calculator", "timers", "morning_brief"})
 
-# How people name a source. Used where a model is not asked, or did not see that the person named one.
+# How people name a source. Used where a model is not asked, or did not see that the person named one. A word alone is not
+# enough: "her weather book" does not ask for the weather, nor "what we learned from things that failed" for an app.
 _WORDS = {
-    "book_library": r"\bmy (?:own )?(?:books?|library|bookshel(?:f|ves)|papers)\b|\bin the (?:book )?library\b",
-    "apple-calendar-and-reminders": r"\b(?:my|the) (?:calendar|schedule|appointments|agenda)\b|\bapple reminders\b|\bmeetings? (?:do|have) i\b|\bmy (?:next|upcoming) (?:meeting|appointment)s?\b",
-    "things": r"\b(?:in|from|on) things\b|\bmy to-?dos?\b",
-    "web_search": r"\b(?:on|search|from) the (?:web|internet)\b|\bonline\b",
-    "weather": r"\bweather\b|\bforecast\b",
-    "commitments": r"\bi promised?\b|\bmy promises\b|\bowes? me\b",
-    "memory": r"\bdo you remember\b|\byou remember (?:about|of)\b",
+    "book_library": r"\bmy (?:own )?(?:books?|library|bookshel(?:f|ves)|papers)\b|\bin the book library\b",
+    "apple-calendar-and-reminders": r"\bmy (?:calendar|schedule|appointments|agenda)\b|\b(?:in|on) (?:the|my) calendar\b|\bapple reminders\b"
+                                    r"|\bmeetings? (?:do|have) i\b|\bmy (?:next|upcoming) (?:meeting|appointment)s?\b",
+    "things": r"\b[Ii]n Things\b|\b[Mm]y to-?dos?\b",
+    "web_search": r"\bsearch the (?:web|internet)\b|\b(?:on|from) the (?:web|internet)[?.!]?$|\blook (?:it |this |that )?up online\b",
+    "weather": r"\b(?:what(?:'s| is| will)|how(?:'s| is)) (?:be )?the weather\b|\bweather forecast\b|\bweather (?:today|tomorrow|this|next|on)\b|\bwill it (?:rain|snow)\b",
+    "commitments": r"\bdid i promise\b|\bi promised\b|\bmy promises\b|\bwho owes me\b",
+    "memory": r"\bdo you remember\b|\byou remember (?:about|of) me\b",
     "reminders": r"\bmy reminders\b",
-    "recordings": r"\bmy (?:recordings?|meetings?|scribes?|transcripts?)\b|\bin the (?:recording|transcript|meeting)\b",
+    "recordings": r"\bmy (?:recordings?|scribes?|transcripts?)\b",
     "documents": r"\bmy (?:documents?|sources?|files?)\b",
     "ideas": r"\bmy (?:ideas?|projects?|prds?)\b",
 }
-_NAMED = {key: re.compile(words, re.I) for key, words in _WORDS.items()}
+_NAMED = {key: re.compile(words, 0 if key == "things" else re.I) for key, words in _WORDS.items()}
 # Services that people keep such things in, and that VoxScribe has no connector for.
 _ELSEWHERE = re.compile(r"\b(?:my|in|on|from|check|search)\s+(?:my\s+)?(gmail|outlook|e-?mails?|slack|whatsapp|notion|google drive|dropbox|evernote)\b", re.I)
 
@@ -52,9 +54,9 @@ class Source:
     def usable(self) -> bool:
         return self.state == listing.READY and self.readable
 
-    def notice(self, code: str | None = None) -> Notice:
+    def notice(self, code: str | None = None, part: str = "") -> Notice:
         why = code or (self.code if self.readable or self.state != listing.READY else "not_in_ask")
-        return reasons.about(self.id, self.name, why, self.state)
+        return reasons.about(self.id, part or self.name, why, self.state)
 
 
 @dataclass(frozen=True)
@@ -92,11 +94,12 @@ class Survey:
 
 def elsewhere(question: str, said: Iterable[str] = ()) -> list[str]:
     """Services the question names that VoxScribe has no connector for. What a model said counts only when the question
-    has those very words, so it can put no name of its own on the page."""
+    has that very name, with a capital, as a place to look in: "in Fastmail". A model says "population" here too, and it
+    can neither put a name of its own on the page nor keep a question from being answered."""
     found = [m.group(1) for m in _ELSEWHERE.finditer(question)]
     for name in said:
         name = " ".join(name.split())
-        if 2 <= len(name) <= 40 and re.search(rf"\b{re.escape(name)}\b", question, re.I):
+        if 2 <= len(name) <= 40 and name[0].isupper() and re.search(rf"\b(?:[Ii]n|[Oo]n|[Ff]rom|[Cc]heck|[Ss]earch|[Mm]y)\s+(?:my\s+)?{re.escape(name)}\b", question):
             found.append(name)
     return list({f.casefold(): f for f in found}.values())[:3]
 

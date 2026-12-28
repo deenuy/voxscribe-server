@@ -60,12 +60,12 @@ class Models:
         ValidationError when both were wrong."""
         until = time.monotonic() + timeout_s
         model, form = self.checker if purpose == "verify" else self.writer, form or shape.model_json_schema()
-        messages = [{"role": "system", "content": f"{system}\nReply with JSON that matches this schema:\n{json.dumps(form)}"},
+        messages = [{"role": "system", "content": f"{system}\nReply with one JSON object and nothing else. Its fields:\n{_fields(form)}"},
                     {"role": "user", "content": user}]
         for attempt in (1, 2):
             text = await self._shaped(purpose, model, messages, form, until)
             try:
-                return shape.model_validate_json(re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip())
+                return shape.model_validate_json(_bare(text, shape))
             except ValidationError as exc:
                 if attempt == 2 or until - time.monotonic() < REPAIR_S:     # never again past the time that is left
                     raise
@@ -150,6 +150,36 @@ class Models:
         """Not begun while a person is talking with the assistant: both models share one processor, and a call that
         has begun cannot be paused. It costs the answer some of its time, and never all of it."""
         await replying.quiet(self._app, for_s=QUIET_S, at_most_s=min(GIVE_WAY_S, _left(until) / 2))
+
+
+def _fields(form: dict, of: dict | None = None, depth: int = 0) -> str:
+    """The shape in words. The model server holds the model to the schema, or is given it in words by LocalModel; with the
+    schema here as well, a model that is not held gives the schema back instead of an answer."""
+    lines = []
+    for name, field in (of or form)["properties"].items():
+        items = field.get("items", {})
+        inner = form.get("$defs", {}).get(items.get("$ref", "").rpartition("/")[2])
+        kind = field.get("type") or next((x["type"] for x in field.get("anyOf", []) if x.get("type") != "null"), "string")
+        if kind == "array":
+            kind = "list of objects, each with the fields below" if inner else f"list of {items.get('type', 'string')}s"
+        if "enum" in field:
+            kind = "one of " + ", ".join(field["enum"])
+        lines.append(f"{'  ' * depth}- {name} ({kind}){': ' + field['description'] if 'description' in field else ''}")
+        if inner:
+            lines.append(_fields(form, inner, depth + 1))
+    return "\n".join(lines)
+
+
+def _bare(text: str, shape: type[BaseModel]) -> str:
+    """The JSON of a reply. Some model servers cannot hold a model to a shape; it then reads the schema in the prompt, and
+    now and then puts its answer where the schema has its own word `properties`."""
+    text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
+    try:
+        said = json.loads(text)
+    except ValueError:
+        return text
+    inside = said.get("properties") if isinstance(said, dict) else None
+    return json.dumps(inside) if isinstance(inside, dict) and "properties" not in shape.model_fields and not set(said) & set(shape.model_fields) else text
 
 
 def _left(until: float) -> float:

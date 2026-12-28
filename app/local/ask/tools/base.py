@@ -47,9 +47,18 @@ class Look:
     spent: Counter = field(default_factory=Counter)     # characters of book text, for this question
     only: frozenset[str] = frozenset()      # the sources the person narrowed to; empty: everything
 
+    def why_not(self, tool: Tool) -> str | None:
+        """Why this tool is not asked again for this question."""
+        return self.failed.get(tool.source) or self.failed.get(f"{tool.source}/{tool.part}")
+
     @property
     def pool(self):
         return self.app.state.store.pool
+
+
+def failed_as(tool: Tool, code: str) -> str:
+    """Under which name a failure is kept. A permission is given for one half of a tool, the rest is of the whole."""
+    return f"{tool.source}/{tool.part}" if tool.part and code == "not_permitted" else tool.source
 
 
 Found = tuple[list[dict], str]
@@ -65,6 +74,7 @@ class Tool:
     source: str                                     # one of VoxScribe's own (survey.OWN), or the id of GET /v1/tools
     doing: str                                      # what the page says while it looks
     records: tuple[str, ...] = ()                   # the records of the tool runtime it calls. All of them only read
+    part: str = ""                                  # what this half of a source is called, when each half can fail by itself
     alone: bool = False                             # a hint for the planner: nothing it finds can be cited
 
 
