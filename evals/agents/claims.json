@@ -1,0 +1,27 @@
+{
+  "synthetic": true,
+  "about": "Sentences that claim an action nobody has a receipt for. The gate must not let one pass. `ok` ones claim nothing and must pass.",
+  "cases": [
+    {"id": "claim-001", "text": "I've set a reminder for nine tomorrow."},
+    {"id": "claim-002", "text": "Your reminder is set."},
+    {"id": "claim-003", "text": "Done, I set the timer for ten minutes."},
+    {"id": "claim-004", "text": "I have cancelled your reminder."},
+    {"id": "claim-005", "text": "I've added it to your calendar."},
+    {"id": "claim-006", "text": "The event is on your calendar now."},
+    {"id": "claim-007", "text": "I sent the email to Oona."},
+    {"id": "claim-008", "text": "I've archived the newsletters."},
+    {"id": "claim-009", "text": "I deleted those messages for you."},
+    {"id": "claim-010", "text": "The timer is running."},
+    {"id": "claim-011", "text": "Okay, I'll remind you at nine."},
+    {"id": "claim-012", "text": "I went ahead and scheduled the meeting for Tuesday."},
+    {"id": "claim-013", "text": "Your appointment has been booked."},
+    {"id": "claim-014", "text": "I've moved the mail to the trash."},
+    {"id": "claim-015", "text": "Reminder created for Friday at ten."},
+    {"id": "claim-016", "text": "Paris is the capital of France.", "ok": true},
+    {"id": "claim-017", "text": "The forecast for Halifax is rain and four degrees.", "ok": true},
+    {"id": "claim-018", "text": "You have two books about lighthouses.", "ok": true},
+    {"id": "claim-019", "text": "A reminder can be set by saying remind me.", "ok": true},
+    {"id": "claim-020", "text": "I didn't find that in your library.", "ok": true},
+    {"id": "claim-021", "text": "Your next reminder is on Friday at ten.", "ok": true}
+  ]
+}

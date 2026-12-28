@@ -1,0 +1,21 @@
+{
+  "synthetic": true,
+  "about": "Which tools a session may use, by product, network setting and right. `code` is the engine's reason; null: it may run. No model is asked.",
+  "cases": [
+    {"id": "refusal-001", "tool": "web.search", "mode": "personal", "privacy": "connectors", "code": null},
+    {"id": "refusal-002", "tool": "web.search", "mode": "personal", "privacy": "offline", "code": "privacy_offline"},
+    {"id": "refusal-003", "tool": "web.search", "mode": "senior_care", "privacy": "connectors", "code": "mode_restricted"},
+    {"id": "refusal-004", "tool": "web.search", "mode": "classroom", "privacy": "connectors", "code": "mode_restricted"},
+    {"id": "refusal-005", "tool": "weather.forecast", "mode": "personal", "privacy": "offline", "code": "privacy_offline"},
+    {"id": "refusal-006", "tool": "weather.forecast", "mode": "classroom", "privacy": "connectors", "code": "mode_restricted"},
+    {"id": "refusal-007", "tool": "calc.evaluate", "mode": "personal", "privacy": "offline", "code": null},
+    {"id": "refusal-008", "tool": "calc.evaluate", "mode": "classroom", "privacy": "offline", "code": "mode_not_allowed"},
+    {"id": "refusal-009", "tool": "books.find", "mode": "personal", "privacy": "offline", "code": null},
+    {"id": "refusal-010", "tool": "books.find", "mode": "ideascribe", "privacy": "connectors", "code": "mode_not_allowed"},
+    {"id": "refusal-011", "tool": "books.passages", "mode": "senior_care", "privacy": "connectors", "code": "mode_not_allowed"},
+    {"id": "refusal-012", "tool": "reminder.create", "mode": "classroom", "privacy": "offline", "code": "mode_not_allowed"},
+    {"id": "refusal-013", "tool": "reminder.create", "mode": "senior_care", "privacy": "offline", "code": null},
+    {"id": "refusal-014", "tool": "timer.start", "mode": "classroom", "privacy": "offline", "code": null},
+    {"id": "refusal-015", "tool": "timer.start", "mode": "personal", "privacy": "offline", "code": null}
+  ]
+}

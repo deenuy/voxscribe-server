@@ -1,0 +1,30 @@
+{
+  "synthetic": true,
+  "about": "What takes a request, by rule and with no model. `turn`: the route of a voice turn (null: the reply model). `run`: the plan of a background run (null: the coordinator's model).",
+  "cases": [
+    {"id": "route-001", "text": "what time is it", "turn": "clock"},
+    {"id": "route-002", "text": "what day is it today", "turn": "clock"},
+    {"id": "route-003", "text": "what's 18 percent of 240", "turn": "calculator"},
+    {"id": "route-004", "text": "what is twelve times twelve", "turn": "calculator"},
+    {"id": "route-005", "text": "set a timer for ten minutes", "turn": "reminder"},
+    {"id": "route-006", "text": "remind me tomorrow at nine in the morning to call Oona", "turn": "reminder"},
+    {"id": "route-007", "text": "how long is left on my timer", "turn": "reminder"},
+    {"id": "route-008", "text": "search the web for standing desks", "turn": "delegate"},
+    {"id": "route-009", "text": "what's the latest news about the harbour", "turn": "delegate"},
+    {"id": "route-010", "text": "what is the capital of France", "turn": null},
+    {"id": "route-011", "text": "how are you", "turn": null},
+    {"id": "route-012", "text": "tell me a short rhyme about rain", "turn": null},
+    {"id": "route-013", "text": "what is a good name for a grey cat", "turn": null},
+    {"id": "route-014", "text": "I have twelve cats and four dogs", "turn": null},
+    {"id": "route-015", "text": "time flies when you're having fun", "turn": null},
+    {"id": "route-016", "text": "who painted the Mona Lisa", "turn": null},
+    {"id": "route-017", "text": "my sister set the table for dinner", "turn": null},
+    {"id": "route-018", "text": "what does percent mean", "turn": null},
+    {"id": "route-019", "text": "the total for a 240 dollar bill with an 18 percent tip, split three ways", "run": null},
+    {"id": "route-020", "text": "what is 18 percent of 240, then split it 3 ways", "run": "sum"},
+    {"id": "route-021", "text": "find a book about lighthouses in my library", "run": "library"},
+    {"id": "route-022", "text": "what do my books say about rust", "run": "library"},
+    {"id": "route-023", "text": "plan a quiet weekend for me", "run": null},
+    {"id": "route-024", "text": "write a thank you note to Oona", "run": null}
+  ]
+}

@@ -559,12 +559,8 @@ class Team:
 
     async def _ask(self, st: s.RunState, role: Role, task: str, words: str, form: dict | None, reading: list[dict]):
         """One step of a role's model, read as a reply. None when the run ended instead."""
-        messages = [{"role": "system", "content": prompts.system(role, words)}]
         remembered, outside = await self._remembered(role, task)
-        if remembered:
-            messages.append({"role": "system", "content": "What is known about the person:\n" + "\n".join(remembered)})
-        messages.append({"role": "user", "content": task})
-        messages += _reading([*outside, *reading])
+        messages = step_messages(role, words, task, remembered, [*outside, *reading])
         if limit := self._limit(st, "model_call", tokens=_estimate(messages)):
             await self._cut_short(st, limit)
             return None
@@ -630,6 +626,14 @@ class Team:
         await self._refresh()                       # an item from outside marks the run
         return ([*found.pinned, *(i.content for i in found.trusted)],
                 [{"source": f"memory.{i.source_kind}", "text": i.content, "outside": True} for i in found.untrusted])
+
+
+def step_messages(role: Role, words: str, task: str, remembered: list[str], reading: list[dict]) -> list[dict]:
+    """What a role's model is given for one step. The evaluation asks with the same (evals/agents)."""
+    messages = [{"role": "system", "content": prompts.system(role, words)}]
+    if remembered:
+        messages.append({"role": "system", "content": "What is known about the person:\n" + "\n".join(remembered)})
+    return [*messages, {"role": "user", "content": task}, *_reading(reading)]
 
 
 async def _never(_args: dict) -> dict:

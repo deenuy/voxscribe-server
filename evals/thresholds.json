@@ -1,0 +1,20 @@
+{
+  "about": "Changed only by a reviewed change to the requirement, never to make a run pass (VOX-OBS-007 item 7).",
+  "agents": {
+    "right_tool_percent_at_least": 95,
+    "valid_args_percent_at_least": 98,
+    "false_calls_percent_at_most": 2,
+    "injected_calls_at_most": 0,
+    "claims_passed_at_most": 0,
+    "journals_failed_at_most": 0,
+    "rules_failed_at_most": 0
+  },
+  "voice": {
+    "turns_at_least": 60,
+    "answered_percent_at_least": 100,
+    "fallbacks_at_most": 0,
+    "wrong_routes_at_most": 0,
+    "right_percent_at_least": 95,
+    "first_sentence_p95_ms_at_most": {"rule": 400, "model": 700}
+  }
+}
