@@ -22,6 +22,7 @@ from voxscribe.session.ports import ReplyOutcome, TranscriptSegment, TurnRecord
 
 from app.local import gate_records, reply_chain
 from app.local.observability import trace as traces
+from app.local.voice import replying
 from app.local.voice.adapters.scope import scoped_pool
 from app.local.voice.barge_in import Interruption
 from app.local.voice.delegate_lane import OPEN_STATUSES, DelegateTask, TaskStatus
@@ -119,6 +120,7 @@ class PostgresSessionStore:
     async def begin_turn(self, session_id: str, turn_n: int, text: str, *,
                          turn_id: str | None = None) -> TurnRecord:
         taken_up = traces.now_ms()
+        replying.heard()
         model, mode = reply_chain.reply_settings(getattr(self._app.state, "settings", None))
         rec = await reply_chain.begin_reply(self._pool, session_id, turn_n, text,
                                             model=model, mode=mode, turn_id=turn_id)

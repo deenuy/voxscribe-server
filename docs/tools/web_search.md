@@ -21,7 +21,8 @@ understand ──> do ──> check ──> write ──> say
 
 - `understand` adds the month and the year to a question about something that changes.
 - `write` is the reply model, which makes one or two sentences from the results. It is given them marked as untrusted, and
-  today's date. A sentence with a number that no result holds is left out.
+  today's date. A sentence with a number that no result holds is left out. When the model is too busy to answer in
+  6 seconds, the first result is read out instead: "Here's the first result, from NASA: ...".
 - `say` names the site: "That's from Wikipedia."
 
 The network decision is asked before anything is queued. When it refuses, the person hears why at once.

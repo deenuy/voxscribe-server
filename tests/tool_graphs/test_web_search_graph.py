@@ -1,7 +1,9 @@
 """The web search's graph and Firecrawl's answers (VOX-TLS-010). Results are made up; nothing is sent."""
 from __future__ import annotations
 
+import asyncio
 import json
+import time
 from datetime import datetime
 
 import pytest
@@ -53,6 +55,45 @@ async def test_a_number_that_no_result_holds_is_never_said(running, model, web):
     web[1].append(TOWER)
     model.reply = ["The tower is 612 metres high."]
     assert said(await say(http, "look up the height of the CN Tower")).endswith(graph.NOT_CLEAR)
+
+
+async def test_a_model_that_is_busy_does_not_leave_the_person_without_an_answer(running, model, web, monkeypatch):  # noqa: F811
+    """Seen in the app on 2026-12-28: a summary held the graphics processor, and nothing was said."""
+    from app.local import llm_adapter
+
+    async def slow(*_a, **_k):
+        await asyncio.sleep(30)
+        yield "Too late."
+
+    _app, http = running
+    web[1].append(TOWER)
+    monkeypatch.setattr(graph, "WRITE_S", 0.1)
+    monkeypatch.setattr(llm_adapter, "stream_reply", slow)
+    assert said(await say(http, "look up the height of the CN Tower")).endswith(
+        "Here's the first result, from Wikipedia: The tower in Toronto is 553.3 metres high.")     # spoken text has no brackets
+
+
+def test_a_long_result_is_cut_at_a_sentence():
+    text = "One is short. " + "Two goes on and on. " * 30
+    (said_,) = graph._first(f"1. Title here: {text} (https://www.nasa.gov/x)")
+    assert said_.startswith("Here's the first result, from NASA: One is short.") and said_.endswith("on.") and len(said_) < 320
+
+
+async def test_heavy_work_waits_until_nobody_talks(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.local.voice import replying
+
+    app = SimpleNamespace(state=SimpleNamespace(settings=SimpleNamespace(providers="local")))
+    monkeypatch.setattr(replying, "_POLL_S", 0.01)
+    monkeypatch.setattr(replying, "_heard_at", None)
+    await asyncio.wait_for(replying.quiet(app), 0.5)                            # nobody ever talked
+    replying.heard()
+    started = time.monotonic()
+    await replying.quiet(app, for_s=0.2)
+    assert 0.15 < time.monotonic() - started < 1
+    replying.heard()
+    await asyncio.wait_for(replying.quiet(app, at_most_s=0.1), 1)               # and it never waits for ever
 
 
 async def test_results_that_do_not_answer_are_not_talked_around(running, model, web):  # noqa: F811

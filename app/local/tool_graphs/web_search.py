@@ -9,11 +9,13 @@
     do           web.search
     check        nothing found, or no answer from the provider
     write        the reply model makes one or two sentences from the results, which it is given as data. A sentence
-                 with a number that no result holds is left out: that is where a small model invents
+                 with a number that no result holds is left out: that is where a small model invents. When the
+                 model is too busy to answer in 6 seconds, the first result is read out instead
     say          those sentences and which site they come from
 """
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import Awaitable, Callable
 from datetime import datetime
@@ -28,10 +30,12 @@ WRITE = "write"
 NOTHING = "I found nothing about that on the web."
 NOT_CLEAR = "I found pages about that, but none that answers it clearly."
 LATE = "I couldn't finish looking that up."
+WRITE_S = 6.0                    # past it the first result is read out as it stands
 NO_ANSWER = "NO ANSWER"          # what the writer says when the results do not answer; never spoken
 
 _CHANGES = re.compile(r"\b(?:latest|current(?:ly)?|recent(?:ly)?|now|today|tonight|this (?:week|month|year|season)|last night|yesterday"
                       r"|news|price|score|who won|weather)\b", re.IGNORECASE)
+QUOTE_CHARS = 260
 _YEAR = re.compile(r"\b(?:19|20)\d\d\b")
 _FILLER = frozenset("a an the is are was were do does did can could would will of for to in on at and or me my i you please what whats"
                     " what's who whos who's when where which how why tell about find search look up it that this there has have".split())
@@ -76,8 +80,13 @@ async def check(talk: Talk) -> str:
 
 async def write(talk: Talk) -> str:
     results = talk.outcome.result["text"]
+    try:
+        async with asyncio.timeout(WRITE_S):
+            sentences = await talk.lent(results)
+    except TimeoutError:                # the model is busy: what was found is still worth hearing
+        talk.args["answer"], talk.args["quoted"] = _first(results), True
+        return SAY
     known = {_figure(n) for n in _NUMBER.findall(f"{results} {talk.words} {talk.args['today']:%d %Y}")}
-    sentences = await talk.lent(results)
     if any(re.search(r"\bno answer\b", s, re.IGNORECASE) for s in sentences):
         sentences = []
     talk.args["answer"] = [s for s in sentences if all(_figure(n) in known for n in _NUMBER.findall(s))]
@@ -99,9 +108,22 @@ async def say(talk: Talk) -> str:
     elif not talk.args.get("answer"):
         talk.said = [NOT_CLEAR]
     else:
-        site = _site(talk.args["answer"], out.result["text"])
+        site = None if talk.args.get("quoted") else _site(talk.args["answer"], out.result["text"])
         talk.said = [*talk.args["answer"], *([f"That's from {site}."] if site else [])]
     return END
+
+
+def _first(results: str) -> list[str]:
+    """The first result in its own words, said to be that."""
+    line = results.splitlines()[0]
+    found = _SOURCE.search(line)
+    title, _, text = (line[:found.start()] if found else line).partition(". ")[2].partition(": ")
+    text = text.strip() or title
+    if len(text) > QUOTE_CHARS:
+        cut = max(text.rfind(end, 0, QUOTE_CHARS) for end in (". ", "! ", "? "))
+        text = text[:cut + 1] if cut > 40 else text[:QUOTE_CHARS].rsplit(" ", 1)[0] + "."
+    site = _site([text], line)
+    return [f"Here's the first result{f', from {site}' if site else ''}: {text}"]
 
 
 def _site(answer: list[str], results: str) -> str | None:
