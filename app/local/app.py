@@ -344,8 +344,9 @@ async def create_app(
     app.state.agent_roles = load_roles()
     app.state.agent_runner = _agent_runner(app, settings)
     # Traces, in personal and IdeaScribe only (VOX-OBS-001). Without a tracer nothing is kept.
-    from app.local.tools.network import RESTRICTED_MODES, product_mode
-    if product_mode(app) not in RESTRICTED_MODES:
+    from app.local.tools.network import RESTRICTED_MODES
+    from app.local.voice.adapters.gate_policy import resolve_mode
+    if resolve_mode(profile, settings) not in RESTRICTED_MODES:     # the mode alone, as in _agent_runner
         from app.local.observability.tracer import Tracer
         app.state.tracer = app.state.run_tracer = Tracer(app)
     # What a run's model calls may be given of the shared memory (VOX-AGT-013).
