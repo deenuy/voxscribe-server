@@ -646,14 +646,16 @@ async def _finished(app, session: str) -> None:
     await delegate.drain()
 
 
-async def _allow_network(http) -> None:
+async def _allow_network(http, app) -> None:
+    """The network, and no waiting in the turn: these are about a result that comes too late for it."""
     r = await http.put("/v1/settings", json={"privacyMode": "connectors"})
     assert r.status_code == 200, r.text
+    app.state.settings = dataclasses.replace(app.state.settings, voice_lookup_wait_s=0)
 
 
 async def test_background_work_is_acknowledged_and_its_result_said_later(running, model, search):
     app, http = running
-    await _allow_network(http)
+    await _allow_network(http, app)
     model.reply = [SUMMARY]
     first = await say(http, SEARCH)
     assert (first["route"], said(first)) == ("delegate", dl.DELEGATING_PHRASE)
@@ -672,7 +674,7 @@ async def test_background_work_is_acknowledged_and_its_result_said_later(running
 
 async def test_a_result_outlives_its_session(running, model, search):
     app, http = running
-    await _allow_network(http)
+    await _allow_network(http, app)
     model.reply = [SUMMARY]
     first = await say(http, SEARCH)
     await say(http, "goodbye", first["sessionId"])
@@ -686,7 +688,7 @@ async def test_a_result_outlives_its_session(running, model, search):
 async def test_work_a_restart_cut_off_is_reported_and_a_finished_result_is_said(
         throwaway_schema, model, search):
     async with engine(throwaway_schema) as (app, http):
-        await _allow_network(http)
+        await _allow_network(http, app)
         first = await say(http, SEARCH)
         await cs.client_sessions(app)._open[first["sessionId"]].delegate.drain()
         task = uuid.uuid4()
@@ -706,7 +708,7 @@ async def test_work_a_restart_cut_off_is_reported_and_a_finished_result_is_said(
 
 async def test_erase_drops_the_sessions_and_their_work(running, search):
     app, http = running
-    await _allow_network(http)
+    await _allow_network(http, app)
     first = await say(http, SEARCH)
     r = await http.delete("/v1/data", headers={"X-Confirm": "delete-all"})
     assert r.status_code == 204

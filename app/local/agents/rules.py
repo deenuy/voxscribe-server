@@ -120,6 +120,12 @@ def is_search(request: str) -> bool:
     return delegation_signal(request) is not None
 
 
+def only_the_web(request: str) -> bool:
+    """One plain look on the web: nothing of the person's own is asked about, and no change is asked for."""
+    own = ("books", "calendar", "mail", "reminder")
+    return plan(request) is None and not asks_change(request) and not any(_FAMILIES[f].search(request) for f in own)
+
+
 # ── the tools a request permits ──────────────────────────────────────────────
 
 

@@ -51,6 +51,7 @@ class Talk:
     tries: int = 0                                      # calls made
     asked: bool = False                                 # the one question was asked
     waits: bool = False                                 # the next turn may answer it
+    lent: Any = None                                    # what the caller lends the steps, such as a writer
     said: list[str] = field(default_factory=list)
     path: list[str] = field(default_factory=list)
 
@@ -71,6 +72,7 @@ class Graph:
     answers   (words) -> whether these words can answer the question of `ask`; else the turn goes on
     steps     a function for each step
     more      edges beside those of the common shape
+    asks_back False for a tool that never needs to ask: it has no such step
     within_s  the longest the whole graph may take. Past it: late"""
 
     route: str
@@ -81,11 +83,13 @@ class Graph:
     late: str
     more: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     within_s: float = 8.0
+    asks_back: bool = True
 
     @cached_property
     def edges(self) -> dict[str, tuple[str, ...]]:
-        names = {*_EDGES, *self.more}
-        return {n: tuple(dict.fromkeys((*_EDGES.get(n, ()), *self.more.get(n, ())))) for n in sorted(names)}
+        names = {*_EDGES, *self.more} - (set() if self.asks_back else {ASK})
+        return {n: tuple(f for f in dict.fromkeys((*_EDGES.get(n, ()), *self.more.get(n, ()))) if f in names)
+                for n in sorted(names)}
 
     @cached_property
     def _compiled(self):

@@ -1,17 +1,21 @@
-"""Web search tool via SearXNG: the executor behind the `web.search` record
-(app/local/tools/builtin.py), run through the tool runtime on the delegate lane.
+"""Web search: the executor behind the `web.search` record (app/local/tools/builtin.py), run through the
+tool runtime on the delegate lane. Two providers, chosen by the operator in VOXSCRIBE_SEARCH_PROVIDER:
 
-Fetches title/url/snippet from a local SearXNG instance.
-The result is untrusted text. Whoever puts it in front of a model wraps it first
-(app/local/turns/untrusted.py); this module adds no boundary of its own.
+  firecrawl   Firecrawl's hosted MCP server, app/local/tools/firecrawl.py. No key and no account. The search
+              words go to Firecrawl
+  searxng     (when unset) a SearXNG instance that the operator runs: VOX_SEARXNG_URL, by default
+              http://127.0.0.1:8080. The search words go from there to its search engines
 
-Config: VOX_SEARXNG_URL (default http://127.0.0.1:8080)
+Each gives a title, an excerpt and an address per result. The result is untrusted text. Whoever puts it in
+front of a model wraps it first (app/local/turns/untrusted.py); this module adds no boundary of its own.
 """
 
 from __future__ import annotations
 
 import logging
 import os
+
+from app.local.tools import builtin
 
 log = logging.getLogger("app.local.tools.web_search")
 
@@ -56,11 +60,26 @@ async def _call(arguments: dict) -> str:
     return "\n".join(lines)
 
 
+def provider() -> str:
+    return os.environ.get("VOXSCRIBE_SEARCH_PROVIDER", "").strip().lower() or "searxng"
+
+
+def sends() -> str:
+    """What the person is told about what leaves the machine: it depends on the provider."""
+    return ("The words you ask to look up, to Firecrawl" if provider() == "firecrawl"
+            else builtin.TOOLS["web"].sends)
+
+
 async def search(query: str) -> str:
-    """Convenience wrapper for calling web search directly."""
+    """The results as text, one line each, or a line in square brackets that says why there are none."""
+    if provider() == "firecrawl":
+        from app.local.tools import firecrawl
+
+        return await firecrawl.search(query, limit=_TOP_N)
     return await _call({"query": query})
 
 
+TOO_MANY_LINE = "I've looked up as much as I may for now. Try again a little later."
 _RESULT_MAX_CHARS = 20_000       # the web.search record's result bound
 
 
@@ -74,6 +93,8 @@ async def execute(args: dict):
     from app.local.tools.runtime import ToolFailed, ToolResult  # lazy: no import cycle
 
     text = await search(args["query"])        # the module's name, so a test can replace it
+    if text.startswith("[web_search: too many"):
+        raise ToolFailed("too_many_calls", TOO_MANY_LINE)
     if text.startswith("[web_search: unavailable"):
         raise ToolFailed("unavailable")
     return ToolResult(fields={"text": text[:_RESULT_MAX_CHARS],
@@ -81,7 +102,11 @@ async def execute(args: dict):
 
 
 async def is_reachable() -> bool:
-    """Health check: can we reach SearXNG /healthz within 1 s?"""
+    """Does the provider answer? It is asked without a search: SearXNG at /healthz, Firecrawl for its tools."""
+    if provider() == "firecrawl":
+        from app.local.tools import firecrawl
+
+        return await firecrawl.is_reachable()
     import httpx
     searxng_url = os.environ.get("VOX_SEARXNG_URL", _SEARXNG_URL)
     try:

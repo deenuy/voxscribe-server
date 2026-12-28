@@ -402,9 +402,11 @@ async def search_answer(app, meeting_id: str | None, request: str, query: str, *
 
     Returns the text to deliver: the summary, or the record's scripted line when the search was
     refused, failed or timed out. The lane bounds the whole call with THINKER_TIMEOUT_S; the
-    record bounds the search.
+    record bounds the search. The steps are the tool's graph, app/local/tool_graphs/web_search.py.
     """
-    from app.local.tools import builtin, runtime, web_search
+    from app.local.context import _local_now, device_zone
+    from app.local.tool_graphs.web_search import NO_ANSWER, look_up
+    from app.local.tools import builtin, runtime
     from app.local.turns.untrusted import RULE, wrap_untrusted
     from app.local.voice.adapters.scope import scoped_pool
 
@@ -415,12 +417,6 @@ async def search_answer(app, meeting_id: str | None, request: str, query: str, *
     # that is not the tenant's.
     scoped_pool(app)
     log.info("reply_chain: thinker search task_id=%s meeting_id=%s", task_id, meeting_id)
-    outcome = await runtime.call(
-        app, builtin.WEB_SEARCH, {"query": query},
-        runtime.CallContext(session_id=meeting_id, turn_id=turn_id, task_id=task_id),
-        web_search.execute)
-    if not outcome.executed:
-        return outcome.line
     search_system = (
         f"{_voice_system_prompt(settings, persona, expressiveness)}\n\n"
         f"The person's question comes last. Answer it from the search results just before it. "
@@ -431,13 +427,19 @@ async def search_answer(app, meeting_id: str | None, request: str, query: str, *
         search_system = f"{search_system}\n\n{owner}"
     # The results are data: a message of their own after the instructions, inside the boundary,
     # never part of the instructions.
-    results = {"role": "user", "content": wrap_untrusted(outcome.result["text"],
-                                                         source=builtin.WEB_SEARCH)}
-    sentences = [s async for s in _sentence_stream(request, model, _OLLAMA_TIMEOUT_S,
-                                                   history=[*(history or []), results],
-                                                   system_prompt=search_system,
-                                                   recency_note=RULE)]
-    return " ".join(sentences)
+    today = _local_now(device_zone(settings))
+    # Said again just before the answer is written, or a small model takes a past date for the next one.
+    late = (f"{RULE} Today is {today:%A, %d %B %Y}: whatever is dated before today is over, so it is not next or upcoming."
+            f" If the results do not answer the question, reply with {NO_ANSWER} and nothing else.")
+
+    async def write(found: str) -> list[str]:
+        results = {"role": "user", "content": wrap_untrusted(found, source=builtin.WEB_SEARCH)}
+        return [s async for s in _sentence_stream(request, model, _OLLAMA_TIMEOUT_S,
+                                                  history=[*(history or []), results],
+                                                  system_prompt=search_system, recency_note=late)]
+
+    return await look_up(app, request=request, query=query, write=write, today=today,
+                         ctx=runtime.CallContext(session_id=meeting_id, turn_id=turn_id, task_id=task_id))
 
 
 _DAY_MS = 24 * 3600 * 1000

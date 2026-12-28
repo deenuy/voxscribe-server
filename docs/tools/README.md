@@ -95,6 +95,7 @@ the tool's page. A tool may add steps of its own with `more`.
 | Tool | Graph |
 |---|---|
 | Weather | [weather.md](weather.md) |
+| Web search | [web_search.md](web_search.md) |
 
 The other tools still answer in one call (`app/local/turns/local_tools.py`).
 
