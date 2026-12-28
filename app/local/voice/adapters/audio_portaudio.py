@@ -164,6 +164,11 @@ class PortAudioIn:
         self._direct_qs: list[asyncio.Queue] = []
         self._stream = None
 
+    @property
+    def engine(self):
+        """The AudioEngine behind this port, or None."""
+        return self._engine
+
     async def start(self) -> None:
         if self._engine is not None:
             try:

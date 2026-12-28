@@ -122,6 +122,7 @@ all = [
 # ---------------------------------------------------------------------------
 [project.scripts]
 voxscribe-engine = "app.local.engine:run"
+voxscribe-voice-client = "app.local.voice_client.main:run"
 
 # ---------------------------------------------------------------------------
 # Path dependencies (uv)
