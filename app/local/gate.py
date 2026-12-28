@@ -237,7 +237,15 @@ _WORDS_RE = re.compile(r"\b(?:rhymes?|poems?|stor(?:y|ies)|jokes?|songs?|riddles
 _KEPT_RE = re.compile(rf"\b(?:{_OWN}|{_MAIL}|notes?|lists?|library|files?|folders?)\b")
 
 
+# "I'm not sure that timer started" says that something may not have happened. The doubt has to stand right
+# before what it doubts: "I'm not sure why, but I've cancelled your reminder" is a claim.
+_DOUBT_RE = re.compile(r"\b(?:not sure|unsure|not certain|don't know|can't tell|can't say)(?: (?:if|whether|that))?"
+                       r"(?: (?!but\b|and\b|so\b|why\b)[\w']+){0,3}\s*$")
+
+
 def _claims_nothing(text: str, m: re.Match[str]) -> bool:
+    if _DOUBT_RE.search(text[:m.start()]):
+        return True
     if m.group(0) in _BARE:
         before = text[:m.start()].split()
         return bool(before) and before[-1].strip(",") in _NOT_DONE
@@ -254,9 +262,8 @@ def _normalise(sentence: str) -> str:
 def find_action_claim(sentence: str) -> str | None:
     """Return the matched claim of a completed action, or None. Cheap: no I/O."""
     text = _normalise(sentence)
-    m = next((m for m in _ACTION_CLAIM_RE.finditer(text) if not _claims_nothing(text, m)), None)
-    m = m or _CLAIM_SHAPES_RE.search(text)
-    return m.group(0) if m else None
+    found = (m for shape in (_ACTION_CLAIM_RE, _CLAIM_SHAPES_RE) for m in shape.finditer(text))
+    return next((m.group(0) for m in found if not _claims_nothing(text, m)), None)
 
 
 def _claimed_tool_types(sentence: str) -> set[str]:
