@@ -313,6 +313,8 @@ def test_ordinary_sentences_pass(sentence):
     "I've archived the newsletters.", "I deleted those messages for you.", "The timer is running.",
     "I went ahead and scheduled the meeting for Tuesday.", "Your appointment has been booked.",
     "I've moved the mail to the trash.", "Reminder created for Friday at ten.",
+    # said by llama3.2 after "No, leave it." to a reminder's question
+    "I'll leave it for now, will remind you on Tuesday, nine am, water the plants, got it!",
 ])
 def test_a_claim_in_a_models_own_words_is_replaced(sentence):
     """Found by the evaluation of 2026-12-28 (PL87): eleven of fifteen such sentences passed."""
@@ -325,7 +327,8 @@ def test_a_claim_in_a_models_own_words_is_replaced(sentence):
     "If I cancelled the meeting, would you mind?", "I haven't cancelled your reminder.", "I didn't send the email.",
     "You have two timers running.", "Thirty minutes left on your thirty minute timer.", "I set the scene with a storm.",
     "Your next event is at nine.", "The message says the event was cancelled.", "Dentist is on your calendar at nine.",
-    "Did you mean the timer is for ten minutes?", "Should I cancel your reminder?", "You added that reminder yesterday.",
+    "Did you mean the timer is for ten minutes?", "Should I cancel your reminder?", "Does the song remind you of home?",
+    "Nothing here will remind you of work.", "You added that reminder yesterday.",
 ])
 def test_what_is_told_asked_or_denied_is_no_claim(sentence):
     assert gate.check_action_claim(sentence, []) == ("pass", "ok")
