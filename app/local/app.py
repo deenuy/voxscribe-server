@@ -296,6 +296,10 @@ async def create_app(
             jwks_file=settings.identity_jwks_file or None,
         )
 
+    # Where the key that encrypts connector secrets is kept (VOX-TLS-023). Nothing is read from it here.
+    from app.local.connector_secrets_keychain import MacKeychain
+    app.state.secret_keys = MacKeychain(settings.keychain_path)
+
     # One-shot tickets for the live socket and the event stream (tickets.py), so no long-lived credential has to
     # travel in an address.
     app.state.tickets = tickets.TicketBook(settings.ticket_ttl_s)

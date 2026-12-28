@@ -91,6 +91,8 @@ _ERRORS: list[dict] = [
     {"code": "database_unavailable", "status": 503, "detail": "the database is not reachable"},
     {"code": "connector_not_connected", "status": 409, "detail": "the connector has no active token"},
     {"code": "connector_token_expired", "status": 409, "detail": "the connector token has expired"},
+    {"code": "connector_not_available", "status": 409, "detail": "this connector cannot be set up on this engine; its reason is in the connector list"},
+    {"code": "secret_store_unavailable", "status": 503, "detail": "the engine cannot keep a secret safely now; reason says why (caller_unknown, no_keychain, keychain_unavailable, key_unreadable)"},
     {"code": "service_unavailable",  "status": 503, "detail": "a required internal service is not ready"},
     {"code": "internal_error",       "status": 500, "detail": "an unexpected error occurred"},
     # auth
@@ -102,7 +104,7 @@ _ERRORS: list[dict] = [
     {"code": "ticket_invalid",       "status": 401, "detail": "the ticket is not valid, was already used, or has expired"},
     {"code": "too_many_tickets",     "status": 429, "detail": "the caller already has the maximum number of live tickets"},
     # wake / voice
-    {"code": "role_not_permitted",   "status": 403, "detail": "the caller's role may not perform this device operation"},
+    {"code": "role_not_permitted",   "status": 403, "detail": "the caller's role may not perform this operation"},
     {"code": "device_mismatch",      "status": 403, "detail": "the caller's token is bound to a different device"},
     {"code": "product_mismatch",     "status": 409, "detail": "the meeting was started by a different product"},
     {"code": "voice_tenant_unbound", "status": 409, "detail": "no tenant has armed the device yet"},
