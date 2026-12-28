@@ -32,6 +32,7 @@ RECEIPTS = (SHOWN, SAID, SEEN, REFUSED, FAILED)
 CHANGED = "notification.changed"
 QUIET = "quiet_hours"                   # the reason of a banner that makes no sound
 RECEIPT_WAIT = timedelta(minutes=2)     # a line that was given and not reported on: nobody knows any more
+LISTED_FOR = timedelta(days=7)
 TEXT_DAYS, ROW_DAYS = 30, 90
 
 _COLUMNS = "id::text, key, kind, ref, text, state, about_at, until_at, next_at, lease_until, attempts, told_at, seen_at, created_at"
@@ -288,11 +289,12 @@ class Outbox:
             return await self._notices(conn, f"SELECT {_COLUMNS} FROM notifications WHERE {_WAITS}"
                                              " AND kind = ANY(%s) ORDER BY about_at", (list(kinds),))
 
-    async def unseen(self, limit: int = 50) -> list[Notice]:
-        """For the app's list: what the person has not opened, whether it was told or nobody got it."""
+    async def unseen(self, now: datetime, limit: int = 50) -> list[Notice]:
+        """For the app's list: what the person has not opened in the last week, whether it was told or nobody got it."""
         async with self._transaction() as conn:
             return await self._notices(conn, f"SELECT {_COLUMNS} FROM notifications WHERE state IN ('open', 'taken', 'told',"
-                                             " 'missed') ORDER BY created_at DESC LIMIT %s", (limit,))
+                                             " 'missed') AND created_at > %s ORDER BY created_at DESC LIMIT %s",
+                                       (now - LISTED_FOR, limit))
 
     async def banners(self, now: datetime) -> list[tuple[Notice, bool]]:
         """(what a banner was asked for and has not reported on, whether it makes a sound)."""

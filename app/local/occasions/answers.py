@@ -157,7 +157,7 @@ class OccasionDialog:
         if answer is None or product_mode(self._app) != "personal":
             return None
         talk = Talk(self._app)
-        x = await talk.open()
+        x = await _question(talk)
         if x is None:
             return None
         said = await self._said(talk, x, answer, text, CallContext(session_id, turn_id, confirm_turn_id=turn_id))
@@ -211,12 +211,21 @@ class OccasionDialog:
         return [AT.format(clock=clock)] if out.executed else [out.line]
 
 
+async def _question(talk: Talk) -> s.Occasion | None:
+    """The open question. This is asked before every "yes" and "no" of a conversation, so its trouble never costs a turn."""
+    try:
+        return await talk.open()
+    except Exception as exc:  # noqa: BLE001 - the words are then a turn like any other
+        log.warning("occasions: the open question was not read error=%s", type(exc).__name__)
+        return None
+
+
 async def stopped(app, text: str) -> None:
     """A closing phrase ends the conversation before any dialog is asked. "Stop" right after the question also means the
     entry."""
     if answer_in(text) == NOT_TODAY and product_mode(app) == "personal":
         talk = Talk(app)
-        if (x := await talk.open()) is not None:
+        if (x := await _question(talk)) is not None:
             await talk.not_today(x)
 
 
