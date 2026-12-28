@@ -8,6 +8,7 @@ from app.local.agents.verify import verify
 from app.local.memory_store import records as r
 from app.local.memory_store import service
 
+
 @pytest.fixture
 async def eng(throwaway_schema, throwaway_data_dir):
     pytest.importorskip("langgraph")
