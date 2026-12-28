@@ -7,8 +7,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.local.ask import graph
+from app.local.ask import graph, nodes
 from app.local.ask.project import Project
+from app.local.ask.state import PartSeen
 from app.local.voice.reminder_store import ReminderStore
 from tests.ask.conftest import (
     Script,
@@ -21,7 +22,7 @@ from tests.ask.conftest import (
     plan,
 )
 from tests.ask.conftest import library as library
-from tests.projects.conftest import project, put_in
+from tests.projects.conftest import note, project, put_in, remembered
 
 ALONE = "What does a red lantern cost?"                  # code plans this one
 LEANS = "Did we say what our lantern costs?"             # and a model this one
@@ -116,11 +117,11 @@ async def test_the_early_search_is_held_to_the_project_too(running, library, mon
         return await real(c, look, limit)
     monkeypatch.setattr(tools, "run", run)
     seen, result, queries = await begun(app, service, project=key, sources=("project",))
-    assert {t for t, why in ran if why == "the question itself"} == {"search_project"} and queries == [] and seen == []
+    assert {t for t, why in ran if why == "the question itself"} == {"recall_project_memory", "search_project"} and queries == [] and seen == []
     assert titles(result) == ["Quote"] and [t for t, _ in ran].count("search_project") == 1        # begun early, and not made twice
     ran.clear()
     seen, result, _ = await begun(app, service, project=key)
-    assert len(seen) == 1 and {t for t, why in ran if why == "the question itself"} == {"search_project", "search_own", "search_passages"}
+    assert len(seen) == 1 and {t for t, why in ran if why == "the question itself"} == {"recall_project_memory", "search_project", "search_own", "search_passages"}
     ran.clear()
     await begun(app, service)
     assert {t for t, why in ran if why == "the question itself"} == {"search_own", "search_passages"}
@@ -160,13 +161,14 @@ async def test_the_passages_come_first_and_the_same_in_every_step_with_the_wishe
     app, http = running
     library(passages=[book_passage(n, f"Fact {n} of a red lantern. " + f"word{n} " * 400) for n in range(1, 7)])
     key = await quotes(app, http)
+    await put_in(app, key, await document(app, "Lantern book", *(f"Red lantern costs, chapter {n}. " + f"thing{n} " * 200 for n in range(8))))
     for wishes in ("Short sentences.", "w" * 8000):
         await http.patch(f"/v1/projects/{key}", json={"instructions": wishes})
         models = Script(plan(call("search_project", "lantern"), call("search_passages", "red lantern"), parts=["the cost", "the maker"]))
         await asked(app, LEANS, models, project=key)
         read = {p: user for p, _, user in models.sees if p != "plan"}
         beginning = read["verify"].partition("\nClaims:")[0]
-        assert set(read) == {"reflect", "write", "verify", "suggest"} and all(user.startswith(beginning) for user in read.values())
+        assert beginning.count("\n\n[") == 8 and set(read) == {"reflect", "write", "verify", "suggest"} and all(user.startswith(beginning) for user in read.values())
         assert read["write"].index("[1]") < read["write"].index(f"Question: {LEANS}") < read["write"].index(wishes)
         assert read["write"].endswith("cite every factual sentence with its passage number.")
         assert all(wishes not in user for p, user in read.items() if p != "write") and len(read["write"]) < 22_000
@@ -212,3 +214,64 @@ async def test_a_session_goes_on_in_its_project_and_an_archived_one_does_not(run
 
 def test_a_project_without_wishes_adds_no_word():
     assert Project("p", "x", "  ").told() == ("", "")
+
+
+# ── what the project remembers ───────────────────────────────────────────────
+
+
+async def test_the_memory_is_there_whoever_plans_and_only_its_own(running, monkeypatch):
+    app, http = running
+    key, other = await project(http), await project(http, "Other")
+    await note(app, key, "The red lantern costs four euros")
+    await note(app, other, "The red lantern costs nine euros")
+    from app.local.memory_store.projects import ProjectMemory
+    asked_for, real = [], ProjectMemory.recall_in
+
+    async def recall(self, project, *a, **kw):
+        asked_for.append(project)
+        return await real(self, project, *a, **kw)
+    monkeypatch.setattr(ProjectMemory, "recall_in", recall)
+    for question, models in ((ALONE, Script(None)), ("Did we say what our red lantern costs?", Script(plan(call("search_own", "our red lantern costs"), simple=True)))):
+        for sources in ((), ("project",)):
+            result, _ = await asked(app, question, models, project=key, sources=sources)
+            models.writes.append("It is so [1].")
+            said = str(models.sees)
+            assert "four euros" in said and "nine euros" not in said and looks(result)[0] == "recall_project_memory"
+    assert asked_for == [key] * 4                                   # looked up once for each question
+    outside = Script(None)
+    await asked(app, ALONE, outside)
+    assert "four euros" not in str(outside.sees) and len(asked_for) == 4
+
+
+async def test_remember_and_forget_come_before_every_quick_way(running, monkeypatch):
+    app, http = running
+    key = await quotes(app, http)
+    await remind(app)
+    planned, _ = await asked(app, f"Remember that we decided on red. {ALONE}", Script(None), project=key)
+    assert planned["steps"][0]["name"] == "remember" and "Quote" in titles(planned)
+
+    async def never(*_a, **_k):
+        raise AssertionError("nothing is looked up for this")
+    monkeypatch.setattr(graph, "survey", never)
+    models = Script(None)
+    both, _ = await asked(app, "Remember that the walk is on 3 March. What reminders do I have?", models, project=key)
+    assert set(await remembered(http, key)) == {"We decided on red", "The walk is on 3 March"} and both["checks"]["byCode"] and "Wind the lantern clock" in both["answer"] and models.sees == []
+    for text, sources in (("Forget that the walk is on 3 March", ()), ("Remember that the walk is on 4 April", ("project",))):
+        result, events = await asked(app, text, Script(None), project=key, sources=sources)
+        assert result["sources"] == [] and events[-1]["type"] == "done" and not any(e["type"] == "doing" for e in events)
+    assert set(await remembered(http, key)) == {"We decided on red", "The walk is on 4 April"}
+
+
+async def test_code_calls_a_part_covered_only_by_what_answers_it_or_says_that_it_is_not_confirmed(running):
+    app, http = running
+    question = "Who prints the lantern paper?"
+    for kind, source, covered in (("fact", "session", True), ("fact", "turn", True), ("question", "session", False), ("question", "turn", False)):
+        key = await project(http)
+        await note(app, key, "The Lyon mill prints the lantern paper" if kind == "fact" else "Who prints the lantern paper", kind=kind, source=source)
+        models = Script(None, reflects=[{1: PartSeen(part=1, covered=False, search="lantern paper printer")}])
+        await asked(app, question, models, project=key, sources=("project",))
+        assert (models.saw("reflect") == []) is covered, (kind, source)
+        assert ("not confirmed by the person" in models.saw("write")[0]) is (source == "session" and kind == "fact")
+    marked = {"title": "Project memory", "section": "", "text": "Noted from an earlier session, not confirmed by the person: The Lyon mill prints the lantern paper", "ref": {"inferred": True}}
+    bare = marked | {"text": "The Lyon mill prints the lantern paper"}
+    assert nodes._has_its_words(question, [marked]) == [1] and nodes._has_its_words(question, [bare]) == []

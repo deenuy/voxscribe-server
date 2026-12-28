@@ -5,8 +5,8 @@ higher one (another branch merged later) never ran, silently. It now works from 
 """
 
 import asyncio
-import re
 import logging
+import re
 import uuid
 
 import psycopg

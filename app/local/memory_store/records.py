@@ -12,7 +12,11 @@ from dataclasses import dataclass
 from datetime import datetime
 
 PERSON, TENANT, AGENT, SHARED, SESSION = "person", "tenant", "agent", "shared", "session"
-SCOPES = (PERSON, TENANT, AGENT, SHARED, SESSION)
+PROJECT = "project"         # one project's own: read in its sessions, never outside them (projects.py)
+SCOPES = (PERSON, TENANT, AGENT, SHARED, SESSION, PROJECT)
+
+FACT, DECISION, PREFERENCE, QUESTION = "fact", "decision", "preference", "question"
+KINDS = (FACT, DECISION, PREFERENCE, QUESTION)      # of the items of a project
 
 EPISODIC, SEMANTIC, PROCEDURAL, PINNED_PROFILE = "episodic", "semantic", "procedural", "pinned_profile"
 TYPES = (EPISODIC, SEMANTIC, PROCEDURAL, PINNED_PROFILE)
@@ -32,6 +36,7 @@ ENGINE = "engine"           # an actor: engine code that writes for no role
 SOURCE_TURN = "turn"        # what the person said or typed to the assistant
 SOURCE_AGENT = "agent"      # what a role concluded itself
 SOURCE_CONSOLIDATION = "consolidation"      # what the engine drew from episodes at night
+SOURCE_SESSION = "session"  # what the engine drew from the person's words in a session of a project
 SOURCE_DERIVED = "derived"  # what a role concluded in a run that had read untrusted content
 SOURCE_BOOKS = "books"
 # Kinds that hold the person's private content: a run that reads such an item has read it too
@@ -41,7 +46,7 @@ PRIVATE_SOURCES = frozenset({"mail", "calendar", "reminder", "apple", SOURCE_BOO
 # Every kind that is not here (a tool, a mail, a calendar, a web page, a kind nobody thought of) came
 # from outside and is untrusted.
 _TRUST_BY_SOURCE = {OWNER: OWNER_ASSERTED, SOURCE_TURN: USER_STATED, SOURCE_AGENT: AGENT_INFERRED,
-                    SOURCE_CONSOLIDATION: AGENT_INFERRED}
+                    SOURCE_CONSOLIDATION: AGENT_INFERRED, SOURCE_SESSION: AGENT_INFERRED}
 
 MAX_CONTENT_CHARS = 4000
 
@@ -79,6 +84,8 @@ class NewItem:
     session_id: str | None = None
     subject: str | None = None          # what a fact is about, and which fact: "home", "city"
     predicate: str | None = None
+    project_id: str | None = None
+    kind: str | None = None             # one of KINDS, for the scope project
 
     def __post_init__(self) -> None:
         if self.scope not in SCOPES or self.type not in TYPES:
@@ -95,6 +102,8 @@ class NewItem:
         elif self.agent is not None:
             raise MemoryRefused("scope_mismatch")
         if (self.scope == SESSION) != (self.session_id is not None):
+            raise MemoryRefused("scope_mismatch")
+        if (self.scope == PROJECT) != (self.project_id is not None) or (self.scope == PROJECT) != (self.kind in KINDS):
             raise MemoryRefused("scope_mismatch")
         if self.person is not None and self.scope != PERSON:
             raise MemoryRefused("scope_mismatch")
@@ -155,6 +164,9 @@ class Item:
     valid_from: datetime
     valid_to: datetime | None
     confirmed_at: datetime | None
+    project_id: str | None = None
+    kind: str | None = None
+    used_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -264,9 +276,59 @@ def same_telling_words(a: str, b: str) -> bool:
     return sorted(_TELLING.findall(a)) == sorted(_TELLING.findall(b))
 
 
+# ── one value of the same thing ──────────────────────────────────────────────
+#
+# "The launch is on 3 March" and "The launch is on 10 March" are about one thing, and no model has to name it. Looked at in
+# the memory of a project only, where a model and a rule give the same fact different subjects.
+
+_SAYS = re.compile(r"\b(?:is|are|was|were|costs?|starts?|begins?|ends?|opens?|closes?|takes?|has|have|needs?|lasts?|weighs?|will be)\b", re.IGNORECASE)
+_VALUE = re.compile(r"\d+(?:[.,:]\d+)*|\b(?:january|february|march|april|may|june|july|august|september|october|november|december"
+                    r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b", re.IGNORECASE)
+_NAME_ONLY = re.compile(r"(?:[A-Z][\w'-]+)(?: [A-Z][\w'-]+){0,3}")
+_NOT = re.compile(r"\b(?:not|no|never|cannot)\b|n't\b", re.IGNORECASE)
+_LITTLE = frozenset("the a an our my their its this that on at in for of to by about now".split())
+
+
+def _said(content: str) -> tuple[frozenset[str], str] | None:
+    """(the words of what it is about, what is said of it); None when the sentence has no such form."""
+    m = _SAYS.search(content)
+    if m is None:
+        return None
+    about = frozenset(re.findall(r"\w+", content[:m.start()].casefold())) - _LITTLE
+    return (about, content[m.start():].strip(" .!")) if about else None
+
+
+def has_not(content: str) -> bool:
+    return _NOT.search(content) is not None
+
+
+def other_value(a: str, b: str) -> bool:
+    """Two sentences say something else about the same thing: another number, day or name, or a no in place of a yes."""
+    x, y = _said(a), _said(b)
+    if x is None or y is None or x[0] != y[0]:
+        return False
+    after = [t[1].split(None, 1)[1] if " " in t[1] else "" for t in (x, y)]
+    if all(_NAME_ONLY.fullmatch(t) for t in after):
+        return after[0].casefold() != after[1].casefold()
+    values = [sorted(v.casefold() for v in _VALUE.findall(t[1])) for t in (x, y)]
+    rest = [frozenset(re.findall(r"\w+", _NOT.sub(" ", _VALUE.sub(" ", t[1])).casefold())) - _LITTLE for t in (x, y)]
+    alike = len(rest[0] & rest[1]) >= 0.6 * max(len(rest[0] | rest[1]), 1)
+    if has_not(a) != has_not(b):
+        return alike and values[0] == values[1]
+    return alike and all(values) and values[0] != values[1]
+
+
+def same_words(a: str, b: str) -> bool:
+    """One sentence and a copy of it that differs in small words: found without an embedding."""
+    x, y = (frozenset(re.findall(r"\w+", t.casefold())) - _LITTLE for t in (a, b))
+    return len(x & y) >= 0.85 * max(len(x | y), 1) and same_telling_words(a, b)
+
+
 # ── keeping and forgetting ───────────────────────────────────────────────────
 
 EPISODE_DAYS = 90
 UNTRUSTED_DAYS = 30
 SESSION_DAYS = 7
 CONFIRMATIONS_NEEDED = 2        # how often later episodes must give a drawn fact again
+PROJECT_ITEMS = 300             # with so many in use, a project learns nothing more by itself
+PROJECT_NEARLY = 270            # from here the ones unused for longest are proposed for forgetting

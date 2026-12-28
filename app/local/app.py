@@ -178,10 +178,16 @@ async def lifespan(app: FastAPI):
     from app.local.memory_store import upkeep as memory_upkeep
     _memory_task = memory_upkeep.start(app)
 
+    # What a session of a project leaves in the project's memory.
+    from app.local.projects.learning import Learner
+    app.state.project_learner = Learner(app)
+    app.state.project_learner.start()
+
     log.info("engine startup: ready")
     yield
 
     # Shutdown
+    await app.state.project_learner.stop()
     memory_tasks = [_memory_task, *getattr(app.state, "memory_tasks", ())]
     for task in memory_tasks:
         task.cancel()

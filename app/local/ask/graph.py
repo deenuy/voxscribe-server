@@ -18,11 +18,11 @@ import logging
 import time
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from app.local import graph_library
-from app.local.ask import nodes, rules
+from app.local.ask import nodes, remember, rules
 from app.local.ask import project as projects
 from app.local.ask.claims import split_claims
 from app.local.ask.models import Models
@@ -126,7 +126,9 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
     emit({"type": "started", "id": rid, "threadId": thread})
     async with traces.job(app, "ask", of=rid):
         now = datetime.now(UTC).astimezone(zone(device_zone(app.state.settings)))
-        look = Look(app, question.text, thread, now, only=frozenset(question.sources), project=project)
+        # What the person asks to have remembered or forgotten is done first, by rule. The rest is the question.
+        asks, kept = (question.text, []) if project is None else await remember.first(app, project, thread, question.text)
+        look = Look(app, asks or question.text, thread, now, only=frozenset(question.sources), project=project)
         waiting: list[dict] = []        # steps that come after the answer was stored
 
         def say(event: dict) -> None:
@@ -135,8 +137,12 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 (waiting if result else steps).append(event)
             emit(event)
 
-        emit({"type": "doing", "text": "Looking at what is connected"})
-        desk = Desk(models or Models(app), look, only_a_list(question) or await survey(app, question.sources, in_project=project is not None), say)
+        for line in kept:
+            say({"type": "step", "name": "remember", "text": line})
+        if asks:
+            emit({"type": "doing", "text": "Looking at what is connected"})
+        known = Survey(()) if not asks else only_a_list(replace(question, text=asks)) or await survey(app, question.sources, in_project=project is not None)
+        desk = Desk(models or Models(app), look, known, say)
 
         async def save(state: State) -> None:
             ms, answer = int((time.monotonic() - start) * 1000), state["answer"]
@@ -149,7 +155,10 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                      "answered" if state["checks"]["answered"] else "declined")
             emit({"type": "done", **result})
 
-        first = {"question": question.text, "history": await store.history(thread, before=rid), "started": start}
+        if not asks:                    # there is nothing to look up: what happened is the answer
+            await save({"answer": " ".join(dict.fromkeys(kept)), "evidence": [], "checks": {"answered": False, "claims": 0, "unsupported": []}})
+            return result
+        first = {"question": asks, "history": await store.history(thread, before=rid), "started": start}
         try:
             await graph_library.walk(build(desk, save), first, max_steps=MAX_STEPS)
         finally:

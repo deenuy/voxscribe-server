@@ -3807,6 +3807,37 @@
         "title": "Figures",
         "type": "object"
       },
+      "Forgotten": {
+        "properties": {
+          "versions": {
+            "title": "Versions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "versions"
+        ],
+        "title": "Forgotten",
+        "type": "object"
+      },
+      "FromSession": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "FromSession",
+        "type": "object"
+      },
       "GoogleAccount": {
         "properties": {
           "email": {
@@ -4242,6 +4273,39 @@
           "at"
         ],
         "title": "JournalEntry",
+        "type": "object"
+      },
+      "KindCounts": {
+        "properties": {
+          "decision": {
+            "title": "Decision",
+            "type": "integer"
+          },
+          "fact": {
+            "title": "Fact",
+            "type": "integer"
+          },
+          "preference": {
+            "title": "Preference",
+            "type": "integer"
+          },
+          "question": {
+            "title": "Question",
+            "type": "integer"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fact",
+          "decision",
+          "preference",
+          "question",
+          "waiting"
+        ],
+        "title": "KindCounts",
         "type": "object"
       },
       "LastCall": {
@@ -5369,13 +5433,42 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fact",
+                  "decision",
+                  "preference",
+                  "question"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projectid"
+          },
           "scope": {
             "enum": [
               "person",
               "tenant",
               "agent",
               "shared",
-              "session"
+              "session",
+              "project"
             ],
             "title": "Scope",
             "type": "string"
@@ -5476,7 +5569,9 @@
           "supersedesId",
           "state",
           "versions",
-          "conflictsWith"
+          "conflictsWith",
+          "projectId",
+          "kind"
         ],
         "title": "MemoryItem",
         "type": "object"
@@ -5993,6 +6088,32 @@
           "title"
         ],
         "title": "NewConnector",
+        "type": "object"
+      },
+      "NewItem": {
+        "properties": {
+          "content": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "kind": {
+            "default": "fact",
+            "enum": [
+              "fact",
+              "decision",
+              "preference",
+              "question"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "NewItem",
         "type": "object"
       },
       "NewReminder": {
@@ -6681,6 +6802,10 @@
             "title": "Lastactivityat",
             "type": "string"
           },
+          "learns": {
+            "title": "Learns",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -6717,6 +6842,7 @@
           "archivedAt",
           "ideaCount",
           "instructions",
+          "learns",
           "counts"
         ],
         "title": "Project",
@@ -6865,6 +6991,251 @@
           "nextCursor"
         ],
         "title": "ProjectList",
+        "type": "object"
+      },
+      "ProjectMemoryItem": {
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "conflictsWith": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Contradicted"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fact",
+                  "decision",
+                  "preference",
+                  "question"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projectid"
+          },
+          "scope": {
+            "enum": [
+              "person",
+              "tenant",
+              "agent",
+              "shared",
+              "session",
+              "project"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "session": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FromSession"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceKind": {
+            "title": "Sourcekind",
+            "type": "string"
+          },
+          "sourceRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourceref"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "quarantined",
+              "conflict",
+              "superseded"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "supersedesId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedesid"
+          },
+          "trust": {
+            "enum": [
+              "owner_asserted",
+              "user_stated",
+              "agent_inferred",
+              "external_untrusted"
+            ],
+            "title": "Trust",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "episodic",
+              "semantic",
+              "procedural",
+              "pinned_profile"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date-time",
+            "title": "Validfrom",
+            "type": "string"
+          },
+          "validTo": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validto"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryVersion"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "content",
+          "trust",
+          "agent",
+          "createdAt",
+          "validFrom",
+          "validTo",
+          "scope",
+          "type",
+          "sourceKind",
+          "sourceRef",
+          "supersedesId",
+          "state",
+          "versions",
+          "conflictsWith",
+          "projectId",
+          "kind",
+          "session"
+        ],
+        "title": "ProjectMemoryItem",
+        "type": "object"
+      },
+      "ProjectMemoryView": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/KindCounts"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectMemoryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "learns": {
+            "title": "Learns",
+            "type": "boolean"
+          },
+          "most": {
+            "title": "Most",
+            "type": "integer"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "toForget": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectMemoryItem"
+            },
+            "title": "Toforget",
+            "type": "array"
+          }
+        },
+        "required": [
+          "learns",
+          "summary",
+          "counts",
+          "most",
+          "items",
+          "nextCursor",
+          "toForget"
+        ],
+        "title": "ProjectMemoryView",
         "type": "object"
       },
       "ProviderFigures": {
@@ -9468,6 +9839,17 @@
               }
             ],
             "title": "Instructions"
+          },
+          "learns": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learns"
           },
           "name": {
             "anyOf": [
@@ -15185,7 +15567,7 @@
     },
     "/v1/memory": {
       "get": {
-        "description": "Newest first. `q` finds items that hold all its words. Without `state`, every item but earlier\nversions, which come under the item that replaced them. A full page has a cursor; the page after the\nlast item is empty.",
+        "description": "Newest first. `q` finds items that hold all its words. Without `state`, every item but earlier\nversions, which come under the item that replaced them. What projects remember is on their own pages, and\nhere only with `scope=project`. A full page has a cursor; the page after the\nlast item is empty.",
         "operationId": "list_memory_v1_memory_get",
         "parameters": [
           {
@@ -15200,7 +15582,8 @@
                     "tenant",
                     "agent",
                     "shared",
-                    "session"
+                    "session",
+                    "project"
                   ],
                   "type": "string"
                 },
@@ -16250,6 +16633,251 @@
         "summary": "Create Feature",
         "tags": [
           "ideas"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/memory": {
+      "delete": {
+        "description": "Every item and every version, now. The sessions, files and instructions stay.",
+        "operationId": "forget_all_v1_projects__project_id__memory_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forgotten"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget All",
+        "tags": [
+          "projects"
+        ]
+      },
+      "get": {
+        "operationId": "view_memory_v1_projects__project_id__memory_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "fact",
+                    "decision",
+                    "preference",
+                    "question"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMemoryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "View Memory",
+        "tags": [
+          "projects"
+        ]
+      },
+      "post": {
+        "description": "The person's own words. They replace what VoxScribe worked out about the same thing.",
+        "operationId": "add_item_v1_projects__project_id__memory_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMemoryItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Item",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/memory/{item_id}/keep": {
+      "post": {
+        "operationId": "keep_item_v1_projects__project_id__memory__item_id__keep_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Keep Item",
+        "tags": [
+          "projects"
         ]
       }
     },

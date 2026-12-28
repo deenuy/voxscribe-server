@@ -44,9 +44,9 @@ WITH_PASSAGES = "You work with numbered passages quoted from what one person kee
 
 
 class Models:
-    def __init__(self, app) -> None:
+    def __init__(self, app, *, feature: str = "ask") -> None:
         settings = app.state.settings
-        self._app, self._settings = app, settings
+        self._app, self._settings, self._feature = app, settings, feature
         self.offline = settings.providers == "fake"
         self.writer = settings.ask_model or settings.llm_model
         self.checker = settings.ask_check_model or self.writer
@@ -62,7 +62,7 @@ class Models:
         left, began, trace, step = _left(until), traces.now_ms(), traces.current(), {}
         try:
             async with asyncio.timeout(left):
-                with doing("ask"):
+                with doing(self._feature):
                     done = await self._local.complete(model, _messages(purpose, task, passages), max_tokens=most, timeout_s=left)
             step = {"tokens_in": done.tokens_in, "tokens_out": done.tokens_out}
             return done.text

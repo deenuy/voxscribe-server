@@ -52,7 +52,7 @@ def _facts(parsed: dict | None, episodes: list[r.Item]) -> list[tuple[r.NewItem,
     None when the answer is not one."""
     if not isinstance(parsed, dict) or not isinstance(parsed.get("facts"), list):
         return None
-    place = {k: getattr(episodes[0], k) for k in ("scope", "person", "agent", "session_id")}
+    place = {k: getattr(episodes[0], k) for k in ("scope", "person", "agent", "session_id")}     # a project has no episodes
     out = []
     for entry in parsed["facts"][:EPISODES_PER_CALL]:
         try:

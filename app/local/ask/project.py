@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from app.local.errors import ConflictError, NotFoundError
 
 ONLY = "project"                    # the source to narrow to
+NOT_CONFIRMED = "not confirmed by the person"       # the mark of what VoxScribe noted by itself, in the words the models read
 WISHES_CHARS = 8_000
 
 # Told to the writer beside the passages. The rules of the write step stand above it, and the check reads no wishes.

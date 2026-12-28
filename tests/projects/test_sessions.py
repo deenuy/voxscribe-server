@@ -39,7 +39,8 @@ async def test_a_session_looks_in_its_own_project_first_and_then_elsewhere(runni
     models = Script(plan(call("search_passages", "lantern cost"), simple=True, question=Q))
     result, events = await asked(app, Q, models, project=key)
     assert titles(result)[0] == "Quote" and {"Old quote", "Old prices"} <= set(titles(result)) and result["projectId"] == key
-    assert next(e for e in events if e["type"] == "step" and e["name"] == "act")["doing"] == "Looking through this project"
+    acts = [e for e in events if e["type"] == "step" and e["name"] == "act"]
+    assert [a["doing"] for a in acts[:2]] == ["Looking at what this project remembers", "Looking through this project"]
     assert "search_project:" in models.saw("plan")[0] and outside
 
 
