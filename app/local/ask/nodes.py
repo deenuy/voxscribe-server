@@ -440,11 +440,12 @@ async def write(d: Desk, s: State) -> State:
         d.tell(Notice("time", reasons.OUT_OF_TIME))
     if claims.found_nothing(text):
         return {"answer": NOT_FOUND, "cut": False, "gaps": []}
-    text, numbers = claims.without_last_line(text)
-    gaps += [s["parts"][n - 1] for n in numbers if 0 < n <= len(s["parts"])] if len(numbers) < len(s["parts"]) else []
+    text, numbers, names = claims.without_last_line(text, a_subject=subject)
+    gaps += [s["parts"][n - 1] for n in numbers if 0 < n <= len(s["parts"])] if len(set(numbers)) < len(s["parts"]) else []
     answer, labels = claims.without_marker(claims.without_note(text, gaps), a_subject=subject)
+    labels += names
     if not answer:
-        return {"kept": True} if critique else {"answer": NOT_FOUND, "cut": False, "gaps": []}
+        return {"kept": True} if critique and not (numbers or names) else {"answer": NOT_FOUND, "cut": False, "gaps": []}
     # What the writer found no answer for, in the words of the plan where it is one of its parts.
     for label in labels:
         part = max(s["parts"], key=lambda p: offline.overlap(label, p), default="")

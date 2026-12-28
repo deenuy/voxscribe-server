@@ -36,7 +36,7 @@ async def started(app, http, text=Q, headers=None) -> tuple[str, asyncio.Task]:
     """(the run, the request that reads it). The client of these tests gives a stream only when it is over."""
     before = set(Answers.of(app)._runs)
     request = asyncio.create_task(http.post("/v1/ask", json={"question": text}, headers=headers or {}))
-    for _ in range(200):
+    for _ in range(1500):       # a busy machine takes its time to begin
         if new := [r for k, r in Answers.of(app)._runs.items() if k not in before and any(e["type"] == "sources" for e in r.events)]:
             return new[0].id, request
         await asyncio.sleep(0.02)

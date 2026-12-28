@@ -127,6 +127,15 @@ async def test_a_part_the_writer_finds_nothing_for_becomes_a_gap(running, librar
     assert "NOT" not in "".join(e["text"] for e in events if e["type"] == "token")
 
 
+@pytest.mark.parametrize("last, answer, gaps", [
+    ("It is 31 metres high [1].\n\nNOT_FOUND: how many visitors the tower has", "It is 31 metres high [1].", ["how many visitors does the tower have"]),
+    ("NOT_FOUND: 1, 2", nodes.NOT_FOUND, []), ("**NOT_FOUND:** 1 and 2.", nodes.NOT_FOUND, [])])
+async def test_the_word_reaches_nobody_however_the_writer_puts_it(running, library, last, answer, gaps):
+    library(passages=[book_passage(1, "The tower is 31 metres high and has many visitors in a year.")])
+    result, _ = await asked(running[0], "How high is the tower and how many visitors does the tower have?", Script(None, writes=[last]))
+    assert (result["answer"], result["gaps"]) == (answer, gaps)
+
+
 async def test_a_new_question_ends_the_suggestions_of_the_last(running, library, monkeypatch):
     app, http = running
     library(passages=[book_passage(1, "The herring left the bay because the water became warmer.")])

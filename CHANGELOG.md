@@ -5,6 +5,7 @@
 Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`. Migration 028 adds the table `connector_secrets`. Migrations 029 to 033 and the one for `run_states` add the tables for agents, runs, the run journal, proposals, shared memory, traces and evaluation results, and let a tool call be recorded without a voice session.
 
 ### New Features
+- Ask is quicker. A question that one list answers whole (calendar, reminders, to-dos, promises) is answered by code without a model. A question that stands alone needs no plan of a model and is looked for everywhere at once. Models answer in short lines, and the page says what is being done from the first moment (`doing`). `checks.byCode` says that no model wrote an answer.
 - While a conversation runs the voice client tells the app how loud the person and the assistant are (`wake.level`): two numbers, no sound.
 - What a spoken answer looks like goes to the app with its first words: `show` on `POST /v1/voice/turns`, and `look` in the voice
   client's `wake.reply`, with who answered and how long the first sentence took. An appointment that stands in two calendars with the same title and times is told, shown and counted once.

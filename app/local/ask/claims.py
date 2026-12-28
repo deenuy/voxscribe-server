@@ -33,13 +33,19 @@ def without_marker(reply: str, *, a_subject: bool) -> tuple[str, list[str]]:
     return re.sub(r"\n{3,}", "\n\n", _PART.sub("", reply)).strip(), [x for x in labels if x]
 
 
-_LAST = re.compile(rf"\n[ \t`'\"*-]*{MARKER}[ \t`'\"*:]*(?P<parts>\d[\d, and]*)[ \t`'\"*.]*$")
+_LAST = re.compile(rf"(?:^|\n)[ \t`'\"*-]*{MARKER}[ \t`'\"*]*:[ \t`'\"*]*(?P<parts>[^\n]+?)[ \t`'\"*.]*$")
 
 
-def without_last_line(reply: str) -> tuple[str, list[int]]:
-    """(the answer, the numbers of the parts that the writer found nothing for)."""
+def without_last_line(reply: str, *, a_subject: bool) -> tuple[str, list[int], list[str]]:
+    """(the answer, the numbers and the names of the parts that the writer found nothing for). It is asked for numbers and
+    now and then writes the part itself. Where the passages have the word, only numbers are taken for that line."""
     found = _LAST.search(reply.rstrip())
-    return (reply[: found.start()].rstrip(), [int(n) for n in re.findall(r"\d+", found["parts"])]) if found else (reply, [])
+    if found is None or "[" in found["parts"]:
+        return reply, [], []
+    said = found["parts"]
+    if re.fullmatch(r"[\d, ]+(?:and[ \d]+)?", said):
+        return reply[: found.start()].rstrip(), [int(n) for n in re.findall(r"\d+", said)], []
+    return (reply, [], []) if a_subject else (reply[: found.start()].rstrip(), [], [x.strip() for x in said.split(";") if x.strip()])
 
 
 _LACKING = re.compile(r"(?:^|(?<=[.!?\]])[ \t]+|(?<=\n))(?:however, |but )?(?:the|these|my)?\s*(?:provided |given |available )?(?:passages|sources|documents|texts?)\s+"
