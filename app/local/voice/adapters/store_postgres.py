@@ -30,7 +30,7 @@ log = logging.getLogger("app.local.voice.store")
 
 CONSENT_VERSION = "wake-v1"        # consent is captured by arming the wake word
 WAKE_EVENT_PHRASE = "hey_vox"      # wake_events.phrase, as written before T02
-SESSION_TITLE = "Wake session {:%H:%M}"
+SESSION_TITLE = "Conversation"     # its time is in startedAt: the app shows it in the person's own time zone
 
 
 def _now_z() -> str:
@@ -72,7 +72,7 @@ class PostgresSessionStore:
         meeting_id = str(uuid.uuid4())
         store = self._meetings()
         await store.create_meeting(meeting_id=meeting_id,
-                                   title=SESSION_TITLE.format(datetime.now(UTC)),
+                                   title=SESSION_TITLE,
                                    origin="wake", client_request_id=f"wake-{meeting_id}")
         session = current_session()
         async with self._pool.connection() as conn:
