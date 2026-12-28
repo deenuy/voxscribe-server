@@ -30,6 +30,7 @@ from app.local.ask import library as ask_library
 from app.local.ask import live as ask_live
 from app.local.errors import InvalidRequestError
 from app.local.observability.tracer import tracer
+from app.local.occasions.look import LookAhead
 from app.local.usage.ledger import ledger
 
 router = APIRouter(prefix="/v1", tags=["data"])
@@ -162,6 +163,7 @@ async def _forget_in_memory(app, tenant_key: str | None) -> None:
     ask_library.seen(app).forget(tenant_key)
     if (learner := getattr(app.state, "project_learner", None)) is not None:
         await learner.forget(tenant_key)
+    LookAhead.of(app).forget(tenant_key)
     cancelled = await finalize.cancel_for_tenant(tenant_key)
     events.drop_stream(tenant_key)
     buses = meeting_bus.drop_tenant(tenant_key)

@@ -199,6 +199,13 @@ class NotificationChanged(_Payload):
     state: Literal["open", "taken", "told", "seen", "withdrawn", "missed"]
 
 
+class OccasionChanged(_Payload):
+    """Something ahead in the calendar was found, moved, is gone, was told or answered. GET /v1/occasions has it."""
+
+    occasionId: str
+    state: Literal["found", "asked", "due", "told", "closed", "withdrawn", "missed"]
+
+
 class AgentStateChanged(_Payload):
     """The owner paused, resumed or stopped an agent. Like the five below: identifiers and states only."""
 
@@ -286,6 +293,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "reminder.due": ReminderDue,
     "reminder.line": ReminderLine,
     "notification.changed": NotificationChanged,
+    "occasion.changed": OccasionChanged,
     "agent.state": AgentStateChanged,
     "run.state": RunStateChanged,
     "run.result": RunResultReady,

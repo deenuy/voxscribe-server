@@ -134,6 +134,8 @@ async def lifespan(app: FastAPI):
                                  clients=ClientLines(app),
                                  missed_window=timedelta(seconds=window),
                                  also=BriefSchedule(app, missed_window=timedelta(seconds=window)))
+        from app.local.occasions.look import LookAhead
+        app.state.also_due = [LookAhead.of(app)]        # what is ahead in the calendar (VOX-JDG)
         app.state.due_scheduler = scheduler
         scheduler.start()
         log.info("due-scheduler: started")

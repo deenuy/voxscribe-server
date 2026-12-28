@@ -5843,6 +5843,256 @@
         "title": "NotificationList",
         "type": "object"
       },
+      "OccasionAnswer": {
+        "properties": {
+          "answer": {
+            "enum": [
+              "interview",
+              "not_interview",
+              "dont_tell",
+              "tell"
+            ],
+            "title": "Answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "OccasionAnswer",
+        "type": "object"
+      },
+      "OccasionItem": {
+        "properties": {
+          "endsAt": {
+            "format": "date-time",
+            "title": "Endsat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "interview",
+              "appointment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "title": "Startsat",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "found",
+              "asked",
+              "due",
+              "told",
+              "closed",
+              "missed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "sure": {
+            "enum": [
+              "certain",
+              "maybe"
+            ],
+            "title": "Sure",
+            "type": "string"
+          },
+          "tellAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tellat"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "sure",
+          "title",
+          "startsAt",
+          "endsAt",
+          "state",
+          "tellAt"
+        ],
+        "title": "OccasionItem",
+        "type": "object"
+      },
+      "OccasionList": {
+        "properties": {
+          "calendar": {
+            "enum": [
+              "ok",
+              "not_connected",
+              "failed",
+              "never_looked"
+            ],
+            "title": "Calendar",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OccasionItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "lookedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lookedat"
+          }
+        },
+        "required": [
+          "items",
+          "calendar",
+          "lookedAt"
+        ],
+        "title": "OccasionList",
+        "type": "object"
+      },
+      "OccasionSettings": {
+        "properties": {
+          "appointmentMinutes": {
+            "anyOf": [
+              {
+                "enum": [
+                  30,
+                  60,
+                  120
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appointmentminutes"
+          },
+          "calendars": {
+            "default": [],
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Calendars",
+            "type": "array"
+          },
+          "interviewMinutes": {
+            "anyOf": [
+              {
+                "enum": [
+                  30,
+                  60,
+                  120
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 60,
+            "title": "Interviewminutes"
+          }
+        },
+        "title": "OccasionSettings",
+        "type": "object"
+      },
+      "OccasionSettingsView": {
+        "properties": {
+          "appointmentMinutes": {
+            "anyOf": [
+              {
+                "enum": [
+                  30,
+                  60,
+                  120
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appointmentminutes"
+          },
+          "calendars": {
+            "default": [],
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Calendars",
+            "type": "array"
+          },
+          "interviewMinutes": {
+            "anyOf": [
+              {
+                "enum": [
+                  30,
+                  60,
+                  120
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 60,
+            "title": "Interviewminutes"
+          },
+          "words": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Words",
+            "type": "array"
+          }
+        },
+        "required": [
+          "words"
+        ],
+        "title": "OccasionSettingsView",
+        "type": "object"
+      },
       "Offered": {
         "properties": {
           "tools": {
@@ -14917,6 +15167,139 @@
         "summary": "Take Receipt",
         "tags": [
           "notifications"
+        ]
+      }
+    },
+    "/v1/occasions": {
+      "get": {
+        "operationId": "list_occasions_v1_occasions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccasionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Occasions",
+        "tags": [
+          "occasions"
+        ]
+      }
+    },
+    "/v1/occasions/settings": {
+      "get": {
+        "operationId": "read_settings_v1_occasions_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccasionSettingsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Settings",
+        "tags": [
+          "occasions"
+        ]
+      },
+      "put": {
+        "operationId": "write_settings_v1_occasions_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OccasionSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccasionSettingsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Write Settings",
+        "tags": [
+          "occasions"
+        ]
+      }
+    },
+    "/v1/occasions/{occasion_id}/answer": {
+      "post": {
+        "operationId": "answer_v1_occasions__occasion_id__answer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "occasion_id",
+            "required": true,
+            "schema": {
+              "title": "Occasion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OccasionAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccasionItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer",
+        "tags": [
+          "occasions"
         ]
       }
     },

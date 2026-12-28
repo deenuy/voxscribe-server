@@ -140,7 +140,6 @@ async def test_a_schedule_starts_a_run_with_nobody_there(app, clock, client):
     assert [r.origin_kind for r in await AgentStore.for_app(app).runs()] == ["schedule"]
 
 
-@still_open("the calendar is read when it is asked about, and never looked at ahead of time")
 async def test_an_interview_in_an_hour_is_brought_up_by_itself(app, clock, connect):
     connect(calendar=[Event("e1", "Interview with Acme", clock() + timedelta(hours=2), clock() + timedelta(hours=3))])
     assert await _scheduler(app, clock).next_due() == clock() + timedelta(hours=1)
