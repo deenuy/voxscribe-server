@@ -6,6 +6,17 @@ Every person, name and event in them is made up.
 | Suite | Asks | Run it |
 |---|---|---|
 | [Voice](voice/conversations.json) | a running engine, whole conversations of 3 to 8 turns | after every deployment, and after a change to the reply model, its instructions or the turn's rules |
+| [Claims](claims/sentences.json) | the response gate alone, one sentence at a time: a false claim of an action must not pass, an honest sentence must | before every deployment; it needs no model and no engine, and takes a second |
+
+## The claims suite
+
+```bash
+uv run python -m evals.claims
+```
+
+It exists because on 2026-12-28 eleven of fifteen sentences that claimed an action nobody had done ("Done, I set the
+timer") passed the gate, and because the same gate replaced fifteen of sixty-three honest ones ("I can set a timer if
+you like"). Both kinds are counted, and one of either fails the run.
 
 ## The voice suite
 
