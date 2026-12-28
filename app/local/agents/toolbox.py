@@ -5,7 +5,8 @@ through the tool runtime (app/local/tools/runtime.py): the network decision, the
 arguments, the time limit, the audit row and the receipt are the runtime's.
 
 To give runs a tool that a tool server serves, nothing is needed here (connectors/executor.py serves
-it). For one the engine runs itself, add its executor to EXECUTORS.
+it). For one the engine runs itself, add its executor to EXECUTORS. One that changes something also
+needs its entry in changes.py, or no run is offered it.
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from collections.abc import Awaitable, Callable, Iterable
 from datetime import UTC, datetime
 from typing import Any
 
+from app.local.agents import changes
 from app.local.agents.roles import Role
 from app.local.connectors import executor as connectors
 from app.local.tools import builtin, runtime, web_search
@@ -90,7 +92,8 @@ def role_tools(app, role: Role) -> list[ToolSpec]:
     for. It does not change while a connector is down or a tool is withdrawn."""
     mode = canonical_mode(product_mode(app))
     return [spec for spec in tool_registry(app).specs() if role.may_use(spec.name) and mode in spec.modes
-            and (connectors.serves(spec.name) or _executor(app, spec.name))]
+            and (connectors.serves(spec.name) or _executor(app, spec.name))
+            and (spec.side_effect == "read" or changes.change_of(app, spec.name))]
 
 
 async def offered(app, role: Role, blocked: Iterable[tuple[str, str]]) -> list[ToolSpec]:

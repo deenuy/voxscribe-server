@@ -11,6 +11,7 @@ import hashlib
 import json
 from collections.abc import Iterable
 
+from app.local.agents.changes import CHANGES, asked_args
 from app.local.agents.roles import Role
 from app.local.tools.spec import ToolSpec
 from app.local.turns.untrusted import RULE
@@ -38,7 +39,7 @@ def system(role: Role, *parts: str) -> str:
 
 def in_words(spec: ToolSpec) -> str:
     """One tool as a model sees it: the operator's summary and the argument schema, on one line."""
-    return f"{spec.name}: {spec.summary} args schema: {json.dumps(spec.record()['args'], separators=(',', ':'))}"
+    return f"{spec.name}: {spec.summary} args schema: {json.dumps(asked_args(spec), separators=(',', ':'))}"
 
 
 def handing_over(roles: Iterable[Role]) -> tuple[str, dict]:
@@ -53,7 +54,7 @@ def using_tools(specs: Iterable[ToolSpec]) -> tuple[str, dict]:
     """The same for a step that may answer or use one of these tools."""
     specs = list(specs)
     return "\n".join([CHOOSE, TO_USE_A_TOOL, *map(in_words, specs)]), {"anyOf": [_object(answer=_TEXT), *(
-        _object(tool={"type": "string", "enum": [spec.name]}, args=_shape(spec.record()["args"])) for spec in specs)]}
+        _object(tool={"type": "string", "enum": [spec.name]}, args=_shape(asked_args(spec))) for spec in specs)]}
 
 
 def _shape(schema: dict) -> dict:
@@ -65,6 +66,7 @@ def _shape(schema: dict) -> dict:
 
 def version(role: Role) -> str:
     """The version of everything fixed that this role's model is told. It changes with the role's own
-    instructions and with any sentence above, so a recorded evaluation never outlives them."""
-    fixed = "\n".join([role.instructions, RULE, ANSWER_ONLY, CHOOSE, TO_HAND_OVER, TO_USE_A_TOOL, VERDICT])
+    instructions, with any sentence above and with what is left out of a tool's arguments, so a recorded evaluation never outlives them."""
+    written = repr(sorted((name, change.written) for name, change in CHANGES.items()))
+    fixed = "\n".join([role.instructions, RULE, ANSWER_ONLY, CHOOSE, TO_HAND_OVER, TO_USE_A_TOOL, VERDICT, written])
     return f"{role.instructions_version}-{hashlib.sha256(fixed.encode()).hexdigest()[:8]}"
