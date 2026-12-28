@@ -46,6 +46,23 @@ def _match(tag: str, names: list[str]) -> str | None:
     return None
 
 
+def configured_models(settings) -> list[tuple[str, str]]:
+    """(role, tag) of every model this engine's configuration names and the runtime serves. `reply` answers a
+    person who talks to the assistant: without it every turn that no rule takes gets no answer."""
+    return [("reply", settings.voice_reply_model), ("main", settings.llm_model), ("live-assist", settings.live_model),
+            ("embedding", settings.embed_model)]
+
+
+def missing_models(settings, probe: dict | None) -> list[tuple[str, str]] | None:
+    """The configured models that the runtime does not have, by role. None when it did not answer, so nobody knows."""
+    if settings.providers == "fake":
+        return []
+    if probe is None:
+        return None
+    installed = [m.get("name") or "" for m in probe["installed"]]
+    return [(role, tag) for role, tag in configured_models(settings) if _match(tag, installed) is None]
+
+
 def _mb(entry: dict) -> int | None:
     size = entry.get("size") or entry.get("size_vram")
     return round(size / (1024 * 1024)) if size else None
@@ -79,17 +96,16 @@ def build_status(*, settings, probe: dict | None, db_ok: bool, asr_ok: bool, sta
 
     if settings.providers == "fake":
         models = [{"role": r, "tag": "fake:deterministic", "state": READY, "memoryMB": None}
-                  for r in ("main", "live-assist", "transcription", "embedding")]
+                  for r in ("reply", "main", "live-assist", "transcription", "embedding")]
         overall = worst([m["state"] for m in models])
         return {"state": overall if db_ok else ERROR, "models": models, "updatedAt": stamp}
 
-    wanted = [("main", settings.llm_model), ("live-assist", settings.live_model), ("embedding", settings.embed_model)]
     models = []
     runtime_down = probe is None
     starting = runtime_down and start_requested_at is not None and now - start_requested_at < START_GRACE_S
     loaded = {} if runtime_down else {m.get("name") or m.get("model"): m for m in probe["loaded"]}
     installed = [] if runtime_down else [m.get("name") for m in probe["installed"]]
-    for role, tag in wanted:
+    for role, tag in configured_models(settings):
         if runtime_down:
             models.append({"role": role, "tag": tag, "state": LOADING if starting else ERROR, "memoryMB": None})
             continue
@@ -99,7 +115,7 @@ def build_status(*, settings, probe: dict | None, db_ok: bool, asr_ok: bool, sta
         state = NOT_DOWNLOADED if spelled is None else READY if entry is not None else ON_DEMAND
         models.append({"role": role, "tag": in_memory or spelled or tag,  # exactly what `ollama ps` / `ollama list` print
                        "state": state, "memoryMB": _mb(entry) if entry else None})
-    models.insert(2, _asr(settings, asr_ok))
+    models.insert(3, _asr(settings, asr_ok))
     overall = worst([m["state"] for m in models])
     if runtime_down and not starting:
         overall = "offline"  # the AI runtime does not answer; every model that depends on it shows an error

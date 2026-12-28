@@ -14,7 +14,7 @@ def installed(*names):
     return [{"name": n} for n in names]
 
 
-def probe(loaded=(), have=("gemma4:12b", "gemma4:e4b", "nomic-embed-text:latest")):
+def probe(loaded=(), have=("llama3.2:latest", "gemma4:12b", "gemma4:e4b", "nomic-embed-text:latest")):
     return {"loaded": list(loaded), "installed": installed(*have)}
 
 
@@ -43,18 +43,18 @@ def test_models_in_memory_are_ready_with_their_size_and_the_runtimes_own_tag():
 
 
 def test_everything_in_memory_is_ready():
-    s = status(probe(loaded=[{"name": "gemma4:12b", "size": 1}, {"name": "gemma4:e4b", "size": 1}, {"name": "nomic-embed-text:latest", "size": 1}]))
+    s = status(probe(loaded=[{"name": "llama3.2:latest", "size": 1}, {"name": "gemma4:12b", "size": 1}, {"name": "gemma4:e4b", "size": 1}, {"name": "nomic-embed-text:latest", "size": 1}]))
     assert s["state"] == "ready"
 
 
 def test_tags_come_from_configuration_not_from_the_code():
-    custom = dataclasses.replace(LOCAL, llm_model="qwen3:8b", live_model="qwen3:1.7b", embed_model="bge-m3", asr_model="medium.en")
-    s = status(probe(have=("qwen3:8b", "qwen3:1.7b", "bge-m3:latest")), settings=custom)
-    assert [m["tag"] for m in s["models"]] == ["qwen3:8b", "qwen3:1.7b", "faster-whisper:medium.en", "bge-m3:latest"]
+    custom = dataclasses.replace(LOCAL, voice_reply_model="qwen3:4b", llm_model="qwen3:8b", live_model="qwen3:1.7b", embed_model="bge-m3", asr_model="medium.en")
+    s = status(probe(have=("qwen3:4b", "qwen3:8b", "qwen3:1.7b", "bge-m3:latest")), settings=custom)
+    assert [m["tag"] for m in s["models"]] == ["qwen3:4b", "qwen3:8b", "qwen3:1.7b", "faster-whisper:medium.en", "bge-m3:latest"]
 
 
 def test_a_missing_model_is_not_downloaded_and_the_whole_is_an_error():
-    s = status(probe(have=("gemma4:12b", "nomic-embed-text:latest")))
+    s = status(probe(have=("llama3.2:latest", "gemma4:12b", "nomic-embed-text:latest")))
     assert by_role(s)["live-assist"]["state"] == "not-downloaded" and s["state"] == "error"
 
 
@@ -95,7 +95,7 @@ def test_the_hot_status_carries_no_infrastructure():
 
 def test_fake_providers_report_ready_without_a_runtime():
     s = rt.build_status(settings=Config(providers="fake"), probe=None, db_ok=True, asr_ok=True, start_requested_at=None)
-    assert s["state"] == "ready" and len(s["models"]) == 4
+    assert s["state"] == "ready" and len(s["models"]) == 5
 
 
 @pytest.mark.asyncio
