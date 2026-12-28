@@ -68,6 +68,7 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
 - Stopping playback in the middle of a clause drops the rest of that clause's audio, including pieces not made yet.
 
 ### Bug Fixes
+- A run works with a model that cannot be held to a JSON shape. Some builds, `gemma4:12b` on the MLX runner among them, answer such a call with 501, and every run that needed the model to plan failed at its first step. The shape is now asked for in words and the reply is checked as strictly as before.
 - Fixed a plain question getting "I'm sorry, I didn't catch that" a few turns into a conversation in the natural style (VOX-RPL-001, VOX-RPL-005). The reply model put plain facts in the marker that hands a question to the search helper, and the rule that removes stage directions took the marker for one, so nothing was left to say. The marker is now read before that rule, only a question about something that changes from day to day is handed on, the instructions say so, and a reply with nothing to say is asked for once more. The log names the rule that left nothing, never the words.
 - Fixed the times of a turn not being stored, and with them the end of the turn and of the reply, on a machine that had been running for more than 24 days.
 - Fixed the clock and the date the reply model is given being in UTC when no time zone was set. They now use the machine's own zone, as reminders and timers already did. `VOX_TIMEZONE` still wins.
