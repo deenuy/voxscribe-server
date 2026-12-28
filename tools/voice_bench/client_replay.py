@@ -29,6 +29,7 @@ import threading
 import time
 import types
 import wave
+from difflib import SequenceMatcher
 from math import gcd
 from pathlib import Path
 from statistics import median
@@ -248,6 +249,20 @@ async def replay(args) -> dict:
                         "first_audio_ms": {"median": median(times), "max": max(times),
                                            "min": min(times)} if times else None}
 
+    # ── the wake phrase, a pause, then the request ───────────────────────────
+    whole = clip(args.clips, "G01-02")
+    level = np.convolve(np.abs(whole), np.ones(800) / 800, "same")
+    loud = int(np.nonzero(level > 0.02)[0][0])
+    cut = loud + RATE // 2 + int(np.argmin(level[loud + RATE // 2:loud + 5 * RATE // 4]))
+    out["request_after_a_pause"] = {}
+    for pause in args.pauses:
+        quiet = np.zeros(int(pause * RATE), dtype=np.float32)
+        row = await ask(np.concatenate([whole[:cut], quiet, whole[cut:]]))
+        out["request_after_a_pause"][str(pause)] = {
+            "right": row["asked"] == ["how are you"], "first_audio_ms": row["first_audio_ms"]}
+        print(f"pause {pause}: {out['request_after_a_pause'][str(pause)]}", flush=True)
+        await asyncio.sleep(2.0)
+
     # ── a longer first request keeps its middle ──────────────────────────────
     row = await ask(clip(args.clips, args.long))
     heard = row["asked"][0].split() if row["asked"] else []
@@ -256,10 +271,15 @@ async def replay(args) -> dict:
     await asyncio.sleep(2.0)
 
     # ── what the client said is what the engine sent, in one voice ───────────
-    said = [client.host.ports.recognizer.transcribe(room.client[a - 1600:b + 1600]).text
-            for a, b in (r["track"] for r in rows if r["track"])]
-    out["said_what_the_engine_sent"] = [
-        sum(words(t) == words(f"{first} {second}") for t in said), len(rows)]
+    def wrong(track) -> int:
+        a, b = track
+        got = client.host.ports.recognizer.transcribe(room.client[a - 1600:b + 1600]).text
+        x, y = words(got).split(), words(f"{first} {second}").split()
+        return max(len(x), len(y)) - sum(m.size for m in SequenceMatcher(
+            None, x, y, autojunk=False).get_matching_blocks())
+
+    out["words_said_differently"] = [
+        await asyncio.to_thread(wrong, r["track"]) for r in rows if r["track"]]
     out["pitch_hz"] = [round(pitch(room.client[r["track"][0]:r["track"][1]])) for r in rows
                        if r["track"]]
     out["other_voices_loaded"] = sorted(m for m in sys.modules if m.startswith("kokoro"))
@@ -276,9 +296,8 @@ async def replay(args) -> dict:
     began_at, _ = room.say(clip(args.clips, "L01-02"))
     await until(lambda: engine.dropped > 0, 6)
     await asyncio.sleep(0.5)
-    before = np.nonzero(np.abs(room.client[began_at:room.now()]) > HEARD)[0]
-    out["interruption"] = {
-        "voice_stopped_after_ms": round(int(before[-1]) * 1000 / RATE) if len(before) else 0,
+    out["interruption"] = {     # negative: it stopped before the person spoke
+        "voice_stopped_after_ms": round(int(spoken(said_until)[-1] - began_at) * 1000 / RATE),
         "engine_told": engine.dropped == 1}
     await until(lambda: client.status == "ready", 30)
     out["interruption"]["interjection_was_the_next_turn"] = len(engine.asked) - asked == 2
@@ -349,6 +368,8 @@ def main() -> None:
     p.add_argument("--clips", type=Path, required=True)
     p.add_argument("--greetings", type=int, default=10)
     p.add_argument("--long", default="C01-01", help="a longer first request")
+    p.add_argument("--pauses", type=float, nargs="*", default=[0.4, 0.8, 1.2, 1.6],
+                   help="seconds between the wake phrase and the request")
     p.add_argument("--engine-ms", type=int, default=0,
                    help="how long the engine takes to its first sentence")
     p.add_argument("--out", type=Path, required=True)
