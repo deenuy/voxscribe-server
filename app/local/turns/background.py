@@ -1,0 +1,39 @@
+"""The one place a turn hands work to the background.
+
+A turn never waits for a tool that leaves the device or for a run. The router (router.py) decides by
+rule, or from the reply model's marker, that a request is background work, and calls hand_over().
+Today the work is the delegate lane's web search. When the run lane exists (VOX-AGT-001), it is
+started here: the router, the voice host and the route do not change.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from app.local.tools import builtin
+from app.local.tools import runtime as tool_runtime
+from app.local.tools.runtime import CallContext
+from app.local.voice.delegate_lane import DelegateLane, DelegateTask
+
+
+@dataclass(frozen=True)
+class Handover:
+    """What became of a request.
+
+    refusal  the scripted line that says why it may not run; nothing was started
+    task     the delegate lane's task, when it took the request
+    run_id   the run that was started, when a run took it; the route returns it to the client"""
+
+    refusal: str | None = None
+    task: DelegateTask | None = None
+    run_id: str | None = None
+
+
+async def hand_over(app, lane: DelegateLane, request: str, *, session_id: str | None,
+                    turn_id: str | None) -> Handover:
+    # The lane's one tool is web search: it is refused here, before the lane, so the person hears
+    # why at once and no task is started (PL41).
+    refused = await tool_runtime.preflight(
+        app, builtin.WEB_SEARCH, CallContext(session_id=session_id, turn_id=turn_id))
+    if refused is not None:
+        return Handover(refusal=refused.line)
+    return Handover(task=lane.submit(request, session_id=session_id, turn_id=turn_id))

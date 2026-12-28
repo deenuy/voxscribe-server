@@ -162,6 +162,23 @@ class DelegateLane:
                 job.add_done_callback(lambda _j, tid=task.task_id: self._forget_job(tid))
         return task
 
+    def adopt(self, task: DelegateTask, *, age_s: float = 0.0) -> None:
+        """Take a task whose lane is gone (the engine restarted), so that it is still delivered. A
+        task that had not finished never will: it is done with the failure phrase, so the person
+        hears it. `age_s` is how long a finished result has already waited."""
+        if task.status in ACTIVE_STATUSES:
+            task.result, task.error, age_s = THINKER_FAILED_PHRASE, "engine_restarted", 0.0
+        elif task.result == THINKER_FAILED_PHRASE:
+            task.error = task.error or "failed"         # the row does not keep why
+        task.status, task.done_at = TaskStatus.DONE, self._clock() - age_s
+        with self._lock:
+            self._tasks[task.task_id] = task
+        log.info("lane: adopted task=%s error=%s", task.task_id, task.error or "none")
+        self._changed(task)
+
+    def has_open(self) -> bool:
+        return self.latest_open() is not None
+
     def start(self, task_id: str) -> bool:
         """QUEUED to RUNNING. False when the task is unknown or no longer queued."""
         return self._move(task_id, {TaskStatus.QUEUED}, TaskStatus.RUNNING)

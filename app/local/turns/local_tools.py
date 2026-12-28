@@ -1,0 +1,61 @@
+"""Questions a rule recognises and one fast tool answers in the turn, with no model call
+(VOX-TLS-001 item 8): the calculator today.
+
+To add one, add a line to LOCAL_TOOLS. The first match wins, and the router asks them after
+reminders, timers and the clock. The tool runtime checks the arguments, bounds the call and writes
+its audit row. What is said is the record's own line, and the gate decides it like any other.
+"""
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from app.local.tools import builtin, calc
+from app.local.tools import runtime as tool_runtime
+from app.local.tools.network import product_mode
+from app.local.tools.registry import canonical_mode, tool_registry
+from app.local.tools.runtime import CallContext
+
+
+@dataclass(frozen=True)
+class LocalTool:
+    """route    what the turn's route is called, for the client and the log
+    tool     the tool's record (app/local/tools/builtin.py): lane `fast`, and it does not ask first
+    match    the words -> the tool's arguments, or None when they are not its question. Pure
+    execute  (app, validated arguments) -> the result the record describes"""
+
+    route: str
+    tool: str
+    match: Callable[[str], dict | None]
+    execute: Callable[[Any, dict], Awaitable[Mapping[str, Any]]]
+
+
+def _sum(text: str) -> dict | None:
+    expression = calc.match(text)
+    return {"expression": expression} if expression is not None else None
+
+
+LOCAL_TOOLS: tuple[LocalTool, ...] = (
+    LocalTool("calculator", builtin.CALC, _sum, lambda _app, args: calc.execute(args)),
+)
+
+
+def find(app, text: str) -> tuple[LocalTool, dict] | None:
+    """The first local tool whose question this is, with its arguments. A tool the product mode
+    does not have is no route there, and the turn goes on as if it did not exist."""
+    mode = canonical_mode(product_mode(app))
+    for local in LOCAL_TOOLS:
+        spec = tool_registry(app).get(local.tool)
+        if spec is None or mode not in spec.modes:
+            continue
+        args = local.match(text)
+        if args is not None:
+            return local, args
+    return None
+
+
+async def answer(app, local: LocalTool, args: dict, ctx: CallContext) -> str:
+    outcome = await tool_runtime.call(app, local.tool, args, ctx,
+                                      lambda valid: local.execute(app, valid))
+    return outcome.line
