@@ -61,7 +61,7 @@ async def tools(app) -> list[dict[str, Any]]:
             state, why = READY, None
         rows.append({
             "id": known.id, "name": known.name, "summary": known.summary, "group": known.group,
-            "kind": "builtin" if builtin else "mcp",
+            "kind": "mcp" if not builtin or key == "web" and web_search.provider() == "firecrawl" else "builtin",
             "network": max((s.network for s in specs), key=NETWORKS.index),
             "sends": web_search.sends() if key == "web" else known.sends, "state": state, "reasonCode": why,
             "needsSecret": server is not None and server.needs_secret,

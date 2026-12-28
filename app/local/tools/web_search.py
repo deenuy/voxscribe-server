@@ -64,6 +64,10 @@ def provider() -> str:
     return os.environ.get("VOXSCRIBE_SEARCH_PROVIDER", "").strip().lower() or "searxng"
 
 
+def address() -> str:
+    return os.environ.get("VOX_SEARXNG_URL", _SEARXNG_URL)
+
+
 def sends() -> str:
     """What the person is told about what leaves the machine: it depends on the provider."""
     return ("The words you ask to look up, to Firecrawl" if provider() == "firecrawl"
