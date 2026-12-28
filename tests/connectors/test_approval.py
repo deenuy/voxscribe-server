@@ -139,5 +139,33 @@ async def test_a_reading_tool_shows_its_answer_as_data_and_no_other_can_be_calle
     seen = (await http.post(BOOKS + "/look", json={"action": "books.find", "arguments": {"query": "Notes on Fog", "limit": 3}})).json()
     assert seen["status"] == "executed" and seen["answer"]["documents"][0]["title"] == "Notes on Fog"
     assert (await http.post(BOOKS + "/look", json={"action": "books.find", "arguments": {"nope": "x"}})).json()["answer"] is None
+    for action, asked, field in (("books.details", {"document_id": 52}, "chapters"), ("books.passages", {"query": "sluice", "limit": 2}, "passages"),
+                                 ("books.page", {"document_id": 52, "start_page": 28, "end_page": 30}, "pages")):
+        seen = (await http.post(BOOKS + "/look", json={"action": action, "arguments": asked})).json()
+        assert (seen["status"], seen["reasonCode"], seen["arguments"]) == ("executed", None, asked) and seen["answer"][field]
     for tool_id, action in (("book_library", "web.search"), ("things", "things.add"), ("nope", "books.find"), ("reminders", "reminder.create")):
         assert (await http.post(f"/v1/tools/{tool_id}/look", json={"action": action, "arguments": {}})).status_code == 404
+
+
+@pytest.mark.parametrize(("action", "arguments", "status", "reason", "reached"), [
+    ("books.details", {"document_id": "52"}, "invalid_args", "wrong_type:document_id", False), ("books.details", {}, "invalid_args", "missing_field:document_id", False),
+    ("books.details", {"document_id": 0}, "invalid_args", "out_of_range:document_id", False), ("books.details", {"document_id": 9999}, "failed", "not_found", True),
+    ("books.page", {"document_id": 52, "start_page": 1}, "invalid_args", "missing_field:end_page", False),
+    ("books.page", {"document_id": 52, "start_page": 1, "end_page": 9}, "failed", "too_many_pages", True),
+    ("books.page", {"document_id": 52, "start_page": 9, "end_page": 8}, "failed", "bad_range", True),
+    ("books.page", {"document_id": 52, "start_page": 900, "end_page": 900}, "failed", "bad_range", True),
+    ("books.find", {"query": "x" * 301}, "invalid_args", "too_long:query", False), ("books.passages", {"query": "sluice", "limit": 11}, "invalid_args", "out_of_range:limit", False),
+    ("books.passages", {"query": "sluice", "limit": None}, "invalid_args", "wrong_type:limit", False)])
+async def test_a_look_with_bad_arguments_is_a_clean_refusal(library, action, arguments, status, reason, reached):
+    service, http, _app, _monkeypatch = library
+    before = len(service.calls())
+    answer = await http.post(BOOKS + "/look", json={"action": action, "arguments": arguments})
+    seen = answer.json()
+    assert (answer.status_code, seen["status"], seen["reasonCode"], seen["answer"]) == (200, status, reason, None)
+    assert (len(service.calls()) > before) is reached
+
+
+async def test_a_look_takes_words_and_whole_numbers_only(library):
+    _service, http, _app, _monkeypatch = library
+    for bad in ({"document_id": 1.5}, {"document_id": [52]}, {"document_id": {"x": 1}}):
+        assert (await http.post(BOOKS + "/look", json={"action": "books.details", "arguments": bad})).status_code == 400
