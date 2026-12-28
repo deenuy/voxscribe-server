@@ -96,6 +96,7 @@ the tool's page. A tool may add steps of its own with `more`.
 |---|---|
 | Weather | [weather.md](weather.md) |
 | Web search | [web_search.md](web_search.md) |
+| Added connectors | [added_connectors.md](added_connectors.md) |
 
 The other tools still answer in one call (`app/local/turns/local_tools.py`).
 
@@ -249,4 +250,5 @@ In the engine's log, look for lines that start with `tools: call` and `connector
 | [Commitments](commitments.md) | in the engine | nothing |
 | [Morning brief](morning_brief.md) | in the engine | nothing |
 | [Apple Calendar and Reminders](apple-calendar-and-reminders.md) | in the engine, over a helper app on the same Mac | nothing |
+| [Added connectors](added_connectors.md) | a server the person added | What you ask of it, to the server you added |
 | [Web search](web_search.md) | in the engine | The words you ask to look up, to web search engines |

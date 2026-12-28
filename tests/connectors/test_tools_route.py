@@ -61,7 +61,8 @@ def states(rows) -> dict:
 async def test_one_entry_per_tool_with_every_action_of_the_registry(tools):
     rows = await tools()
     actions = [a["name"] for r in rows.values() for a in r["actions"]]
-    assert sorted(actions) == sorted(s.name for s in default_registry().specs())
+    # Each connector that was added has an entry of its own (test_added_connectors.py), and none was added here.
+    assert sorted(actions) == sorted(s.name for s in default_registry().specs() if s.name != builtin.ADDED_CALL)
     assert [(a["name"], a["sideEffect"], a["confirm"]) for a in rows["reminders"]["actions"]] == [
         ("reminder.create", "write", "ask"), ("reminder.list", "read", "none"),
         ("reminder.cancel", "write", "ask")]

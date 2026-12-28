@@ -412,32 +412,16 @@ def split_sentences(text: str) -> list[str]:
     return [p for p in parts if p]
 
 
-async def search_answer(app, meeting_id: str | None, request: str, query: str, *,
-                        task_id: str, turn_id: str | None = None,
-                        history: list[dict] | None = None, persona=None,
-                        expressiveness: str = "plain") -> str:
-    """The thinker's web search: `web.search` through the tool runtime, which checks the registry
-    and the network decision (PL41) before anything is sent and writes the call's audit row
-    with the task id; then the reply model summarises the results in one or two sentences. Runs
-    on the delegate lane, never in a turn.
-
-    Returns the text to deliver: the summary, or the record's scripted line when the search was
-    refused, failed or timed out. The lane bounds the whole call with THINKER_TIMEOUT_S; the
-    record bounds the search. The steps are the tool's graph, app/local/tool_graphs/web_search.py.
-    """
+def results_writer(app, request: str, *, source: str, history: list[dict] | None = None, persona=None,
+                   expressiveness: str = "plain"):
+    """`await writer(found)` gives the reply model's one or two sentences from what a tool found, which it is
+    given as data. It may answer with NO_ANSWER."""
     from app.local.context import _local_now, device_zone
-    from app.local.tool_graphs.web_search import NO_ANSWER, look_up
-    from app.local.tools import builtin, runtime
+    from app.local.tool_graphs.web_search import NO_ANSWER
     from app.local.turns.untrusted import RULE, wrap_untrusted
-    from app.local.voice.adapters.scope import scoped_pool
 
     settings = getattr(app.state, "settings", None)
     model, _mode = reply_settings(settings)
-    # Called from the voice delegate lane: the pool comes through the voice scope adapter, which
-    # refuses (before the search runs) outside a tenant's scope with isolation on, or in a session
-    # that is not the tenant's.
-    scoped_pool(app)
-    log.info("reply_chain: thinker search task_id=%s meeting_id=%s", task_id, meeting_id)
     search_system = (
         f"{_voice_system_prompt(settings, persona, expressiveness)}\n\n"
         f"The person's question comes last. Answer it from the search results just before it. "
@@ -454,12 +438,41 @@ async def search_answer(app, meeting_id: str | None, request: str, query: str, *
             f" If the results do not answer the question, reply with {NO_ANSWER} and nothing else.")
 
     async def write(found: str) -> list[str]:
-        results = {"role": "user", "content": wrap_untrusted(found, source=builtin.WEB_SEARCH)}
+        results = {"role": "user", "content": wrap_untrusted(found, source=source)}
         return [s async for s in _sentence_stream(request, model, _OLLAMA_TIMEOUT_S,
                                                   history=[*(history or []), results],
                                                   system_prompt=search_system, recency_note=late)]
 
-    return await look_up(app, request=request, query=query, write=write, today=today,
+    return write
+
+
+async def search_answer(app, meeting_id: str | None, request: str, query: str, *,
+                        task_id: str, turn_id: str | None = None,
+                        history: list[dict] | None = None, persona=None,
+                        expressiveness: str = "plain") -> str:
+    """The thinker's web search: `web.search` through the tool runtime, which checks the registry
+    and the network decision (PL41) before anything is sent and writes the call's audit row
+    with the task id; then the reply model summarises the results in one or two sentences. Runs
+    on the delegate lane, never in a turn.
+
+    Returns the text to deliver: the summary, or the record's scripted line when the search was
+    refused, failed or timed out. The lane bounds the whole call with THINKER_TIMEOUT_S; the
+    record bounds the search. The steps are the tool's graph, app/local/tool_graphs/web_search.py.
+    """
+    from app.local.context import _local_now, device_zone
+    from app.local.tool_graphs.web_search import look_up
+    from app.local.tools import builtin, runtime
+    from app.local.voice.adapters.scope import scoped_pool
+
+    settings = getattr(app.state, "settings", None)
+    model, _mode = reply_settings(settings)
+    # Called from the voice delegate lane: the pool comes through the voice scope adapter, which
+    # refuses (before the search runs) outside a tenant's scope with isolation on, or in a session
+    # that is not the tenant's.
+    scoped_pool(app)
+    log.info("reply_chain: thinker search task_id=%s meeting_id=%s", task_id, meeting_id)
+    write = results_writer(app, request, source=builtin.WEB_SEARCH, history=history, persona=persona, expressiveness=expressiveness)
+    return await look_up(app, request=request, query=query, write=write, today=_local_now(device_zone(settings)),
                          ctx=runtime.CallContext(session_id=meeting_id, turn_id=turn_id, task_id=task_id))
 
 

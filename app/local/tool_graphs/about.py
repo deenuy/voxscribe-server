@@ -18,7 +18,9 @@ from urllib.parse import urlsplit
 
 from app.local.chief_of_staff.store import ChiefStore
 from app.local.connectors import executor
+from app.local.connectors.added import Added, AddedConnectors
 from app.local.people import People
+from app.local.tool_graphs import added as added_graph
 from app.local.tools import builtin, calc, firecrawl, listing, runtime, web_search
 from app.local.tools.runtime import CallContext, ToolOutcome
 
@@ -47,6 +49,10 @@ class Setting:
 
 def _host(address: str) -> str:
     return urlsplit(address).netloc.rpartition("@")[2]
+
+
+async def _added(app, tool_id: str) -> Added | None:
+    return await AddedConnectors.for_app(app).one(tool_id.removeprefix("added-")) if tool_id.startswith("added-") else None
 
 
 def connection(app, tool_id: str) -> Connection:
@@ -91,17 +97,18 @@ def steps(tool_id: str) -> Mapping[str, tuple[str, ...]]:
     return graph.edges if graph is not None else {}
 
 
-async def lately(app, names: list[str]) -> dict[str, Any]:
+async def lately(app, names: list[str], *, connector: str | None = None) -> dict[str, Any]:
     """The last week of the audit rows, which hold no word of what was asked."""
     async with app.state.store.pool.connection() as conn:
         calls, worked, typical = await (await conn.execute(
             "SELECT count(*), count(*) FILTER (WHERE status = 'executed'),"
             " percentile_disc(0.5) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE status = 'executed')"
-            " FROM tool_calls WHERE tool = ANY(%s) AND called_at::timestamptz > now() - make_interval(days => %s)",
-            (names, DAYS))).fetchone()
+            " FROM tool_calls WHERE tool = ANY(%s) AND called_at::timestamptz > now() - make_interval(days => %s)"
+            " AND (%s::text IS NULL OR args->>'connector' = %s)",
+            (names, DAYS, connector, connector))).fetchone()
         last = await (await conn.execute(
             "SELECT called_at::timestamptz, status, duration_ms, error_code FROM tool_calls WHERE tool = ANY(%s)"
-            " ORDER BY called_at DESC LIMIT 1", (names,))).fetchone()
+            " AND (%s::text IS NULL OR args->>'connector' = %s) ORDER BY called_at DESC LIMIT 1", (names, connector, connector))).fetchone()
     return {"days": DAYS, "calls": calls, "worked": worked, "typicalMs": typical,
             "last": None if last is None else dict(zip(("at", "status", "durationMs", "errorCode"), last, strict=True))}
 
@@ -110,6 +117,11 @@ async def about(app, tool_id: str) -> dict[str, Any] | None:
     row = next((t for t in await listing.tools(app) if t["id"] == tool_id), None)
     if row is None:
         return None
+    if (own := await _added(app, tool_id)) is not None:
+        return {**row, "connection": Connection(MCP, HTTP if own.local else HTTPS, None, own.host, own.title, "somebody_else" if own.local else "nobody"),
+                "settings": [Setting("Tools the assistant may use", ", ".join(t.name for t in own.tools if t.enabled) or None)],
+                "steps": [{"name": n, "next": list(after)} for n, after in _in_order(added_graph.GRAPH.edges)],
+                "lately": await lately(app, [builtin.ADDED_CALL], connector=own.id), "checkAsks": None}
     return {**row, "connection": connection(app, tool_id), "settings": await settings(app, tool_id),
             "steps": [{"name": name, "next": list(after)} for name, after in _in_order(steps(tool_id))],
             "lately": await lately(app, [a["name"] for a in row["actions"]]), "checkAsks": _ASKS.get(tool_id)}
@@ -146,6 +158,9 @@ def _sample(tool_id: str, out: ToolOutcome) -> str:
 async def check(app, tool_id: str) -> dict[str, Any] | None:
     """{ok, reasonCode, sample, durationMs}. A tool with nothing harmless to ask is asked for its state."""
     began = time.monotonic()
+    if (own := await _added(app, tool_id)) is not None:
+        why = await AddedConnectors.for_app(app).check(own.id)
+        return {"ok": why is None, "reasonCode": why, "sample": None, "durationMs": int((time.monotonic() - began) * 1000)}
     out = await _call(app, tool_id)
     if out is None:
         row = next((t for t in await listing.tools(app) if t["id"] == tool_id), None)

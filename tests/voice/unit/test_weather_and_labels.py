@@ -93,8 +93,8 @@ def test_which_tools_carry_which_label():
     specs = default_registry().specs()
     assert {s.name for s in specs if s.private_result} == {
         builtin.REMINDER_LIST, *builtin.BOOKS_TOOLS, builtin.APPLE_EVENTS, builtin.APPLE_REMINDERS,
-        builtin.MEMORY_RECALL, builtin.COMMITMENT_LIST, builtin.BRIEF_READ}
-    assert {s.name for s in specs if s.sends_composed_text} == {builtin.WEB_SEARCH, builtin.WEATHER}
+        builtin.MEMORY_RECALL, builtin.COMMITMENT_LIST, builtin.BRIEF_READ, builtin.ADDED_CALL}
+    assert {s.name for s in specs if s.sends_composed_text} == {builtin.WEB_SEARCH, builtin.WEATHER, builtin.ADDED_CALL}
 
 
 def test_after_private_content_what_sends_text_must_be_proposed():

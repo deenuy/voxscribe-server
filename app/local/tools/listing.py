@@ -19,6 +19,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from app.local.connectors import executor
+from app.local.connectors.added import AddedConnectors
 from app.local.connectors.services import KEY_LOST, NO_SECRET, REFUSED
 from app.local.connectors.supervisor import DEGRADED, NOT_STARTED, OK
 from app.local.tools import apple, web_search
@@ -44,6 +45,8 @@ async def tools(app) -> list[dict[str, Any]]:
         grouped.setdefault(tool_key(spec.name), []).append(spec)
     rows = []
     for key, specs in grouped.items():
+        if key == "added":              # each one that was added has its own row, below
+            continue
         known, server = TOOLS[key], executor.connector_of(specs[0].name)
         # A fast tool runs in the engine for a voice turn, even when a run reaches it through a server.
         builtin = server is None or all(s.lane == "fast" for s in specs)
@@ -68,6 +71,22 @@ async def tools(app) -> list[dict[str, Any]]:
             "connectorId": server.name if server is not None else None,
             "actions": [{"name": s.name, "summary": s.summary, "sideEffect": s.side_effect,
                          "confirm": s.confirm} for s in specs]})
+    return [*rows, *await _added(app, mode, decision)]
+
+
+async def _added(app, mode: str, decision) -> list[dict[str, Any]]:
+    if mode != "personal":
+        return []
+    rows = []
+    for c in await AddedConnectors.for_app(app).all():
+        offline = not decision.allowed and not c.local
+        state = OFF if offline else NEEDS_SETUP if c.reason in ("credential_refused", "key_lost") else DEGRADED if c.reason else READY
+        rows.append({
+            "id": f"added-{c.id}", "name": c.title, "summary": f"{len(c.tools)} tools at {c.host}.", "group": "added", "kind": "mcp",
+            "network": "local" if c.local else "remote", "sends": f"What you ask of it, to {c.host}", "state": state,
+            "reasonCode": decision.reason if offline else c.reason, "needsSecret": False, "connectorId": None,
+            "actions": [{"name": t.name, "summary": t.summary or t.name, "sideEffect": "read" if t.reads_only else "write",
+                         "confirm": "none"} for t in c.tools]})
     return rows
 
 

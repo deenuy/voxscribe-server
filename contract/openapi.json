@@ -1,6 +1,77 @@
 {
   "components": {
     "schemas": {
+      "AddedConnector": {
+        "properties": {
+          "addedAt": {
+            "format": "date-time",
+            "title": "Addedat",
+            "type": "string"
+          },
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "checkedAt": {
+            "format": "date-time",
+            "title": "Checkedat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedTool"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "address",
+          "tools",
+          "reasonCode",
+          "checkedAt",
+          "addedAt"
+        ],
+        "title": "AddedConnector",
+        "type": "object"
+      },
+      "AddedList": {
+        "properties": {
+          "connectors": {
+            "items": {
+              "$ref": "#/components/schemas/AddedConnector"
+            },
+            "title": "Connectors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "connectors"
+        ],
+        "title": "AddedList",
+        "type": "object"
+      },
       "Agent": {
         "properties": {
           "counts": {
@@ -906,6 +977,40 @@
           "kind"
         ],
         "title": "CalendarImportRequest",
+        "type": "object"
+      },
+      "Changes": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 100,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "Changes",
         "type": "object"
       },
       "ChatScope": {
@@ -2521,6 +2626,33 @@
         "title": "Location",
         "type": "object"
       },
+      "Look": {
+        "properties": {
+          "address": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "title": "Look",
+        "type": "object"
+      },
       "MakeBrief": {
         "properties": {
           "kind": {
@@ -3445,6 +3577,48 @@
         "title": "NewCommitment",
         "type": "object"
       },
+      "NewConnector": {
+        "properties": {
+          "address": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Address",
+            "type": "string"
+          },
+          "enabled": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Enabled",
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          }
+        },
+        "required": [
+          "address",
+          "title"
+        ],
+        "title": "NewConnector",
+        "type": "object"
+      },
       "NotesAcceptedResponse": {
         "properties": {
           "accepted": {
@@ -3473,6 +3647,56 @@
           "blocks"
         ],
         "title": "NotesRequest",
+        "type": "object"
+      },
+      "Offered": {
+        "properties": {
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/OfferedTool"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tools"
+        ],
+        "title": "Offered",
+        "type": "object"
+      },
+      "OfferedTool": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "readsOnly": {
+            "title": "Readsonly",
+            "type": "boolean"
+          },
+          "schema": {
+            "additionalProperties": true,
+            "title": "Schema",
+            "type": "object"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "summary",
+          "readsOnly",
+          "enabled",
+          "schema"
+        ],
+        "title": "OfferedTool",
         "type": "object"
       },
       "PipelineResponse": {
@@ -3903,30 +4127,24 @@
         "title": "RunRequest",
         "type": "object"
       },
-      "RunResult": {
+      "RunTool": {
         "properties": {
-          "alreadyDelivered": {
-            "title": "Alreadydelivered",
-            "type": "boolean"
+          "arguments": {
+            "additionalProperties": true,
+            "title": "Arguments",
+            "type": "object"
           },
-          "policyVersion": {
-            "title": "Policyversion",
+          "tool": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Tool",
             "type": "string"
-          },
-          "sentences": {
-            "items": {
-              "$ref": "#/components/schemas/ResultSentence"
-            },
-            "title": "Sentences",
-            "type": "array"
           }
         },
         "required": [
-          "sentences",
-          "policyVersion",
-          "alreadyDelivered"
+          "tool"
         ],
-        "title": "RunResult",
+        "title": "RunTool",
         "type": "object"
       },
       "RunsSwitch": {
@@ -4403,7 +4621,8 @@
               "mail",
               "places",
               "web",
-              "developer"
+              "developer",
+              "added"
             ],
             "title": "Group",
             "type": "string"
@@ -4542,7 +4761,8 @@
               "mail",
               "places",
               "web",
-              "developer"
+              "developer",
+              "added"
             ],
             "title": "Group",
             "type": "string"
@@ -5537,6 +5757,67 @@
         ],
         "title": "WakeTriggerResponse",
         "type": "object"
+      },
+      "app__local__routers__added_connectors__RunResult": {
+        "properties": {
+          "durationMs": {
+            "title": "Durationms",
+            "type": "integer"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "text",
+          "reasonCode",
+          "durationMs"
+        ],
+        "title": "RunResult",
+        "type": "object"
+      },
+      "app__local__routers__runs__RunResult": {
+        "properties": {
+          "alreadyDelivered": {
+            "title": "Alreadydelivered",
+            "type": "boolean"
+          },
+          "policyVersion": {
+            "title": "Policyversion",
+            "type": "string"
+          },
+          "sentences": {
+            "items": {
+              "$ref": "#/components/schemas/ResultSentence"
+            },
+            "title": "Sentences",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sentences",
+          "policyVersion",
+          "alreadyDelivered"
+        ],
+        "title": "RunResult",
+        "type": "object"
       }
     }
   },
@@ -5546,6 +5827,244 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/added-connectors": {
+      "get": {
+        "operationId": "list_added_v1_added_connectors_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Added",
+        "tags": [
+          "added connectors"
+        ]
+      },
+      "post": {
+        "operationId": "add_v1_added_connectors_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewConnector"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedConnector"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add",
+        "tags": [
+          "added connectors"
+        ]
+      }
+    },
+    "/v1/added-connectors/look": {
+      "post": {
+        "operationId": "look_v1_added_connectors_look_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Look"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Offered"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Look",
+        "tags": [
+          "added connectors"
+        ]
+      }
+    },
+    "/v1/added-connectors/{connector_id}": {
+      "delete": {
+        "operationId": "remove_v1_added_connectors__connector_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connector_id",
+            "required": true,
+            "schema": {
+              "title": "Connector Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove",
+        "tags": [
+          "added connectors"
+        ]
+      },
+      "patch": {
+        "operationId": "change_v1_added_connectors__connector_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connector_id",
+            "required": true,
+            "schema": {
+              "title": "Connector Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Changes"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddedConnector"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change",
+        "tags": [
+          "added connectors"
+        ]
+      }
+    },
+    "/v1/added-connectors/{connector_id}/run": {
+      "post": {
+        "operationId": "run_tool_v1_added_connectors__connector_id__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "connector_id",
+            "required": true,
+            "schema": {
+              "title": "Connector Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunTool"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__local__routers__added_connectors__RunResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Tool",
+        "tags": [
+          "added connectors"
+        ]
+      }
+    },
     "/v1/agents": {
       "get": {
         "operationId": "list_agents_v1_agents_get",
@@ -10701,7 +11220,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RunResult"
+                  "$ref": "#/components/schemas/app__local__routers__runs__RunResult"
                 }
               }
             },

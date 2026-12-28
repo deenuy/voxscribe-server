@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.local.tool_graphs import weather
+from app.local.connectors.added import AddedConnectors
+from app.local.tool_graphs import added, weather
 from app.local.tool_graphs.shape import Graph, Talk
 from app.local.tools.network import product_mode
 from app.local.tools.registry import canonical_mode, tool_registry
@@ -38,12 +39,15 @@ class ToolDesk:
         self._app = app
         self._waiting: dict[str | None, Found] = {}
 
-    def find(self, text: str, session_id: str | None) -> Found | None:
+    async def find(self, text: str, session_id: str | None) -> Found | None:
         """Whose question, or whose answer, these words are. A question that waited is dropped by any
         other words: it is asked once and never holds the conversation up."""
         waited = self._waiting.pop(session_id, None)
         if (new := find(self._app, text)) is not None:
             return new
+        if added.may_be(text) and canonical_mode(product_mode(self._app)) == "personal":
+            if (args := added.match(text, await AddedConnectors.for_app(self._app).all())) is not None:
+                return Found(added.GRAPH, args)
         return waited if waited is not None and waited.graph.answers(text) else None
 
     async def answer(self, found: Found, text: str, ctx: CallContext) -> list[str]:
