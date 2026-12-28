@@ -133,6 +133,13 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         log.warning("due-scheduler: could not start: %s", exc)
 
+    # The reply model is ready before a voice client's first words. The voice host keeps it warm
+    # itself, and the fake providers have no model to load.
+    if not getattr(app.state, "wake_enabled", False) and app.state.settings.providers != "fake":
+        from app.local.turns.client_sessions import client_sessions
+
+        client_sessions(app).stay_warm()
+
     # Retention sweep: start the loop after everything else is initialised so the pool is ready.
     _retention_task = None
     try:

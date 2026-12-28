@@ -21,8 +21,9 @@ Routing, in order, all before the reply model is called (T14/T16):
            lane and the talker says it is looking it up. When the network decision refuses
            web search (senior care, classroom, the profile, privacy offline: PL41) nothing is
            submitted, one `refused` tool row is written and the scripted refusal is spoken
-  talker  the reply model, which has no tools; if it emits [DELEGATE: <request>] the request
-           goes to the lane and the marker is never spoken
+  talker  the reply model, which has no tools; if it emits [DELEGATE: <request>] for something
+           that changes from day to day the request goes to the lane. The marker is never spoken,
+           and a reply with nothing to say is asked for once more
 
 The session's expressiveness (voice/expression.py, PL66) chooses the talker's prompt. In
 natural the talker's own sentences, and the thinker's summary, go through the register's
@@ -38,7 +39,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from dataclasses import dataclass
 from datetime import timedelta
 
 from voxscribe.session.ports import ReplyStream
@@ -58,6 +61,9 @@ from app.local.voice.reminder_dialog import ReminderDialog
 log = logging.getLogger("app.local.voice.delegate")
 
 TASK_EVENT = "wake.delegate"     # status only: a result reaches a person through the gate
+
+# A second question to a reply model that gave nothing is only worth its wait soon after the first.
+ASK_AGAIN_WITHIN_S = 5.0
 
 # Hands a request to the background. Returns None when it was taken, or the scripted refusal line
 # when it may not run (PL41): then nothing is submitted.
@@ -88,12 +94,12 @@ def _cue(text: str) -> str | None:
     return reply_chain.THINKING_PHRASE if text and not _natural() else None
 
 
-async def _shaped(sentences: AsyncIterator[str], *, reaction_allowed: bool = True
-                  ) -> AsyncIterator[str]:
+async def _shaped(sentences: AsyncIterator[str], *, reaction_allowed: bool = True,
+                  shape: expression.ReplyShape | None = None) -> AsyncIterator[str]:
     """The reply model's sentences under the natural register's rules, and the opener kept for
     the session's next reply. Names of what was removed are logged, never words."""
     session = current_session()
-    shape = expression.ReplyShape()
+    shape = shape or expression.ReplyShape()
     previous = getattr(session, "last_opener", None) if session is not None else None
     async for sentence in expression.shape_reply(sentences, previous_opener=previous,
                                                  shape=shape,
@@ -183,12 +189,15 @@ class TurnRouter:
         fixed, source, deliver = await self._route(
             text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id))
         if fixed is None:
-            src = reply_chain.talker_sentences(self._app, session_id, text, history=hist,
-                                               pre_stream=speculation, system_note=system_note,
-                                               system_prefix=system_prefix, persona=session_persona(),
-                                               expressiveness=session_register())
-            talker = _shaped(src.sentences) if _natural() else src.sentences
-            own, source = _without_marker(talker, submit), src.source
+            def ask(*, helper: bool) -> reply_chain.ReplySource:
+                return reply_chain.talker_sentences(
+                    self._app, session_id, text, history=hist,
+                    pre_stream=speculation if helper else None, system_note=system_note,
+                    system_prefix=system_prefix, persona=session_persona(),
+                    expressiveness=session_register(), helper=helper)
+
+            first = ask(helper=True)
+            own, source = self._talk(text, first, lambda: ask(helper=False), submit), first.source
         else:
             cancel = getattr(speculation, "cancel", None)
             if cancel is not None:
@@ -200,6 +209,37 @@ class TurnRouter:
                            source=source,
                            cue=_cue(text),
                            fallback=reply_chain.FALLBACK_PHRASE)
+
+    async def _talk(self, text: str, first: reply_chain.ReplySource,
+                    again: Callable[[], reply_chain.ReplySource],
+                    submit: Submit) -> AsyncIterator[str]:
+        """The reply model's answer. When nothing of it can be said, it is asked once more, without
+        being told of the helper: a small model sometimes puts a plain fact, or its answer, in the
+        marker, and a person who asked for the capital of France is not told "I didn't catch
+        that"."""
+        started = time.monotonic()
+        for source in (lambda: first, again):
+            heard, shape = _Heard(), expression.ReplyShape()
+            sentences = _until_marker(source().sentences, heard)
+            if _natural():
+                sentences = _shaped(sentences, shape=shape)
+            said = False
+            async for sentence in sentences:
+                said = True
+                yield sentence
+            if heard.request and dl.needs_lookup(text, heard.request):
+                yield await submit(heard.request) or dl.DELEGATING_PHRASE
+                return
+            if said:
+                return
+            cause = ("marker" if heard.request is not None else
+                     "register:" + ",".join(shape.removed or ()) if heard.sentences else
+                     "model_silent")
+            late = time.monotonic() - started > ASK_AGAIN_WITHIN_S
+            log.warning("voice delegate: nothing to say cause=%s asking_again=%s", cause,
+                        source is not again and not late)
+            if late:
+                return
 
     # ------------------------------------------------------------------ routing
 
@@ -338,26 +378,29 @@ async def _each(sentences: Sequence[str]) -> AsyncIterator[str]:
         yield sentence
 
 
-async def _without_marker(sentences: AsyncIterator[str], submit: Submit) -> AsyncIterator[str]:
-    """The talker's sentences, unless it asks to delegate: then the request goes to the lane,
-    the talker says it is looking it up, and nothing else it produced is spoken."""
+@dataclass
+class _Heard:
+    """What came of asking the reply model, for the next step and the log."""
+
+    sentences: int = 0
+    request: str | None = None       # what stood in its marker, when it used one
+
+
+async def _until_marker(sentences: AsyncIterator[str], heard: _Heard) -> AsyncIterator[str]:
+    """The model's sentences up to a marker that asks to hand the question on. The marker and
+    everything after it is never spoken. This runs on what the model wrote, before the register's
+    rules: they remove short bracketed text as a stage direction, and took the marker with it."""
     held = ""
     async for sentence in sentences:
+        heard.sentences += 1
         text = f"{held} {sentence}" if held else sentence
         held = ""
-        request = dl.find_delegate_marker(text)
-        if request is None and dl.has_open_marker(text):
+        heard.request = dl.find_delegate_marker(text)
+        if heard.request is not None:
+            return
+        if dl.has_open_marker(text):
             held = text        # the marker was split at punctuation inside the request
             continue
-        if request is None:
-            yield text
-            continue
-        if request:
-            yield await submit(request) or dl.DELEGATING_PHRASE
-        return
-    # A marker the model never closed: what follows it is the request.
-    if held:
-        start = held.lower().find(dl.DELEGATE_MARKER_OPEN.lower()) + len(dl.DELEGATE_MARKER_OPEN)
-        request = held[start:].strip()
-        if request:
-            yield await submit(request) or dl.DELEGATING_PHRASE
+        yield text
+    if held:                   # a marker the model never closed
+        heard.request = dl.after_open_marker(held)

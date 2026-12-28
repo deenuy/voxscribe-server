@@ -307,14 +307,20 @@ def recency_note(settings, expressiveness: str = "plain", system_note: str | Non
     return " ".join(part for part in (header, system_note or "") if part)
 
 
-def talker_system_prompt(settings, persona=None, expressiveness: str = "plain") -> str:
+def talker_system_prompt(settings, persona=None, expressiveness: str = "plain", *,
+                         helper: bool = True) -> str:
     """The talker's prompt: the voice prompt plus the instruction to hand anything that needs
     a tool to the delegate lane, then the owner's preferences when there are any. The talker
-    itself has no tools."""
-    from app.local.voice.delegate_lane import TALKER_DELEGATE_INSTRUCTION
+    itself has no tools. `helper` False leaves that instruction out: the second try at a reply."""
+    from app.local.voice.delegate_lane import (
+        NATURAL_DELEGATE_INSTRUCTION,
+        TALKER_DELEGATE_INSTRUCTION,
+    )
 
-    voice = _voice_system_prompt(settings, persona, expressiveness)
-    prompt = f"{voice}{chr(10) if expressiveness == 'natural' else ' '}{TALKER_DELEGATE_INSTRUCTION}"
+    prompt = _voice_system_prompt(settings, persona, expressiveness)
+    if helper:
+        prompt = (f"{prompt}\n{NATURAL_DELEGATE_INSTRUCTION}" if expressiveness == "natural"
+                  else f"{prompt} {TALKER_DELEGATE_INSTRUCTION}")
     owner = _owner_block(persona)
     return f"{prompt}\n\n{owner}" if owner else prompt
 
@@ -330,6 +336,7 @@ def talker_sentences(
     system_prefix: str | None = None,
     persona=None,
     expressiveness: str = "plain",
+    helper: bool = True,
 ) -> ReplySource:
     """The talker's reply to one turn, as sentences. No tools, nothing is spoken here.
 
@@ -339,6 +346,7 @@ def talker_sentences(
     system_prefix  prepended to the system prompt (memory block T19 + control suffix T15).
     persona  the session's assistant settings (name, persona label, system prompt).
     expressiveness  plain (the engine's prompt) or natural (the spoken register, PL66).
+    helper  False on a second try: the model is not told that it can hand the question on.
     """
     settings = getattr(app.state, "settings", None)
     model, _mode = reply_settings(settings)
@@ -348,7 +356,7 @@ def talker_sentences(
     if pre_stream is not None:
         return ReplySource(_sentence_stream_from_tokens(pre_stream, _OLLAMA_TIMEOUT_S),
                            source="pre_stream")
-    prompt = talker_system_prompt(settings, persona, expressiveness)
+    prompt = talker_system_prompt(settings, persona, expressiveness, helper=helper)
     if system_prefix:
         # In natural, after the register: what changes during a session (remembered facts, a
         # length or speed request) must not stand in front of text that never changes (PL75).
@@ -426,6 +434,17 @@ async def search_answer(app, meeting_id: str | None, request: str, query: str, *
     return " ".join(sentences)
 
 
+_DAY_MS = 24 * 3600 * 1000
+
+
+def _storable_ms(turn_end_ms: int, *stamps: int | None) -> list[int | None]:
+    """A turn's stamps with whole days taken off. They come from the monotonic clock, which counts
+    from the machine's last start: after 24.8 days in milliseconds it no longer fits the ledger's
+    32-bit columns. What is read from them is the time between two of one turn."""
+    days = turn_end_ms // _DAY_MS * _DAY_MS
+    return [None if ms is None else ms - days for ms in (turn_end_ms, *stamps)]
+
+
 async def finish_reply(
     pool,
     rec: ReplyRecord,
@@ -478,22 +497,29 @@ async def finish_reply(
     gate.write_behaviour_log(meeting_id=meeting_id, turn_n=rec.turn_n, mode=rec.mode,
                              decision=decision, category=category)
 
+    played_z = _now_z()
     try:
         async with pool.connection() as conn:
-            played_z = _now_z()
             await conn.execute("UPDATE replies SET played_at=%s WHERE id=%s",
                                (played_z, rec.reply_id))
             await conn.execute("UPDATE turns SET ended_at=%s WHERE id=%s",
                                (played_z, rec.turn_id))
+            await conn.commit()
+    except Exception:
+        log.exception("reply_chain: failed to write the end of the turn meeting_id=%s", meeting_id)
+
+    # Its own transaction: a measurement that cannot be written takes nothing else with it.
+    try:
+        async with pool.connection() as conn:
             await conn.execute(
                 "INSERT INTO latency_ledger"
                 " (id, meeting_id, turn_n, turn_end_ms, asr_final_ms,"
                 "  llm_request_sent_ms, llm_first_token_ms,"
                 "  tts_first_audio_ms, playback_end_ms, recorded_at)"
                 " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                (rec.ledger_id, meeting_id, rec.turn_n, turn_end_ms, asr_final_ms,
-                 llm_request_sent_ms, llm_first_token_ms,
-                 tts_first_audio_ms, playback_end_ms, played_z),
+                (rec.ledger_id, meeting_id, rec.turn_n,
+                 *_storable_ms(turn_end_ms, asr_final_ms, llm_request_sent_ms,
+                               llm_first_token_ms, tts_first_audio_ms, playback_end_ms), played_z),
             )
             await conn.commit()
     except Exception:
