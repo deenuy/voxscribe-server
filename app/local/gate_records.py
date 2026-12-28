@@ -202,9 +202,31 @@ async def flush_reply(pool, rec, *, decision: str | None = None, category: str |
     return True
 
 
-async def _insert_reply_events(conn, rec, events, *, decision: str | None,
-                               category: str | None) -> None:
-    """The reply's journalled evaluations, then its outcome row."""
+async def flush_journal(pool, rec) -> bool:
+    """Write the evaluations journalled so far, before the sentence they decided leaves the engine
+    for a client elsewhere: past that point the engine cannot take it back. flush_reply() writes
+    the rest and the outcome when the reply ends. Errors are logged, never raised; True when every
+    evaluation so far is in the ledger."""
+    events = list(rec.gate_events[rec.gate_events_written:])
+    if not events:
+        return True
+    try:
+        async with asyncio.timeout(WRITE_TIMEOUT_S):
+            async with pool.connection() as conn:
+                if not rec.heard_written and rec.policy is not None:
+                    await _insert_heard(conn, rec, rec.policy)
+                await _insert_events(conn, rec, events)
+                await conn.commit()
+    except Exception:
+        log.exception("gate records: failed to write %d evaluation(s) meeting_id=%s turn=%s",
+                      len(events), rec.meeting_id, rec.turn_n)
+        return False
+    rec.heard_written = rec.heard_written or rec.policy is not None
+    rec.gate_events_written += len(events)
+    return True
+
+
+async def _insert_events(conn, rec, events) -> None:
     for ev in events:
         await conn.execute(INSERT_SQL, _row(
             ev.event, rec, step_n=ev.step_n, surface=ev.surface, decision=ev.decision,
@@ -213,6 +235,12 @@ async def _insert_reply_events(conn, rec, events, *, decision: str | None,
                                                  else UNSTAMPED),
             candidate_hash=ev.candidate_hash, candidate_len=ev.candidate_len,
             cost_us=ev.cost_us, recorded_at=ev.recorded_at))
+
+
+async def _insert_reply_events(conn, rec, events, *, decision: str | None,
+                               category: str | None) -> None:
+    """The reply's journalled evaluations, then its outcome row."""
+    await _insert_events(conn, rec, events)
     # The rule behind the verdict: the last clause evaluation that did not pass, when there was
     # one; else the last scripted line that did not (a refused no-reply line has no clause).
     refused = [e for e in rec.gate_events if e.rule != RULE_PASSED]

@@ -149,8 +149,11 @@ async def _settle_voice_work(voice_host, tenant_key: str | None) -> None:
 
 
 async def _forget_in_memory(app, tenant_key: str | None) -> None:
-    """Drop what the engine holds in memory for this tenant: running finalisations, the event stream and its replay
+    """Drop what the engine holds in memory for this tenant: voice sessions of clients elsewhere, running finalisations, the event stream and its replay
     buffer (which holds transcript and reply text), the meeting buses and their held events, the profile cache."""
+    client_sessions = getattr(app.state, "client_sessions", None)
+    if client_sessions is not None:
+        await client_sessions.forget(tenant_key)
     cancelled = await finalize.cancel_for_tenant(tenant_key)
     events.drop_stream(tenant_key)
     buses = meeting_bus.drop_tenant(tenant_key)

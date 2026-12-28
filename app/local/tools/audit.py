@@ -32,6 +32,8 @@ PROPOSED = "proposed"        # read-back offered, not yet confirmed (PL45)
 DECLINED = "declined"        # read-back declined or abandoned (PL45)
 STATUSES = (EXECUTED, FAILED, TIMED_OUT, CANCELLED, INVALID_ARGS, REFUSED, PROPOSED, DECLINED)
 
+SESSION_ENDED = "session_ended"      # why a read-back was declined: its session ended unanswered
+
 WRITE_SIDE_EFFECTS = ("write", "irreversible")
 
 
@@ -129,3 +131,20 @@ async def session_receipts(pool, session_id: str) -> list[str]:
             (session_id,))
         rows = await cur.fetchall()
     return [r[0] for r in rows]
+
+
+async def unanswered_readback(pool, session_id: str) -> tuple[str, str | None, bool] | None:
+    """(tool, turn id, still open) of the read-back that got no answer before the session ended, or
+    None when the session's last step of a tool that asks was something else. `still open` means
+    nothing recorded its end: the engine stopped while it waited."""
+    async with pool.connection() as conn:
+        row = await (await conn.execute(
+            "SELECT tool, turn_id, status, error_code FROM tool_calls WHERE meeting_id=%s"
+            " AND (status IN (%s, %s) OR confirm_turn_id IS NOT NULL)"
+            " ORDER BY called_at DESC LIMIT 1", (session_id, PROPOSED, DECLINED))).fetchone()
+    if row is None:
+        return None
+    tool, turn_id, status, code = row
+    if status == PROPOSED:
+        return tool, turn_id, True
+    return (tool, turn_id, False) if (status, code) == (DECLINED, SESSION_ENDED) else None

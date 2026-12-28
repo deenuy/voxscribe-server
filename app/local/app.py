@@ -119,11 +119,13 @@ async def lifespan(app: FastAPI):
     try:
         from datetime import timedelta
 
+        from app.local.turns.due import ClientLines
         from app.local.voice.due_scheduler import DEFAULT_MISSED_WINDOW, DueScheduler
 
         window = getattr(getattr(app.state, "settings", None), "reminder_missed_window_s",
                          int(DEFAULT_MISSED_WINDOW.total_seconds()))
         scheduler = DueScheduler(app, speaker=getattr(app.state, "voice_host", None),
+                                 clients=ClientLines(app),
                                  missed_window=timedelta(seconds=window))
         app.state.due_scheduler = scheduler
         scheduler.start()
@@ -150,6 +152,8 @@ async def lifespan(app: FastAPI):
     log.info("engine shutdown: stopping components")
     if getattr(app.state, "due_scheduler", None) is not None:
         await app.state.due_scheduler.stop()
+    if getattr(app.state, "client_sessions", None) is not None:
+        await app.state.client_sessions.stop()
     if getattr(app.state, "voice_host", None) is not None:
         log.info("voice-host: stopping")
         await app.state.voice_host.stop()
@@ -226,6 +230,9 @@ async def create_app(
         store = await Store.create(settings.database_url, schema=schema, enforced=settings.tenancy_enforced)
     except Exception as e:
         raise RuntimeError(f"Failed to connect to database: {e}") from e
+
+    from app.local import llm_adapter
+    llm_adapter.configure(settings.ollama_host)
 
     # Initialize providers
     providers = select_providers(settings.providers, settings)

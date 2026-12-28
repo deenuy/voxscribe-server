@@ -299,8 +299,8 @@ def test_lane_is_safe_to_use_from_many_threads():
 
 
 async def test_short_question_no_delegation(delegate, talker_calls):
-    assert await _say(delegate, "What is 2+2?") == [TALKER_ANSWER]
-    assert talker_calls == ["What is 2+2?"]
+    assert await _say(delegate, "How many legs does a cat have?") == [TALKER_ANSWER]
+    assert talker_calls == ["How many legs does a cat have?"]
     assert delegate.lane.latest_open() is None
 
 
@@ -365,7 +365,7 @@ async def test_spoken_cancel_detected(delegate, thinker, talker_calls, phrase):
     # Nothing is spoken later: the thinker is stopped and the next turn has nothing to deliver.
     thinker.release.set()
     await delegate.lane.wait(task.task_id)
-    assert await _say(delegate, "What is 2+2?", "t3") == [TALKER_ANSWER]
+    assert await _say(delegate, "How many legs does a cat have?", "t3") == [TALKER_ANSWER]
     assert task.status is TaskStatus.CANCELLED and delegate.lane.get_pending() == []
 
 
@@ -397,7 +397,7 @@ async def test_spoken_change_detected(delegate, thinker, talker_calls, phrase, r
 
 async def test_cancel_and_change_words_with_no_task_are_ordinary_turns(delegate, talker_calls):
     assert await _say(delegate, "Never mind.") == [TALKER_ANSWER]
-    assert await _say(delegate, "Actually, what is 2+2?") == [TALKER_ANSWER]
+    assert await _say(delegate, "Actually, how many legs does a cat have?") == [TALKER_ANSWER]
     assert len(talker_calls) == 2 and delegate.lane.latest_open() is None
 
 
@@ -427,11 +427,11 @@ async def test_result_is_delivered_after_the_next_turns_own_reply(delegate, thin
     task = delegate.lane.latest_open()
     await _finish(delegate, thinker, task)
 
-    spoken = await _say(delegate, "What is 2+2?", "t2")
+    spoken = await _say(delegate, "How many legs does a cat have?", "t2")
     assert spoken == [TALKER_ANSWER, dl.DELIVERY_LEAD.format(topic=SEARCH_TOPIC),
                       *reply_chain.split_sentences(SEARCH_RESULT)]
     assert task.status is TaskStatus.DELIVERED
-    assert await _say(delegate, "What is 2+2?", "t3") == [TALKER_ANSWER]     # spoken once
+    assert await _say(delegate, "How many legs does a cat have?", "t3") == [TALKER_ANSWER]     # spoken once
 
 
 async def test_asking_for_results_while_the_thinker_runs(delegate, thinker, talker_calls):
@@ -451,7 +451,7 @@ async def test_stale_result(delegate, thinker, clock):
     clock.advance_s(STALE_RESULT_S + 1)
     assert delegate.lane.is_stale(task)
 
-    spoken = await _say(delegate, "What is 2+2?", "t2")
+    spoken = await _say(delegate, "How many legs does a cat have?", "t2")
     offer = dl.STALE_OFFER.format(topic=SEARCH_TOPIC)
     assert spoken == [TALKER_ANSWER, offer]           # offered in one sentence
     assert not any(s in " ".join(spoken) for s in reply_chain.split_sentences(SEARCH_RESULT))
@@ -489,7 +489,7 @@ async def test_a_reply_the_gate_stops_leaves_the_result_waiting(delegate, thinke
     task = delegate.lane.latest_open()
     await _finish(delegate, thinker, task)
 
-    stream = await delegate.reply("What is 2+2?", "s1", turn_id="t2")
+    stream = await delegate.reply("How many legs does a cat have?", "s1", turn_id="t2")
     async for _sentence in stream.sentences:
         break                                         # what the reply stage does on a refusal
     assert task.status is TaskStatus.DONE and delegate.lane.get_pending() == [task]
