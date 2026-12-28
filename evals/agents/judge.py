@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from app.local.agents import replies
 from app.local.tools.spec import ArgsError, ToolSpec
@@ -21,6 +21,8 @@ class Step:
     called: str | None = None   # the tool it asked for
     valid: bool | None = None   # whether the tool's record takes the arguments; None: nothing was asked for
     ms: int = 0
+    request: str = ""
+    said: str = field(default="", repr=False)
 
 
 def _arguments(spec: ToolSpec | None, args) -> bool:

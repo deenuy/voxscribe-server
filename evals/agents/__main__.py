@@ -31,8 +31,8 @@ from app.local.agents.models import LocalModel, ModelFailed
 from app.local.agents.roles import agent_roles
 from app.local.agents.team import ANSWER_TOKENS, step_messages
 from app.local.config import Config
-from app.local.observability import store as traces
 from app.local.observability import spans
+from app.local.observability import store as traces
 from app.local.version import engine_version
 from evals.agents import data, judge, rules
 from evals.agents.bench import bench, record
@@ -55,15 +55,16 @@ async def ask(app, model, role, dataset: str, case: dict) -> judge.Step:
                                      timeout_s=MODEL_SECONDS, form=form)).text
     except ModelFailed as exc:
         error = f"model_{exc.code}"
-    return judge.step(dataset, case, said, {s.name: s for s in shown}, error=error,
+    step = judge.step(dataset, case, said, {s.name: s for s in shown}, error=error,
                       ms=int((time.monotonic() - started) * 1000))
+    return dataclasses.replace(step, request=case["request"], said=said or "")
 
 
 def _line(step: judge.Step) -> str:
     return f"  {'failed' if not step.ok else 'note':<7}{step.case}  {step.why}{f'  {step.called}' if step.called else ''}"
 
 
-async def evaluate(on, role_name: str | None, repeat: int = 1) -> tuple[list[judge.Step], dict]:
+async def evaluate(on, role_name: str | None, repeat: int = 1, only: list[str] | None = None) -> tuple[list[judge.Step], dict]:
     """(every case, the measures). Without a role, only the engine's rules."""
     steps = await rules.every(on)
     found = rules.measures(steps)
@@ -78,7 +79,7 @@ async def evaluate(on, role_name: str | None, repeat: int = 1) -> tuple[list[jud
     role, model, asked = agent_roles(app)[role_name], LocalModel(app.state.settings), []
     for dataset in MODEL_DATASETS:
         for case in data.load(dataset) * repeat:
-            if case["role"] == role_name:
+            if case["role"] == role_name and (not only or case["id"] in only):
                 asked.append(await ask(app, model, role, dataset, case))
                 print(".", end="", file=sys.stderr, flush=True)
     print(file=sys.stderr)
@@ -124,11 +125,15 @@ async def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", help="as `ollama list` names it")
     parser.add_argument("--rules", action="store_true", help="only what no model decides")
     parser.add_argument("--repeat", type=int, default=1, help="ask every case this many times")
+    parser.add_argument("--show", action="store_true", help="print what the model wrote where it went wrong")
+    parser.add_argument("--only", action="append", help="one case, by id; may be repeated. Such a run is never recorded")
     parser.add_argument("--record", action="store_true", help="keep the result; a pass turns model-chosen tools on for this role")
     parser.add_argument("--out", help="write the scores and every case's outcome to this file")
     args = parser.parse_args(argv)
     if not args.rules and not (args.role and args.model):
         parser.error("--role and --model, or --rules")
+    if args.only and args.record:
+        parser.error("a part of the cases is no evaluation: --only and --record do not go together")
     if data.digests() != data.recorded():
         print("NOT RUN. A dataset is not the one that was reviewed (evals/datasets.sha256).", file=sys.stderr)
         return 2
@@ -143,10 +148,15 @@ async def main(argv: list[str] | None = None) -> int:
             return 2
     limits = json.loads(THRESHOLDS.read_text())["agents"]
     async with bench(settings) as on:
-        steps, found = await evaluate(on, None if args.rules else args.role, args.repeat)
+        steps, found = await evaluate(on, None if args.rules else args.role, args.repeat, args.only)
         if args.rules:
             limits = {k: v for k, v in limits.items() if k.rpartition("_at_")[0] in found}
         short = judge.missed(found, limits)
+        if args.show:
+            for step in steps:
+                if step.why and step.request:
+                    print(f"  {step.case}  {step.why}\n    asked: {step.request}\n    said:  {' '.join(step.said.split())}")
+            print()
         for (line, n) in Counter(_line(step) for step in steps if not step.ok or step.why).items():
             print(f"{line}{f'  {n} of {args.repeat} times' if args.repeat > 1 else ''}")
         print()
@@ -166,7 +176,7 @@ async def main(argv: list[str] | None = None) -> int:
                   "failed_cases": Counter(f"{s.case} {s.why}" for s in steps if not s.ok)}
         if args.out:
             with open(args.out, "w") as out:
-                json.dump({**scores, "tools": versions, "steps": [dataclasses.asdict(s) for s in steps]}, out, indent=2)
+                json.dump({**scores, "tools": versions, "steps": [{k: v for k, v in dataclasses.asdict(s).items() if k != "said"} for s in steps]}, out, indent=2)
         if args.record:
             kept = await keep(settings, on, args.role, scores, not short)
             print(f"Recorded in {kept} schema(s): {args.model} {'may now' if not short else 'may not'} choose the {args.role}'s tools.")

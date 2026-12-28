@@ -20,7 +20,7 @@ from app.local.agents import records as r
 from app.local.agents.verify import verify
 from app.local.tools import web_search
 from app.local.tools.network import decide
-from app.local.tools.registry import default_registry, ToolRegistry
+from app.local.tools.registry import ToolRegistry, default_registry
 from evals.agents import data
 from evals.agents.bench import Bench
 from evals.agents.judge import Step
