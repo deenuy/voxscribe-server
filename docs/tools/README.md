@@ -22,9 +22,9 @@ make test-db
  the person's words
         |
         v
- a matcher, by rule             app/local/voice/reminder_dialog.py, app/local/pre_router.py,
- (no model picks a tool         app/local/tools/calc.py ...
-  in a voice turn)
+ the router and a matcher,      app/local/turns/router.py, app/local/turns/local_tools.py,
+ by rule (no model picks a      app/local/voice/reminder_dialog.py, app/local/pre_router.py
+ tool in a voice turn)
         |  tool name + arguments
         v
 +------ the tool runtime ------------------------------ app/local/tools/runtime.py ------+
@@ -103,7 +103,8 @@ How the engine treats a server (`app/local/connectors/`):
   `health()` gives each connector's state.
 
 A result marked `untrusted_result` in the record is text from outside. Whoever puts it before a model wraps it
-as untrusted first. The executor bounds it and does not wrap it.
+as untrusted first, with `wrap_untrusted()` in `app/local/turns/untrusted.py`. The executor bounds it and does not
+wrap it.
 
 ## Add a tool
 
@@ -116,7 +117,8 @@ as untrusted first. The executor bounds it and does not wrap it.
    repeats it. This is what `GET /v1/tools` shows. There is no other list to update.
 3. Write the executor: an async function that takes the checked arguments and returns the result's fields. It
    raises `ToolFailed("a_code")` when it cannot. Codes only, never a person's words.
-4. Decide what calls it. In a voice turn a rule does: write a matcher that takes only what it is sure of.
+4. Decide what calls it. In a voice turn a rule does: write a matcher that takes only what it is sure of, and for a
+   tool that answers at once add a line to `app/local/turns/local_tools.py`.
 5. For a tool server instead of a function: put the server in `app/local/connectors/servers/`, and add a
    `Connector` to `catalog.py` with its module, its tools, the variables it needs, and the codes its errors
    stand for. For a service that somebody else runs, set `service=True` and add its name to
