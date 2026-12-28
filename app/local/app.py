@@ -196,9 +196,11 @@ def _agent_runner(app: FastAPI, settings):
     from app.local.agents.budgets import ENV_PREFIX, Limits
     from app.local.agents.lane import make_runner
     from app.local.agents.port import NoRunner
-    from app.local.tools.network import RESTRICTED_MODES, product_mode
+    from app.local.tools.network import RESTRICTED_MODES
+    from app.local.voice.adapters.gate_policy import resolve_mode
 
-    mode = product_mode(app)
+    # The mode alone: the policy itself is loaded, and kept, when the gate first needs it.
+    mode = resolve_mode(app.state.profile, settings)
     if settings.run_limits and mode in RESTRICTED_MODES:
         raise RuntimeError(f"run_limits ({ENV_PREFIX}...): background runs do not exist in {mode}; remove the setting")
     return make_runner(app, Limits.from_settings(settings.run_limits)) if mode == "personal" else NoRunner()
