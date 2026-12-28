@@ -36,6 +36,11 @@ class Trace:
         self._joins, self._said = joins, 0
         self.instructions_version: str | None = None
 
+    @property
+    def joins(self) -> dict[str, Any]:
+        """The identifiers that another record of the same work carries: `trace`, and `turn` or `run`."""
+        return {"trace": self._trace, **self._joins}
+
     def add(self, kind: str, *, name: str | None = None, since_ms: int | None = None, duration_ms: int = 0,
             status: str = "ok", **attributes: Any) -> None:
         """A step that is over; `since_ms` is the now_ms() of its start."""
@@ -48,8 +53,8 @@ class Trace:
         self._emit(trace=self._trace, kind=kind, name=name, started_at=began, duration_ms=took, status=status, run_id=self._run_id,
                    attributes={**attributes, **self._joins})
 
-    def model_call(self, model: str, *, since_ms: int | None = None, status: str = "ok", **attributes: Any) -> None:
-        self.add("model_call", since_ms=since_ms, status=status, model=model,
+    def model_call(self, model: str, *, status: str = "ok", **attributes: Any) -> None:
+        self.add("model_call", status=status, model=model,
                  instructions_version=self.instructions_version, **attributes)
 
 

@@ -24,6 +24,7 @@ from app.local.live_support import (
 )
 from app.local.models import Block, EnhancedBlock, Segment
 from app.local.store_meetings import MeetingStore
+from app.local.usage.features import doing
 
 router = APIRouter(prefix="/v1/meetings", tags=["live"])
 log = logging.getLogger(__name__)
@@ -181,7 +182,8 @@ async def _live_meeting(websocket: WebSocket, meeting_id: str, token: str | None
             if live_assist is None:
                 return
             try:
-                suggestion = await asyncio.to_thread(live_assist.process_segment, core_seg, [])
+                with doing("live_help"):
+                    suggestion = await asyncio.to_thread(live_assist.process_segment, core_seg, [])
             except Exception as e:
                 log.warning(f"Live assist failed: {e}")
                 return

@@ -17,6 +17,8 @@ from voxscribe.meeting.llm_json import complete_json
 from . import pipeline
 from .errors import EngineError, ProviderUnavailableError
 from .store_tasks import TaskStore
+from .usage.features import doing
+from .usage.meter import LimitReached
 
 MAX_TASKS = 5  # SMART ceiling: max 5 tasks regardless of transcript length (see _task_ceiling)
 # Room for a model that reasons before it answers: that reasoning counts against the limit, and a reply cut off
@@ -127,7 +129,10 @@ async def draft_tasks(llm, *, lines: list[str], project: dict | None, fake: bool
         raise ProviderUnavailableError("the on-device AI is not available")
     prompt_text, word_count = build_prompt(labelled or lines, project, held_on)
     try:
-        parsed, raw = await asyncio.to_thread(complete_json, llm, SYSTEM, prompt_text, MAX_REPLY_TOKENS, 0)
+        with doing("tasks"):
+            parsed, raw = await asyncio.to_thread(complete_json, llm, SYSTEM, prompt_text, MAX_REPLY_TOKENS, 0)
+    except LimitReached as exc:             # the person's own limit: nothing is broken, and it says so
+        raise EngineError(exc.code_seen, str(exc), 429) from None
     except Exception:
         raise ProviderUnavailableError("the on-device AI could not be reached") from None
     if parsed is None or not isinstance(parsed.get("tasks"), list):
@@ -139,7 +144,7 @@ def failure_reason(exc: BaseException) -> str:
     """The pipeline reason for a drafting failure: a code, never the exception's text."""
     if isinstance(exc, asyncio.TimeoutError):
         return pipeline.MODEL_TIMEOUT
-    if isinstance(exc, ProviderUnavailableError):
+    if isinstance(exc, ProviderUnavailableError) or getattr(exc, "code", None) == LimitReached.code_seen:
         return pipeline.MODEL_UNAVAILABLE
     if isinstance(exc, EngineError) and exc.code == "ai_unreadable":
         return pipeline.UNUSABLE_OUTPUT

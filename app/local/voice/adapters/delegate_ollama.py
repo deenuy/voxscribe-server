@@ -16,6 +16,7 @@ from collections.abc import AsyncIterator, Sequence
 
 from app.local import reply_chain
 from app.local.turns.router import TASK_EVENT, TurnRouter, session_persona, session_register
+from app.local.usage.features import doing
 from app.local.voice import delegate_lane as dl
 from app.local.voice import expression
 from app.local.voice.delegate_lane import DelegateTask
@@ -61,11 +62,12 @@ class OllamaDelegate(TurnRouter):
                 resolve_mode(None, self._settings)))
             persona = SimpleNamespace(assistant_name=name, persona_label=label,
                                       system_prompt="")
-            async for _ in stream_reply(
-                    "hi", model=self.model, recency_note="",
-                    system_prompt=reply_chain.talker_system_prompt(self._settings, persona,
-                                                                   register)):
-                break
+            with doing("warm_up"):
+                async for _ in stream_reply(
+                        "hi", model=self.model, recency_note="",
+                        system_prompt=reply_chain.talker_system_prompt(self._settings, persona,
+                                                                       register)):
+                    break
             log.debug("voice delegate: reply model warmed model=%s", self.model)
         except Exception:
             log.debug("voice delegate: prewarm failed (non-critical) model=%s", self.model)

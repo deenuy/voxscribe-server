@@ -10,6 +10,7 @@ from voxscribe.meeting.enrich import Enricher, TranscriptSegment
 from . import meeting_bus
 from .models import Citation, EnhancedBlock
 from .store_meetings import MeetingStore
+from .usage.features import doing
 
 log = logging.getLogger(__name__)
 
@@ -138,9 +139,10 @@ class EnrichmentService:
                 attachments = await self.store.get_attachments(meeting_id)
                 if attachments:
                     try:
-                        chunks = await asyncio.to_thread(
-                            self.retriever.retrieve, text, 3, attachments
-                        )
+                        with doing("notes"):
+                            chunks = await asyncio.to_thread(
+                                self.retriever.retrieve, text, 3, attachments
+                            )
                         for chunk in chunks:
                             retrieved_chunks.append(
                                 {
@@ -155,15 +157,16 @@ class EnrichmentService:
                         log.warning(f"Retrieval error: {e}")
 
             # The model call is blocking; keep it off the event loop
-            enriched = await asyncio.to_thread(
-                self.enricher.enrich,
-                block_id=block_id,
-                text=text,
-                offset_ms=offset_ms,
-                transcript_segments=transcript_segments,
-                retrieved_chunks=retrieved_chunks or None,
-                style=style,
-            )
+            with doing("notes"):
+                enriched = await asyncio.to_thread(
+                    self.enricher.enrich,
+                    block_id=block_id,
+                    text=text,
+                    offset_ms=offset_ms,
+                    transcript_segments=transcript_segments,
+                    retrieved_chunks=retrieved_chunks or None,
+                    style=style,
+                )
 
             # Convert and validate citations (drop invalid ones)
             citations = []

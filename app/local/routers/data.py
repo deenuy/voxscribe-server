@@ -28,6 +28,7 @@ from psycopg import sql as psql
 from app.local import events, finalize, meeting_bus, tenancy
 from app.local.errors import InvalidRequestError
 from app.local.observability.tracer import tracer
+from app.local.usage.ledger import ledger
 
 router = APIRouter(prefix="/v1", tags=["data"])
 log = logging.getLogger(__name__)
@@ -221,10 +222,11 @@ async def delete_all_data(
     # The run lane likewise: their run is stopped and nothing of it is written afterwards.
     runner = getattr(app.state, "agent_runner", None)
     runs_held = runner.erasing(tenant_key) if hasattr(runner, "erasing") else contextlib.nullcontext()
-    # Traces: what waits to be written is dropped (VOX-OBS-008).
-    keeper = tracer(app)
-    traces_held = keeper.erasing(tenant_key) if hasattr(keeper, "erasing") else contextlib.nullcontext()
-    async with held, runs_held, traces_held:
+    # Traces and the ledger of AI usage: what waits to be written is dropped (VOX-OBS-008), and so is what a model
+    # call that is still under way would write when it ends.
+    traces_held, usage_held = (keeper.erasing(tenant_key) if hasattr(keeper, "erasing") else contextlib.nullcontext()
+                               for keeper in (tracer(app), ledger(app)))
+    async with held, runs_held, traces_held, usage_held:
         if pool.enforced and tenant_key:
             await pool.provisioner.drop(tenant_key)
             log.info("erase: dropped schema tenant=%s", tenant_key)

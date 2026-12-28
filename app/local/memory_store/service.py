@@ -26,6 +26,7 @@ from app.local.memory_store import records as r
 from app.local.memory_store.scan import scan
 from app.local.memory_store.store import MemoryStore
 from app.local.observability import trace as traces
+from app.local.usage.features import doing
 
 log = logging.getLogger("app.local.memory.service")
 
@@ -145,7 +146,8 @@ async def _embed(app, texts: list[str], timeout_s: float) -> list[list[float]] |
     """Vectors from the engine's own embedding model, or None when it does not give usable ones."""
     provider = app.state.providers["embedding_provider"]
     try:
-        vectors = await asyncio.wait_for(asyncio.to_thread(provider.embed, texts), timeout_s)
+        with doing("memory"):
+            vectors = await asyncio.wait_for(asyncio.to_thread(provider.embed, texts), timeout_s)
     except Exception as exc:  # noqa: BLE001 - words find what embeddings would have
         log.warning("memory: no embedding, the model server failed error=%s", type(exc).__name__)
         return None

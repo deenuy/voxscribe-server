@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.local.config import same_model
+from app.local.usage import meter
 
 # Some builds of a model cannot be held to a shape: the model server refuses such a call with this status before
 # the model sees it. The shape is then asked for in words. Whoever reads the reply checks it either way.
@@ -82,6 +83,18 @@ class LocalModel:
         if form is not None:
             body |= _in_words(messages, form) if model in self._shapeless else {"format": form}
         try:
+            # The run writes this call into its own trace, from the same counts (team.py).
+            with meter.Call(provider="ollama", model=model, own_machine=True, feature="background_run", timeout_s=timeout_s,
+                            chars_in=sum(len(m["content"]) for m in messages), step=False) as call:
+                return await self._ask(call, model, messages, body, form, timeout_s)
+        except httpx.TimeoutException:
+            raise ModelFailed(TIMED_OUT) from None
+        except httpx.HTTPError:
+            raise ModelFailed(UNREACHABLE) from None
+
+    async def _ask(self, call: meter.Call, model: str, messages: list[dict], body: dict, form: dict | None,
+                   timeout_s: float) -> Completion:
+        try:
             # trust_env off: a proxy named in the environment is not this machine.
             async with httpx.AsyncClient(timeout=timeout_s, transport=self.transport, trust_env=False) as client:
                 res = await client.post(f"{self._host}/api/chat", json=body)
@@ -95,12 +108,10 @@ class LocalModel:
             if res.status_code != 200:
                 raise ModelFailed(f"status_{res.status_code}")
             data = res.json()
-            return Completion(data["message"]["content"], int(data.get("prompt_eval_count") or 0),
-                              int(data.get("eval_count") or 0))
-        except httpx.TimeoutException:
-            raise ModelFailed(TIMED_OUT) from None
-        except httpx.HTTPError:
-            raise ModelFailed(UNREACHABLE) from None
+            text = data["message"]["content"]
+            call.counted(data.get("prompt_eval_count"), data.get("eval_count"))
+            call.wrote(text or "")
+            return Completion(text, int(data.get("prompt_eval_count") or 0), int(data.get("eval_count") or 0))
         except (ValueError, KeyError, TypeError):
             raise ModelFailed(BAD_ANSWER) from None
 

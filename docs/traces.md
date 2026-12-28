@@ -36,7 +36,7 @@ turn  weather            812 ms   complete
 | `step` | each step of a tool's graph (`app/local/tool_graphs/shape.py`) |
 | `tool_call` | the tool runtime, for every tool |
 | `connector` | a tool server, a service or a hosted server |
-| `model_call` | every call of a model, with its tokens |
+| `model_call` | every call of a model that writes, with its tokens. All use, embeddings too, is in the ledger: `docs/usage.md` |
 | `memory` | a look into memory, for an answer or a role |
 | `handoff`, `review`, `proposal`, `delivery` | a run of the agents |
 

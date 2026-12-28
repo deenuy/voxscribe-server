@@ -270,6 +270,14 @@ class Config:
     trace_retention_days: int = 30
     trace_max_mb: int = 1024
 
+    # What the AI models were used for (docs/usage.md). Single calls are kept this long, then only the sums of their
+    # days (VOXSCRIBE_USAGE_RETENTION_DAYS, VOXSCRIBE_USAGE_SUMS_RETENTION_DAYS). The first is at least 62: this month
+    # is compared with the one before. usage_rates_file names the operator's prices for models outside this machine
+    # (VOXSCRIBE_USAGE_RATES_FILE); empty means that none is known.
+    usage_retention_days: int = 90
+    usage_sums_retention_days: int = 1095
+    usage_rates_file: str = ""
+
     # Maximum request body size for uploads and imports, in bytes (VOXSCRIBE_MAX_UPLOAD_BYTES).
     # Requests that declare a larger Content-Length are refused before the body is read into memory.
     # Default 50 MiB. 0 means no limit (not recommended in production).
@@ -661,6 +669,14 @@ class Config:
             if not 1 <= value <= most:
                 _fail(env_name, f"must be between 1 and {most}: traces are always bounded, got {value}")
             config_dict[field] = value
+
+        for env_name, field, least in (("VOXSCRIBE_USAGE_RETENTION_DAYS", "usage_retention_days", 62),
+                                       ("VOXSCRIBE_USAGE_SUMS_RETENTION_DAYS", "usage_sums_retention_days", 90)):
+            value = _parse_int(env_vars, env_name, getattr(cls, field))
+            if not least <= value <= 3650:
+                _fail(env_name, f"must be between {least} and 3650, got {value}")
+            config_dict[field] = value
+        config_dict["usage_rates_file"] = env_vars.get("VOXSCRIBE_USAGE_RATES_FILE", "").strip()
 
         config_dict["max_upload_bytes"] = _parse_int(
             env_vars, "VOXSCRIBE_MAX_UPLOAD_BYTES", cls.max_upload_bytes

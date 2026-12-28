@@ -26,6 +26,7 @@ from app.local.memory_store.scan import scan
 from app.local.memory_store.store import MemoryStore
 from app.local.observability import trace as traces
 from app.local.tools.network import product_mode
+from app.local.usage.features import doing
 from app.local.voice import reminder_store
 
 log = logging.getLogger("app.local.memory.upkeep")
@@ -77,8 +78,9 @@ async def consolidate(app) -> int:
             break
         notes = "\n".join(f"{n}. {' '.join(e.content.split())[:500]}" for n, e in enumerate(episodes, 1))
         try:
-            parsed, _raw = await asyncio.wait_for(asyncio.to_thread(
-                complete_json, app.state.providers["llm"], SYSTEM, notes, MAX_REPLY_TOKENS, 0), MODEL_TIMEOUT_S)
+            with doing("memory_upkeep"):
+                parsed, _raw = await asyncio.wait_for(asyncio.to_thread(
+                    complete_json, app.state.providers["llm"], SYSTEM, notes, MAX_REPLY_TOKENS, 0), MODEL_TIMEOUT_S)
         except Exception as exc:  # noqa: BLE001 - the next night tries again
             log.warning("memory: consolidation stopped, the model failed error=%s", type(exc).__name__)
             break

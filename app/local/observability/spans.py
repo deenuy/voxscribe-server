@@ -77,7 +77,7 @@ ATTRIBUTES: Mapping[str, Callable[[Any], Any]] = {
     "error_code": code, "decision": code, "category": code, "ended": code,
     # how much
     "chars": _count, "words": _count, "sentences": _count, "clauses": _count, "tokens_in": _count,
-    "tokens_out": _count, "tokens": _count, "model_calls": _count, "tool_calls": _count, "handoffs": _count,
+    "tokens_out": _count, "tokens": _count, "estimated": _flag, "model_calls": _count, "tool_calls": _count, "handoffs": _count,
     "tries": _count, "found": _count, "items": _count, "first_token_ms": _count, "cost_us": _count,
     # an evaluation, whose cases are made up
     "dataset": code, "cases": _count, "passed": _count, "failed": _count,

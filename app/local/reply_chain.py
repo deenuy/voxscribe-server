@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from app.local.observability import trace as traces
+from app.local.usage.features import doing
 
 log = logging.getLogger("app.local.reply_chain")
 
@@ -418,6 +419,7 @@ def results_writer(app, request: str, *, source: str, history: list[dict] | None
     given as data. It may answer with NO_ANSWER."""
     from app.local.context import _local_now, device_zone
     from app.local.tool_graphs.web_search import NO_ANSWER
+    from app.local.tools import builtin
     from app.local.turns.untrusted import RULE, wrap_untrusted
 
     settings = getattr(app.state, "settings", None)
@@ -439,9 +441,10 @@ def results_writer(app, request: str, *, source: str, history: list[dict] | None
 
     async def write(found: str) -> list[str]:
         results = {"role": "user", "content": wrap_untrusted(found, source=source)}
-        return [s async for s in _sentence_stream(request, model, _OLLAMA_TIMEOUT_S,
-                                                  history=[*(history or []), results],
-                                                  system_prompt=search_system, recency_note=late)]
+        with doing("web_search" if source == builtin.WEB_SEARCH else "added_connector"):
+            return [s async for s in _sentence_stream(request, model, _OLLAMA_TIMEOUT_S,
+                                                      history=[*(history or []), results],
+                                                      system_prompt=search_system, recency_note=late)]
 
     return write
 

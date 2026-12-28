@@ -12,6 +12,8 @@ from app.local.chat_grounding import ground_in_scribe, ground_in_sources, stream
 from app.local.errors import NotFoundError, ProviderUnavailableError
 from app.local.models import Citation, CreateThreadRequest, SendMessageRequest
 from app.local.store_chat import ChatStore
+from app.local.usage.features import doing
+from app.local.usage.meter import LimitReached
 
 log = logging.getLogger(__name__)
 
@@ -96,13 +98,19 @@ async def send_message(request: Request, thread_id: str, body: SendMessageReques
 
     async def response_generator():
         try:
-            if scope and scope.meetingId:
-                grounding = await ground_in_scribe(pool, llm, scope.meetingId, text)
-            else:
-                grounding = await ground_in_sources(pool, llm, providers["embedding_provider"], text,
-                                                    scope.sourceIds if scope else None, fake_embedder=fake)
+            with doing("ask"):
+                if scope and scope.meetingId:
+                    grounding = await ground_in_scribe(pool, llm, scope.meetingId, text)
+                else:
+                    grounding = await ground_in_sources(pool, llm, providers["embedding_provider"], text,
+                                                        scope.sourceIds if scope else None, fake_embedder=fake)
+
+            def answer_tokens():        # read on one worker thread from its first piece to its last
+                with doing("ask"):
+                    yield from grounding.tokens()
+
             pieces: list[str] = []
-            async for token in stream_off_loop(grounding.tokens):
+            async for token in stream_off_loop(answer_tokens):
                 token = (token or "").replace("\x00", "")    # PostgreSQL text cannot hold NUL; sent as stored
                 if token:
                     pieces.append(token)
@@ -122,7 +130,8 @@ async def send_message(request: Request, thread_id: str, body: SendMessageReques
         except Exception as exc:  # noqa: BLE001 - the stream has started: the error goes in it
             # The exception's text can carry a prompt or a model's words: only its type is logged or sent.
             log.error("chat: answer failed thread=%s error=%s", thread_id, type(exc).__name__)
-            code, detail = (("provider_unavailable", "the on-device AI could not be reached")
+            code, detail = ((exc.code_seen, str(exc)) if isinstance(exc, LimitReached)
+                            else ("provider_unavailable", "the on-device AI could not be reached")
                             if isinstance(exc, (ProviderUnavailable, ProviderUnavailableError))
                             else ("internal_error", "the answer could not be generated"))
             yield _sse("error", {"error": code, "detail": detail})
