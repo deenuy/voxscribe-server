@@ -15,13 +15,13 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
-from app.local.tool_pages import added, apple, books, everyday, online
+from app.local.tool_pages import added, apple, books, everyday, online, things
 from app.local.tool_pages.contracts import Now, Profile, Verified
 from app.local.tool_pages.machine import machine
 from app.local.tools import builtin, listing
 
 DAYS = 7
-PROFILES: Mapping[str, Profile] = {p.id: p for m in (everyday, online, books, apple) for p in m.PROFILES}
+PROFILES: Mapping[str, Profile] = {p.id: p for m in (everyday, online, books, apple, things) for p in m.PROFILES}
 _STEPS = ("understand", "ask", "do", "check", "write", "say")
 
 

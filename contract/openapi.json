@@ -2540,6 +2540,127 @@
         "title": "DayFigures",
         "type": "object"
       },
+      "DeviceAnswer": {
+        "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z_]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "id": {
+            "maxLength": 64,
+            "title": "Id",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "result": {
+            "title": "Result"
+          }
+        },
+        "required": [
+          "id",
+          "ok"
+        ],
+        "title": "DeviceAnswer",
+        "type": "object"
+      },
+      "DeviceQuestion": {
+        "properties": {
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceAnswer"
+            },
+            "maxItems": 16,
+            "title": "Answers",
+            "type": "array"
+          },
+          "deviceId": {
+            "maxLength": 64,
+            "minLength": 8,
+            "title": "Deviceid",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "offers": {
+            "maxProperties": 8,
+            "patternProperties": {
+              "^[a-z_]{1,40}$": {
+                "pattern": "^[a-z_]{1,40}$",
+                "type": "string"
+              }
+            },
+            "title": "Offers",
+            "type": "object"
+          }
+        },
+        "required": [
+          "deviceId",
+          "name",
+          "offers"
+        ],
+        "title": "DeviceQuestion",
+        "type": "object"
+      },
+      "DeviceRequest": {
+        "properties": {
+          "args": {
+            "additionalProperties": true,
+            "title": "Args",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "op": {
+            "title": "Op",
+            "type": "string"
+          },
+          "service": {
+            "title": "Service",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "service",
+          "op",
+          "args"
+        ],
+        "title": "DeviceRequest",
+        "type": "object"
+      },
+      "DeviceRequests": {
+        "properties": {
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceRequest"
+            },
+            "title": "Requests",
+            "type": "array"
+          }
+        },
+        "required": [
+          "requests"
+        ],
+        "title": "DeviceRequests",
+        "type": "object"
+      },
       "EditEnhancedRequest": {
         "properties": {
           "text": {
@@ -9437,6 +9558,82 @@
         "summary": "Export Data",
         "tags": [
           "data"
+        ]
+      }
+    },
+    "/v1/devices/link": {
+      "post": {
+        "operationId": "link_v1_devices_link_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceQuestion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceRequests"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Link",
+        "tags": [
+          "devices"
+        ]
+      }
+    },
+    "/v1/devices/link/{device_id}": {
+      "delete": {
+        "operationId": "leave_v1_devices_link__device_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "device_id",
+            "required": true,
+            "schema": {
+              "title": "Device Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Leave",
+        "tags": [
+          "devices"
         ]
       }
     },

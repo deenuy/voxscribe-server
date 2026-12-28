@@ -354,7 +354,7 @@ def executor(app, name: str, *, key: str | None = None) -> Execute:
 # title; everything after it may.
 EVENTS_INTRO = "You have {count} {when}."
 REMINDERS_INTRO = "You have {count} open in Apple Reminders."
-_READ_OUT = re.compile(r"\bYou have (?:at least )?[a-z][a-z -]* (?:events? [^.]*|reminders? open in Apple Reminders)\.")
+_READ_OUT = re.compile(r"\bYou have (?:at least )?[a-z][a-z -]* (?:events? [^.]*|reminders? open in Apple Reminders|to-dos? in [^.]*)\.")
 
 
 def without_titles(history: Iterable[Mapping[str, Any]]) -> list[dict]:

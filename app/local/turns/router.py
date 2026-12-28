@@ -78,6 +78,7 @@ from app.local.voice.apple_dialog import AppleDialog
 from app.local.voice.delegate_lane import DelegateLane, DelegateTask, IntentKind
 from app.local.voice.host import current_session
 from app.local.voice.reminder_dialog import DialogReply, ReminderDialog
+from app.local.voice.things_dialog import ThingsDialog
 
 log = logging.getLogger("app.local.voice.delegate")
 
@@ -161,6 +162,7 @@ class TurnRouter:
         self.reminders = ReminderDialog(app, self._reminder_store, clock=clock,
                                         gate=reminder_gate)
         self.apple = AppleDialog(app, clock=clock, gate=reminder_gate)
+        self.things = ThingsDialog(app, clock=clock, gate=reminder_gate)
         self.approvals = ApprovalDialog(app, clock=clock)
         self.recall = recall.RecallDialog(app)
         self.tools = ToolDesk(app)
@@ -290,7 +292,7 @@ class TurnRouter:
                            hist: list[dict] | None) -> DialogReply | None:
         """The dialogs that act on the person's word. The one that waits for an answer is asked
         first; when it lets the turn go, the others may still take it."""
-        dialogs = sorted([self.apple, self.reminders, self.approvals],
+        dialogs = sorted([self.things, self.apple, self.reminders, self.approvals],
                          key=lambda dialog: not dialog.has_pending(session_id))
         said: DialogReply | None = None
         for dialog in dialogs:
@@ -441,6 +443,7 @@ class TurnRouter:
         self._offered = None
         self.reminders.forget()
         self.apple.forget()
+        self.things.forget()
         self.approvals.forget()
         self.recall.forget()
         self.tools.forget()
@@ -461,12 +464,13 @@ class TurnRouter:
     def awaiting_answer(self, session_id: str) -> bool:
         """True while a read-back or a question of a dialog waits for this session's next turn, so
         the host lets a one-word "yes" or "no" through its speech guard."""
-        return any(d.has_pending(session_id) for d in (self.reminders, self.apple, self.approvals))
+        return any(d.has_pending(session_id) for d in (self.reminders, self.apple, self.things, self.approvals))
 
     async def session_closed(self, session_id: str) -> None:
         """The host closed the session: a read-back still waiting for its yes is declined."""
         await self.reminders.session_closed(session_id)
         await self.apple.session_closed(session_id)
+        await self.things.session_closed(session_id)
         await self.approvals.session_closed(session_id)
         self.recall.session_closed(session_id)
         self.tools.session_closed(session_id)

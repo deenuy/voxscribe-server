@@ -21,7 +21,7 @@ from tests.voice.unit.apple_fakes import FakeHelper, event, reminder  # noqa: E4
 APPLE = "/v1/tools/apple-calendar-and-reminders"
 ROUTES = {"calculator": "calculator", "weather": "weather", "web_search": "delegate", "reminders": "reminder", "timers": "reminder",
           "memory": "remember recall", "commitments": "commitment", "morning_brief": "brief", "book_library": "delegate",
-          "apple-calendar-and-reminders": "apple"}
+          "apple-calendar-and-reminders": "apple", "things": "things"}
 
 
 @pytest.fixture
@@ -73,6 +73,8 @@ async def test_the_assistant_answers_each_example_with_its_tool(running, model, 
     _app, http = running
     answer = await turn(http, example.text)
     assert answer["route"] in ROUTES[tool].split(), (answer["route"], said(answer))
+    if tool == "things":                                                         # its previews: test_things.py, with a Mac
+        return
     previews = [c for c in answer.get("cards", []) if c["kind"] == "preview"]
     assert len(previews) == (1 if example.effect == "ask" else 0)
 

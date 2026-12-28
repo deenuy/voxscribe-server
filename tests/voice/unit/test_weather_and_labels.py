@@ -92,7 +92,7 @@ async def test_a_place_name_from_outside_is_cut_to_a_name():
 def test_which_tools_carry_which_label():
     specs = default_registry().specs()
     assert {s.name for s in specs if s.private_result} == {
-        builtin.REMINDER_LIST, *builtin.BOOKS_TOOLS, builtin.APPLE_EVENTS, builtin.APPLE_REMINDERS,
+        builtin.REMINDER_LIST, *builtin.BOOKS_TOOLS, builtin.APPLE_EVENTS, builtin.APPLE_REMINDERS, builtin.THINGS_LIST, builtin.THINGS_FIND,
         builtin.MEMORY_RECALL, builtin.COMMITMENT_LIST, builtin.BRIEF_READ, builtin.ADDED_CALL}
     assert {s.name for s in specs if s.sends_composed_text} == {builtin.WEB_SEARCH, builtin.WEATHER, builtin.ADDED_CALL}
 
