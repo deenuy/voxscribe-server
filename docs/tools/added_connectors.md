@@ -18,7 +18,7 @@ understand ──> do ──> check ──> write ──> say
   words. No model chooses a tool or its arguments. When none fits, it says to use the connector's page.
 - `do` visits the server, compares the tool with the digest, and calls it. One that changed is not called until the
   person has looked again.
-- `write` is the reply model, which is given what came back as untrusted data.
+- `write` is the reply model, which is given the first 4,000 characters of what came back, as untrusted data.
 
 A tool that changes something is run only by the person, on its page.
 

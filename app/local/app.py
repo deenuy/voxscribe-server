@@ -140,8 +140,9 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         log.warning("due-scheduler: could not start: %s", exc)
 
-    if hasattr(app.state, "tracer"):
-        app.state.tracer.start()
+    for keeper in ("tracer", "usage"):
+        if hasattr(app.state, keeper):
+            getattr(app.state, keeper).start()
 
     # Background runs (VOX-AGT-009): what was under way when the engine stopped goes on.
     if hasattr(app.state.agent_runner, "start"):
@@ -209,8 +210,9 @@ async def lifespan(app: FastAPI):
     if hasattr(app.state, "audio_engine"):
         await app.state.audio_engine.stop()
         log.info("audio-engine: stopped")
-    if hasattr(app.state, "tracer"):            # last: what stopped above may have said something
-        await app.state.tracer.stop()
+    for keeper in ("tracer", "usage"):          # last: what stopped above may have said something
+        if hasattr(app.state, keeper):
+            await getattr(app.state, keeper).stop()
     if hasattr(app.state, "store"):
         await app.state.store.close()
     log.info("engine shutdown: complete")
@@ -294,8 +296,9 @@ async def create_app(
     from app.local import llm_adapter
     llm_adapter.configure(settings.ollama_host)
 
-    # Initialize providers
-    providers = select_providers(settings.providers, settings)
+    # Initialize providers. Every model among them is metered (docs/usage.md).
+    from app.local.usage import meter, rates
+    providers = meter.metered(select_providers(settings.providers, settings))
 
     # Create knowledge index
     knowledge_index = PostgresKnowledgeIndex(store.pool)
@@ -349,6 +352,13 @@ async def create_app(
     if resolve_mode(profile, settings) not in RESTRICTED_MODES:     # the mode alone, as in _agent_runner
         from app.local.observability.tracer import Tracer
         app.state.tracer = app.state.run_tracer = Tracer(app)
+        # What the models were used for, where traces are kept too. A rate that cannot be read stops the start.
+        from app.local.usage.ledger import Ledger
+        try:
+            app.state.usage = Ledger(app, rates.read(settings.usage_rates_file))
+        except rates.BadRates as exc:
+            raise RuntimeError(f"VOXSCRIBE_USAGE_RATES_FILE: {exc}") from None
+    meter.use(getattr(app.state, "usage", None))
     # What a run's model calls may be given of the shared memory (VOX-AGT-013).
     from app.local.memory_store.service import read_for_role
     app.state.run_memory = read_for_role
@@ -624,6 +634,7 @@ async def create_app(
 
         from app.local.connectors import executor as connectors
         from app.local.live_support import speech_activity_capability
+        from app.local.usage.ledger import ledger
 
         result = {
             "status": status,
@@ -666,6 +677,7 @@ async def create_app(
             "searxng": searxng_status,
             "connectors": connectors.snapshot(app),
             "traces": {"state": tracer(app).state, "dropped": tracer(app).dropped},
+            "usage": {"state": ledger(app).state, "dropped": ledger(app).dropped},
         }
         return result
 

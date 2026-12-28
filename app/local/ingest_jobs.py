@@ -8,6 +8,7 @@ import logging
 import tempfile
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 
 from voxscribe.knowledge import ingest_path, scan_folder
@@ -15,6 +16,7 @@ from voxscribe.knowledge import ingest_path, scan_folder
 from app.local import events, tenancy
 from app.local.pg_sync_index import PostgresKnowledgeIndexSync, SourceBoundIndex
 from app.local.store_sources import SourceStore
+from app.local.usage.features import doing
 
 log = logging.getLogger(__name__)
 
@@ -59,11 +61,8 @@ class IngestionWorker:
 
             try:
                 # This task was started at startup, with no tenant. Work on the item inside its owner's scope.
-                if scope is None:
+                with doing("reading"), tenancy.tenant_scope(scope) if scope is not None else nullcontext():
                     await self._ingest_source(source_id)
-                else:
-                    with tenancy.tenant_scope(scope):
-                        await self._ingest_source(source_id)
             finally:
                 self.queue.task_done()
 

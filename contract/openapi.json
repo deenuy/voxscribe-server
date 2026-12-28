@@ -979,6 +979,267 @@
         "title": "CalendarImportRequest",
         "type": "object"
       },
+      "CallView": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "costMicros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costmicros"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "durationMs": {
+            "title": "Durationms",
+            "type": "integer"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "estimated": {
+            "title": "Estimated",
+            "type": "boolean"
+          },
+          "feature": {
+            "title": "Feature",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "ownMachine": {
+            "title": "Ownmachine",
+            "type": "boolean"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "rateVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rateversion"
+          },
+          "runId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runid"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "failed",
+              "stopped",
+              "refused"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tokensCached": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokenscached"
+          },
+          "tokensIn": {
+            "title": "Tokensin",
+            "type": "integer"
+          },
+          "tokensOut": {
+            "title": "Tokensout",
+            "type": "integer"
+          },
+          "traceId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Traceid"
+          },
+          "turnId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turnid"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "feature",
+          "label",
+          "provider",
+          "model",
+          "kind",
+          "ownMachine",
+          "tokensIn",
+          "tokensOut",
+          "tokensCached",
+          "estimated",
+          "durationMs",
+          "status",
+          "errorCode",
+          "costMicros",
+          "currency",
+          "rateVersion",
+          "traceId",
+          "turnId",
+          "runId"
+        ],
+        "title": "CallView",
+        "type": "object"
+      },
+      "Calls": {
+        "properties": {
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/CallView"
+            },
+            "title": "Calls",
+            "type": "array"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "required": [
+          "calls",
+          "nextCursor"
+        ],
+        "title": "Calls",
+        "type": "object"
+      },
+      "Change": {
+        "description": "In percent, against the period before; null when there is nothing to compare with.",
+        "properties": {
+          "calls": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calls"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost"
+          },
+          "modelSeconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Modelseconds"
+          },
+          "tokens": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tokens"
+          }
+        },
+        "required": [
+          "tokens",
+          "calls",
+          "modelSeconds",
+          "cost"
+        ],
+        "title": "Change",
+        "type": "object"
+      },
       "Changes": {
         "properties": {
           "enabled": {
@@ -1952,6 +2213,116 @@
         "title": "DashboardView",
         "type": "object"
       },
+      "DayFigures": {
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "costMicros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costmicros"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "estimatedShare": {
+            "title": "Estimatedshare",
+            "type": "number"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "modelSeconds": {
+            "title": "Modelseconds",
+            "type": "number"
+          },
+          "ownMachineSeconds": {
+            "title": "Ownmachineseconds",
+            "type": "number"
+          },
+          "refused": {
+            "title": "Refused",
+            "type": "integer"
+          },
+          "slowMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slowms"
+          },
+          "stopped": {
+            "title": "Stopped",
+            "type": "integer"
+          },
+          "tokensCached": {
+            "title": "Tokenscached",
+            "type": "integer"
+          },
+          "tokensIn": {
+            "title": "Tokensin",
+            "type": "integer"
+          },
+          "tokensOut": {
+            "title": "Tokensout",
+            "type": "integer"
+          },
+          "typicalMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Typicalms"
+          },
+          "unpricedCalls": {
+            "title": "Unpricedcalls",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calls",
+          "failed",
+          "stopped",
+          "refused",
+          "tokensIn",
+          "tokensOut",
+          "tokensCached",
+          "estimatedShare",
+          "modelSeconds",
+          "ownMachineSeconds",
+          "typicalMs",
+          "slowMs",
+          "costMicros",
+          "currency",
+          "unpricedCalls",
+          "day"
+        ],
+        "title": "DayFigures",
+        "type": "object"
+      },
       "EditEnhancedRequest": {
         "properties": {
           "text": {
@@ -2037,6 +2408,260 @@
           }
         },
         "title": "ExtractIdeasRequest",
+        "type": "object"
+      },
+      "Failure": {
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "calls"
+        ],
+        "title": "Failure",
+        "type": "object"
+      },
+      "FeatureFigures": {
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "costMicros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costmicros"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "estimatedShare": {
+            "title": "Estimatedshare",
+            "type": "number"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "feature": {
+            "title": "Feature",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "modelSeconds": {
+            "title": "Modelseconds",
+            "type": "number"
+          },
+          "ownMachineSeconds": {
+            "title": "Ownmachineseconds",
+            "type": "number"
+          },
+          "refused": {
+            "title": "Refused",
+            "type": "integer"
+          },
+          "slowMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slowms"
+          },
+          "stopped": {
+            "title": "Stopped",
+            "type": "integer"
+          },
+          "tokensCached": {
+            "title": "Tokenscached",
+            "type": "integer"
+          },
+          "tokensIn": {
+            "title": "Tokensin",
+            "type": "integer"
+          },
+          "tokensOut": {
+            "title": "Tokensout",
+            "type": "integer"
+          },
+          "typicalMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Typicalms"
+          },
+          "unpricedCalls": {
+            "title": "Unpricedcalls",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calls",
+          "failed",
+          "stopped",
+          "refused",
+          "tokensIn",
+          "tokensOut",
+          "tokensCached",
+          "estimatedShare",
+          "modelSeconds",
+          "ownMachineSeconds",
+          "typicalMs",
+          "slowMs",
+          "costMicros",
+          "currency",
+          "unpricedCalls",
+          "feature",
+          "label"
+        ],
+        "title": "FeatureFigures",
+        "type": "object"
+      },
+      "FeatureName": {
+        "properties": {
+          "feature": {
+            "title": "Feature",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "feature",
+          "label"
+        ],
+        "title": "FeatureName",
+        "type": "object"
+      },
+      "Figures": {
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "costMicros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costmicros"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "estimatedShare": {
+            "title": "Estimatedshare",
+            "type": "number"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "modelSeconds": {
+            "title": "Modelseconds",
+            "type": "number"
+          },
+          "ownMachineSeconds": {
+            "title": "Ownmachineseconds",
+            "type": "number"
+          },
+          "refused": {
+            "title": "Refused",
+            "type": "integer"
+          },
+          "slowMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slowms"
+          },
+          "stopped": {
+            "title": "Stopped",
+            "type": "integer"
+          },
+          "tokensCached": {
+            "title": "Tokenscached",
+            "type": "integer"
+          },
+          "tokensIn": {
+            "title": "Tokensin",
+            "type": "integer"
+          },
+          "tokensOut": {
+            "title": "Tokensout",
+            "type": "integer"
+          },
+          "typicalMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Typicalms"
+          },
+          "unpricedCalls": {
+            "title": "Unpricedcalls",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calls",
+          "failed",
+          "stopped",
+          "refused",
+          "tokensIn",
+          "tokensOut",
+          "tokensCached",
+          "estimatedShare",
+          "modelSeconds",
+          "ownMachineSeconds",
+          "typicalMs",
+          "slowMs",
+          "costMicros",
+          "currency",
+          "unpricedCalls"
+        ],
+        "title": "Figures",
         "type": "object"
       },
       "GoogleAccount": {
@@ -2582,6 +3207,200 @@
           "brief"
         ],
         "title": "LatestBrief",
+        "type": "object"
+      },
+      "LimitView": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "integer"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "feature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "measure": {
+            "enum": [
+              "tokens",
+              "money"
+            ],
+            "title": "Measure",
+            "type": "string"
+          },
+          "onReach": {
+            "enum": [
+              "warn",
+              "stop"
+            ],
+            "title": "Onreach",
+            "type": "string"
+          },
+          "period": {
+            "enum": [
+              "day",
+              "month"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "share": {
+            "title": "Share",
+            "type": "number"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "near",
+              "over"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "title": "Until",
+            "type": "string"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "feature",
+          "label",
+          "period",
+          "measure",
+          "amount",
+          "currency",
+          "onReach",
+          "used",
+          "share",
+          "state",
+          "until"
+        ],
+        "title": "LimitView",
+        "type": "object"
+      },
+      "LimitWanted": {
+        "properties": {
+          "amount": {
+            "maximum": 9007199254740991.0,
+            "minimum": 1.0,
+            "title": "Amount",
+            "type": "integer"
+          },
+          "feature": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature"
+          },
+          "measure": {
+            "enum": [
+              "tokens",
+              "money"
+            ],
+            "title": "Measure",
+            "type": "string"
+          },
+          "onReach": {
+            "default": "warn",
+            "enum": [
+              "warn",
+              "stop"
+            ],
+            "title": "Onreach",
+            "type": "string"
+          },
+          "period": {
+            "enum": [
+              "day",
+              "month"
+            ],
+            "title": "Period",
+            "type": "string"
+          }
+        },
+        "required": [
+          "period",
+          "measure",
+          "amount"
+        ],
+        "title": "LimitWanted",
+        "type": "object"
+      },
+      "Limits": {
+        "properties": {
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "features": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureName"
+            },
+            "title": "Features",
+            "type": "array"
+          },
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/LimitView"
+            },
+            "title": "Limits",
+            "type": "array"
+          }
+        },
+        "required": [
+          "currency",
+          "limits",
+          "features"
+        ],
+        "title": "Limits",
+        "type": "object"
+      },
+      "LimitsWanted": {
+        "properties": {
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/LimitWanted"
+            },
+            "maxItems": 50,
+            "title": "Limits",
+            "type": "array"
+          }
+        },
+        "required": [
+          "limits"
+        ],
+        "title": "LimitsWanted",
         "type": "object"
       },
       "Location": {
@@ -3527,6 +4346,130 @@
         "title": "MissingSource",
         "type": "object"
       },
+      "ModelFigures": {
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "costMicros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costmicros"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "estimatedShare": {
+            "title": "Estimatedshare",
+            "type": "number"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "modelSeconds": {
+            "title": "Modelseconds",
+            "type": "number"
+          },
+          "ownMachine": {
+            "title": "Ownmachine",
+            "type": "boolean"
+          },
+          "ownMachineSeconds": {
+            "title": "Ownmachineseconds",
+            "type": "number"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "refused": {
+            "title": "Refused",
+            "type": "integer"
+          },
+          "slowMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slowms"
+          },
+          "stopped": {
+            "title": "Stopped",
+            "type": "integer"
+          },
+          "tokensCached": {
+            "title": "Tokenscached",
+            "type": "integer"
+          },
+          "tokensIn": {
+            "title": "Tokensin",
+            "type": "integer"
+          },
+          "tokensOut": {
+            "title": "Tokensout",
+            "type": "integer"
+          },
+          "typicalMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Typicalms"
+          },
+          "unpricedCalls": {
+            "title": "Unpricedcalls",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calls",
+          "failed",
+          "stopped",
+          "refused",
+          "tokensIn",
+          "tokensOut",
+          "tokensCached",
+          "estimatedShare",
+          "modelSeconds",
+          "ownMachineSeconds",
+          "typicalMs",
+          "slowMs",
+          "costMicros",
+          "currency",
+          "unpricedCalls",
+          "provider",
+          "ownMachine",
+          "model",
+          "kind"
+        ],
+        "title": "ModelFigures",
+        "type": "object"
+      },
       "NewCommitment": {
         "properties": {
           "direction": {
@@ -3779,6 +4722,120 @@
           "event"
         ],
         "title": "PowerEvent",
+        "type": "object"
+      },
+      "ProviderFigures": {
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "costMicros": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Costmicros"
+          },
+          "currency": {
+            "title": "Currency",
+            "type": "string"
+          },
+          "estimatedShare": {
+            "title": "Estimatedshare",
+            "type": "number"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "modelSeconds": {
+            "title": "Modelseconds",
+            "type": "number"
+          },
+          "ownMachine": {
+            "title": "Ownmachine",
+            "type": "boolean"
+          },
+          "ownMachineSeconds": {
+            "title": "Ownmachineseconds",
+            "type": "number"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "refused": {
+            "title": "Refused",
+            "type": "integer"
+          },
+          "slowMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slowms"
+          },
+          "stopped": {
+            "title": "Stopped",
+            "type": "integer"
+          },
+          "tokensCached": {
+            "title": "Tokenscached",
+            "type": "integer"
+          },
+          "tokensIn": {
+            "title": "Tokensin",
+            "type": "integer"
+          },
+          "tokensOut": {
+            "title": "Tokensout",
+            "type": "integer"
+          },
+          "typicalMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Typicalms"
+          },
+          "unpricedCalls": {
+            "title": "Unpricedcalls",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "calls",
+          "failed",
+          "stopped",
+          "refused",
+          "tokensIn",
+          "tokensOut",
+          "tokensCached",
+          "estimatedShare",
+          "modelSeconds",
+          "ownMachineSeconds",
+          "typicalMs",
+          "slowMs",
+          "costMicros",
+          "currency",
+          "unpricedCalls",
+          "provider",
+          "ownMachine"
+        ],
+        "title": "ProviderFigures",
         "type": "object"
       },
       "ProviderStatus": {
@@ -5350,6 +6407,128 @@
           "labelIds"
         ],
         "title": "UpdateSourceRequest",
+        "type": "object"
+      },
+      "Usage": {
+        "properties": {
+          "before": {
+            "$ref": "#/components/schemas/Figures"
+          },
+          "byDay": {
+            "items": {
+              "$ref": "#/components/schemas/DayFigures"
+            },
+            "title": "Byday",
+            "type": "array"
+          },
+          "byFeature": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureFigures"
+            },
+            "title": "Byfeature",
+            "type": "array"
+          },
+          "byModel": {
+            "items": {
+              "$ref": "#/components/schemas/ModelFigures"
+            },
+            "title": "Bymodel",
+            "type": "array"
+          },
+          "byProvider": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderFigures"
+            },
+            "title": "Byprovider",
+            "type": "array"
+          },
+          "change": {
+            "$ref": "#/components/schemas/Change"
+          },
+          "comparedFrom": {
+            "format": "date-time",
+            "title": "Comparedfrom",
+            "type": "string"
+          },
+          "comparedTo": {
+            "format": "date-time",
+            "title": "Comparedto",
+            "type": "string"
+          },
+          "dropped": {
+            "title": "Dropped",
+            "type": "integer"
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/Failure"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
+          "from": {
+            "format": "date-time",
+            "title": "From",
+            "type": "string"
+          },
+          "limits": {
+            "items": {
+              "$ref": "#/components/schemas/LimitView"
+            },
+            "title": "Limits",
+            "type": "array"
+          },
+          "period": {
+            "enum": [
+              "24h",
+              "7d",
+              "30d",
+              "month"
+            ],
+            "title": "Period",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "on",
+              "off"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "timeZone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "to": {
+            "format": "date-time",
+            "title": "To",
+            "type": "string"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/Figures"
+          }
+        },
+        "required": [
+          "state",
+          "period",
+          "timeZone",
+          "from",
+          "to",
+          "comparedFrom",
+          "comparedTo",
+          "totals",
+          "before",
+          "change",
+          "byDay",
+          "byFeature",
+          "byModel",
+          "byProvider",
+          "failures",
+          "limits",
+          "dropped"
+        ],
+        "title": "Usage",
         "type": "object"
       },
       "ValidationError": {
@@ -12191,6 +13370,278 @@
         "summary": "One Trace",
         "tags": [
           "traces"
+        ]
+      }
+    },
+    "/v1/usage": {
+      "get": {
+        "operationId": "usage_v1_usage_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "7d",
+              "enum": [
+                "24h",
+                "7d",
+                "30d",
+                "month"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Usage",
+        "tags": [
+          "usage"
+        ]
+      }
+    },
+    "/v1/usage/calls": {
+      "get": {
+        "description": "The newest first. `nextCursor` gives the ones before these; null when there are none.",
+        "operationId": "calls_v1_usage_calls_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "feature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 40,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Feature"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ok",
+                    "failed",
+                    "stopped",
+                    "refused"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calls"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Calls",
+        "tags": [
+          "usage"
+        ]
+      }
+    },
+    "/v1/usage/export": {
+      "get": {
+        "description": "`calls`: one line for each call still kept. `days`: the sums of each day, which are kept longer.",
+        "operationId": "export_v1_usage_export_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "24h",
+                "7d",
+                "30d",
+                "month",
+                "all"
+              ],
+              "title": "Period",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rows",
+            "required": false,
+            "schema": {
+              "default": "calls",
+              "enum": [
+                "calls",
+                "days"
+              ],
+              "title": "Rows",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export",
+        "tags": [
+          "usage"
+        ]
+      }
+    },
+    "/v1/usage/limits": {
+      "get": {
+        "operationId": "get_limits_v1_usage_limits_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Limits"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Limits",
+        "tags": [
+          "usage"
+        ]
+      },
+      "put": {
+        "description": "These limits and no others; an empty list removes them all. \"stop\" holds back models outside the owner's own\nmachine only: for a model on it a limit always just warns.",
+        "operationId": "put_limits_v1_usage_limits_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LimitsWanted"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Limits"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Limits",
+        "tags": [
+          "usage"
         ]
       }
     },

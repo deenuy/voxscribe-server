@@ -16,6 +16,7 @@ from voxscribe.meeting.summary import PROMPT_VERSION, generate_meeting_title, su
 from . import meeting_bus, pipeline
 from .store_meetings import MeetingStore
 from .task_service import draft_and_store
+from .usage.features import doing
 
 log = logging.getLogger(__name__)
 
@@ -138,17 +139,18 @@ class SummaryService:
             failure = pipeline.MODEL_ERROR
             for attempt in (1, 2):
                 try:
-                    summary = await asyncio.wait_for(
-                        asyncio.to_thread(
-                            summarize_meeting,
-                            self.llm,
-                            segments,
-                            notes,
-                            enhanced if enhanced else None,
-                            False,  # allow_extractive
-                        ),
-                        timeout=SUMMARY_TIMEOUT_S,
-                    )
+                    with doing("summary"):
+                        summary = await asyncio.wait_for(
+                            asyncio.to_thread(
+                                summarize_meeting,
+                                self.llm,
+                                segments,
+                                notes,
+                                enhanced if enhanced else None,
+                                False,  # allow_extractive
+                            ),
+                            timeout=SUMMARY_TIMEOUT_S,
+                        )
                     break
                 except asyncio.TimeoutError:
                     log.error(
@@ -204,10 +206,11 @@ class SummaryService:
         await pipeline.report(self._pool, meeting_id, "summary", pipeline.READY)
         try:
             # AI title: best-effort; never blocks or raises
-            ai_title = await asyncio.wait_for(
-                asyncio.to_thread(generate_meeting_title, self.llm, segments, notes),
-                timeout=30.0,
-            )
+            with doing("title"):
+                ai_title = await asyncio.wait_for(
+                    asyncio.to_thread(generate_meeting_title, self.llm, segments, notes),
+                    timeout=30.0,
+                )
             if ai_title:
                 await self.store.update_meeting(meeting_id, title=ai_title)
                 log.info("AI title set for meeting %s (%d chars)", meeting_id, len(ai_title))

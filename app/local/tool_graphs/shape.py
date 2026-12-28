@@ -75,7 +75,8 @@ class Graph:
     steps     a function for each step
     more      edges beside those of the common shape
     asks_back False for a tool that never needs to ask: it has no such step
-    within_s  the longest the whole graph may take. Past it: late"""
+    within_s  the longest the whole graph may take. Past it: late
+    first     (arguments) -> a line said at once, for a tool that takes more than a moment"""
 
     route: str
     tools: tuple[str, ...]
@@ -86,6 +87,7 @@ class Graph:
     more: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     within_s: float = 8.0
     asks_back: bool = True
+    first: Callable[[dict], str] | None = None
 
     @cached_property
     def edges(self) -> dict[str, tuple[str, ...]]:

@@ -114,8 +114,9 @@ _ERRORS: list[dict] = [
     # summary and tasks (the steps after Stop)
     {"code": "summary_edited",       "status": 409, "detail": "the summary was edited by hand; regenerating needs overwriteEdits: true"},
     {"code": "model_timeout",        "status": 504, "detail": "the on-device AI did not answer in time; try again"},
+    {"code": "limit_reached",        "status": 429, "detail": "the person's own limit (PUT /v1/usage/limits) holds back a model outside their machine"},
     # agents, runs and approvals
-    {"code": "mode_not_allowed",     "status": 403, "detail": "agents, runs and approvals exist in the personal product only"},
+    {"code": "mode_not_allowed",     "status": 403, "detail": "agents, runs and approvals exist in the personal product only; senior care and classroom keep no usage and so no limits on it"},
     {"code": "runs_disabled",        "status": 409, "detail": "background runs are turned off; PUT /v1/agents/enabled turns them on"},
     {"code": "queue_full",           "status": 409, "detail": "three runs are already waiting; nothing was stored"},
     {"code": "approval_mismatch",    "status": 409, "detail": "the digest is not that of the proposal's arguments; the proposal still waits"},

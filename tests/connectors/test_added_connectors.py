@@ -127,8 +127,11 @@ async def test_the_assistant_asks_it_by_name_and_what_comes_back_is_data(running
     await add(http, service)
     model.reply = ["There is one about lighthouses."]
     answer = await say(http, "Ask Old Books about lighthouse keeping")
-    assert (answer["route"], said(answer)) == ("added_connector", "There is one about lighthouses. That's from Old Books.")
+    assert (answer["route"], said(answer)) == ("added_connector", "Asking Old Books. There is one about lighthouses. That's from Old Books.")
     assert "<<<UNTRUSTED added.call>>>" in str(model.asked[-1])
+    service.answer = {"documents": [{"title": "Lamp " * 3_000}]}
+    await say(http, "Ask Old Books about lamps")
+    assert str(model.asked[-1]).count("Lamp ") < 1_000                 # the reply model gets the beginning, not a book
     model.reply = ["Sure."]
     assert (await say(http, "Ask Older Books about lighthouse keeping"))["route"] != "added_connector"
 
@@ -137,7 +140,7 @@ async def test_the_assistant_uses_only_what_was_ticked_and_only_reads(running, m
     _app, http = running
     made = await add(http, service, enabled=["bookhound_search_passages"])          # ticked, but it does not say that it only reads
     before = len(service.calls())
-    assert said(await say(http, "ask Old Books about lighthouses")) == graph.ONLY_ON_ITS_PAGE.format(title="Old Books")
+    assert said(await say(http, "ask Old Books about lighthouses")) == "Asking Old Books. " + graph.ONLY_ON_ITS_PAGE.format(title="Old Books")
     assert len(service.calls()) == before
     assert (await http.post(f"/v1/added-connectors/{made['id']}/run", json={"tool": FIND, "arguments": {"query": "lamp"}})).json()["ok"]
 

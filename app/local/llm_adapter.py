@@ -22,8 +22,8 @@ from collections.abc import AsyncIterator
 import httpx
 
 from app.local.config import Config
-from app.local.observability import trace as traces
 from app.local.tools.apple import without_titles
+from app.local.usage import meter
 from app.local.voice.replying import while_replying
 
 log = logging.getLogger("app.local.llm_adapter")
@@ -98,7 +98,8 @@ async def stream_reply(
     Pass `history` as [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}]
     to maintain multi-turn conversation context. Bounded to _HISTORY_TURNS pairs.
 
-    Raises RuntimeError if Ollama is not available.
+    Raises RuntimeError if Ollama is not available. When the person's own limit holds back a model outside their
+    machine, the line that says so comes in place of an answer (app/local/usage/meter.py).
     """
     messages = chat_messages(user_text, system_prompt, history, recency_note)
 
@@ -111,36 +112,35 @@ async def stream_reply(
 
     log.info("llm_adapter: request model=%s history_turns=%d prompt_len=%d", model,
              len(history) // 2 if history else 0, len(user_text))
-    trace, started, status, first_ms, counts = traces.current(), traces.now_ms(), "stopped", None, {}
     try:
-        async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT) as client:
-            async with client.stream("POST", chat_url(), json=payload) as resp:
-                if resp.status_code != 200:
-                    raise RuntimeError(f"the reply model's server answered {resp.status_code}")
-                async for line in resp.aiter_lines():
-                    if not line:
-                        continue
-                    try:
-                        obj = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    token = obj.get("message", {}).get("content", "")
-                    if token:
-                        first_ms = traces.now_ms() - started if first_ms is None else first_ms
-                        yield token
-                    if obj.get("done"):
-                        status, counts = "ok", obj
-                        break
+        with meter.Call(provider="ollama", model=model, own_machine=meter.on_own_machine(_host, model), feature="reply",
+                        chars_in=sum(len(m["content"]) for m in messages)) as call:
+            await call.permit()
+            async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT) as client:
+                async with client.stream("POST", chat_url(), json=payload) as resp:
+                    if resp.status_code != 200:
+                        call.code = f"status_{resp.status_code}"
+                        raise RuntimeError(f"the reply model's server answered {resp.status_code}")
+                    async for line in resp.aiter_lines():
+                        if not line:
+                            continue
+                        try:
+                            obj = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        token = obj.get("message", {}).get("content", "")
+                        if token:
+                            call.wrote(token)
+                            yield token
+                        if obj.get("done"):
+                            call.counted(obj.get("prompt_eval_count"), obj.get("eval_count"))
+                            break
+                    else:
+                        call.cut_off()
+    except meter.LimitReached:
+        yield meter.LIMIT_LINE
     except httpx.ConnectError as exc:
-        status = "unreachable"
         raise RuntimeError("the reply model's server is not reachable") from exc
-    except (httpx.HTTPError, RuntimeError):
-        status = "failed"
-        raise
-    finally:
-        if trace is not None:
-            trace.model_call(model, since_ms=started, status=status, first_token_ms=first_ms,
-                             tokens_in=counts.get("prompt_eval_count"), tokens_out=counts.get("eval_count"))
 
 
 async def collect_reply(

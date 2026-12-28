@@ -18,8 +18,11 @@ import re
 from app.local.connectors import added
 from app.local.tool_graphs.shape import CHECK, DO, END, SAY, UNDERSTAND, Graph, Talk
 from app.local.tools import builtin
+from app.local.usage.features import doing
 
 WRITE, WRITE_S = "write", 8.0
+WRITE_CHARS = 4_000             # of what came back, for the reply model: more of it only takes longer
+ASKING = "Asking {title}."
 LATE = "That connector took too long."
 NOTHING = "{title} found nothing about that."
 ONLY_ON_ITS_PAGE = "I can't ask {title} that by voice. You can use it on its page under Tools."
@@ -93,7 +96,8 @@ async def write(talk: Talk) -> str:
     writer = reply_chain.results_writer(talk.app, talk.args["words"], source=builtin.ADDED_CALL)
     try:
         async with asyncio.timeout(WRITE_S):
-            talk.args["answer"] = await writer(talk.outcome.result["text"])
+            with doing("added_connector"):
+                talk.args["answer"] = await writer(talk.outcome.result["text"][:WRITE_CHARS])
     except TimeoutError:
         talk.args["busy"] = True
     return SAY
@@ -110,4 +114,5 @@ async def say(talk: Talk) -> str:
 
 GRAPH = Graph(route="added_connector", tools=(builtin.ADDED_CALL,), asks=lambda _app, _text: None, answers=lambda _text: False,
               late=LATE, within_s=20.0, more={CHECK: (WRITE,), WRITE: (SAY,)}, asks_back=False,
+              first=lambda args: ASKING.format(title=args["connector"].title),
               steps={UNDERSTAND: understand, DO: do, CHECK: check, WRITE: write, SAY: say})

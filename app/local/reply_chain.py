@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from app.local.observability import trace as traces
+from app.local.usage.features import doing
 
 log = logging.getLogger("app.local.reply_chain")
 
@@ -472,8 +473,9 @@ async def search_answer(app, meeting_id: str | None, request: str, query: str, *
     scoped_pool(app)
     log.info("reply_chain: thinker search task_id=%s meeting_id=%s", task_id, meeting_id)
     write = results_writer(app, request, source=builtin.WEB_SEARCH, history=history, persona=persona, expressiveness=expressiveness)
-    return await look_up(app, request=request, query=query, write=write, today=_local_now(device_zone(settings)),
-                         ctx=runtime.CallContext(session_id=meeting_id, turn_id=turn_id, task_id=task_id))
+    with doing("web_search"):
+        return await look_up(app, request=request, query=query, write=write, today=_local_now(device_zone(settings)),
+                             ctx=runtime.CallContext(session_id=meeting_id, turn_id=turn_id, task_id=task_id))
 
 
 _DAY_MS = 24 * 3600 * 1000

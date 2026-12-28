@@ -178,6 +178,10 @@ VOXSCRIBE_RUN_MAX_TOKENS=60000            # what one run may read and write, at 
 VOXSCRIBE_RUN_MAX_SECONDS=120             # also _MODEL_CALLS=12 _TOOL_CALLS=8 _HANDOFFS=6 and others:
                                           # app/local/agents/budgets.py lists them with their maximums
 
+# What the AI models were used for (docs/usage.md)
+VOXSCRIBE_USAGE_RATES_FILE=               # your prices for models outside this machine; unset: none is known
+VOXSCRIBE_USAGE_RETENTION_DAYS=90         # single calls; the sums of their days stay longer
+
 # Quiet hours (comma-separated HH:MM ranges, engine timezone)
 VOXSCRIBE_QUIET_HOURS="22:00-07:00"
 
@@ -341,6 +345,9 @@ PATCH  /v1/me                              change some of it; PUT and DELETE /v1
 GET    /v1/traces                          the newest turns, runs and jobs, without a word of them
 GET    /v1/traces/{id}                     every step of one, with its time (docs/traces.md)
 GET    /v1/traces/status                   how many trace records are stored, and how many were lost
+GET    /v1/usage                           what the AI models were used for: tokens, time, cost (docs/usage.md)
+GET    /v1/usage/calls                     the newest calls of a model; /v1/usage/export the same as CSV
+GET    /v1/usage/limits                    your own limits on it; PUT replaces them
 ```
 
 Agents, runs and approvals exist in the personal product only (403 `mode_not_allowed` elsewhere). A request, a

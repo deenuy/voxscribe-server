@@ -142,8 +142,13 @@
       "status": 504
     },
     {
+      "code": "limit_reached",
+      "detail": "the person's own limit (PUT /v1/usage/limits) holds back a model outside their machine",
+      "status": 429
+    },
+    {
       "code": "mode_not_allowed",
-      "detail": "agents, runs and approvals exist in the personal product only",
+      "detail": "agents, runs and approvals exist in the personal product only; senior care and classroom keep no usage and so no limits on it",
       "status": 403
     },
     {
