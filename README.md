@@ -277,6 +277,38 @@ engine (`VOXSCRIBE_KEYCHAIN_PATH` names another keychain file). No route returns
 when the keychain is locked or missing, or when the engine runs with `--no-auth`; the list says why. A lost key
 cannot be replaced: every stored secret then has to be entered again.
 
+### Control plane: agents, runs, approvals, memory
+
+```
+GET    /v1/agents                          the agents, their state, tools and counts; whether runs are on
+PUT    /v1/agents/enabled                  turn background runs on or off (off by default)
+POST   /v1/agents/{name}/pause             also /resume and /stop; stop cancels the agent's open runs
+PUT    /v1/agents/{name}/tools/{tool}      withdraw a tool from an agent, or give it back
+
+GET    /v1/runs                            runs, newest first (state, limit, cursor)
+POST   /v1/runs                            queue a run for a typed request (202); three may wait
+GET    /v1/runs/{id}                       one run; /journal what it did, /result its gated sentences
+POST   /v1/runs/{id}/cancel                cancel an open run
+
+GET    /v1/approvals                       proposals (state)
+POST   /v1/approvals/{id}/approve          yes, to the arguments named by argsDigest; also /decline
+
+GET    /v1/memory                          what the agents remember (scope, type, trust, q, state, cursor)
+PATCH  /v1/memory/{id}                     correct an item: a new version, marked the owner's
+POST   /v1/memory/{id}/confirm             accept a quarantined, untrusted or contradicting item
+DELETE /v1/memory/{id}                     forget an item and every version of it
+GET    /v1/memory/export                   items, grants and memory events as JSON (person)
+GET    /v1/memory/grants                   who may read whose items; DELETE /v1/memory/grants/{id} revokes
+
+GET    /v1/dashboard                       figures over stored rows for 24h, 7d or 30d, and health
+GET    /v1/traces/status                   how many trace records are stored and waiting
+```
+
+Agents, runs and approvals exist in the personal product only (403 `mode_not_allowed` elsewhere). This version
+stores runs and does not execute them: `GET /v1/agents` says `available: false` with the reason. A request, a
+result, an argument and a remembered word are returned to the person they belong to and are in no log, event or
+journal record.
+
 Errors return `{ error, detail }` with correct HTTP status. The database name, internal paths, and stack traces are never included.
 
 ### Tools
@@ -362,6 +394,8 @@ app/
   local/
     engine.py              CLI entry point (--wake, --no-auth, --debug-trigger)
     app.py                 FastAPI application factory
+    agents/                Roles, runs, the run journal and approvals (store.py is the only reader and writer)
+    memory_store/          Shared memory of the agents: scope, trust, grants, versions
     voice/
       host.py              Five-stage cascade, ten session ports
       barge_in.py          Barge-in detector, HeardReply, interruption_note

@@ -1,5 +1,74 @@
 {
   "$defs": {
+    "AgentStateChanged": {
+      "additionalProperties": true,
+      "description": "The owner paused, resumed or stopped an agent. Like the four below: identifiers and states only.",
+      "properties": {
+        "agent": {
+          "title": "Agent",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "paused",
+            "stopped"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "state"
+      ],
+      "title": "AgentStateChanged",
+      "type": "object"
+    },
+    "ApprovalDecided": {
+      "additionalProperties": true,
+      "properties": {
+        "approvalId": {
+          "title": "Approvalid",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "approved",
+            "declined",
+            "expired",
+            "void"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "approvalId",
+        "state"
+      ],
+      "title": "ApprovalDecided",
+      "type": "object"
+    },
+    "ApprovalWaiting": {
+      "additionalProperties": true,
+      "properties": {
+        "approvalId": {
+          "title": "Approvalid",
+          "type": "string"
+        },
+        "runId": {
+          "title": "Runid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "approvalId",
+        "runId"
+      ],
+      "title": "ApprovalWaiting",
+      "type": "object"
+    },
     "AssistSuggestion": {
       "additionalProperties": true,
       "properties": {
@@ -921,6 +990,63 @@
       "title": "ReplyPayload",
       "type": "object"
     },
+    "RunResultReady": {
+      "additionalProperties": true,
+      "description": "A run finished; GET /v1/runs/{id}/result has its sentences.",
+      "properties": {
+        "runId": {
+          "title": "Runid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "runId"
+      ],
+      "title": "RunResultReady",
+      "type": "object"
+    },
+    "RunStateChanged": {
+      "additionalProperties": true,
+      "description": "A background run changed state. `agent` has the work now; null before the first one does.",
+      "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Agent"
+        },
+        "runId": {
+          "title": "Runid",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "running",
+            "waiting_approval",
+            "paused",
+            "finished",
+            "failed",
+            "cancelled",
+            "delivered"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "runId",
+        "state",
+        "agent"
+      ],
+      "title": "RunStateChanged",
+      "type": "object"
+    },
     "Segment": {
       "properties": {
         "edited": {
@@ -1363,6 +1489,9 @@
     "wake.transcript"
   ],
   "streamEvents": {
+    "agent.state": "#/$defs/AgentStateChanged",
+    "approval.decided": "#/$defs/ApprovalDecided",
+    "approval.waiting": "#/$defs/ApprovalWaiting",
     "capture_health": "#/$defs/CaptureHealthPayload",
     "connector.token_needed": "#/$defs/ConnectorTokenNeeded",
     "idea.delete": "#/$defs/IdeaDelete",
@@ -1373,6 +1502,8 @@
     "model.progress": "#/$defs/Model",
     "project.update": "#/$defs/ProjectUpdate",
     "reminder.due": "#/$defs/ReminderDue",
+    "run.result": "#/$defs/RunResultReady",
+    "run.state": "#/$defs/RunStateChanged",
     "source.update": "#/$defs/Source",
     "stream.reset": "#/$defs/StreamReset",
     "wake.delegate": "#/$defs/WakeDelegate",

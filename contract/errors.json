@@ -142,6 +142,41 @@
       "status": 504
     },
     {
+      "code": "mode_not_allowed",
+      "detail": "agents, runs and approvals exist in the personal product only",
+      "status": 403
+    },
+    {
+      "code": "runs_disabled",
+      "detail": "background runs are turned off; PUT /v1/agents/enabled turns them on",
+      "status": 409
+    },
+    {
+      "code": "queue_full",
+      "detail": "three runs are already waiting; nothing was stored",
+      "status": 409
+    },
+    {
+      "code": "approval_mismatch",
+      "detail": "the digest is not that of the proposal's arguments; the proposal still waits",
+      "status": 409
+    },
+    {
+      "code": "approval_used",
+      "detail": "the proposal was already decided",
+      "status": 409
+    },
+    {
+      "code": "approval_expired",
+      "detail": "the proposal's time has passed",
+      "status": 409
+    },
+    {
+      "code": "approval_void",
+      "detail": "the proposal's tool changed or was withdrawn since; it has to be proposed again",
+      "status": 409
+    },
+    {
       "code": "assistant_field_fixed",
       "detail": "the assistant setting is fixed for this engine or product mode and cannot be changed",
       "status": 400

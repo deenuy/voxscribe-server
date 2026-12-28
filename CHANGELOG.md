@@ -2,11 +2,15 @@
 
 ## Unreleased
 
-Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`. Migration 028 adds the table `connector_secrets`.
+Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`. Migration 028 adds the table `connector_secrets`. Migrations 029 to 033 add the tables for agents, runs, the run journal, proposals, shared memory, traces and evaluation results, and let a tool call be recorded without a voice session.
 
 ### New Features
 - Added `GET /v1/tools`: every tool the assistant has, with its group, its state, a reason when it is not ready, and its actions. It is derived from the tool records and the connector catalog.
 - Added a runbook for developers in `docs/tools/`, one page per tool, and `python -m app.local.connectors.probe` to run one tool server from a terminal.
+- Added the control plane's records and routes (VOX-AGT, VOX-CTL). `GET /v1/agents` lists five fixed agents with their state, tools and counts; each can be paused, resumed or stopped and a tool can be withdrawn. `POST /v1/runs` queues a background request once runs are turned on (`PUT /v1/agents/enabled`); nothing executes one yet, and the roster says so. Every run has an append-only journal whose records are chained by digest, so a changed record is found and named. Personal product only.
+- Added approvals (VOX-AGT-006): `GET /v1/approvals`, `/approve` and `/decline`. A yes is bound to the exact arguments that were shown and is used once. It is refused when the arguments differ, when it was already decided, after 24 hours, and when the tool changed or was withdrawn.
+- Added shared memory for the agents and the owner's controls over it (VOX-CTL-005): list, search, correct, confirm, delete, export and revoke under `/v1/memory`. Trust comes from the kind of source. What came from outside never becomes a fact or a routine, and never replaces one, until the owner confirms it. No agent writes memory yet.
+- Added `GET /v1/dashboard` and `GET /v1/traces/status`: counts over stored rows, never words. New events `agent.state`, `run.state`, `run.result`, `approval.waiting` and `approval.decided` carry identifiers and states only.
 - Added tools that run as separate programs beside the engine (VOX-TLS-013, VOX-TLS-022). Each one is started when it is first needed, is given only the settings it names, is stopped when idle and when the engine stops, and is replaced when it hangs, crashes or answers with too much. A tool that changed since it was approved is turned off with a reason. Every call goes through the same checks and audit row as any other tool, and the row names the connector. Install with the `connectors` extra. Health lists each one under `connectors` as ok, degraded or off, with a reason code.
 - Added a calculator (VOX-TLS-014): exact decimal arithmetic, percentages, powers and square roots, with a rule-based matcher for spoken sums ("what is 18 percent of 240"). Personal and IdeaScribe only. The voice turn does not call it yet.
 - Added read-only tools over a Bookhound library (VOX-TLS-016), personal only. Off until `VOXSCRIBE_BOOKS_DATABASE_URL` is set.

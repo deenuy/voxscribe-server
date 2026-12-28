@@ -114,6 +114,14 @@ _ERRORS: list[dict] = [
     # summary and tasks (the steps after Stop)
     {"code": "summary_edited",       "status": 409, "detail": "the summary was edited by hand; regenerating needs overwriteEdits: true"},
     {"code": "model_timeout",        "status": 504, "detail": "the on-device AI did not answer in time; try again"},
+    # agents, runs and approvals
+    {"code": "mode_not_allowed",     "status": 403, "detail": "agents, runs and approvals exist in the personal product only"},
+    {"code": "runs_disabled",        "status": 409, "detail": "background runs are turned off; PUT /v1/agents/enabled turns them on"},
+    {"code": "queue_full",           "status": 409, "detail": "three runs are already waiting; nothing was stored"},
+    {"code": "approval_mismatch",    "status": 409, "detail": "the digest is not that of the proposal's arguments; the proposal still waits"},
+    {"code": "approval_used",        "status": 409, "detail": "the proposal was already decided"},
+    {"code": "approval_expired",     "status": 409, "detail": "the proposal's time has passed"},
+    {"code": "approval_void",        "status": 409, "detail": "the proposal's tool changed or was withdrawn since; it has to be proposed again"},
     # assistant profile
     {"code": "assistant_field_fixed", "status": 400, "detail": "the assistant setting is fixed for this engine or product mode and cannot be changed"},
     # uploads

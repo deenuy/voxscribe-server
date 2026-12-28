@@ -272,6 +272,9 @@ async def create_app(
     # the engine before it serves anything, naming the field.
     from app.local.tools.registry import default_registry
     app.state.tool_registry = default_registry()
+    # The agents' role records, the same way (VOX-AGT-002).
+    from app.local.agents.roles import load_roles
+    app.state.agent_roles = load_roles()
 
     # Build the runtime-mutable assistant profile store.
     # Defaults come from the loaded product profile (not from a bare Profile()).
