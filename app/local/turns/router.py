@@ -65,6 +65,7 @@ from app.local import reply_chain
 from app.local.agents import turns as runs
 from app.local.agents.approval_dialog import ApprovalDialog
 from app.local.memory_store import recall
+from app.local.observability import trace as traces
 from app.local.tool_graphs.desk import ToolDesk
 from app.local.tools.runtime import CallContext
 from app.local.turns import background, local_tools
@@ -179,6 +180,7 @@ class TurnRouter:
         text = turn_text.strip()
         hist = list(history) if history else None
         self.handed = None
+        trace, started = traces.current(), traces.now_ms()
 
         # Reminders, timers and new calendar entries: deterministic, no model, every step through the
         # tool runtime (PL45, PL88). The read-back is spoken on one turn and acted on at the next.
@@ -191,6 +193,8 @@ class TurnRouter:
             log.info("voice delegate: route=%s answer_normally=%s session_id=%s",
                      handled.route, handled.answer_normally, session_id)
             if not handled.answer_normally:
+                if trace is not None:
+                    trace.routed(handled.route, since_ms=started)
                 cancel = getattr(speculation, "cancel", None)
                 if cancel is not None:
                     cancel()
@@ -242,6 +246,8 @@ class TurnRouter:
             if cancel is not None:
                 cancel()
             own = _each(fixed)
+        if trace is not None:
+            trace.routed(source, since_ms=started)
         log.info("voice delegate: route=%s session_id=%s", source, session_id)
         return ReplyStream(sentences=self._with_delivery(_prepend_then(prefix, own),
                                                          deliver),

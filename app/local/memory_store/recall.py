@@ -29,6 +29,7 @@ from app.local.memory_store import records as r
 from app.local.memory_store import service
 from app.local.memory_store.scan import scan
 from app.local.memory_store.store import MemoryStore
+from app.local.observability import trace as traces
 from app.local.tools import builtin
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.network import product_mode
@@ -89,8 +90,10 @@ async def for_reply(app, text: str) -> str | None:
         if len(line) <= left:
             lines.append(f'- "{line}"')
             left -= len(line)
-    log.info("memory: for the reply items=%d by_meaning=%s ms=%d", len(lines), bool(embedded),
-             int((time.monotonic() - started) * 1000))
+    took = int((time.monotonic() - started) * 1000)
+    log.info("memory: for the reply items=%d by_meaning=%s ms=%d", len(lines), bool(embedded), took)
+    if (trace := traces.current()) is not None:
+        trace.add("memory", duration_ms=took, items=len(lines), of="reply")
     return _REPLY_BLOCK.format(items="\n".join(lines)) if lines else None
 
 

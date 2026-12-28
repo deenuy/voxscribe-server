@@ -15,7 +15,8 @@ A tool gives a function for each step and may add steps of its own with their ed
 returns the name of the next one. No step asks a model unless the tool's page says so.
 
 The runtime (app/local/tools/runtime.py) stays the only way a tool runs, so a graph can add no permission.
-Logs carry the tool, the steps and the time: never a word of the person or of a result.
+Each step leaves a span in the trace of the turn or the run (app/local/observability/trace.py). Logs and spans
+carry the tool, the steps and the time: never a word of the person or of a result.
 """
 from __future__ import annotations
 
@@ -27,6 +28,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Any, TypedDict
 
+from app.local.observability import trace as traces
 from app.local.tools.runtime import CallContext, ToolOutcome
 
 log = logging.getLogger("app.local.tool_graphs")
@@ -97,9 +99,17 @@ class Graph:
 
         def node(name: str, step: Step):
             async def run(channels: _Channels) -> dict:
-                talk = channels["talk"]
+                talk, began, how = channels["talk"], traces.now_ms(), "failed"
                 talk.path.append(name)
-                follows = await step(talk)
+                try:
+                    follows = await step(talk)
+                    how = "ok"
+                except asyncio.CancelledError:
+                    how = "cancelled"
+                    raise
+                finally:
+                    if (trace := traces.current()) is not None:
+                        trace.add("step", name=name, since_ms=began, status=how, route=self.route, tries=talk.tries)
                 return {"talk": talk, "next": follows}
             return run
 

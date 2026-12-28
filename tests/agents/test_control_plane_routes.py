@@ -410,7 +410,7 @@ async def test_the_dashboard_matches_seeded_rows(client, app):
 
 async def test_trace_status_counts_the_stored_records(client, app):
     assert await _ok(client.get("/v1/traces/status")) == {
-        "viewer": "not_configured", "stored": 0, "waiting": 0, "oldestAt": None}
+        "viewer": "not_configured", "stored": 0, "waiting": 0, "oldestAt": None, "dropped": 0}
     async with app.state.store.pool.connection() as conn:
         for n, exported in enumerate((None, None, datetime.now(UTC))):
             await conn.execute(
@@ -418,7 +418,7 @@ async def test_trace_status_counts_the_stored_records(client, app):
                 " VALUES ('t', %s, 'model', 'step', %s, %s)", (str(n), datetime(2026, 12, n + 1, tzinfo=UTC), exported))
         await conn.commit()
     status = await _ok(client.get("/v1/traces/status"))
-    assert (status["stored"], status["waiting"]) == (3, 2)
+    assert (status["stored"], status["waiting"]) == (3, 0)        # no viewer is set up, so nothing waits for one
     assert datetime.fromisoformat(status["oldestAt"]) == datetime(2026, 12, 1, tzinfo=UTC)
 
 

@@ -1,4 +1,10 @@
-"""Whether this engine is making a reply for a person right now. A background run starts no model call
+"""Whether a person is talking with this engine, so that heavy work can make way for them.
+
+A summary asks a large model for half a minute. Both models share one graphics processor, and a call that
+has begun cannot be paused, so a reply beside it takes twenty seconds. `quiet()` waits until nobody has said
+anything for a while before such a call begins.
+
+It also says whether this engine is making a reply for a person right now. A background run starts no model call
 meanwhile (VOX-AGT-004 item 5), so a reply never waits behind one.
 
 The reply model's stream (app/local/llm_adapter.py) says when it runs; the device's speaker says when
@@ -6,11 +12,34 @@ it plays, which is when the clauses still to come are being synthesized.
 """
 from __future__ import annotations
 
+import asyncio
+import time
 from collections.abc import Iterator
 from contextlib import aclosing, contextmanager
 from functools import wraps
 
 _streams = 0
+_heard_at: float | None = None
+
+QUIET_S = 60.0                  # nobody has said anything for this long
+AT_MOST_S = 900.0               # then the work is done anyway
+_POLL_S = 1.0
+
+
+def heard() -> None:
+    """A person said something to the assistant, on the engine's own microphone or a client's."""
+    global _heard_at
+    _heard_at = time.monotonic()
+
+
+async def quiet(app, *, for_s: float = QUIET_S, at_most_s: float = AT_MOST_S) -> None:
+    """Return once nobody has talked to the assistant for `for_s`, or after `at_most_s`."""
+    if getattr(getattr(app.state, "settings", None), "providers", None) == "fake":
+        return                                          # no model to share
+    until = time.monotonic() + at_most_s
+    while time.monotonic() < until and (reply_in_progress(app) or (
+            _heard_at is not None and time.monotonic() - _heard_at < for_s)):
+        await asyncio.sleep(_POLL_S)
 
 
 @contextmanager

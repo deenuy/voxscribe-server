@@ -2162,6 +2162,44 @@
         "title": "HealthResponse",
         "type": "object"
       },
+      "History": {
+        "properties": {
+          "commitments": {
+            "title": "Commitments",
+            "type": "integer"
+          },
+          "conversations": {
+            "title": "Conversations",
+            "type": "integer"
+          },
+          "memories": {
+            "title": "Memories",
+            "type": "integer"
+          },
+          "recordings": {
+            "title": "Recordings",
+            "type": "integer"
+          },
+          "reminders": {
+            "title": "Reminders",
+            "type": "integer"
+          },
+          "tasks": {
+            "title": "Tasks",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "conversations",
+          "recordings",
+          "memories",
+          "reminders",
+          "commitments",
+          "tasks"
+        ],
+        "title": "History",
+        "type": "object"
+      },
       "ImportMeetingResponse": {
         "properties": {
           "jobId": {
@@ -2333,6 +2371,95 @@
         "title": "JournalEntry",
         "type": "object"
       },
+      "LastCall": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "durationMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Durationms"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "status",
+          "durationMs",
+          "errorCode"
+        ],
+        "title": "LastCall",
+        "type": "object"
+      },
+      "Lately": {
+        "properties": {
+          "calls": {
+            "title": "Calls",
+            "type": "integer"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastCall"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "typicalMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Typicalms"
+          },
+          "worked": {
+            "title": "Worked",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "calls",
+          "worked",
+          "typicalMs",
+          "last"
+        ],
+        "title": "Lately",
+        "type": "object"
+      },
       "LatestBrief": {
         "properties": {
           "brief": {
@@ -2352,6 +2479,48 @@
         "title": "LatestBrief",
         "type": "object"
       },
+      "Location": {
+        "properties": {
+          "country": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "region": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region"
+          },
+          "town": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Town"
+          }
+        },
+        "title": "Location",
+        "type": "object"
+      },
       "MakeBrief": {
         "properties": {
           "kind": {
@@ -2365,6 +2534,224 @@
           }
         },
         "title": "MakeBrief",
+        "type": "object"
+      },
+      "Me": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "familyName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Familyname"
+          },
+          "givenName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Givenname"
+          },
+          "history": {
+            "$ref": "#/components/schemas/History"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "initials": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initials"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Location"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "picture": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picture"
+          },
+          "provider": {
+            "enum": [
+              "local",
+              "google",
+              "password"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "signedIn": {
+            "title": "Signedin",
+            "type": "boolean"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "timeZone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "givenName",
+          "familyName",
+          "email",
+          "initials",
+          "location",
+          "timeZone",
+          "picture",
+          "signedIn",
+          "provider",
+          "since",
+          "history"
+        ],
+        "title": "Me",
+        "type": "object"
+      },
+      "MeChanges": {
+        "description": "Only what is sent is changed; null empties a field.",
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "pattern": "^[^@\\s]+@[^@\\s]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "familyName": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Familyname"
+          },
+          "givenName": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Givenname"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Location"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "timeZone": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          }
+        },
+        "title": "MeChanges",
         "type": "object"
       },
       "Meeting": {
@@ -3620,6 +4007,46 @@
         "title": "StartMeetingResponse",
         "type": "object"
       },
+      "Step": {
+        "properties": {
+          "attributes": {
+            "additionalProperties": true,
+            "title": "Attributes",
+            "type": "object"
+          },
+          "durationMs": {
+            "title": "Durationms",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "title": "Startedat",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "status",
+          "startedAt",
+          "durationMs",
+          "attributes"
+        ],
+        "title": "Step",
+        "type": "object"
+      },
       "StoppedAgent": {
         "properties": {
           "counts": {
@@ -3802,6 +4229,291 @@
         "title": "ToolAction",
         "type": "object"
       },
+      "ToolCheck": {
+        "properties": {
+          "durationMs": {
+            "title": "Durationms",
+            "type": "integer"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "sample": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sample"
+          }
+        },
+        "required": [
+          "ok",
+          "reasonCode",
+          "sample",
+          "durationMs"
+        ],
+        "title": "ToolCheck",
+        "type": "object"
+      },
+      "ToolConnection": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "server": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Server"
+          },
+          "startedBy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "engine",
+                  "somebody_else",
+                  "nobody"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedby"
+          },
+          "transport": {
+            "anyOf": [
+              {
+                "enum": [
+                  "stdio",
+                  "http",
+                  "https",
+                  "socket"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transport"
+          },
+          "type": {
+            "enum": [
+              "mcp",
+              "built_in",
+              "helper",
+              "http_api"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "transport",
+          "server",
+          "address",
+          "provider",
+          "startedBy"
+        ],
+        "title": "ToolConnection",
+        "type": "object"
+      },
+      "ToolDetail": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ToolAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "checkAsks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkasks"
+          },
+          "connection": {
+            "$ref": "#/components/schemas/ToolConnection"
+          },
+          "connectorId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connectorid"
+          },
+          "group": {
+            "enum": [
+              "everyday",
+              "knowledge",
+              "calendar",
+              "mail",
+              "places",
+              "web",
+              "developer"
+            ],
+            "title": "Group",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "builtin",
+              "mcp"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lately": {
+            "$ref": "#/components/schemas/Lately"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "needsSecret": {
+            "title": "Needssecret",
+            "type": "boolean"
+          },
+          "network": {
+            "enum": [
+              "none",
+              "local",
+              "remote"
+            ],
+            "title": "Network",
+            "type": "string"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "sends": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sends"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/ToolSetting"
+            },
+            "title": "Settings",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "off",
+              "needs_setup",
+              "degraded",
+              "not_available"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ToolStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "summary",
+          "group",
+          "kind",
+          "network",
+          "sends",
+          "state",
+          "reasonCode",
+          "needsSecret",
+          "connectorId",
+          "actions",
+          "connection",
+          "settings",
+          "steps",
+          "lately",
+          "checkAsks"
+        ],
+        "title": "ToolDetail",
+        "type": "object"
+      },
       "ToolItem": {
         "properties": {
           "actions": {
@@ -3935,6 +4647,72 @@
         "title": "ToolList",
         "type": "object"
       },
+      "ToolSetting": {
+        "properties": {
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "label",
+          "value",
+          "name",
+          "choices"
+        ],
+        "title": "ToolSetting",
+        "type": "object"
+      },
+      "ToolStep": {
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "next": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Next",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "next"
+        ],
+        "title": "ToolStep",
+        "type": "object"
+      },
       "ToolSwitch": {
         "properties": {
           "blocked": {
@@ -4001,8 +4779,65 @@
         "title": "Totals",
         "type": "object"
       },
+      "Trace": {
+        "properties": {
+          "attributes": {
+            "additionalProperties": true,
+            "title": "Attributes",
+            "type": "object"
+          },
+          "durationMs": {
+            "title": "Durationms",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "title": "Startedat",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "steps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "title": "Steps",
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "status",
+          "startedAt",
+          "durationMs",
+          "attributes",
+          "id"
+        ],
+        "title": "Trace",
+        "type": "object"
+      },
       "TraceStatus": {
         "properties": {
+          "dropped": {
+            "title": "Dropped",
+            "type": "integer"
+          },
           "oldestAt": {
             "anyOf": [
               {
@@ -4037,9 +4872,26 @@
           "viewer",
           "stored",
           "waiting",
-          "oldestAt"
+          "oldestAt",
+          "dropped"
         ],
         "title": "TraceStatus",
+        "type": "object"
+      },
+      "Traces": {
+        "properties": {
+          "traces": {
+            "items": {
+              "$ref": "#/components/schemas/Trace"
+            },
+            "title": "Traces",
+            "type": "array"
+          }
+        },
+        "required": [
+          "traces"
+        ],
+        "title": "Traces",
         "type": "object"
       },
       "UpdateIdeaRequest": {
@@ -7150,6 +8002,122 @@
         "summary": "Update Label",
         "tags": [
           "labels"
+        ]
+      }
+    },
+    "/v1/me": {
+      "get": {
+        "operationId": "get_me_v1_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Me",
+        "tags": [
+          "me"
+        ]
+      },
+      "patch": {
+        "operationId": "change_me_v1_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Me",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/picture": {
+      "delete": {
+        "operationId": "delete_picture_v1_me_picture_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Delete Picture",
+        "tags": [
+          "me"
+        ]
+      },
+      "get": {
+        "operationId": "get_picture_v1_me_picture_get",
+        "responses": {
+          "200": {
+            "content": {
+              "image/*": {}
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Picture",
+        "tags": [
+          "me"
+        ]
+      },
+      "put": {
+        "description": "The body is the image itself.",
+        "operationId": "put_picture_v1_me_picture_put",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Put Picture",
+        "tags": [
+          "me"
         ]
       }
     },
@@ -10493,6 +11461,156 @@
         ]
       }
     },
+    "/v1/tools/{tool_id}": {
+      "get": {
+        "operationId": "one_tool_v1_tools__tool_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Tool",
+        "tags": [
+          "tools"
+        ]
+      }
+    },
+    "/v1/tools/{tool_id}/check": {
+      "post": {
+        "operationId": "check_tool_v1_tools__tool_id__check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "tool_id",
+            "required": true,
+            "schema": {
+              "title": "Tool Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolCheck"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Tool",
+        "tags": [
+          "tools"
+        ]
+      }
+    },
+    "/v1/traces": {
+      "get": {
+        "operationId": "list_traces_v1_traces_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "turn",
+                    "run",
+                    "job"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Traces"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Traces",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
     "/v1/traces/status": {
       "get": {
         "operationId": "trace_status_v1_traces_status_get",
@@ -10509,6 +11627,49 @@
           }
         },
         "summary": "Trace Status",
+        "tags": [
+          "traces"
+        ]
+      }
+    },
+    "/v1/traces/{of}": {
+      "get": {
+        "description": "A turn or a run whose end is not on record yet is not found: ask again when it is over.",
+        "operationId": "one_trace_v1_traces__of__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "of",
+            "required": true,
+            "schema": {
+              "title": "Of",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trace"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Trace",
         "tags": [
           "traces"
         ]

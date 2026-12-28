@@ -1,0 +1,129 @@
+"""The person's own profile (VOX-PLT-017): GET and PATCH /v1/me, and their picture at /v1/me/picture.
+
+It is the row of whoever is asking: with sign-in, the schema of their account; without it, the owner of this machine.
+An app shows `picture` when there is one, and else a circle with `initials`.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel, Field
+
+from app.local import people
+from app.local.errors import InvalidRequestError, NotFoundError
+from app.local.routers._control import may_change
+
+router = APIRouter(prefix="/v1/me", tags=["me"])
+
+_WHY = {"name_missing": "name: is needed", "time_zone": "timeZone: is not a known time zone",
+        "picture_size": "the picture is empty or larger than 2 MB", "picture_type": "the picture has to be a PNG, a JPEG or a WebP"}
+
+
+class Location(BaseModel):
+    town: str | None = Field(None, max_length=100)
+    region: str | None = Field(None, max_length=100)
+    country: str | None = Field(None, max_length=100)
+
+
+class History(BaseModel):
+    conversations: int
+    recordings: int
+    memories: int
+    reminders: int
+    commitments: int
+    tasks: int
+
+
+class Me(BaseModel):
+    id: str | None                      # null until a profile is written
+    name: str | None
+    givenName: str | None
+    familyName: str | None
+    email: str | None
+    initials: str | None
+    location: Location
+    timeZone: str | None
+    picture: str | None                 # where to get it, a new address for each picture; null: show the initials
+    signedIn: bool                      # false: an engine without sign-in, whose data is the owner's
+    provider: Literal["local", "google", "password"]
+    since: datetime | None
+    history: History
+
+
+class MeChanges(BaseModel):
+    """Only what is sent is changed; null empties a field."""
+
+    name: str | None = Field(None, max_length=120)
+    givenName: str | None = Field(None, max_length=80)
+    familyName: str | None = Field(None, max_length=80)
+    email: str | None = Field(None, max_length=254, pattern=r"^[^@\s]+@[^@\s]+$")
+    location: Location | None = None
+    timeZone: str | None = Field(None, max_length=64)
+
+
+_COLUMN = {"name": "display_name", "givenName": "given_name", "familyName": "family_name", "email": "email", "timeZone": "time_zone"}
+
+
+async def _me(request: Request) -> Me:
+    person = await people.People.for_app(request.app).read()
+    identity = getattr(request.state, "identity", None)
+    kept = History(**await people.history(request.app))
+    if person is None:
+        return Me(id=None, name=None, givenName=None, familyName=None, email=None, initials=None, location=Location(), timeZone=None,
+                  picture=None, signedIn=identity is not None, provider="local", since=None, history=kept)
+    return Me(id=person.id, name=person.display_name, givenName=person.given_name, familyName=person.family_name, email=person.email,
+              initials=person.initials, location=Location(town=person.town, region=person.region, country=person.country),
+              timeZone=person.time_zone, signedIn=identity is not None, provider=person.provider, since=person.created_at, history=kept,
+              picture=f"/v1/me/picture?v={people.etag(person.picture_digest)}" if person.picture_digest else None)
+
+
+@router.get("", response_model=Me)
+async def get_me(request: Request) -> Me:
+    return await _me(request)
+
+
+@router.patch("", response_model=Me, dependencies=[Depends(may_change)])
+async def change_me(request: Request, body: MeChanges) -> Me:
+    sent = body.model_dump(exclude_unset=True)
+    changes = {_COLUMN[k]: v for k, v in sent.items() if k in _COLUMN}
+    if "location" in sent:
+        changes |= {k: (sent["location"] or {}).get(k) for k in ("town", "region", "country")}
+    identity = getattr(request.state, "identity", None)
+    try:
+        await people.People.for_app(request.app).write(subject=identity.subject if identity is not None else None, **changes)
+    except people.ProfileRefused as exc:
+        raise InvalidRequestError(_WHY[exc.code]) from None
+    return await _me(request)
+
+
+@router.get("/picture", responses={200: {"content": {"image/*": {}}}}, response_class=Response)
+async def get_picture(request: Request) -> Response:
+    found = await people.People.for_app(request.app).picture()
+    if found is None:
+        raise NotFoundError("there is no picture")
+    return Response(found[0], media_type=found[1], headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff",
+                                                          "Content-Security-Policy": "default-src 'none'"})
+
+
+@router.put("/picture", response_model=Me, dependencies=[Depends(may_change)])
+async def put_picture(request: Request) -> Me:
+    """The body is the image itself."""
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > people.MAX_PICTURE_BYTES:
+            raise InvalidRequestError(_WHY["picture_size"])
+    try:
+        if not await people.People.for_app(request.app).set_picture(bytes(data)):
+            raise InvalidRequestError(_WHY["name_missing"])
+    except people.ProfileRefused as exc:
+        raise InvalidRequestError(_WHY[exc.code]) from None
+    return await _me(request)
+
+
+@router.delete("/picture", response_model=Me, dependencies=[Depends(may_change)])
+async def delete_picture(request: Request) -> Me:
+    await people.People.for_app(request.app).set_picture(None)
+    return await _me(request)

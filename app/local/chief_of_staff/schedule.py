@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 
 from app.local.chief_of_staff import brief, watch
 from app.local.chief_of_staff.store import DAY, SCHEDULE, ChiefStore
+from app.local.observability import trace as traces
 from app.local.routers._control import has_agents
 from app.local.voice.reminder_dialog import in_quiet_hours, quiet_hours_policy
 
@@ -68,7 +69,8 @@ class BriefSchedule:
     async def _make(self) -> None:
         ok = False
         try:
-            made = await brief.make(self._app, kind=DAY, origin=SCHEDULE)
+            async with traces.job(self._app, "morning_brief"):
+                made = await brief.make(self._app, kind=DAY, origin=SCHEDULE)
             # A brief with nothing in it but sources that failed produced nothing.
             ok = bool(made.body["lines"] or made.body["sentence"])
         finally:

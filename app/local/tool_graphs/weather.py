@@ -1,7 +1,7 @@
 """The weather's graph (VOX-TLS-015). Rules only, no model.
 
     understand   the place and the days in the question. No place: where the person lives, from the town they
-                 set for the brief or a remembered "I live in ..."; else `ask`
+                 set for the brief, the one in their profile, or a remembered "I live in ..."; else `ask`
     ask          "For which town or city?"
     do           weather.forecast, from its tool server (app/local/connectors/servers/weather_server.py)
     check        no place of that name: "London Ontario" is tried again as London in Ontario, then in the
@@ -16,6 +16,7 @@ import re
 from app.local.chief_of_staff.store import ChiefStore
 from app.local.connectors import executor as connectors
 from app.local.memory_store.store import MemoryStore
+from app.local.people import People
 from app.local.tool_graphs.shape import ASK, CHECK, DO, END, SAY, UNDERSTAND, Graph, Talk
 from app.local.tools import builtin
 
@@ -108,6 +109,8 @@ async def _home(app) -> str | None:
     """Where the person lives, as they said it themselves."""
     if place := (await ChiefStore.for_app(app).settings()).place:
         return place
+    if (person := await People.for_app(app).read()) is not None and person.lives_in:
+        return person.lives_in
     for item in await MemoryStore.for_app(app).stated_facts("lives in"):
         if item.subject in ("i", "me", "we") and (m := _LIVES_IN.search(item.content.rstrip(" ."))):
             return _named(m.group("place"))

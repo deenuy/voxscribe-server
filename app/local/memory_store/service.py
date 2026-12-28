@@ -25,6 +25,7 @@ from app.local.agents.store import AgentStore
 from app.local.memory_store import records as r
 from app.local.memory_store.scan import scan
 from app.local.memory_store.store import MemoryStore
+from app.local.observability import trace as traces
 
 log = logging.getLogger("app.local.memory.service")
 
@@ -43,6 +44,7 @@ async def read_for_role(app, *, run_id: str, agent: str, question: str) -> r.Rec
     run = await store.run(run_id)
     if run is None:
         raise runs.NotAllowed("run_missing")
+    began = traces.now_ms()
     try:
         found = await MemoryStore.for_app(app).recall(
             r.Reader(agent=agent, session_id=run.session_id), question,
@@ -50,6 +52,9 @@ async def read_for_role(app, *, run_id: str, agent: str, question: str) -> r.Rec
     except _DOWN as exc:
         log.warning("memory: read unavailable run=%s error=%s", run_id, type(exc).__name__)
         found = r.Recall(available=False)
+    if (trace := traces.current()) is not None:
+        trace.add("memory", since_ms=began, status="ok" if found.available else "unavailable", agent=agent, of="role",
+                  items=len(found.trusted) + len(found.untrusted))
     await store.record_step(run_id, runs.Step(
         kind=runs.MEMORY, agent=agent, ref_kind="memory_event" if found.available else None,
         ref_id=found.event_id, outcome="read" if found.available else "unavailable"),

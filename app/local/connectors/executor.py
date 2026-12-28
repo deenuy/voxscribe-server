@@ -30,6 +30,7 @@ from app.local.connectors.supervisor import (
     ConnectorError,
     Supervisor,
 )
+from app.local.observability import trace as traces
 from app.local.tools import runtime
 from app.local.tools.network import network_decision, product_mode
 from app.local.tools.registry import REASON_MODE_NOT_ALLOWED, canonical_mode, tool_registry
@@ -91,11 +92,20 @@ async def run(app, name: str, args: Any, ctx: CallContext) -> ToolOutcome:
         def failure(code: str, kind: type[ToolFailed] = ToolFailed) -> ToolFailed:
             return kind(code, connector.lines.get(code))
 
+        began, how = traces.now_ms(), "ok"
         try:
             failed, structured, text = await servers.call(connector.name, tool, checked, tenant,
                                                           timeout_ms / 1000)
+            how = "refused" if failed else "ok"
         except ConnectorError as exc:
+            how = exc.code
             raise failure(exc.code, ToolRefused if exc.disabled else ToolFailed) from None
+        except asyncio.CancelledError:
+            how = "timed_out"
+            raise
+        finally:
+            if (trace := traces.current()) is not None:
+                trace.add("connector", name=connector.name, since_ms=began, status=how, connector=connector.name, tool=name)
         if failed:
             # The server's words are used for one thing: to find the code they stand for.
             said = text.lower()

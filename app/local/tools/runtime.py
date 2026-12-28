@@ -39,6 +39,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.local import tenancy
+from app.local.observability import trace as traces
 from app.local.tools import audit
 from app.local.tools.network import network_decision, product_mode
 from app.local.tools.registry import REASON_UNKNOWN_TOOL, ToolRegistry, tool_registry
@@ -365,6 +366,9 @@ async def _finish(app, pool, spec: ToolSpec | None, name: str, ctx: CallContext,
             line, error_code = spec.render("timeout", args), REASON_RECEIPT_UNWRITTEN
     log.info("tools: call tool=%s status=%s duration_ms=%d error=%s receipt=%s", name, status,
              duration_ms, error_code or "none", receipt is not None)
+    if ctx.run is None and (trace := traces.current()) is not None:      # a run traces its own calls
+        trace.add("tool_call", duration_ms=duration_ms, status=status, tool=name if spec else "unknown",
+                  tool_row=row.id, error_code=error_code)
     return ToolOutcome(tool=name, status=status, line=line, result=result, items=items,
                        receipt=receipt, error_code=error_code, row_written=written,
                        call_id=row.id, spec=spec)

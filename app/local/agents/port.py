@@ -11,12 +11,15 @@ scope, after the change is committed; it must return at once (start a task, whic
 """
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
 from app.local.agents.records import Proposal
 from app.local.agents.roles import agent_roles
 from app.local.tools.registry import tool_registry
+
+log = logging.getLogger("app.local.agents.port")
 
 
 class AgentRunner(Protocol):
@@ -65,6 +68,20 @@ class NoTracer:
 
 def run_tracer(app) -> Tracer:
     return getattr(app.state, "run_tracer", None) or NoTracer()
+
+
+def trace_run(app, run) -> None:
+    """The run as a whole, once it is over, however it ended. Saying it twice keeps the first."""
+    ends = run.finished_at and run.started_at
+    try:
+        run_tracer(app).span("run", "run", run_id=run.id, status=run.state,
+                             duration_ms=int((run.finished_at - run.started_at).total_seconds() * 1000) if ends else 0,
+                             attributes={"turn": run.turn_id, "session": run.session_id, "origin": run.origin_kind,
+                                         "mode": "personal", "error_code": run.error_code,
+                                         "model_calls": run.model_calls, "tool_calls": run.tool_calls,
+                                         "handoffs": run.handoffs, "tokens": run.tokens})
+    except Exception as exc:  # noqa: BLE001 - tracing never changes a run (VOX-OBS-004)
+        log.warning("runs: span lost error=%s", type(exc).__name__)
 
 
 # What one model call of a role may be given of the shared memory (VOX-AGT-013). app.state.run_memory,

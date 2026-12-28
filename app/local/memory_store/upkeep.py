@@ -24,6 +24,7 @@ from app.local.memory_store import records as r
 from app.local.memory_store import service
 from app.local.memory_store.scan import scan
 from app.local.memory_store.store import MemoryStore
+from app.local.observability import trace as traces
 from app.local.tools.network import product_mode
 from app.local.voice import reminder_store
 
@@ -117,11 +118,16 @@ async def _round(app) -> None:
     night = datetime.now(zone).hour == NIGHT_HOUR
     pool = app.state.store.pool
     if not pool.enforced:
-        await run_once(app, night=night)
+        await _traced(app, night)
         return
     for key in await pool.provisioner.known_tenants():
         with tenancy.tenant_scope(key):
-            await run_once(app, night=night)
+            await _traced(app, night)
+
+
+async def _traced(app, night: bool) -> None:
+    async with traces.job(app, "memory_upkeep"):
+        await run_once(app, night=night)
 
 
 def start(app) -> asyncio.Task:

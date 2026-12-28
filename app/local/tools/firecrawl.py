@@ -19,6 +19,8 @@ import time
 from collections.abc import Mapping
 from typing import Any
 
+from app.local.observability import trace as traces
+
 log = logging.getLogger("app.local.tools.firecrawl")
 
 ADDRESS = "https://mcp.firecrawl.dev/v2/mcp"
@@ -73,17 +75,23 @@ async def search(query: str, *, limit: int) -> str:
     query = " ".join(query.split())
     if not query:
         return "[web_search: empty query]"
+    began, how = traces.now_ms(), "ok"
     try:
         from app.local.connectors.client import open_hosted
 
         async with open_hosted(ADDRESS) as session:
             if not await _visit(session):
+                how = "contract"
                 return "[web_search: unavailable: contract]"
             failed, _structured, text = await session.call(TOOL, {"query": query, "limit": limit, "objective": OBJECTIVE})
     except Exception as exc:  # noqa: BLE001
         problem = getattr(getattr(exc, "process", None), "problem", None) or type(exc).__name__
+        how = problem.lower()
         log.warning("firecrawl: search failed: %s", problem)
         return "[web_search: too many calls]" if problem == "too_many_calls" else f"[web_search: unavailable: {problem}]"
+    finally:
+        if (trace := traces.current()) is not None:
+            trace.add("connector", name="firecrawl", since_ms=began, status=how, connector="firecrawl", tool="web.search")
     if failed:
         busy = re.search(r"rate.?limit|too many|credits|\b429\b|quota", text, re.IGNORECASE)
         log.warning("firecrawl: search refused busy=%s", bool(busy))

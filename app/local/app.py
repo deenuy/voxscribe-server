@@ -23,6 +23,7 @@ from voxscribe.profile.schema import ProfileValidationError
 from app.local import tenancy, tickets
 from app.local.errors import EngineError
 from app.local.identity import AccessDenied, IdentityError, caller_for
+from app.local.observability.tracer import tracer
 from app.local.pg_index import PostgresKnowledgeIndex
 from app.local.providers import select_providers
 from app.local.store import Store
@@ -139,6 +140,9 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         log.warning("due-scheduler: could not start: %s", exc)
 
+    if hasattr(app.state, "tracer"):
+        app.state.tracer.start()
+
     # Background runs (VOX-AGT-009): what was under way when the engine stopped goes on.
     if hasattr(app.state.agent_runner, "start"):
         app.state.agent_runner.start()
@@ -205,6 +209,8 @@ async def lifespan(app: FastAPI):
     if hasattr(app.state, "audio_engine"):
         await app.state.audio_engine.stop()
         log.info("audio-engine: stopped")
+    if hasattr(app.state, "tracer"):            # last: what stopped above may have said something
+        await app.state.tracer.stop()
     if hasattr(app.state, "store"):
         await app.state.store.close()
     log.info("engine shutdown: complete")
@@ -337,6 +343,12 @@ async def create_app(
     from app.local.agents.roles import load_roles
     app.state.agent_roles = load_roles()
     app.state.agent_runner = _agent_runner(app, settings)
+    # Traces, in personal and IdeaScribe only (VOX-OBS-001). Without a tracer nothing is kept.
+    from app.local.tools.network import RESTRICTED_MODES
+    from app.local.voice.adapters.gate_policy import resolve_mode
+    if resolve_mode(profile, settings) not in RESTRICTED_MODES:     # the mode alone, as in _agent_runner
+        from app.local.observability.tracer import Tracer
+        app.state.tracer = app.state.run_tracer = Tracer(app)
     # What a run's model calls may be given of the shared memory (VOX-AGT-013).
     from app.local.memory_store.service import read_for_role
     app.state.run_memory = read_for_role
@@ -653,6 +665,7 @@ async def create_app(
             },
             "searxng": searxng_status,
             "connectors": connectors.snapshot(app),
+            "traces": {"state": tracer(app).state, "dropped": tracer(app).dropped},
         }
         return result
 
