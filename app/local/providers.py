@@ -11,6 +11,9 @@ from voxscribe.knowledge import (
     OllamaEmbeddingProvider,
     OllamaStreamingLLM,
 )
+from voxscribe.knowledge.llm_stream import ProviderUnavailable
+
+from app.local.usage import meter
 
 log = logging.getLogger(__name__)
 
@@ -31,17 +34,17 @@ class OllamaStreamingAdapter:
 
     def complete(self, system: str, prompt: str, max_tokens: int = 2048) -> str:
         """Call stream() and join all tokens into a complete response."""
-        tokens = []
         try:
-            for token in self.streaming_llm.stream(system, prompt, max_tokens):
-                tokens.append(token)
+            return "".join(self.stream(system, prompt, max_tokens))
         except Exception as e:
-            log.exception(f"Streaming LLM error: {e}")
+            log.warning("model call failed error=%s", type(e).__name__)      # its text can carry the words that were sent
             raise
-        return "".join(tokens)
 
     def stream(self, system: str, prompt: str, max_tokens: int = 2048):
-        """Pass through to the wrapped streaming LLM."""
+        """The words as they are written. Meetings, notes, tasks and memory go through here, so a model that would answer outside this
+        computer (another address, or a "-cloud" name that the model server passes on) is refused before anything is sent."""
+        if not meter.on_own_machine(getattr(self.streaming_llm, "url", ""), getattr(self.streaming_llm, "model", "")):
+            raise ProviderUnavailable("the chosen model does not run on this computer, so nothing was sent to it")
         return self.streaming_llm.stream(system, prompt, max_tokens)
 
 

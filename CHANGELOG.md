@@ -28,6 +28,7 @@
 - Prevented long work from going on after you erase everything, so nothing can come back.
 - Prevented your choice from being used twice when the engine stops right after it.
 - Prevented notes and error details from reaching the log when enriching a note fails.
+- Prevented recordings, notes, tasks and memory from being sent to a model outside your own computers, even when such a model is chosen by mistake.
 - Prevented tables from being made outside the place that was named for them.
 
 ## What's New in VoxScribe 0.13.1
