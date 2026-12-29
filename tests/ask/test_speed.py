@@ -23,7 +23,7 @@ def test_a_list_is_the_whole_answer(question, tool):
     assert found is not None and (found.call.tool, found.whole) == (tool, True)
 
 
-@pytest.mark.parametrize("question", ["When is my book due?", "What should I prepare for my meetings tomorrow?", "Am I free at 3 on Friday?", "Which meetings do I have with Sam next week?"])
+@pytest.mark.parametrize("question", ["When is my dentist appointment?", "What should I prepare for my meetings tomorrow?", "Am I free at 3 on Friday?", "Which meetings do I have with Sam next week?"])
 def test_a_question_about_something_in_a_list_is_not_answered_by_reading_it_out(question):
     found = rules.lists(question)
     assert found is None or not found.whole
@@ -75,14 +75,11 @@ async def test_a_list_that_cannot_be_read_is_told_as_fast(running):
     assert result["answer"] == "" and models.sees == [] and "Apple Calendar and Reminders connector is not configured" in result["notices"][0]["text"]
 
 
-async def test_one_entry_is_found_by_its_name_and_by_no_model(running, helper):  # noqa: F811
-    helper.events = [event("Lunch with Sam", tomorrow(12)), event("Dentist, Dr Quist", tomorrow(9) + timedelta(days=20))]
-    models = Script(None)
+async def test_a_question_about_one_entry_needs_no_plan_but_a_writer(running, helper):  # noqa: F811
+    helper.events = [event("Dentist", tomorrow(9))]
+    models = Script(None, writes=["It is tomorrow at nine [1]."])
     result, _ = await asked(running[0], "When is my dentist appointment?", models)
-    summary, agenda = result["blocks"]
-    assert models.sees == [] and summary["text"].startswith("Dentist, Dr Quist is on") and [i["title"] for i in agenda["items"]] == ["Dentist, Dr Quist"]
-    result, _ = await asked(running[0], "When is my interview with Fernway?", models)
-    assert "found no fernway interview" in result["answer"].lower().replace("interview fernway", "fernway interview") and models.sees == []
+    assert [p for p, _, _ in models.sees] == ["write", "verify", "suggest"] and result["checks"]["supported"] == 1
 
 
 async def test_a_question_of_the_world_asks_every_place_at_once_and_no_model_for_a_plan(running, library):
