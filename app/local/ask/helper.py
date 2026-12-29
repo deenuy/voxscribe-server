@@ -110,6 +110,14 @@ def held_to(agent: Agent, way: Way) -> tuple[Way, bool]:
     return way, way.intent == aims.LOOKUP
 
 
+# Places that only have lists. In them no question of general knowledge can be answered, so none is looked for there.
+_LISTS = frozenset(("apple-calendar-and-reminders", "things", "reminders", "commitments"))
+
+
+def only_lists(agent: Agent | None) -> bool:
+    return agent is not None and bool(agent.places) and set(agent.places) <= _LISTS
+
+
 def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found | None = None, names_own: bool, narrowed: tuple[str, ...], inside: bool) -> Way:
     """`narrowed`: the places the person chose for this question. `inside`: it has a project or files, which come first."""
     if act is not None:
