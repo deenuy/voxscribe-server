@@ -228,7 +228,8 @@ async def test_remember_and_forget_in_a_session(running):
     unknown, _ = await asked(app, "forget that the moon is green", project=key)
     assert unknown["answer"].startswith("I did not find one item")
     outside, _ = await asked(app, "Remember that the launch is on 4 April.")
-    assert "Saved" not in outside["answer"] and await fetch(app, "SELECT 1 FROM memory_items WHERE scope <> 'project' AND deleted_at IS NULL") == []
+    # Outside a project it is kept in the person's own memory, and the project's stays as it was.
+    assert outside["answer"] == "Saved to memory." and len(await fetch(app, "SELECT 1 FROM memory_items WHERE scope <> 'project' AND deleted_at IS NULL")) == 1
 
 
 async def test_a_secret_waits_and_is_not_used(running):
