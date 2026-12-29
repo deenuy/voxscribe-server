@@ -33,7 +33,7 @@ def tidy(shape: dict, value):
         return {k: tidy(v, value[k]) for k, v in shape["properties"].items()}
     if shape["type"] == "array":
         return [tidy(shape["items"], v) for v in value]
-    if not isinstance(value, str) or len(value) < shape.get("maxLength", len(value) + 1) - 1 or value.rstrip()[-1:] in ".!?":
+    if not isinstance(value, str) or "maxLength" not in shape or len(value) < shape["maxLength"] - 1 or value.rstrip()[-1:] in ".!?":
         return value
     whole = max(value.rfind(x) for x in (". ", "! ", "? "))
     return value[:whole + 1] if whole > 0 else value.rsplit(" ", 1)[0].rstrip(" ,;:")

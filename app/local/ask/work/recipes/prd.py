@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from itertools import pairwise
 
 from app.local.ask import cards
 from app.local.ask.work import blocks as b
@@ -78,8 +79,8 @@ async def goals(d) -> None:
 async def stories(d) -> None:
     d.made.pop("stories", None) if not d.made.get("advice") else None
     names = [p["name"] for p in d.made["people"]]
-    made = await _fill(d, "stories", "Write eleven user stories: seven that the first version must have, two that it should have, one that it could have later and one that it will not have. Each says what the person does and why, "
-                       "without \"As a\". The acceptance says what is seen when it works, with a number or a clear yes or no. Together the seven cover the whole way from the first start to the result.",
+    made = await _fill(d, "stories", "Write eleven user stories: seven that the first version must have, two that it should have, one that it could have later and one that it will not have. Each says what the person does and why, begins with a verb and never with \"The system\", "
+                       "such as \"Connects the warehouse with a key, so that the first scan runs the same day\". The acceptance says what is seen when it works, with a number or a clear yes or no. Together the seven cover the whole way from the first start to the result.",
                        form(stories=many(form(who=one_of(*names), story=text(260), acceptance=text(260), priority=one_of("must", "should", "could", "wont")), 10, 12)), most=2_200)
     order = {"must": 0, "should": 1, "could": 2, "wont": 3}
     d.made["stories"] = [s | {"id": f"US-{n:02d}"} for n, s in enumerate(sorted((s for s in made["stories"] if s["story"]), key=lambda s: order[s["priority"]]), 1)]
@@ -87,7 +88,7 @@ async def stories(d) -> None:
 
 
 async def parts(d) -> None:
-    made = await _fill(d, "parts", "Split it into five or six parts. For each: a name of two to four words, what it does in the first version in one to three sentences, and what waits for later.",
+    made = await _fill(d, "parts", "Split the product into five or six parts that are built. Research, the market and the launch are none. For each: a name of two to four words, what it does in the first version in one to three sentences, and what waits for later.",
                        form(parts=many(form(name=text(50), first=text(360), later=text(200)), 5, 6)), most=1_500)
     d.made["parts"] = made["parts"]
 
@@ -109,14 +110,18 @@ async def plan(d) -> None:
 
 
 async def launch(d) -> None:
-    d.made["launch"] = await _fill(d, "launch", "Prepare the launch: one sentence that says what it is; a title for a forum of builders; the hook of a post, one or two sentences that begin with the pain; the script of a demo of sixty seconds in five parts, with the seconds and what is shown; "
+    d.made["launch"] = await _fill(d, "launch", "Prepare the launch: one sentence that says what the product is and for whom, and nothing about the builder; a title of six to ten words for a forum of builders; the hook of a post, one or two sentences that begin with the pain; the script of a demo of sixty seconds in five parts of equal length, with a title and what is shown; "
                                    "and the outline of the readme in seven or eight points.",
-                                   form(liner=text(220), forum=text(140), hook=text(320), demo=many(form(when=text(16), title=text(50), shown=text(220)), 5, 5), readme=many(text(140), 7, 8)), most=1_400)
+                                   form(liner=text(220), forum=text(140), hook=text(320), demo=many(form(title=text(50), shown=text(220)), 5, 5), readme=many(text(140), 7, 8)), most=1_400)
+    made = d.made["launch"]
+    if re.match(r"(?:I|My|We)\b", made["liner"]):           # it told of the builder all the same
+        made["liner"] = f"{d.made['idea']['name']} {_lower(d.made['idea']['line'])}"
+    made["demo"] = [x | {"when": f"{n * 12} to {n * 12 + 12} seconds"} for n, x in enumerate(made["demo"])]
 
 
 async def risks(d) -> None:
     d.made["risks"] = await _fill(d, "risks", "Give four or five risks with how bad they are and what the first version does about them; three or four questions that the builder has to decide before the first day, each with two or three answers to choose from; and what comes in the weeks 3 to 6 and the months 2 to 4.",
-                                  form(risks=many(form(risk=text(180), weight=one_of("high", "medium", "low"), answer=text(240)), 4, 5), questions=many(form(question=text(180), answers=many(text(60), 2, 3)), 3, 4), soon=text(280), later=text(280)), most=1_400)
+                                  form(risks=many(form(risk=text(180), weight=one_of("high", "medium", "low"), answer=text(240)), 4, 5), questions=many(form(question=text(180), answers=many(text(110), 2, 3)), 3, 4), soon=text(280), later=text(280)), most=1_400)
 
 
 async def page(d) -> None:
@@ -125,7 +130,8 @@ async def page(d) -> None:
     words = {"must": "Must", "should": "Should", "could": "Could", "wont": "Will not"}
     out = [b.section("In short"), b.text(w["summary"]),
            b.tiles(*([b.tile(facts.money(size["size"]), f"The whole market, {size['year']}", cited(size["of"], [size["ref"]])), b.tile(facts.money(size["reach"]), "The part it could serve", i["share_why"], estimate=True)] if size else []),
-                   b.tile(f"{DAYS} days", "One builder", "to the first version"), b.tile(w["first"], "Shows its worth", w["edge"])),
+                   b.tile(f"{DAYS} days", "One builder", "to the first version"), b.tile(str(sum(s["priority"] == "must" for s in m["stories"])), "Stories", "that the first version must have")),
+           b.fact_rows(("Shows its worth", w["first"]), ("What nobody else does as well", w["edge"])),
            b.section("Why it is needed"), b.text(w["need"])]
     if i.get("demand"):
         out.append(b.text("What I found on it:", b.bullets([cited(x["text"], x["refs"]) for x in i["demand"]])))
@@ -164,7 +170,9 @@ def _without(words: str, head: str) -> str:
 
 def _picture(bd: dict) -> dict:
     boxes = {x["id"]: x for x in bd["boxes"]}
-    return b.diagram([{"id": k, "title": x["title"], "text": x["what"], "kind": x["kind"]} for k, x in boxes.items()], bd["arrows"])
+    order, arrows = list(boxes), [a for a in bd["arrows"] if a["from"] in boxes and a["to"] in boxes and a["from"] != a["to"]]
+    arrows += [{"from": before, "to": box, "label": ""} for before, box in pairwise(order) if not any(a["to"] == box for a in arrows)]        # nothing stands there without a way to it
+    return b.diagram([{"id": k, "title": x["title"], "text": x["what"], "kind": x["kind"]} for k, x in boxes.items()], arrows)
 
 
 # ── the prototype ────────────────────────────────────────────────────────────
@@ -229,6 +237,7 @@ async def prototype(d) -> None:
                         b.section("What each screen shows"), b.table(["Screen", "What happens on it", "Stories"], [[s["title"], s["purpose"], ", ".join(s["stories"])] for s in m["map"]["screens"]])],
              "related": [p for p in (m.get("prd_id"), m.get("origin")) if p], "sources": [], "data": {"idea": m["idea"]}, "checks": {"caveats": []}}
     m["pages"] = [p for p in m.get("pages", []) if p["kind"] != "prototype"] + [page_]
+    m["ending"] = ending(d)
 
 
 def _lower(words: str) -> str:

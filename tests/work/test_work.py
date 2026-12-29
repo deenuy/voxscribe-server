@@ -72,6 +72,7 @@ async def test_ideas_become_a_report_then_requirements_then_a_launch_kit(beekeep
     assert picked["intent"] == aims.WORK and "requirements" in picked["answer"] and picked["workId"] == began["workId"]      # the same work goes on with the choice
     assert (await finished(http, began["threadId"]))["state"] == "asking"
     brought = (await http.get(f"/v1/ask/threads/{began['threadId']}")).json()["runs"][-1]
+    assert "requirements" in brought["answer"] and "Your report is ready" not in brought["answer"] and "launch kit" in brought["card"]["options"][0]["text"]       # its own ending, and not the one before it
     prd, prototype = [(await http.get(f"/v1/pages/{p['id']}")).json() for p in brought["pages"]]
     assert (prd["kind"], prototype["kind"]) == ("prd", "prototype")
     assert prototype["id"] in [p["id"] for p in prd["related"]] and page["id"] in [p["id"] for p in prd["related"]]
@@ -409,6 +410,7 @@ async def test_ideas_are_put_in_order_and_points_come_from_the_places():
 def test_a_text_that_was_cut_off_ends_with_a_whole_sentence():
     from app.local.ask.work import forms
     shape = forms.form(a=forms.text(40), b=forms.many(forms.text(12), 1, 2))
+    assert forms.tidy(forms.one_of("Head of Hives", "Keeper"), "Head of Hives") == "Head of Hives"         # a word to choose is no text that was cut off
     assert forms.tidy(shape, {"a": "It weighs the hives. Most buyers alrea", "b": ["short", "Weighs hives"]}) == {"a": "It weighs the hives. Most buyers alrea", "b": ["short", "Weighs"]}
     assert forms.tidy(shape, {"a": "It weighs the hives. Most buyers already", "b": ["x"]})["a"] == "It weighs the hives."
 

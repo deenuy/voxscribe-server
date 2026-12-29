@@ -60,7 +60,7 @@ def choose(_state: dict) -> Command:
     """The person picks. Nothing stands before the interrupt, because this step runs again from its top when it goes on."""
     answer = interrupt({"asks": "pick"})
     chosen = _state["ideas"][min(int(answer["pick"]), len(_state["ideas"]) - 1)]
-    return Command(update={"idea": chosen, "pages": [], "caveats": [], "unresolved": [], "log": [f"You chose {chosen['name']}."]}, goto="write_why")
+    return Command(update={"idea": chosen, "pages": [], "caveats": [], "unresolved": [], "critiques": {k: None for k in _state.get("critiques", {})}, "log": [f"You chose {chosen['name']}."]}, goto="write_why")
 
 
 def review(_state: dict) -> Command:
