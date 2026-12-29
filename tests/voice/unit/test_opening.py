@@ -8,6 +8,7 @@ from app.local import gate
 from app.local.voice import opening
 from app.local.voice.adapters.gate_policy import load_policy
 from app.local.voice.clause_splitter import split_into_clauses
+from tests.testdb import TEST_DATABASE_URL
 
 THINGS = ("reminder", "timer", "alarm", "meeting", "appointment", "calendar", "message", "to-do list", "inbox")
 DOERS = ("I", "I've", "I have", "I just", "I went ahead and", "We", "Your", "Those have been", "The timer is", "They're now", "It is", "Noted as yours")
@@ -61,5 +62,5 @@ def test_the_clause_is_the_voices_own_and_the_rest_follows():
 def test_only_the_personal_product_and_only_what_does_not_change(mode, text, may):
     from app.local.config import Config
 
-    settings = Config(database_url="postgresql://unused", providers="fake", voice_mode=mode)
+    settings = Config(database_url=TEST_DATABASE_URL, providers="fake", voice_mode=mode)
     assert opening.allowed(load_policy(load_profile(None), settings), text) is may

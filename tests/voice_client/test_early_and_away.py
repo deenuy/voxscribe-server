@@ -14,6 +14,7 @@ from app.local.voice_client import alone as away
 from app.local.voice_client import link as link_mod
 from app.local.voice_client.link import EngineLink
 from app.local.voice_client.ports import UNAVAILABLE_LINE, EngineDelegate, EngineGate
+from tests.testdb import TEST_DATABASE_URL
 
 from .fake_engine import FakeEngine, says
 
@@ -67,7 +68,7 @@ async def test_nothing_is_sent_early_unless_it_was_turned_on():
 
 
 def alone() -> away.Alone:
-    return away.Alone(Config(database_url="postgresql://unused", providers="fake"), load_profile(None))
+    return away.Alone(Config(database_url=TEST_DATABASE_URL, providers="fake"), load_profile(None))
 
 
 async def test_while_the_engine_is_away_only_what_this_mac_can_do_is_answered_and_then_it_is_the_engines_again(monkeypatch):

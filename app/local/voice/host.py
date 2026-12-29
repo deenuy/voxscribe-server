@@ -1710,7 +1710,7 @@ class VoiceHost:
         if session.pre_roll is not None and session.pre_roll.size:
             listen_q = PreRollQueue(session.pre_roll, audio_q)
         session.pre_roll = None
-        session.speech_onset_mono = session.reply_ended_mono = session.turn_silence_ms = None
+        session.speech_onset_mono = session.reply_ended_mono = session.turn_silence_ms = session.stop_ms = None
 
         def may_start(said: str) -> bool:
             return (not session.barge_in and len(said.split()) >= SPEC_MIN_WORDS
