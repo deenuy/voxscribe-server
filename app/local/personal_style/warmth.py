@@ -56,15 +56,24 @@ SPOKEN = {
     "web": ("Want me to check that on the web?", "Should I look on the web for more?", "Shall I check the web on that?", "Want me to see what the web says?"),
     "close": ("Hope that helps{who}.", "There you go{who}.", "That's what I have{who}.", "That's the short of it{who}."),
 }
-_SPOKEN = re.compile(r"\s*(?:" + "|".join(re.escape(line).replace(re.escape("{who}"), rf"(?:, [^.?!]{{1,{NAME_CHARS}}})?") for lines in SPOKEN.values() for line in lines) + r")\s*$")
+# Said when a spoken answer is late. Each is true whatever comes next.
+LATE = ("One moment{who}.", "Let me see{who}.", "Give me a second{who}.", "Let me think{who}.")
+
+
+def _any(lines) -> str:
+    return "(?:" + "|".join(re.escape(line).replace(re.escape("{who}"), rf"(?:, [^.?!]{{1,{NAME_CHARS}}})?") for line in lines) + ")"
+
+
+_CLOSE = re.compile(rf"\s*{_any(line for lines in SPOKEN.values() for line in lines)}\s*$")
+_LATE = re.compile(rf"^\s*{_any(LATE)}\s+(?=\S)")
 
 
 def spoken(kind: str, turn: int, name: str = "") -> str:
-    """The last sentence of a spoken answer."""
-    lines, name = SPOKEN[kind], clean_name(name)
+    """The last sentence of a spoken answer, or with "late" the one before it."""
+    lines, name = LATE if kind == "late" else SPOKEN[kind], clean_name(name)
     return lines[turn % len(lines)].format(who=f", {name}" if name else "")
 
 
-def unclosed(text: str) -> str:
-    """A spoken answer without its last sentence, when that is one of ours."""
-    return _SPOKEN.sub("", text)
+def bare(text: str) -> str:
+    """A spoken answer without the sentences of ours before and after it."""
+    return _CLOSE.sub("", _LATE.sub("", text))

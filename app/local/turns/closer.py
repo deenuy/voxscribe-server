@@ -1,4 +1,4 @@
-"""The last sentence of a spoken answer (VOX-PSN-008): a short warm close, and now and then an offer that a "yes" carries out.
+"""The sentences around a spoken answer (VOX-PSN-008). The last one is a short warm close, and now and then an offer that a "yes" carries out.
 
     "... She helps people plan their working life. Want me to check that on the web?"      a yes looks it up, a no ends it
     "... Twelve degrees, and dry until evening. Hope that helps, Mara."                     nothing is offered
@@ -10,15 +10,19 @@ It is said only in the personal product, with VOXSCRIBE_WARMTH on and the greeti
 
 The sentences are fixed templates (personal_style/warmth.py). The router adds one after the answer, so it passes the gate like
 every sentence, and it is never cut from the answer's own words. An offer waits for one turn of its conversation, for a short time.
+
+When an answer has not begun after LATE_S, one line is said before it ("One moment, Mara."), if the person chose that: not in small talk and not to words
+about something hard. text_reply.py says it, and only there is it known that nothing has come yet. The name is said at most once in a turn, and not in
+two turns in a row.
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 
 from app.local.ask import general, talk
+from app.local.personal_style import store as style
 from app.local.personal_style import warmth
-from app.local.personal_style.store import spoken_closing
 from app.local.tools import audit
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.builtin import WEB_SEARCH
@@ -29,6 +33,7 @@ OFFER_WINDOW = timedelta(seconds=20)
 ENDED_LINE = "Okay."
 OF_THE_MODEL = ("llm", "pre_stream")        # who answered: the reply model, from what it knows
 QUIET = ("clock", "cancel", "approval")     # answers that need no close
+LATE_S = 0.9                                # so long an answer may take before the person hears that Vox is at it
 BETWEEN_OFFERS = 3                          # answers from one offer to the next: an offer after every answer is a nuisance
 
 
@@ -40,10 +45,13 @@ class SpokenCloser:
         self._open: dict[str, str] = {}         # session -> the question whose offer waits for an answer
         self._count: dict[str, int] = {}        # closes said in the session
         self._offered: dict[str, int] = {}      # the count at its last offer
-        self._named: set[str] = set()           # sessions whose last close named the person
+        self._turn: dict[str, int] = {}         # turns of the session
+        self._named: dict[str, int] = {}        # the turn that last named the person
+        self._late: dict[str, int] = {}         # late lines said in the session
 
     def answered(self, session_id: str, text: str, waited: timedelta | None) -> str | None:
         """What to look up after a yes, "" after a no, and None when the turn is about something else. Either way the offer is over."""
+        self._turn[session_id] = self._turn.get(session_id, 0) + 1
         question = self._open.pop(session_id, None)
         if question is None or (waited is not None and waited > OFFER_WINDOW):
             return None
@@ -56,7 +64,7 @@ class SpokenCloser:
         """What to say after the answer that ended with `last`, or None."""
         if last.rstrip().endswith("?") or source in QUIET or talk.in_danger(asked):
             return None
-        name = await spoken_closing(self._app)
+        name = await style.spoken(self._app)
         if name is None:
             return None
         of_the_model = source in OF_THE_MODEL
@@ -65,11 +73,27 @@ class SpokenCloser:
         n = self._count[session_id] = self._count.get(session_id, -1) + 1
         if of_the_model and n - self._offered.get(session_id, -BETWEEN_OFFERS) >= BETWEEN_OFFERS and await self._can_search():
             self._offered[session_id], self._open[session_id] = n, asked
-            self._named.discard(session_id)
             return warmth.spoken("web", n)
-        name = "" if session_id in self._named else name
-        (self._named.add if name else self._named.discard)(session_id)
-        return warmth.spoken("close", n, name)
+        return warmth.spoken("close", n, self._call(session_id, name))
+
+    def if_late(self, session_id: str, asked: str) -> tuple[float, Callable[[], Awaitable[str | None]]] | None:
+        """For TextReply.sentences(): how long the answer may take, and what is said then. None with the engine's switch off: the answer is waited for as ever."""
+        return (LATE_S, lambda: self.late(session_id, asked)) if style.switched_on(self._app) else None
+
+    async def late(self, session_id: str, asked: str) -> str | None:
+        """What to say while the answer does not come, or None."""
+        if talk.in_danger(asked) or talk.fits(asked) or (name := await style.spoken(self._app, late=True)) is None:
+            return None
+        n = self._late[session_id] = self._late.get(session_id, -1) + 1
+        return warmth.spoken("late", n, self._call(session_id, name))
+
+    def _call(self, session_id: str, name: str) -> str:
+        """The name, when neither this turn nor the one before it has said it."""
+        turn = self._turn.get(session_id, 0)
+        if not name or turn - self._named.get(session_id, -2) < 2:
+            return ""
+        self._named[session_id] = turn
+        return name
 
     async def _can_search(self) -> bool:
         return WEB_SEARCH in {spec.name for spec in await tool_runtime.offered(self._app)}
@@ -84,20 +108,22 @@ class SpokenCloser:
 
     @staticmethod
     def without(history: Sequence[dict] | None) -> list[dict] | None:
-        """The conversation as the reply model may see it: without our closes, or it would learn to say them itself."""
-        return [m | {"content": warmth.unclosed(m["content"])} if m.get("role") == "assistant" else m for m in history] if history else None
+        """The conversation as the reply model may see it: without our sentences, or it would learn to say them itself."""
+        return [m | {"content": warmth.bare(m["content"])} if m.get("role") == "assistant" else m for m in history] if history else None
 
     def has_pending(self, session_id: str) -> bool:
         return session_id in self._open
 
     def session_closed(self, session_id: str) -> None:
-        for kept in (self._open, self._count, self._offered):
+        for kept in self._kept():
             kept.pop(session_id, None)
-        self._named.discard(session_id)
 
     def forget(self) -> None:
-        for kept in (self._open, self._count, self._offered, self._named):
+        for kept in self._kept():
             kept.clear()
+
+    def _kept(self) -> tuple[dict, ...]:
+        return self._open, self._count, self._offered, self._turn, self._named, self._late
 
 
 __all__ = ["SpokenCloser"]

@@ -126,4 +126,4 @@ def test_every_close_is_short_true_without_a_number_and_taken_off_again():
     lines = [warmth.spoken(kind, n, name) for kind in warmth.SPOKEN for n in range(4) for name in ("", "Ann-Marie")]
     assert all(len(line.split()) <= 12 and not any(ch.isdigit() for ch in line) for line in lines)
     assert not any(word in line.lower() for line in lines for word in ("saved", "done", "remember", "i'll", "sent", "added"))
-    assert all(warmth.unclosed(f"{ANSWER} {line}") == ANSWER for line in lines) and warmth.unclosed(ANSWER) == ANSWER
+    assert all(warmth.bare(f"{ANSWER} {line}") == ANSWER for line in lines) and warmth.bare(ANSWER) == ANSWER

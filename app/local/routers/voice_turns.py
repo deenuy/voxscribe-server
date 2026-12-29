@@ -69,7 +69,7 @@ from app.local.cards import AnyCard, Progress
 from app.local.errors import InvalidRequestError
 from app.local.turns import heard as hearing
 from app.local.turns.client_sessions import Done, RunningTurn, client_sessions
-from app.local.turns.text_reply import Sentence
+from app.local.turns.text_reply import Late, Sentence
 
 router = APIRouter(prefix="/v1/voice", tags=["voice"])
 log = logging.getLogger("app.local.routers.voice_turns")
@@ -206,9 +206,10 @@ def _frame(event: str, data: dict) -> str:
 
 
 async def _frames(turn: RunningTurn, request: Request) -> AsyncIterator[str]:
-    index = 0
+    index, shown = 0, not turn.show
     async for sentence in turn.follow(lambda: _client_gone(request)):
-        if index == 0 and turn.show:
+        if not shown and not isinstance(sentence.text, Late):      # a line said because the answer is late has nothing to show
+            shown = True
             yield _frame("look", {"route": turn.source, "ms": turn.first_ms, "cards": [c.model_dump(mode="json") for c in turn.to_see()]})
         yield _frame("sentence", {"index": index, **SpokenSentence.of(sentence).model_dump()})
         index += 1
