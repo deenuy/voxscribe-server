@@ -85,3 +85,18 @@ async def test_mails_are_found_and_a_change_waits(real):
     assert run.state == r.WAITING_APPROVAL and {name for name, _ in real.calls} == {"mail.search"}
     [p] = await real.store.proposals()
     assert p.tool == "mail.archive" and set(p.args["message_ids"].replace(",", " ").split()) == {"m1", "m2"}
+
+
+async def test_a_reminder_is_read_back_as_it_would_be_stored(real):
+    from datetime import UTC, datetime, timedelta
+
+    real.app.state.settings.vox_timezone = "America/Toronto"
+    await real.passed("researcher")
+    await _ask(real, "remind me tomorrow at nine in the morning to call the lamp shop")
+    [p] = await real.store.proposals()
+    print(p.read_back, p.args["fire_at"])
+    from zoneinfo import ZoneInfo
+
+    at = datetime.fromisoformat(p.args["fire_at"]).astimezone(ZoneInfo("America/Toronto"))
+    tomorrow = (datetime.now(UTC).astimezone(ZoneInfo("America/Toronto")) + timedelta(days=1)).date()
+    assert (at.date(), at.hour, at.minute) == (tomorrow, 9, 0)

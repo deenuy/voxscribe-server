@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from app.local import cards, tenancy
-from app.local.agents import prompts, replies, review, rules, toolbox
+from app.local.agents import changes, prompts, replies, review, rules, toolbox
 from app.local.agents import records as r
 from app.local.agents import state as s
 from app.local.agents.budgets import Limits, Used, limit_passed
@@ -316,7 +316,7 @@ class Team:
             self._give_back(st, role, reply.text, outside=self._run.tainted)
             return
         if isinstance(reply, replies.ToolRequest) and reply.tool in {spec.name for spec in shown}:
-            st.pending, st.next = _pending(reply.tool, reply.args), s.TOOL
+            await self._ask_for(st, next(spec for spec in shown if spec.name == reply.tool), reply)
             return
         if isinstance(reply, replies.HandoffRequest):
             await self._hand_over(st, role, reply.to, reply.fields)
@@ -357,19 +357,34 @@ class Team:
         now = await toolbox.offered(self._app, role, await self._store.tool_blocks())
         return rules.permitted(self._run.request, now)[:self._limits.shown_tools]
 
-    async def _refuse(self, st: s.RunState, reply) -> bool:
+    async def _ask_for(self, st: s.RunState, spec: ToolSpec, reply: replies.ToolRequest) -> None:
+        """The call a role asked for. Of a change, the engine writes what only describes it
+        (changes.py); one it can write nothing true for is refused, and the role gets the code."""
+        args = reply.args
+        if spec.side_effect != "read":
+            try:
+                args = await changes.complete(self._app, spec, args)
+            except ArgsError as exc:
+                await self._refuse(st, reply, status=audit.INVALID_ARGS, code=exc.code)
+                return
+            except runtime.ToolFailed as exc:
+                await self._refuse(st, reply, code=exc.code)
+                return
+        st.pending, st.next = _pending(reply.tool, args), s.TOOL
+
+    async def _refuse(self, st: s.RunState, reply, *, status: str = audit.REFUSED, code: str | None = None) -> bool:
         """A step that asked for something it may not have, or that nobody can read: no executor is
         called, one row says so, it counts as a tool call, and the role gets a code. False when the
         run's tool calls are used up and it ended instead."""
         name = reply.tool if isinstance(reply, replies.ToolRequest) else "unreadable"
-        code = reply.code if isinstance(reply, replies.Invalid) else "not_offered"
+        code = code or (reply.code if isinstance(reply, replies.Invalid) else "not_offered")
         if limit := self._limit(st, "tool_call"):
             await self._cut_short(st, limit)
             return False
         spec, ctx = tool_registry(self._app).get(name), self._context(st, str(uuid.uuid4()))
         await self._record(r.Step(kind=r.TOOL_CALL, agent=st.agent, ref_kind="tool_call", ref_id=ctx.call_id))
         if spec is not None:
-            await runtime.record(self._app, name, ctx, status=audit.REFUSED, reason=code)
+            await runtime.record(self._app, name, ctx, status=status, reason=code)
         else:                                       # the name is the model's own words: it is not kept
             await runtime.call(self._app, "unknown", None, ctx, _never)
         st.notes.append(_from_engine(f"Nothing was run: {code}."))
@@ -621,6 +636,9 @@ class Team:
         if remembered:
             messages.append({"role": "system", "content": "What is known about the person:\n" + "\n".join(remembered)})
         messages.append({"role": "user", "content": task})
+        if form is not None:
+            zone_name, tz = changes.person_zone(self._app)
+            messages.append({"role": "system", "content": prompts.clock(self._clock(), tz, zone_name)})
         messages += _reading([*outside, *reading])
         if limit := self._limit(st, "model_call", tokens=_estimate(messages)):
             if not alone:

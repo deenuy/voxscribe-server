@@ -1,5 +1,11 @@
 # Changelog
 
+## What's New in VoxScribe 0.13.1
+
+### Bug Fixes
+- Fixed what you are asked to approve in background work: the day, the time and the name are now written from what will really happen, so a yes can never be for something else.
+- Prevented background work from proposing a time that has passed, that does not exist or that lies a year or more ahead.
+
 ## What's New in VoxScribe 0.13.0
 
 ### New Features

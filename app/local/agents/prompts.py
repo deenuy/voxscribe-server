@@ -10,7 +10,9 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterable
+from datetime import datetime, tzinfo
 
+from app.local.agents.changes import CHANGES, asked_args
 from app.local.agents.roles import Role
 from app.local.tools.spec import ToolSpec
 from app.local.turns.untrusted import RULE
@@ -43,7 +45,7 @@ def system(role: Role, *parts: str) -> str:
 
 def in_words(spec: ToolSpec) -> str:
     """One tool as a model sees it: the operator's summary and the argument schema, on one line."""
-    return f"{spec.name}: {spec.summary} args schema: {json.dumps(spec.record()['args'], separators=(',', ':'))}"
+    return f"{spec.name}: {spec.summary} args schema: {json.dumps(asked_args(spec), separators=(',', ':'))}"
 
 
 def handing_over(roles: Iterable[Role]) -> tuple[str, dict]:
@@ -58,7 +60,7 @@ def using_tools(specs: Iterable[ToolSpec]) -> tuple[str, dict]:
     """The same for a step that may answer or use one of these tools."""
     specs = list(specs)
     return "\n".join([CHOOSE, TO_USE_A_TOOL, *map(in_words, specs)]), {"anyOf": [_object(answer=_TEXT), *(
-        _object(tool={"type": "string", "enum": [spec.name]}, args=_shape(spec.record()["args"])) for spec in specs)]}
+        _object(tool={"type": "string", "enum": [spec.name]}, args=_shape(asked_args(spec))) for spec in specs)]}
 
 
 def _shape(schema: dict) -> dict:
@@ -68,9 +70,16 @@ def _shape(schema: dict) -> dict:
     return {k: v for k, v in schema.items() if k in ("type", "enum")}
 
 
+def clock(now: datetime, tz: tzinfo, zone_name: str) -> str:
+    """The present moment, for a step that may use a tool: "tomorrow at nine" needs it."""
+    here = now.astimezone(tz)
+    return f"It is {here:%A} {here.day} {here:%B %Y, %H:%M} on the person's clock ({zone_name})."
+
+
 def version(role: Role) -> str:
     """The version of everything fixed that this role's model is told. It changes with the role's own
-    instructions and with any sentence above, so a recorded evaluation never outlives them."""
+    instructions, with any sentence above and with what is left out of a tool's arguments, so a recorded evaluation never outlives them."""
     own = [FROM_PASSAGES, FROM_SUMMARY] if role.name == "bookhound" else []
-    fixed = "\n".join([role.instructions, RULE, ANSWER_ONLY, CHOOSE, TO_HAND_OVER, TO_USE_A_TOOL, VERDICT, *own])
+    written = repr(sorted((name, change.written, dict(change.asks)) for name, change in CHANGES.items()))
+    fixed = "\n".join([role.instructions, RULE, ANSWER_ONLY, CHOOSE, TO_HAND_OVER, TO_USE_A_TOOL, VERDICT, written, *own])
     return f"{role.instructions_version}-{hashlib.sha256(fixed.encode()).hexdigest()[:8]}"
