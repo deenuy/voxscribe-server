@@ -15,7 +15,8 @@ HintedSpeech stands in front of the turn detector and asks once in each pause:
 `watch` asks and writes down what it would have done, and changes nothing. It is how the bars of VOX-TRN-003 item 4 are
 measured before it is turned on. No sound and no word is logged.
 
-The file is not in the repository and is not downloaded by this program. Its checksum is.
+The file is not in the repository and is not downloaded by this program. Its checksum and the revision it comes from are, and
+no other file is used. The way the sound is made ready for it follows the authors' own example (NOTICE).
 """
 from __future__ import annotations
 
@@ -34,6 +35,8 @@ log = logging.getLogger("app.local.voice.turn_hint")
 
 OFF, WATCH, ON = "off", "watch", "on"
 FILE = "smart-turn-v3.2-cpu.onnx"
+SOURCE = "https://huggingface.co/pipecat-ai/smart-turn-v3"
+REVISION = "f766f81d3cfdf7737ac64aad813d91bbfd56bf93"     # the commit there whose file has this checksum
 SHA256 = "2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f"
 
 RATE = 16_000
