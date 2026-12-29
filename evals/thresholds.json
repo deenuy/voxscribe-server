@@ -6,6 +6,26 @@
     "fallbacks_at_most": 0,
     "wrong_routes_at_most": 0,
     "right_percent_at_least": 95,
-    "first_sentence_p95_ms_at_most": {"rule": 400, "model": 700}
+    "first_sentence_p95_ms_at_most": {
+      "rule": 400,
+      "model": 700
+    }
+  },
+  "work": {
+    "citations_exist": 1.0,
+    "numbers_in_source": 1.0,
+    "evidence_told": 0.9,
+    "evidence_let_in": 1,
+    "estimates_marked": 1.0,
+    "structure": 1.0,
+    "ways_lead_somewhere": 1.0,
+    "stories_whole": 1.0,
+    "says_nothing_of_the_making": 1.0,
+    "fits_the_person": 0.66,
+    "judge": 4.0,
+    "minutes": {
+      "ideas": 10,
+      "all": 20
+    }
   }
 }

@@ -30,10 +30,12 @@ from app.local.ask import project as projects
 from app.local.ask import start as first_page
 from app.local.ask.live import Answers, Live
 from app.local.ask.store import AskStore
+from app.local.ask.work.store import Store as Pages
 from app.local.errors import ConflictError, EngineError, InvalidRequestError, NotFoundError
 from app.local.memory_store.noticed import Noticed
 from app.local.memory_store.uses import Uses
 from app.local.routers._control import may_change
+from app.local.routers.works import PageCard
 from app.local.tools.network import product_mode
 
 log = logging.getLogger(__name__)
@@ -175,6 +177,8 @@ class AskRun(BaseModel):
     ack: str | None = None
     card: Card | None = None
     routineId: str | None = None    # the routine that made it, and not the person
+    workId: str | None = None       # long work that this request began (GET /v1/works/{id})
+    pages: list[PageCard] = []      # pages that this answer brings
     good: bool | None
     createdAt: str
 
@@ -344,7 +348,8 @@ async def one_thread(request: Request, thread: uuid.UUID) -> AskThread:
     runs = await _store(request).thread(str(thread))
     if not runs:
         raise NotFoundError("there is no conversation with that id")
-    return AskThread.model_validate({"runs": [{**r, "card": cards.shown(r["card"])} for r in runs]})
+    known = {p["id"]: p for p in await Pages.for_app(request.app).cards([p for r in runs for p in r["pages"]])}
+    return AskThread.model_validate({"runs": [{**r, "card": cards.shown(r["card"]), "pages": [known[p] for p in r["pages"] if p in known]} for r in runs]})
 
 
 @router.get("/recent", response_model=RecentList)

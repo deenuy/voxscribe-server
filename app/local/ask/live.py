@@ -105,6 +105,10 @@ class Answers:
         return [k for k, r in self._runs.items() if r.end is None and r.tenant == tenancy.current_tenant()
                 and any(e["type"] == "started" and e["threadId"] in wanted for e in r.events[:1])]
 
+    def busy(self) -> bool:
+        """Whether somebody waits for an answer now. Work in the background makes way for it (app/local/ask/work/desk.py)."""
+        return any(r.end is None and not r.answered for r in self._runs.values())
+
     async def stop(self, run: str) -> bool:
         live = self.find(run)
         if live is None or live.end is not None:

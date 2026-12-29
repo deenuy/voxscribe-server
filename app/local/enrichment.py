@@ -154,7 +154,7 @@ class EnrichmentService:
                                 }
                             )
                     except Exception as e:
-                        log.warning(f"Retrieval error: {e}")
+                        log.warning("enrichment: retrieval failed error=%s", type(e).__name__)
 
             # The model call is blocking; keep it off the event loop
             with doing("notes"):
@@ -186,7 +186,7 @@ class EnrichmentService:
                 self.block_hashes[hash_key] = current_hash
 
         except Exception as e:
-            log.error(f"Enrichment error for block {block_id}: {e}", exc_info=True)
+            log.error("enrichment: failed block=%s error=%s", block_id, type(e).__name__)      # its text can carry what was said
             # Don't raise; let the request succeed
 
     async def enrich_block_debounced(
@@ -250,5 +250,5 @@ class EnrichmentService:
                     style=meeting.enhanceStyle,
                 )
         except Exception as e:
-            log.error(f"Finalization error for meeting {meeting_id}: {e}", exc_info=True)
+            log.error("enrichment: finalising failed meeting=%s error=%s", meeting_id, type(e).__name__)
             raise

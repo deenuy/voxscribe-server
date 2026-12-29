@@ -2,6 +2,7 @@
 
     request -> aims.of (rules) -> goal      offer.py: what Vox can do for it, and a card "where to start"
                                -> draft     draft.py: a text to check
+                               -> work      app/local/ask/work/: long work beside the conversation, which ends in a page
                                -> routine   routines/propose.py: the read-back, and a card with the yes
                                -> research  the graph of Ask, for the web alone (web_steps.py)
                                -> lookup    the graph of Ask as it was
@@ -24,6 +25,7 @@ from app.local.ask.routines import store as routines
 from app.local.ask.routines.words import DAY_NAMES, When, clock
 from app.local.ask.survey import Survey
 from app.local.ask.tools.base import Look
+from app.local.ask.work import kinds, lane
 from app.local.tools import web_search
 from app.local.tools.network import product_mode
 
@@ -83,6 +85,8 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, names_own: bool, nar
             return Way(aims.RESEARCH, ACK_WEB, act, request)
         if kind == aims.DRAFT:
             return Way(aims.DRAFT, draft.ACK, act, request)
+        if kind == aims.WORK:
+            return Way(aims.WORK, "", act, request)
         return Way(aims.LOOKUP)
     if product_mode(app) != "personal" or inside:
         return Way(aims.LOOKUP)
@@ -103,6 +107,7 @@ class Told:
     answer: str
     card: dict | None = None
     by_code: bool = False
+    work: str | None = None             # the long work that was begun
 
 
 async def _remembered(look: Look, survey: Survey, text: str, say: Callable[[dict], None]) -> str:
@@ -121,7 +126,7 @@ async def _remembered(look: Look, survey: Survey, text: str, say: Callable[[dict
     return "\n".join(e["text"] for e in found)
 
 
-async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk: Talk, text: str, *, say: Callable[[dict], None], fine: Callable[[str], bool]) -> Told | None:
+async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk: Talk, text: str, *, run: str, say: Callable[[dict], None], fine: Callable[[str], bool]) -> Told | None:
     """The answer of a way that is no graph, or None: the graph goes on with it."""
     if way.intent == aims.GOAL:
         about = await _remembered(look, survey, text, say)
@@ -133,8 +138,12 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
         about = await _remembered(look, survey, f"{text} about me", say)
         say({"type": "step", "name": "write", "text": "Writing a first version"})
         body = await draft.write(models, way.request or text, talk.lines, f"{talk.said}\n{about}".strip(), _token(say))
+        if body == draft.NOTHING:
+            return Told(body, by_code=True)
         _token(say)(f"\n\n{draft.END}")
         return Told(f"{body}\n\n{draft.END}")
+    if way.intent == aims.WORK:
+        return await _work(app, way, look, survey, talk, text, run)
     if way.intent != aims.ROUTINE:
         return None
     if way.act is not None and way.act["kind"] == propose.YES:
@@ -145,6 +154,19 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
     say({"type": "step", "name": "plan", "text": "Working out what to look for, and when"})
     plan = await propose.prepare(models, way.request or text, talk.said, look.names)
     return Told("I can do that by myself, and bring you only what you have not seen. This is what I would do:", propose.card(plan), by_code=True)
+
+
+async def _work(app, way: Way, look: Look, survey: Survey, talk: Talk, text: str, run: str) -> Told:
+    """It is begun and goes on by itself. What the person said about themselves goes with it, and stays on this machine."""
+    request = way.request or text
+    kind = (way.act or {}).get("recipe") or kinds.of(request) or kinds.REPORT
+    if kind in kinds.NEEDS_WEB and (source := survey.of_web()) is not None and not source.usable:
+        return Told("I can't do that now: it needs the web, and that is turned off or does not answer. You can see it under Tools.", by_code=True)
+    made = await lane.begin(app, way.act, request, f"{talk.said}\n{text if way.act is None else ''}".strip()[-3_000:], look.thread, run)
+    if made is None:
+        return Told("That kind of work is not part of this product.", by_code=True)
+    said, work = made
+    return Told(said, by_code=True, work=work or None)
 
 
 def _token(say: Callable[[dict], None]) -> Callable[[str], None]:

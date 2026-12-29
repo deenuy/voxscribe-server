@@ -1,0 +1,96 @@
+# What a piece of work has to be able to prove before it may say it (VOX-WRK-012). Read at the start of the engine and checked (evidence.py).
+# A change of a line here changes what is researched, so it gets a new version. The version stands on every page.
+#
+# claim     the kind of statement that counts;  least: so many of them;  fields: what each has to name;  days: how old it may be
+# belongs   what makes a true statement one on this subject. Without it every backed statement counts. A firm is judged by what it sells, and a market by its name (research.py)
+# searches  the words to look for it, the first ones first. {market}, {rivals}, {numbers} come from the idea, {rival} is one search for each of the first three, {search}, {other} from a section, {year} is now
+version: 2026-12-29.4
+
+budget:
+  rounds: 3             # of looking for what is missing
+  searches: 42          # for one work
+  second_looks: 1       # of the critic: an idea that fails is replaced once
+  weak_below: 3.0       # an idea with a mean below this fails
+  never_below: 2        # and one with fewer points for its fit or for what two weeks allow
+
+rigor:
+  plan:
+    needs: [problem, competitors]
+    bar: 3.5
+    sums: false
+  investor:
+    needs: [problem, validation, market, competitors, risks]
+    bar: 4.0
+    sums: true
+
+  sections:             # a report on any subject: its sections are the subjects
+    needs: [sections]
+    bar: 3.5
+    sums: false
+  audience:             # who should see something
+    needs: [audience]
+    bar: 0
+    sums: false
+
+requirements:
+  problem:
+    - id: problem.numbers
+      claim: problem_stat
+      what: numbers or findings that show that buyers have the problem
+      belongs: it says how often, how badly or at what cost the buyer named above has the problem named above. A number on another industry, another kind of project or on technology in general does not
+      least: 2
+      days: 730
+      searches: ["{numbers} survey percent", "{market} failures cost companies report {year}", "state of {market} {year} survey teams"]
+  validation:
+    - id: validation.funded
+      claim: funded_firm
+      what: firms that do something alike and raised money, with the amount and the date
+      least: 2
+      fields: [name, amount, when]
+      days: 900
+      searches: ["{rival} raises Series funding million", "{market} startup funding round Series A {year}", "{market} venture capital deals {year}"]
+    - id: validation.asked
+      claim: investor_request
+      what: an investor who asks founders for this
+      least: 1
+      days: 400
+      searches: []            # only the investor's own page counts, and that is opened first
+  market:
+    - id: market.size
+      claim: market_size
+      what: the size of the market in dollars for this year or the last one, as an analyst writes it, and never a forecast for a later year
+      least: 1
+      fields: [amount]
+      days: 800
+      searches: ["{market} software market size {year} billion", "{market} market report forecast CAGR", "global {market} software market value"]
+  competitors:
+    - id: competitors.firms
+      claim: competitor
+      what: firms that sell something alike today
+      least: 3
+      fields: [name]
+      days: 900
+      searches: ["{rivals} alternatives compared {year}", "best {market} tools {year}"]
+  risks:
+    - id: risks.signal
+      claim: risk_signal
+      what: something that speaks against it, such as a large firm that gives it away or firms that gave up
+      belongs: it is a reason why this product could fail with these buyers
+      least: 1
+      days: 900
+      searches: ["{market} consolidation acquisition {year}", "why {market} projects fail"]
+  sections:
+    - id: sections.statements
+      claim: statement
+      what: a fact that answers the question of the section
+      least: 4
+      days: 1500
+      searches: ["{search}", "{other}"]
+  audience:
+    - id: audience.found
+      claim: audience
+      what: a firm, a programme, a community or a person in a public role that cares about this field, with what the source says of it
+      least: 4
+      fields: [name]
+      days: 900
+      searches: ["{search} {year}", "{other} {year}"]

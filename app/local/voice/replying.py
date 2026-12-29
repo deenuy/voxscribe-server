@@ -16,9 +16,11 @@ import asyncio
 import time
 from collections.abc import Iterator
 from contextlib import aclosing, contextmanager
+from contextvars import ContextVar
 from functools import wraps
 
 _streams = 0
+_for_nobody: ContextVar[bool] = ContextVar("for_nobody", default=False)
 _heard_at: float | None = None
 
 QUIET_S = 60.0                  # nobody has said anything for this long
@@ -62,6 +64,17 @@ def replying() -> Iterator[None]:
         _streams -= 1
 
 
+@contextmanager
+def for_nobody() -> Iterator[None]:
+    """A request that keeps the reply model ready, about once a minute. Nobody waits for it, so nothing gives way to it: counted as a reply, it made
+    long work throw away the model call it was in and begin it again, every minute."""
+    token = _for_nobody.set(True)
+    try:
+        yield
+    finally:
+        _for_nobody.reset(token)
+
+
 def reply_in_progress(app) -> bool:
     if _streams:
         return True
@@ -74,6 +87,11 @@ def while_replying(stream):
     and until the caller closes the stream."""
     @wraps(stream)
     async def counted(*args, **kwargs):
+        if _for_nobody.get():
+            async with aclosing(stream(*args, **kwargs)) as words:
+                async for word in words:
+                    yield word
+            return
         with replying():
             async with aclosing(stream(*args, **kwargs)) as words:
                 async for word in words:

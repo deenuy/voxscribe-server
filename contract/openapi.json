@@ -947,6 +947,14 @@
             "title": "Notices",
             "type": "array"
           },
+          "pages": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PageCard"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
           "projectId": {
             "anyOf": [
               {
@@ -991,6 +999,17 @@
           "threadId": {
             "title": "Threadid",
             "type": "string"
+          },
+          "workId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workid"
           }
         },
         "required": [
@@ -1443,7 +1462,8 @@
               "interview",
               "appointment",
               "watch",
-              "routine"
+              "routine",
+              "work"
             ],
             "title": "Kind",
             "type": "string"
@@ -7368,7 +7388,8 @@
               "interview",
               "appointment",
               "watch",
-              "routine"
+              "routine",
+              "work"
             ],
             "title": "Kind",
             "type": "string"
@@ -7960,6 +7981,289 @@
           "page"
         ],
         "title": "OutlineItem",
+        "type": "object"
+      },
+      "Page": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "checks": {
+            "$ref": "#/components/schemas/PageChecks"
+          },
+          "contents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Contents",
+            "type": "array"
+          },
+          "createdAt": {
+            "title": "Createdat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ideas",
+              "report",
+              "prd",
+              "prototype",
+              "spec",
+              "launch"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          },
+          "related": {
+            "items": {
+              "$ref": "#/components/schemas/PageCard"
+            },
+            "title": "Related",
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/PageSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "threadId": {
+            "title": "Threadid",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "workId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workid"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "summary",
+          "contents",
+          "pinned",
+          "threadId",
+          "workId",
+          "createdAt",
+          "blocks",
+          "sources",
+          "checks",
+          "related"
+        ],
+        "title": "Page",
+        "type": "object"
+      },
+      "PageCard": {
+        "properties": {
+          "contents": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Contents",
+            "type": "array"
+          },
+          "createdAt": {
+            "title": "Createdat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ideas",
+              "report",
+              "prd",
+              "prototype",
+              "spec",
+              "launch"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "threadId": {
+            "title": "Threadid",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "workId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workid"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "summary",
+          "contents",
+          "pinned",
+          "threadId",
+          "workId",
+          "createdAt"
+        ],
+        "title": "PageCard",
+        "type": "object"
+      },
+      "PageChecks": {
+        "properties": {
+          "backed": {
+            "default": 0,
+            "title": "Backed",
+            "type": "integer"
+          },
+          "caveats": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Caveats",
+            "type": "array"
+          },
+          "estimates": {
+            "default": 0,
+            "title": "Estimates",
+            "type": "integer"
+          },
+          "leftOut": {
+            "default": 0,
+            "title": "Leftout",
+            "type": "integer"
+          },
+          "measured": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "default": {},
+            "title": "Measured",
+            "type": "object"
+          },
+          "numbers": {
+            "default": 0,
+            "title": "Numbers",
+            "type": "integer"
+          },
+          "numbersBacked": {
+            "default": 0,
+            "title": "Numbersbacked",
+            "type": "integer"
+          },
+          "statements": {
+            "default": 0,
+            "title": "Statements",
+            "type": "integer"
+          }
+        },
+        "title": "PageChecks",
+        "type": "object"
+      },
+      "PageList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PageCard"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PageList",
+        "type": "object"
+      },
+      "PageSource": {
+        "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "opened": {
+            "title": "Opened",
+            "type": "boolean"
+          },
+          "site": {
+            "title": "Site",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "title",
+          "url",
+          "site",
+          "opened"
+        ],
+        "title": "PageSource",
         "type": "object"
       },
       "Passage": {
@@ -13912,6 +14216,200 @@
         "title": "Words",
         "type": "object"
       },
+      "Work": {
+        "properties": {
+          "createdAt": {
+            "title": "Createdat",
+            "type": "string"
+          },
+          "doing": {
+            "title": "Doing",
+            "type": "string"
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endedat"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ideas",
+              "report",
+              "prd",
+              "prototype",
+              "spec",
+              "launch"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/PageCard"
+            },
+            "title": "Pages",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "runId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runid"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "running",
+              "asking",
+              "done",
+              "failed",
+              "stopped"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/WorkStep"
+            },
+            "title": "Steps",
+            "type": "array"
+          },
+          "threadId": {
+            "title": "Threadid",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "state",
+          "threadId",
+          "runId",
+          "doing",
+          "steps",
+          "notes",
+          "reason",
+          "createdAt",
+          "startedAt",
+          "endedAt",
+          "ms",
+          "pages"
+        ],
+        "title": "Work",
+        "type": "object"
+      },
+      "WorkList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Work"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "WorkList",
+        "type": "object"
+      },
+      "WorkStep": {
+        "properties": {
+          "ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ms"
+          },
+          "state": {
+            "enum": [
+              "done",
+              "now",
+              "next",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "state"
+        ],
+        "title": "WorkStep",
+        "type": "object"
+      },
       "app__local__routers__added_connectors__Look": {
         "properties": {
           "address": {
@@ -14095,7 +14593,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.13.1"
+    "version": "0.14.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -19876,6 +20374,216 @@
         ]
       }
     },
+    "/v1/pages": {
+      "get": {
+        "operationId": "pages_v1_pages_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Query",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pages",
+        "tags": [
+          "work"
+        ]
+      }
+    },
+    "/v1/pages/{page}": {
+      "delete": {
+        "operationId": "remove_v1_pages__page__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Page",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove",
+        "tags": [
+          "work"
+        ]
+      },
+      "get": {
+        "operationId": "one_page_v1_pages__page__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Page",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Page",
+        "tags": [
+          "work"
+        ]
+      }
+    },
+    "/v1/pages/{page}/markdown": {
+      "get": {
+        "operationId": "as_text_v1_pages__page__markdown_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Page",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "As Text",
+        "tags": [
+          "work"
+        ]
+      }
+    },
+    "/v1/pages/{page}/pin": {
+      "put": {
+        "operationId": "pin_v1_pages__page__pin_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "page",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Page",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Pin"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pin",
+        "tags": [
+          "work"
+        ]
+      }
+    },
     "/v1/projects": {
       "get": {
         "operationId": "list_projects_v1_projects_get",
@@ -23514,6 +24222,219 @@
         "summary": "Trigger Wake Session",
         "tags": [
           "wake"
+        ]
+      }
+    },
+    "/v1/works": {
+      "get": {
+        "operationId": "works_v1_works_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "thread",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Thread"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Works",
+        "tags": [
+          "work"
+        ]
+      }
+    },
+    "/v1/works/{work}": {
+      "delete": {
+        "operationId": "forget_work_v1_works__work__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget Work",
+        "tags": [
+          "work"
+        ]
+      },
+      "get": {
+        "operationId": "one_work_v1_works__work__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Work"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Work",
+        "tags": [
+          "work"
+        ]
+      }
+    },
+    "/v1/works/{work}/again": {
+      "post": {
+        "operationId": "again_v1_works__work__again_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Work"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Again",
+        "tags": [
+          "work"
+        ]
+      }
+    },
+    "/v1/works/{work}/stop": {
+      "post": {
+        "operationId": "stop_v1_works__work__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stopped"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop",
+        "tags": [
+          "work"
         ]
       }
     }

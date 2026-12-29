@@ -28,6 +28,7 @@ from psycopg import sql as psql
 from app.local import events, finalize, meeting_bus, tenancy
 from app.local.ask import library as ask_library
 from app.local.ask import live as ask_live
+from app.local.ask.work.lane import Lane
 from app.local.errors import InvalidRequestError
 from app.local.kept_files import Uploads, tenant_files_dir
 from app.local.memory_store import uses as memory_uses
@@ -154,6 +155,7 @@ async def _forget_in_memory(app, tenant_key: str | None) -> None:
     if client_sessions is not None:
         await client_sessions.forget(tenant_key)
     await ask_live.Answers.of(app).forget(tenant_key)
+    await Lane.of(app).forget(tenant_key)
     ask_library.seen(app).forget(tenant_key)
     if (learner := getattr(app.state, "project_learner", None)) is not None:
         await learner.forget(tenant_key)

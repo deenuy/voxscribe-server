@@ -43,7 +43,7 @@ from app.local.tools import builtin, listing
 from app.local.voice.adapters.gate_policy import passes
 
 REFUSED = "I can't help with that."
-_DOING = {aims.GOAL: "Thinking about how to help", aims.DRAFT: "Writing a first version", aims.ROUTINE: "Working out what to look for", aims.RESEARCH: "Choosing what to search for"}
+_DOING = {aims.GOAL: "Thinking about how to help", aims.DRAFT: "Writing a first version", aims.ROUTINE: "Working out what to look for", aims.WORK: "Getting ready", aims.RESEARCH: "Choosing what to search for"}
 MAX_ROUNDS = 2      # extra research rounds after the first
 MAX_REVISIONS = 1
 MAX_STEPS = 20
@@ -182,11 +182,11 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 look = replace(look, said=question.routine.about)
         desk = Desk(models, look, known, say)
 
-        async def save(state: State) -> None:
+        async def save(state: State, **more) -> None:
             ms, answer = int((time.monotonic() - start) * 1000), state["answer"]
             cited = {r for c in split_claims(answer) for r in c["refs"]}
             sources = [x | {"cited": x["n"] in cited} for x in sources_of(state["evidence"])]
-            result.update(id=rid, threadId=thread, question=question.text, answer=answer, sources=sources, steps=list(steps),
+            result.update({"workId": None, "pages": []} | more, id=rid, threadId=thread, question=question.text, answer=answer, sources=sources, steps=list(steps),
                           projectId=project.id if project else None, checks=state["checks"], gaps=state.get("gaps", []) if state["checks"]["answered"] and not to_web else [], notices=[n.as_dict() for n in desk.notices.values()], ms=ms,
                           intent=way.intent, ack=way.ack or None, card=None, routineId=question.routine.id if question.routine else None)
             await store.save(rid, result, desk.models.writer)
@@ -208,9 +208,12 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 result["card"] = cards.shown(card)
                 emit({"type": "card", "card": result["card"]})
 
-        if (made := await helper.answer(app, way, look, known, models, talk, asks, say=say, fine=lambda line: passes(app, line))) is not None:
+        if (made := await helper.answer(app, way, look, known, models, talk, asks, run=rid, say=say, fine=lambda line: passes(app, line))) is not None:
             text = made.answer if made.by_code or passes(app, made.answer) else REFUSED
-            await save({"answer": text, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": made.by_code}})
+            began = {"workId": made.work}
+            if made.work:
+                await store.works(rid, made.work)
+            await save({"answer": text, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": made.by_code}}, **began)
             await ask_back(made.card if text is made.answer else None)
             return result
         first = {"question": look.question if to_web else asks, "history": [] if to_web else await store.history(thread, before=rid), "started": start}

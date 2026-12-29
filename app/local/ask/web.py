@@ -216,4 +216,4 @@ def best(text: str, words: str, most: int = 1) -> list[str]:
 
 def said_in(runs: list[dict]) -> str:
     """What the person told about themselves and their goal in this conversation: what they typed, and never an answer."""
-    return "\n".join(r["question"] for r in runs if r.get("routineId") is None and r["intent"] == "goal" and len(r["question"].split()) >= 8)[-3_000:]
+    return "\n".join(r["question"] for r in runs if r.get("routineId") is None and (r["intent"] == "goal" or r["intent"] == "work" and r.get("workId")) and len(r["question"].split()) >= 8)[-3_000:]

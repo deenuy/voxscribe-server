@@ -19,6 +19,7 @@ from app.local.occasions.look import LookAhead
 from app.local.voice.due_scheduler import DueScheduler
 
 SECRET = "Interview with Ottoline Marsh"
+ENTRY = "entry-of-the-calendar"      # no part of it can stand by chance in a random id, as "e1" could
 
 
 class Hands:
@@ -236,13 +237,13 @@ async def test_how_long_before_and_what_else_is_the_persons_choice(client, calen
 
 async def test_the_title_is_not_stored_logged_or_sent_in_an_event(app, client, calendar, clock, heard, caplog):
     with caplog.at_level(logging.DEBUG):
-        calendar["items"] = [entry(clock, hours=3)]
+        calendar["items"] = [entry(clock, id=ENTRY, hours=3)]
         [seen] = (await listed(client))["items"]
         await client.post(f"/v1/occasions/{seen['id']}/answer", json={"answer": "dont_tell"})
     assert SECRET not in caplog.text and SECRET not in json.dumps(heard, default=str)
     assert ("occasion.changed", {"occasionId": seen["id"], "state": "found"}) in heard
     for table in ("occasions", "occasion_answers", "tool_calls", "notifications"):
-        assert SECRET not in str(await rows(app, f"SELECT * FROM {table}")) and "e1" not in str(await rows(app, f"SELECT * FROM {table}"))
+        assert SECRET not in str(await rows(app, f"SELECT * FROM {table}")) and ENTRY not in str(await rows(app, f"SELECT * FROM {table}"))
 
 
 async def test_a_title_the_gate_refuses_is_not_shown(client, calendar, clock, monkeypatch):

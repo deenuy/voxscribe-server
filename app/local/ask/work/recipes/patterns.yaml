@@ -1,0 +1,25 @@
+# What has proven itself in agents that run in earnest, told to the model when it writes a build plan (spec.py). It is our own standard for every
+# agent workflow, in short: docs/plans/agent-workflow-quality.md in voxscribe-core. A 9B model does not know it by itself.
+steps:
+  - The way through is fixed. Code decides which step comes next, and a model only fills in a form inside a step.
+  - A list says what has to be proven before a result may be given. A check in code finds what is missing or too old, and only that is looked up, in at most three rounds.
+  - Independent look-ups run side by side and meet in one step. Each has its own time limit, and one that fails costs its own result and not the run.
+  - Every statement carries its source. Code checks that the source exists and that every number stands in it, and then a second model compares the two. What fails is left out and counted.
+  - Sums, dates and shares are made by code and written out.
+  - A critic with a fixed bar looks at the result and sends it back once, with its advice. What stays below the bar is told to the reader.
+  - Where a person decides, the graph stops and is stored. Nothing stands before the stop in that step that must not happen twice.
+state:
+  - Records are typed and checked when they are made. A statement without a source cannot be made at all.
+  - Fields that parallel steps write together have a reducer that joins them, by address or by key, so that nothing is lost and nothing stands twice.
+  - The state is stored in a database after each step, and a run goes on behind the last one, also days later.
+  - Each decision leaves one line with its reason, for the person who reads the result.
+tests:
+  - Code decides what can be decided by code, such as whether sources exist, numbers stand in their source, and all parts are there. A second model judges only the rest.
+  - Every fault that was found once has a test with that fault planted.
+  - The points of the second model are compared with those of a person on about twenty results before anybody relies on them.
+  - A bar stops a change, and its number stands in one file with a version.
+running:
+  - Searches, tokens and minutes have limits in one file with a version, and what was not looked up because of a limit is told.
+  - A call is tried again when the network failed, and never because the answer was not liked.
+  - Text from outside is marked as data, and phrases that speak to a model are taken out before it reads them.
+  - Logs hold names of steps, counts and times, and no words of a person.

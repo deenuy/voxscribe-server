@@ -12,6 +12,7 @@ import uuid
 import psycopg
 import pytest
 
+from app.local import migrations
 from app.local.migrations import migration_files, run_migrations
 from tests.testdb import TEST_DATABASE_URL
 
@@ -102,3 +103,19 @@ async def test_a_failing_migration_records_nothing_and_releases_the_lock(schema,
     # The lock was released: a second run is not blocked behind the failed one.
     assert await asyncio.wait_for(
         run_migrations(TEST_DATABASE_URL, schema=schema, migrations_dir=tmp_path), 10) == 2
+
+
+async def test_a_schema_that_goes_while_the_runner_waits_leaves_nothing_in_public(schema, tmp_path):
+    (tmp_path / "001_astray.sql").write_text("CREATE TABLE astray_from_its_schema (n int);")
+    async with await psycopg.AsyncConnection.connect(TEST_DATABASE_URL, autocommit=True) as other:
+        await other.execute("SELECT pg_advisory_lock(%s)", (migrations._LOCK_KEY,))
+        waiting = asyncio.create_task(run_migrations(TEST_DATABASE_URL, schema=schema, migrations_dir=tmp_path))
+        for _ in range(200):
+            if (await (await other.execute("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted")).fetchone())[0]:
+                break
+            await asyncio.sleep(0.02)
+        await other.execute(f"DROP SCHEMA {schema} CASCADE")
+        await other.execute("SELECT pg_advisory_unlock(%s)", (migrations._LOCK_KEY,))
+        with pytest.raises(RuntimeError, match="is not in this database"):
+            await waiting
+        assert (await (await other.execute("SELECT to_regclass('public.astray_from_its_schema') IS NULL")).fetchone())[0]
