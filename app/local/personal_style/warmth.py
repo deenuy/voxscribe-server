@@ -49,3 +49,22 @@ def closer(kind: str, turn: int) -> str:
     """The offer that follows a checked answer. Only for a kind with a card or a waiting action behind it, which the caller checks."""
     lines = CLOSERS.get(kind)
     return lines[turn % len(lines)] if lines else ""
+
+
+# Said after a spoken answer (turns/closer.py). A line of "web" is an offer, and a yes to it looks the question up. A line of "close" offers nothing.
+SPOKEN = {
+    "web": ("Want me to check that on the web?", "Should I look on the web for more?", "Shall I check the web on that?", "Want me to see what the web says?"),
+    "close": ("Hope that helps{who}.", "There you go{who}.", "That's what I have{who}.", "That's the short of it{who}."),
+}
+_SPOKEN = re.compile(r"\s*(?:" + "|".join(re.escape(line).replace(re.escape("{who}"), rf"(?:, [^.?!]{{1,{NAME_CHARS}}})?") for lines in SPOKEN.values() for line in lines) + r")\s*$")
+
+
+def spoken(kind: str, turn: int, name: str = "") -> str:
+    """The last sentence of a spoken answer."""
+    lines, name = SPOKEN[kind], clean_name(name)
+    return lines[turn % len(lines)].format(who=f", {name}" if name else "")
+
+
+def unclosed(text: str) -> str:
+    """A spoken answer without its last sentence, when that is one of ours."""
+    return _SPOKEN.sub("", text)

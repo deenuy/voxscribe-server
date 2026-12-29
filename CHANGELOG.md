@@ -5,6 +5,7 @@
 ### New Features
 - Added Quality by conversation: one row for each conversation with its questions, tokens, checks, times and votes, so a weak answer is easy to find.
 - Added greetings, off until you choose them: Vox says a short word with your name before it works, and offers a next step only when it can really do it.
+- Added a warm close to spoken answers, with the greeting Warm: Vox ends with a short sentence, or offers to check the web, and your yes carries it out.
 
 ### Bug Fixes
 - Prevented answers from sources from making up statements out of what you wrote about yourself; they follow how you like to be answered, and nothing else.

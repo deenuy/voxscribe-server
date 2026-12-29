@@ -82,7 +82,7 @@ from app.local.tools.builtin import APPLE_EVENTS, MEMORY_RECALL, WEB_SEARCH
 from app.local.tools.network import product_mode
 from app.local.tools.runtime import CallContext
 from app.local.turns import about as page_of
-from app.local.turns import background, local_tools
+from app.local.turns import background, closer, local_tools
 from app.local.voice import delegate_lane as dl
 from app.local.voice import expression, opening, remind_me, spare
 from app.local.voice import reminder_store as rs
@@ -181,6 +181,8 @@ class TurnRouter:
                                         gate=reminder_gate)
         self.apple = AppleDialog(app, clock=clock, gate=reminder_gate)
         self.rest = CalendarRest()
+        self.closer = closer.SpokenCloser(app)
+        self._cut = False               # the model's answer was stopped at the length of a spoken reply
         self.things = ThingsDialog(app, clock=clock, gate=reminder_gate)
         self.approvals = ApprovalDialog(app, clock=clock)
         self.occasion = OccasionDialog(app)
@@ -203,9 +205,19 @@ class TurnRouter:
         """`screen`: the answer is read there and not heard, so a long one is given whole.
         `about`: the tool whose page the words were typed on (turns/about.py). Nothing else answers them."""
         text = turn_text.strip()
-        hist = list(history) if history else None
-        self.handed = None
+        hist = self.closer.without(history)
+        self.handed, self._cut = None, False
         trace, started = traces.current(), traces.now_ms()
+
+        if (wanted := self.closer.answered(session_id, text, _waited())) is not None:      # a yes or a no to what the last answer ended with
+            if (cancel := getattr(speculation, "cancel", None)) is not None:
+                cancel()
+            line = (await self._submitter(wanted, session_id, turn_id, hist)(wanted) or dl.DELEGATING_PHRASE) if wanted else closer.ENDED_LINE
+            route = "delegate" if wanted else closer.ROUTE
+            if trace is not None:
+                trace.routed(route, since_ms=started)
+            own = self._with_delivery(_each([line]), bool(wanted), screen=screen)
+            return ReplyStream(sentences=self._closed(own, session_id, turn_id, wanted, route, screen), source=route, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
 
         if (rest := self.rest.answered(session_id, text, _waited())) is not None:
             if (cancel := getattr(speculation, "cancel", None)) is not None:
@@ -318,13 +330,27 @@ class TurnRouter:
         if trace is not None:
             trace.routed("llm" if source == "pre_stream" else source, since_ms=started)
         log.info("voice delegate: route=%s session_id=%s", source, session_id)
-        stream = ReplyStream(sentences=self._with_delivery(_prepend_then(prefix, self._or_down(own, lambda: stream)),
-                                                           deliver, screen=screen),
+        said = self._with_delivery(_prepend_then(prefix, self._or_down(own, lambda: stream)), deliver, screen=screen)
+        stream = ReplyStream(sentences=self._closed(said, session_id, turn_id, text, source, screen),
                              source=source,
                              cue=_cue(text),
                              fallback=reply_chain.FALLBACK_PHRASE)
         stream.opening = begins
         return stream
+
+    async def _closed(self, own: AsyncIterator[str], session_id: str, turn_id: str | None, asked: str, source: str, screen: bool) -> AsyncIterator[str]:
+        """The answer, and then its warm close when one suits it (turns/closer.py). Nothing is looked up for it before the answer has been given."""
+        last = ""
+        async for sentence in own:
+            last = sentence
+            yield sentence
+        handed = self.handed                    # work that still goes on, or that failed, has no close
+        unfinished = handed is not None and (handed.task is None or handed.task.error is not None or handed.task.status in dl.ACTIVE_STATUSES)
+        if not last or screen or self._cut or unfinished or self._offered is not None or self.awaiting_answer(session_id):
+            return
+        if (line := await self.closer.line(session_id, turn_id, asked, source, last)) is not None:
+            log.info("voice delegate: closer=%s session_id=%s", "offer" if self.closer.has_pending(session_id) else "close", session_id)
+            yield line
 
     async def _or_down(self, sentences: AsyncIterator[str], stream: Callable[[], ReplyStream]) -> AsyncIterator[str]:
         """With no reply model there is no point in asking the person to say it again: the line for a reply that holds
@@ -414,6 +440,7 @@ class TurnRouter:
                 yield await submit(heard.request) or dl.DELEGATING_PHRASE
                 return
             if said:
+                self._cut = "length" in (shape.removed or ())
                 return
             cause = ("marker" if heard.request is not None else
                      "register:" + ",".join(shape.removed or ()) if heard.sentences else
@@ -601,6 +628,7 @@ class TurnRouter:
         self.reminders.forget()
         self.apple.forget()
         self.rest.forget()
+        self.closer.forget()
         self.things.forget()
         self.approvals.forget()
         self.occasion.forget()
@@ -624,7 +652,7 @@ class TurnRouter:
     def awaiting_answer(self, session_id: str) -> bool:
         """True while a read-back, a question of a dialog or an offer waits for this session's next turn, so
         the host lets a one-word "yes" or "no" through its speech guard."""
-        return any(d.has_pending(session_id) for d in (*self._asking, self.occasion, self.watch))
+        return any(d.has_pending(session_id) for d in (*self._asking, self.occasion, self.watch, self.closer))
 
     @property
     def _asking(self) -> tuple:
@@ -638,6 +666,7 @@ class TurnRouter:
         await self.things.session_closed(session_id)
         await self.approvals.session_closed(session_id)
         self.rest.session_closed(session_id)
+        self.closer.session_closed(session_id)
         self.occasion.session_closed(session_id)
         self.recall.session_closed(session_id)
         self.tools.session_closed(session_id)
