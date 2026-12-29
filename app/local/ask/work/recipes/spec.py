@@ -23,6 +23,16 @@ _TOLD = ("You write a technical build plan that one senior engineer can code fro
 _PATTERNS = yaml.safe_load((Path(__file__).parent / "patterns.yaml").read_text(encoding="utf-8"))
 
 
+_CONCERNS = {"cost": "Cost", "time": "Time", "retries": "Retries", "limits": "Limits of providers", "watching": "Watching it", "secrets": "Secrets", "orders": "Orders hidden in text from outside", "addresses": "Private addresses", "deployment": "Deployment"}
+_TYPES = {"string": "str", "text": "str", "number": "float", "integer": "int", "boolean": "bool", "enum": "str", "array": "list", "object": "dict", "json": "dict", "timestamp": "datetime", "date-time": "datetime"}
+_SECRET = re.compile(r"webhook|connection_string|api_key|password|secret|credential", re.I)
+
+
+def _typed(rows: list[dict]) -> list[dict]:
+    """The types as Python has them, and no secret in what is stored after each step."""
+    return [r | {"type": re.sub(r"[A-Za-z-]+", lambda m: _TYPES.get(m[0].casefold(), m[0]), r["type"])} for r in rows if not _SECRET.search(r["name"])]
+
+
 def _proven(part: str) -> str:
     return "What has proven itself in agents that run in earnest. Use what fits this one, in its own words:\n" + "\n".join(f"- {x}" for x in _PATTERNS[part]) + "\n\n"
 
@@ -30,7 +40,8 @@ def _proven(part: str) -> str:
 def _about(d) -> str:
     m = d.made
     lines = [f"They ask for: {d.made['request']}", f"About them, in their own words: {d.made['about'][:900]}" if d.made.get('about') else ""]
-    if before := m.get("before"):
+    # What was made before is told only when this is about it: a plan for another thing took over its alerts and approvals.
+    if before := [p for p in m.get("before") or [] if p["title"].split(":")[0].casefold() in m["request"].casefold()]:
         lines.append("Made earlier in this conversation, as background and never as what it takes in: " + " | ".join(f"{p['title']}: {p['summary'][:240]}" for p in before))
     if f := m.get("frame"):
         lines.append(f"The name: {f['name']}. {f['line']} It takes in: {f['takes']}. It gives: {f['gives']}")
@@ -85,6 +96,11 @@ def whole(nodes: list[dict], arrows: list[dict]) -> list[dict]:
             beside = [a["to"] for before in {a["from"] for a in out if a["to"] == name and not a["label"]} for a in out if a["from"] == before and not a["label"]]
             after = max([at, *(order.index(x) for x in beside)]) + 1
             out.append({"from": name, "to": order[min(after, len(order) - 1)], "label": ""})
+    for at, name in enumerate(order[1:], 1):
+        if not any(a["to"] == name for a in out):               # nothing leads to it: it begins where the one beside it begins, and that is the one that ends where it ends
+            ends = {a["to"] for a in out if a["from"] == name}
+            beside = [a["from"] for other in {a["from"] for a in out if a["to"] in ends} - {name} for a in out if a["to"] == other and not a["label"] and order.index(a["from"]) < at]
+            out.append({"from": beside[0] if beside else order[at - 1], "to": name, "label": ""})
     return out
 
 
@@ -93,8 +109,9 @@ def _stops(n: int) -> str:
 
 
 async def holds(d) -> None:
-    d.made["holds"] = await _fill(d, "holds", _proven("state") + "Say what it holds while it runs. First two or three records that steps hand on, such as a statement with its source, each with four to six fields and a type in the notation of Python. Then seven to nine fields of the state, with whole words as names, a type that uses those records, and what for; which of them parallel steps write together and how they are joined; how a run is stored and goes on after a restart or days later; and how long what is kept.",
+    d.made["holds"] = await _fill(d, "holds", _proven("state") + "Say what it holds while it runs. First two or three records that steps hand on, such as a statement with its source, each with four to six fields and a type in the notation of Python. Then seven to nine fields of the state, with whole words as names, a type that uses those records, and what for, without any address, key or connection, which belong to the settings; which of them parallel steps write together and how they are joined; how a run is stored and goes on after a restart or days later; and how long what is kept.",
                                   form(records=many(form(name=text(30), why=text(140), fields=many(form(name=text(30), type=text(40)), 3, 6)), 2, 3), fields=many(form(name=text(40), type=text(60), why=text(140)), 7, 9), joined=text(260), resume=text(320), kept=text(200)), most=2_000)
+    d.made["holds"] |= {"fields": _typed(d.made["holds"]["fields"]), "records": [r | {"fields": _typed(r["fields"])} for r in d.made["holds"]["records"]]}
 
 
 async def tools(d) -> None:
@@ -103,14 +120,14 @@ async def tools(d) -> None:
 
 
 async def tests(d) -> None:
-    d.made["tests"] = await _fill(d, "tests", _proven("tests") + "Plan its evaluation: what the set of test cases holds and how many; seven to nine evaluators, each decided by code or by a second model, with what it checks and the bar at which a change is stopped; how the second model is compared with a person; and four or five ways in which its answers are kept true.",
+    d.made["tests"] = await _fill(d, "tests", _proven("tests") + "Plan its evaluation: what the set of test cases holds and how many; seven to nine evaluators, each decided by code or by a second model, with what it checks in a few words and the bar at which a change is stopped as a number, such as \"100 percent\" or \"4 of 5\"; how the second model is compared with a person; and four or five ways in which its answers are kept true, each a whole sentence.",
                                   form(cases=text(320), evaluators=many(form(name=text(40), kind=one_of("code", "second model", "trace"), checks=text(160), bar=text(40)), 6, 9), person=text(240), truth=many(text(200), 4, 5)), most=1_700)
 
 
 async def running(d) -> None:
-    made = await _fill(d, "running", _proven("running") + "Say how it runs in earnest: eight to ten concerns with what is done about each, among them cost, time, retries, limits of providers, watching it, secrets, orders hidden in text from outside, private addresses that must not be opened, and deployment; and the folders and files of the repository, one path in each line with a few words after a #.",
-                       form(concerns=many(form(name=text(40), done=text(260)), 8, 10), files=many(text(90), 12, 20)), most=2_100)
-    d.made["running"] = made
+    made = await _fill(d, "running", _proven("running") + "Say how it runs in earnest: for each of these concerns one or two sentences on what is done about it here, with numbers where there are any; and the folders and files of the repository, one path in each line with a few words after a #.",
+                       form(concerns=form(**{k: text(260) for k in _CONCERNS}), files=many(text(90), 12, 20)), most=2_100)
+    d.made["running"] = made | {"concerns": [{"name": name, "done": made["concerns"][k]} for k, name in _CONCERNS.items()]}
 
 
 async def fortnight(d) -> None:

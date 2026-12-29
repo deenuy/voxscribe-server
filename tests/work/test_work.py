@@ -472,3 +472,17 @@ async def test_a_work_that_people_talk_over_waits_and_does_not_fail(beekeeping, 
     began = await asked(http, IDEAS)
     done = await finished(http, began["threadId"])
     assert done["state"] == "asking" and len(tried) == 4 and done["reason"] is None
+
+
+def test_no_step_of_a_plan_stands_without_a_way_to_it():
+    from app.local.ask.work.recipes import spec
+    names = ["start", "market_a", "rivals_a", "market_b", "rivals_b", "join", "tell"]
+    arrows = [{"from": a, "to": b, "label": ""} for a, b in (("start", "market_a"), ("start", "market_b"), ("market_a", "join"), ("market_b", "join"), ("rivals_a", "join"), ("rivals_b", "join"), ("join", "tell"))]
+    made = {(a["from"], a["to"]) for a in spec.whole([{"name": n} for n in names], arrows)}
+    assert {("start", "rivals_a"), ("start", "rivals_b")} <= made and len(made) == 9
+
+
+def test_types_are_those_of_python_and_no_secret_is_stored():
+    from app.local.ask.work.recipes import spec
+    rows = [{"name": "text", "type": "string"}, {"name": "rows", "type": "list[string]"}, {"name": "state", "type": "enum"}, {"name": "slack_webhook_url", "type": "string"}, {"name": "claims", "type": "dict[str, Claim]"}]
+    assert [r["type"] for r in spec._typed(rows)] == ["str", "list[str]", "str", "dict[str, Claim]"]
