@@ -39,8 +39,6 @@ MOST_SEARCHES, QUERY_WORDS, QUERY_CHARS = 2, 14, 120
 # A question asked in Ask (not a routine) reads fewer pages, each for less time, and gives shorter passages.
 PAGES_EACH = 3                  # of one search: the pages that fit best, one of each site
 QUICK_READ_S = 4.0              # a page that takes longer is told by its excerpt
-QUICK_ENOUGH = 2                # when this many pages were read, no browser is asked for the rest
-BROWSER_S = 5.0                 # the browser pass of a quick read, at most
 QUICK_WINDOW = 1_100            # characters of a page that go in as one passage
 TRANSPORT: httpx.AsyncBaseTransport | None = None               # a test puts its own here
 
@@ -186,17 +184,13 @@ async def read_all(urls: list[str], *, quick: bool = False) -> list[str]:
     """The words of each page, in the same order. First without a browser, which takes a second. What that could not read, because a script
     builds the page, goes to searxNcrawl, whose browser takes longer. A page that neither can read is told by its excerpt.
     `quick` (a question asked in Ask): a page that takes longer than QUICK_READ_S is told by its excerpt, and the browser is asked only
-    when fewer than QUICK_ENOUGH pages were read, and for BROWSER_S at most."""
+    when no page could be read. It is then waited for: one that is left alone goes on by itself, and enough of them block the reader."""
     pages = await asyncio.gather(*(read(url, QUICK_READ_S if quick else READ_S) for url in urls))
-    if quick and sum(map(bool, pages)) >= QUICK_ENOUGH:
+    if quick and any(pages):
         return pages
     left = [url for url, text in zip(urls, pages, strict=True) if len(text) < LITTLE and not _closed(url)]
     safe = [url for url, blocked in zip(left, await asyncio.gather(*(asyncio.to_thread(_not_open, url) for url in left)), strict=True) if not blocked]
-    try:
-        async with asyncio.timeout(BROWSER_S if quick else None):
-            more = await searxncrawl.read(safe[:MOST_BY_BROWSER])
-    except TimeoutError:
-        more = {}
+    more = await searxncrawl.read(safe[:MOST_BY_BROWSER])
     return [more.get(url) or text for url, text in zip(urls, pages, strict=True)]
 
 
@@ -210,14 +204,14 @@ def _not_open(url: str) -> bool:
 
 
 def fit(rows: list[tuple[str, str, str]], words: str, most: int) -> list[tuple[str, str, str]]:
-    """The results that fit the words best, at most one of each site, and none that only collects links or is closed. On a tie the
-    order of the search stays."""
+    """The results that fit the words best, at most one of each site. One that only collects links or whose site does not answer a program
+    comes after all others: its excerpt is better than nothing. On a tie the order of the search stays."""
     wanted = set(offline.terms(words))
-    ranked = sorted(enumerate(rows), key=lambda x: (-len(wanted & set(offline.terms(f"{x[1][0]} {x[1][2]}"))), x[0]))
+    ranked = sorted(enumerate(rows), key=lambda x: (_closed(x[1][1]) or only_collects(x[1][0]), -len(wanted & set(offline.terms(f"{x[1][0]} {x[1][2]}"))), x[0]))
     picked, sites = [], set()
     for _, row in ranked:
-        title, url, _ = row
-        if site(url) in sites or _closed(url) or only_collects(title):
+        url = row[1]
+        if site(url) in sites or len(picked) >= 2 and (_closed(url) or only_collects(row[0])):
             continue
         sites.add(site(url))
         picked.append(row)

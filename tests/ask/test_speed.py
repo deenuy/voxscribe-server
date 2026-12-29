@@ -190,3 +190,27 @@ def test_a_question_reads_the_pages_that_fit_best_and_one_page_of_each_site():
 
 def test_an_answer_cut_by_its_limit_ends_at_its_last_whole_sentence():
     assert claims.whole_sentences("Short version: It is so [1]. The catch is that the") == "Short version: It is so [1]."
+
+
+def test_a_site_that_does_not_answer_a_program_comes_last_and_is_better_than_nothing():
+    closed = ("Tides, a talk", "https://www.reddit.com/r/tides", "All on tides and the moon.")
+    open_ = ("Tides", "https://tides.example/a", "Tides.")
+    assert web.fit([closed, open_], "tides and the moon", 3) == [open_, closed] and web.fit([closed], "tides", 3) == [closed]
+
+
+async def test_a_quick_read_asks_the_browser_only_when_no_page_was_read(monkeypatch):
+    asked_for, words = [], {"https://a.example": "words " * 100}
+
+    async def read(url, _seconds=0):
+        return words.get(url, "")
+
+    async def by_browser(urls):
+        asked_for.append(urls)
+        return {}
+    monkeypatch.setattr(web, "read", read)
+    monkeypatch.setattr(web.searxncrawl, "read", by_browser)
+    monkeypatch.setattr(web, "_not_open", lambda _url: False)
+    await web.read_all(["https://a.example", "https://b.example"], quick=True)
+    assert asked_for == []
+    await web.read_all(["https://b.example"], quick=True)
+    assert asked_for == [["https://b.example"]]

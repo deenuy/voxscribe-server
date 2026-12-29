@@ -146,7 +146,7 @@ The numbers of a check say "backed by the passage it cites". They do not say tha
 A question of Ask that goes to the web reads the three pages that fit it best for each search (one page of each site), gives the
 writer passages of 1,100 characters at most, writes at most 320 tokens (`web_write` v2: a short version and at most three points),
 and checks each statement against the passages it cites. A routine keeps its own limits. A page that takes more than 4 seconds is
-told by its excerpt, and a browser is asked only when fewer than two pages were read, for 5 seconds at most.
+told by its excerpt, and a browser is asked only when no page could be read.
 
 Ten runs of five invented questions on the engine's own machine, with the same model and a warm server, medians:
 
