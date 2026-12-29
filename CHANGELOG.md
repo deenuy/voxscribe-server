@@ -241,7 +241,6 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
   working on?" and "what have you been doing while I was away?" are answered from stored rows by rule, in a conversation and in Ask. The
   reply model used to answer them, and named work that nobody was doing. The response gate also stops a sentence of any model that says
   it is watching for something, or will tell the person later, unless a stored watch that goes on stands behind it.
-<<<<<<< HEAD
 - Ask answers what the library's own records know (chapters, authors, pages, books by an author or on a subject) by the assistant's rules, whole and without a model, and looks inside a book that is named before it looks elsewhere. Lists show ten lines and offer the rest (`checks.rest`). What the person only asked before is no evidence.
 - Words can be dictated into a field of the app, on the Mac from beginning to end (`app/local/voice_client/dictation.py`). The voice client
   uses the microphone it has and the recognizer of a conversation, and gives the words to the app over their pipe. No sound and no word
