@@ -1,4 +1,4 @@
-"""In-process job runner for async tasks like extraction and PRD generation."""
+"""In-process job runner for async tasks like a new score for an idea."""
 
 import asyncio
 import logging
@@ -30,7 +30,7 @@ class JobRunner:
         transitions: queued -> running -> done (or error).
 
         Args:
-            kind: Job type (extract_ideas, generate_prd, rescore_idea, transcribe_meeting, etc)
+            kind: Job type (rescore_idea, model_download and so on)
             work_fn: Async callable that does the work
             detail: Optional context data to include in job.update events
 

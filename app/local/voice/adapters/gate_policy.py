@@ -432,3 +432,11 @@ def choose_line(gate: TurnGate, line: str, neutral: str | None) -> tuple[str | N
             return candidate, GATE_REPLACE, refused or "gate_refused"
         refused = refused or verdict.category
     return None, GATE_REFUSE, refused or "gate_refused"
+
+
+def passes(app, line: str) -> bool:
+    """May this line be shown? For words on a screen, which leave no gate records. A gate that fails says no."""
+    try:
+        return CorePolicyGate(session_policy(app)).check(line, (), user_text="").decision == GATE_PASS
+    except Exception:  # noqa: BLE001 - fail closed
+        return False

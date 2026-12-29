@@ -15,6 +15,7 @@ and speaks.
 from __future__ import annotations
 
 import logging
+import time
 import uuid
 from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
@@ -31,7 +32,7 @@ from voxscribe.session.ports import (
 from app.local.voice.clause_splitter import split_into_clauses
 from app.local.voice.controls import ControlState
 from app.local.voice.host import StreamClock, VoicePorts, current_session
-from app.local.voice_client.link import Began, Done, EngineLink, EngineUnavailable, Shown
+from app.local.voice_client.link import Began, Done, EngineLink, EngineUnavailable, Line, Shown
 
 log = logging.getLogger("app.local.voice_client")
 
@@ -47,6 +48,7 @@ CONTROL_ROUTE = "control."      # a turn the engine leaves to the voice: "contro
 # four seconds: a laptop also runs everything else the person has open, and with one voice a clause
 # given up is an answer nobody hears. Late is better than silent.
 VOICE_WAIT_S = 15.0
+QUESTION_S = 120.0              # how long the engine takes an answer to a question it put by itself (occasions/answers.py)
 VOICE_CLAUSE_S = 30.0
 
 
@@ -76,9 +78,11 @@ class EngineDelegate:
         self._sayable: set[str] = set()     # the clauses of what may be said in this turn
         self._session: str | None = None    # the engine's id for the conversation, once it said
         self._asked = False                 # its last sentence was a question
+        self._question_until = 0.0          # a question it put by itself waits for an answer until then
         self.end_session = False            # the engine ended the conversation with this reply
         self.control = ""                   # what this turn asks of the voice itself, if anything
         self.look: dict | None = None       # what this turn's answer looks like, for the app
+        self.told: tuple[str, ...] = ()     # notifications whose lines are in this turn's answer
 
     async def warm(self) -> None:
         """Nothing to load here. The connection is opened, so a turn does not wait for it."""
@@ -94,7 +98,8 @@ class EngineDelegate:
         """History, notes and facts are the engine's: it kept the conversation."""
         self._sayable.clear()
         self._asked = self.end_session = False
-        self.control, self.look = "", None
+        self._question_until = 0.0
+        self.control, self.look, self.told = "", None, ()
         return ReplyStream(sentences=self._sentences(turn_text, turn_id), source="engine")
 
     async def _sentences(self, text: str, turn_id: str | None) -> AsyncIterator[str]:
@@ -110,7 +115,7 @@ class EngineDelegate:
                     continue
                 if isinstance(event, Done):
                     self._session = event.session_id or self._session
-                    self.end_session = event.end_session
+                    self.end_session, self.told = event.end_session, event.told
                     if event.route.startswith(CONTROL_ROUTE):
                         self.control = event.route.removeprefix(CONTROL_ROUTE)
                     continue
@@ -125,10 +130,22 @@ class EngineDelegate:
         finally:
             await events.aclose()
 
-    async def due_line(self, reminder_id: str) -> str | None:
+    async def due_line(self, reminder_id: str) -> Line | None:
         """The engine's line for a reminder or timer that is due, to be said whole and now."""
         line = await self._link.due_line(reminder_id)
         return self._allow(line) if line else None
+
+    async def notice_line(self, notification_id: str) -> Line | None:
+        """The same for something in the calendar."""
+        line = await self._link.notice_line(notification_id)
+        if line and line.endswith("?"):
+            self._question_until = time.monotonic() + QUESTION_S
+        return self._allow(line) if line else None
+
+    @property
+    def asks(self) -> bool:
+        """The last reply ended in a question."""
+        return self._asked
 
     def _allow(self, sentence: str) -> str:
         self._sayable.update((sentence, *split_into_clauses(sentence)))
@@ -138,8 +155,9 @@ class EngineDelegate:
         return clause in self._sayable
 
     def awaiting_answer(self, session_id: str) -> bool:
-        """The engine asked something, so a one-word "yes" is an answer and not a noise."""
-        return self._asked
+        """The engine asked something, so a one-word "yes" is an answer and not a noise. Also in the
+        conversation that opens after a question it put by itself."""
+        return self._asked or time.monotonic() < self._question_until
 
     async def session_closed(self, session_id: str) -> None:
         self._session = None

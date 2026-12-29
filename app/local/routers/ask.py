@@ -25,10 +25,11 @@ from pydantic import BaseModel, Field, field_validator
 
 from app.local.agents.models import ModelFailed
 from app.local.ask import graph, opened, search
+from app.local.ask import project as projects
 from app.local.ask import start as first_page
 from app.local.ask.live import Answers, Live
 from app.local.ask.store import AskStore
-from app.local.errors import EngineError, InvalidRequestError, NotFoundError
+from app.local.errors import ConflictError, EngineError, InvalidRequestError, NotFoundError
 from app.local.routers._control import may_change
 from app.local.tools.network import product_mode
 
@@ -65,6 +66,8 @@ class AskRequest(BaseModel):
     question: str = Field(max_length=2000)
     threadId: uuid.UUID | None = None
     sources: list[str] = Field(default=[], max_length=40)       # ids of GET /v1/ask; empty: everything that is connected
+    # A session of this project: it is looked in first. With "project" in `sources` nothing else is.
+    projectId: str | None = Field(None, max_length=200)
 
     @field_validator("question")
     @classmethod
@@ -86,7 +89,7 @@ class Notice(BaseModel):
 
 class PlaceCited(BaseModel):
     n: int
-    kind: str                       # book, document, recording, idea, prd, project, conversation
+    kind: str                       # book, document, recording, idea, project, conversation, project_memory, a list
     source: str
     title: str
     page: int | None
@@ -102,6 +105,13 @@ class Unsupported(BaseModel):
     reason: str
 
 
+class Rest(BaseModel):
+    """The answer shows a part of what its first source has: GET .../sources/1 gives all of it."""
+
+    label: str
+    open: bool                      # true: show it at once, such as the page that was asked for
+
+
 class Checks(BaseModel):
     answered: bool = False
     claims: int = 0
@@ -110,6 +120,7 @@ class Checks(BaseModel):
     unsure: list[Unsupported] = []  # they cite a passage that was cut, and its page could not be read
     complete: bool = False          # false: the check did not finish
     byCode: bool = False            # the answer is a list read out by code: no model wrote or judged it
+    rest: Rest | None = None
     gapsChecked: bool = True        # false: whether something is missing was not checked to the end
     unchecked: int = 0              # short sentences with no citation and no number
 
@@ -126,6 +137,7 @@ class AskRun(BaseModel):
     gaps: list[str]                 # parts of the question that nothing was found for
     notices: list[Notice]
     ms: int | None
+    projectId: str | None = None
     good: bool | None
     createdAt: str
 
@@ -140,6 +152,8 @@ class RecentItem(BaseModel):
     text: str
     pinned: bool
     at: str
+    projectId: str | None = None    # the project a conversation was held in
+    projectName: str | None = None
 
 
 class RecentList(BaseModel):
@@ -216,14 +230,16 @@ async def where_it_looks(request: Request) -> AskStart:
 @router.post("", dependencies=_CHANGES)
 async def ask(request: Request, body: AskRequest) -> StreamingResponse:
     app = request.app
-    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources))
+    if body.projectId is not None:
+        await projects.find(app.state.store.pool, body.projectId)       # a 404 or a 409 before the stream begins
+    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId)
 
     async def work(live: Live) -> None:
         try:
             await graph.ask(app, question, live.emit)
         except Exception as exc:  # noqa: BLE001 - the stream has started: the error goes in it
             # The exception's text can carry a prompt or a model's words: only its type is logged or sent.
-            code = exc.code if isinstance(exc, ModelFailed) else "internal_error"
+            code = exc.code if isinstance(exc, ModelFailed) else "project_archived" if isinstance(exc, ConflictError) else "internal_error"
             log.error("ask: failed run=%s error=%s code=%s", live.id, type(exc).__name__, code)
             live.emit({"type": "error", "code": code, "text": _WRONG.get(code, _WRONG_LINE)})
     return _events(Answers.of(app).begin(question.id, work))
@@ -233,6 +249,7 @@ _WRONG_LINE = "The answer could not be made. The question is kept, so you can as
 _WRONG = {"unreachable": "The AI on the engine's computer does not answer. The question is kept, so you can ask it again.",
           "not_installed": "The AI model for Ask is not installed on the engine's computer.",
           "timed_out": "The AI took too long to answer. The question is kept, so you can ask it again.",
+          "project_archived": "This project is archived. Restore it to go on in it.",
           "not_local": "The AI model for Ask is not on the engine's own computer, and what you keep is not sent to another one."}
 
 

@@ -4,7 +4,7 @@ said "enough", how many sentences were backed before and after the cited page wa
     VOXSCRIBE_TEST_DATABASE_URL=... python -m evals.ask --models http://127.0.0.1:11434 --model <name> [--out file.json]
 
 It makes a schema of its own in the test database and drops it at the end. The library is the pretend one of the tests;
-its passages are cut at CUT characters, so that some sentences rest on what only the whole page says. The figures are
+its passages are cut at library.CUT characters, so that some sentences rest on what only the whole page says. The figures are
 the checking model's own opinion of the writing model's sentences. They are not a proof that an answer is right.
 """
 from __future__ import annotations
@@ -19,36 +19,17 @@ import uuid
 import httpx
 import psycopg
 
-from app.local.ask import graph, nodes, offline
+from app.local.ask import graph, nodes
 from app.local.ask.models import Models
 from app.local.migrations import run_migrations
-from evals.ask.corpus import BOOKS, DOCUMENTS, QUESTIONS, RECORDINGS
+from evals.ask.corpus import DOCUMENTS, QUESTIONS, RECORDINGS
+from evals.ask.library import look_up
 from tests.ask.conftest import document, recording
 from tests.connectors.library_service import LibraryService
 from tests.test_client_turns import engine
 from tests.testdb import TEST_DATABASE_URL, unsafe_reason
 
 COUNTS: list[tuple] = []        # of each call: tokens read, how many of them were still known, tokens written, seconds of writing
-CUT = 330
-_NUMBER = {title: n for n, title in enumerate(BOOKS, 1)}
-
-
-def look_up(name: str, args: dict):
-    if name == "bookhound_find_documents":
-        rows = [t for t in BOOKS if offline.overlap(args["query"], t) > 0]
-        return {"documents": [{"document_id": _NUMBER[t], "title": t, "authors": ["A. Writer"], "year": 1999, "doc_type": "book", "page_count": 4, "topics": [], "matched_by": "name"}
-                              for t in rows][:args["limit"]], "next_offset": None}
-    if name == "bookhound_search_passages":
-        rows = sorted(((offline.overlap(args["query"], f"{t} {x}"), t, p, x) for t, ps in BOOKS.items() for p, x in ps.items()), reverse=True)
-        return {"next_offset": None, "passages": [{"document_id": _NUMBER[t], "title": t, "page": p, "section": "", "text": x[:CUT], "text_truncated": len(x) > CUT, "words_matched": []}
-                                                  for _, t, p, x in rows[:args["limit"]]]}
-    title = next((t for t, n in _NUMBER.items() if n == args["document_id"]), None)
-    if title is None:
-        return "No document with that number is open to this connector"
-    about = {"document_id": args["document_id"], "title": title, "page_count": 4}
-    if name == "bookhound_get_document":
-        return about | {"authors": ["A. Writer"], "year": 1999, "doc_type": "book", "topics": [], "summary": "", "summary_truncated": False, "chapters": []}
-    return about | {"pages": [{"page": p, "text": BOOKS[title][p], "text_truncated": False} for p in range(args["start_page"], args["end_page"] + 1) if p in BOOKS[title]]}
 
 
 class AsTheServerIsSet(httpx.AsyncBaseTransport):

@@ -42,6 +42,9 @@ what was said or are close in meaning: "I am allergic to walnuts" for "can I eat
 person stated or confirmed takes part, never what came from outside or what an agent concluded. The turn does not
 wait for the embedding model: it has 60 ms, and the whole look-up 150 ms.
 
+What a project remembers is in the same store and is not read here (`docs/projects.md`). "What do we know about <project>?" with
+its exact name is answered from it.
+
 The notes of one conversation are something else: `app/local/voice/memory.py` holds them for the reply model and
 drops them when the conversation ends. "Remember that ..." reaches both. The agents read the lasting memory in a
 background run (`app.state.run_memory` in `app/local/app.py`).
@@ -56,6 +59,7 @@ item is found by its words, and the embedding is made within the hour after the 
 - `app/local/memory_store/service.py`: the write, the read for a role, and the embeddings
 - `app/local/memory_store/scan.py`: what makes a write wait for the owner
 - `app/local/memory_store/store.py`, `records.py`: the rows and the rules (migration 032)
+- `app/local/memory_store/projects.py`: what one project remembers
 - `app/local/memory_store/upkeep.py`: expiry, missing embeddings and the nightly consolidation
 - `app/local/routers/memory.py`: the owner's controls
 - `app/local/tools/builtin.py`: the two records

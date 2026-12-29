@@ -937,9 +937,93 @@
       "title": "NoteUpdated",
       "type": "object"
     },
+    "NotificationChanged": {
+      "additionalProperties": true,
+      "description": "Something to tell came into the outbox, was told, seen, withdrawn or missed. Identifiers and a state only: GET\n/v1/notifications and /v1/notifications/banners have the rest.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "reminder",
+            "timer",
+            "brief",
+            "interview",
+            "appointment"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "notificationId": {
+          "title": "Notificationid",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "taken",
+            "told",
+            "seen",
+            "withdrawn",
+            "missed"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "notificationId",
+        "kind",
+        "state"
+      ],
+      "title": "NotificationChanged",
+      "type": "object"
+    },
+    "NotificationLine": {
+      "additionalProperties": true,
+      "description": "To the voice client: may you speak now? If so, POST /v1/notifications/{notificationId}/line gives the words, once.\nIf not, a receipt says why. An identifier only.",
+      "properties": {
+        "notificationId": {
+          "title": "Notificationid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "notificationId"
+      ],
+      "title": "NotificationLine",
+      "type": "object"
+    },
+    "OccasionChanged": {
+      "additionalProperties": true,
+      "description": "Something ahead in the calendar was found, moved, is gone, was told or answered. GET /v1/occasions has it.",
+      "properties": {
+        "occasionId": {
+          "title": "Occasionid",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "found",
+            "asked",
+            "due",
+            "told",
+            "closed",
+            "withdrawn",
+            "missed"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "occasionId",
+        "state"
+      ],
+      "title": "OccasionChanged",
+      "type": "object"
+    },
     "ProjectUpdate": {
       "additionalProperties": true,
-      "description": "The project record, as GET /ideas/projects/{id} returns it.",
+      "description": "The project record, as GET /v1/projects/{id} returns it, or its id and `deleted` when it is gone.",
       "properties": {
         "id": {
           "title": "Id",
@@ -1662,6 +1746,9 @@
     "meeting.update": "#/$defs/Meeting",
     "memory.changed": "#/$defs/MemoryChanged",
     "model.progress": "#/$defs/Model",
+    "notification.changed": "#/$defs/NotificationChanged",
+    "notification.line": "#/$defs/NotificationLine",
+    "occasion.changed": "#/$defs/OccasionChanged",
     "project.update": "#/$defs/ProjectUpdate",
     "reminder.due": "#/$defs/ReminderDue",
     "reminder.line": "#/$defs/ReminderLine",

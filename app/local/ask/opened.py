@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from app.local.ask import library, marks, own
 from app.local.ask.survey import survey
 from app.local.ask.tools import (
+    ask_library,
     read_apple_reminders,
     read_calendar,
     read_promises,
@@ -42,11 +43,13 @@ async def opened(app, run: dict, n: int) -> dict | None:
 
 
 # A list is told as it is now: an entry that was added or done since is in it, or gone.
-_LISTS = {"calendar": read_calendar, "apple_reminders": read_apple_reminders, "todos": read_things, "reminders": read_reminders, "promises": read_promises, "memory": recall_memory}
+_LISTS = {"library": ask_library, "calendar": read_calendar, "apple_reminders": read_apple_reminders, "todos": read_things, "reminders": read_reminders, "promises": read_promises, "memory": recall_memory}
 _READ = {
     "document": ("SELECT text FROM source_chunks WHERE id = %s", "chunkId"),
     "idea": ("SELECT concat_ws(E'\\n', summary, 'Status: ' || status) FROM ideas WHERE id = %s", "ideaId"),
+    # Nothing makes or finds a requirements document any more. An answer from before may cite one, and it opens.
     "prd": ("SELECT markdown FROM idea_prds WHERE idea_id = %s", "ideaId"),
+    "project_memory": ("SELECT content FROM memory_items WHERE id = %s AND scope = 'project' AND deleted_at IS NULL", "itemId"),
     "project": ("SELECT description FROM projects WHERE id = %s", "projectId"),
     "conversation": ("SELECT string_agg(user_text, E'\\n' ORDER BY turn_n) FROM turns WHERE meeting_id = %s", "meetingId"),
 }

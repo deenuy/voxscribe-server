@@ -33,9 +33,10 @@ _GRANT = ", ".join(f.name for f in fields(r.Grant))
 _IDS = ("id", "root_id", "supersedes_id")
 
 # What a role may read: the tenant's, its person's and its session's items, its own, and another
-# role's when a grant in force covers them. A routine needs a grant the owner approved.
+# role's when a grant in force covers them. A routine needs a grant the owner approved. Never a project's: that
+# is said, though no scope below would let one in, because the index for everything else is used only then.
 _READABLE = """
-    deleted_at IS NULL AND state = 'active' AND (
+    deleted_at IS NULL AND state = 'active' AND scope <> 'project' AND (
         scope = 'tenant'
         OR (scope = 'person' AND person IS NOT DISTINCT FROM %(person)s)
         OR (scope = 'session' AND session_id = %(session_id)s)
@@ -49,22 +50,26 @@ _READABLE = """
 
 # What the assistant itself may bring up in a conversation: what the person stated or confirmed about
 # themselves or their household. Never a role's conclusion, never what came from outside.
-_STATED = ("deleted_at IS NULL AND state = 'active' AND trust IN ('user_stated', 'owner_asserted')"
+_STATED = ("deleted_at IS NULL AND state = 'active' AND scope <> 'project' AND trust IN ('user_stated', 'owner_asserted')"
            " AND ((scope = 'person' AND person IS NULL) OR scope = 'tenant')")
 
 # No embedding of the model in use. Written as ranges, which the index on embedding_model answers;
 # IS DISTINCT FROM would look at every row.
 _NOT_EMBEDDED = "(embedding_model IS NULL OR embedding_model < %(model)s OR embedding_model > %(model)s)"
 
+# What "forget that ..." may remove: outside a project, and in one.
+_OF_PERSON = "scope IN ('person', 'tenant')"
+OF_PROJECT = "scope = 'project' AND project_id = %(project)s"
+
 # What a deleted or expired row keeps nothing of.
 _EMPTIED = ("content = NULL, content_hash = NULL, embedding = NULL, embedding_model = NULL, subject = NULL,"
             " predicate = NULL, source_ref = NULL, cites = '{}'")
 
-_PLACE = ("scope", "person", "agent", "session_id", "type")
+_PLACE = ("scope", "person", "agent", "session_id", "project_id", "type")
 # Rows two items must share to be about the same thing.
 _SAME_PLACE = ("deleted_at IS NULL AND scope = %(scope)s AND person IS NOT DISTINCT FROM %(person)s"
                " AND agent IS NOT DISTINCT FROM %(agent)s AND session_id IS NOT DISTINCT FROM %(session_id)s"
-               " AND type = %(type)s")
+               " AND project_id IS NOT DISTINCT FROM %(project_id)s AND type = %(type)s")
 
 
 def _now() -> datetime:
@@ -118,40 +123,46 @@ class MemoryStore:
         """Remember something. `flagged` is the scan's answer: True keeps the item from every role
         until the owner decides. Words already remembered in the same place are not stored twice. A
         fact that contradicts an active one supersedes it or is kept as a conflict (may_supersede)."""
-        now = self._clock()
         async with self._pool.connection() as conn, conn.transaction():
             await self._lock(conn)
-            place = {k: getattr(new, k) for k in _PLACE}
-            same = await self._first(
-                conn, f"{_SAME_PLACE} AND content_hash = %(hash)s AND state <> 'superseded'"
-                      " AND subject IS NOT DISTINCT FROM %(subject)s"
-                      " AND predicate IS NOT DISTINCT FROM %(predicate)s",
-                {**place, "hash": r.content_hash(new.content), "subject": new.subject,
-                 "predicate": new.predicate})
-            state = r.first_state(new, flagged=flagged)
-            if same is not None and not (state == r.ACTIVE and r.outranks(new.trust, same.trust)):
-                item = same
-            else:       # new words, or the same words from a more trusted source
-                replaced = [same] if same is not None else []
-                if state == r.ACTIVE:
-                    others = await self._rivals(conn, place, new.subject, new.predicate,
-                                                but=same.id if same is not None else None)
-                    if all(r.may_supersede(new.trust, other.trust) for other in others):
-                        replaced += others
-                    else:
-                        state, replaced = r.CONFLICT, []
-                item = await self._insert(conn, {**place, "subject": new.subject, "predicate": new.predicate},
-                                          content=new.content, trust=new.trust, source_kind=new.source_kind,
-                                          source_ref=new.source_ref, written_by=new.written_by, state=state,
-                                          replaces=replaced, now=now)
-            actor = new.written_by or (r.OWNER if new.source_kind == r.OWNER else r.ENGINE)
-            event_id = await self._event(conn, actor, "write", [item.id], now, content=item,
-                                         source_kind=new.source_kind)
+            item, event_id, changed = await self._keep(conn, new, flagged, self._clock())
         log.info("memory: write item=%s scope=%s type=%s trust=%s state=%s", item.id, item.scope, item.type,
                  item.trust, item.state)
-        if item is not same:
+        if changed:
             self._changed(item.id)
         return item, event_id
+
+    async def _keep(self, conn, new: r.NewItem, flagged: bool, now: datetime) -> tuple[r.Item, str, bool]:
+        """(the item, the event, whether anything was stored), inside the caller's transaction and lock."""
+        place = {k: getattr(new, k) for k in _PLACE}
+        if new.scope == r.PROJECT and not await _rows(conn, "SELECT 1 FROM projects WHERE id = %s FOR SHARE", (new.project_id,)):
+            raise r.MemoryRefused("no_project")
+        same = await self._first(
+            conn, f"{_SAME_PLACE} AND content_hash = %(hash)s AND state <> 'superseded'"
+                  " AND subject IS NOT DISTINCT FROM %(subject)s"
+                  " AND predicate IS NOT DISTINCT FROM %(predicate)s",
+            {**place, "hash": r.content_hash(new.content), "subject": new.subject,
+             "predicate": new.predicate})
+        state = r.first_state(new, flagged=flagged)
+        if same is not None and not (state == r.ACTIVE and r.outranks(new.trust, same.trust)):
+            item = same
+        else:       # new words, or the same words from a more trusted source
+            replaced = [same] if same is not None else []
+            if state == r.ACTIVE:
+                others = await self._rivals(conn, place, new.subject, new.predicate,
+                                            but=same.id if same is not None else None, content=_value_of(new))
+                if all(r.may_supersede(new.trust, other.trust) for other in others):
+                    replaced += others
+                else:
+                    state, replaced = r.CONFLICT, []
+            item = await self._insert(conn, {**place, "subject": new.subject, "predicate": new.predicate},
+                                      content=new.content, trust=new.trust, source_kind=new.source_kind,
+                                      source_ref=new.source_ref, written_by=new.written_by, state=state,
+                                      kind=new.kind, replaces=replaced, now=now)
+        actor = new.written_by or (r.OWNER if new.source_kind == r.OWNER else r.ENGINE)
+        event_id = await self._event(conn, actor, "write", [item.id], now, content=item,
+                                     source_kind=new.source_kind)
+        return item, event_id, item is not same
 
     async def recall(self, reader: r.Reader, words: str, *, vector: Sequence[float] | None = None,
                      model: str | None = None) -> r.Recall:
@@ -191,8 +202,8 @@ class MemoryStore:
         """Whether something the person said, with all these words, is quarantined. Not what it says."""
         async with self._pool.connection() as conn:
             return bool(await _rows(
-                conn, "SELECT 1 FROM memory_items WHERE deleted_at IS NULL AND state = 'quarantined' AND trust = 'user_stated'"
-                      " AND tsvector_to_array(to_tsvector('english', content)) @> %s::text[] LIMIT 1", (list(words),)))
+                conn, "SELECT 1 FROM memory_items WHERE deleted_at IS NULL AND state = 'quarantined' AND trust = 'user_stated' AND scope <> 'project'"
+                      " AND tsvector_to_array(words) @> %s::text[] LIMIT 1", (list(words),)))
 
     async def lexemes(self, text: str) -> list[str]:
         """The words of `text` as the word search sees them, without those that carry no meaning."""
@@ -250,9 +261,9 @@ class MemoryStore:
             return []
         query = " | ".join("'" + x.replace("\\", "\\\\").replace("'", "''") + "'" for x in lexemes)
         rows = await _rows(
-            conn, f"SELECT {_ITEM}, cardinality(ARRAY(SELECT unnest(tsvector_to_array(to_tsvector('english', content)))"
+            conn, f"SELECT {_ITEM}, cardinality(ARRAY(SELECT unnest(tsvector_to_array(words))"
                   " INTERSECT SELECT unnest(%(lexemes)s::text[])))::float / %(n)s AS share FROM"
-                  f" (SELECT * FROM memory_items WHERE {where} AND to_tsvector('english', content) @@ %(query)s::tsquery"
+                  f" (SELECT * FROM memory_items WHERE {where} AND words @@ %(query)s::tsquery"
                   " ORDER BY created_at DESC LIMIT 500) AS memory_items ORDER BY share DESC, created_at DESC"
                   " LIMIT %(limit)s", {**params, "lexemes": lexemes, "n": len(lexemes), "query": query})
         return [(_item(row[:-1]), row[-1]) for row in rows]
@@ -281,18 +292,22 @@ class MemoryStore:
 
     async def items(self, *, scope: str | None = None, type: str | None = None, trust: str | None = None,
                     state: str | None = None, q: str | None = None, limit: int = 50,
-                    before: tuple[datetime, str] | None = None) -> list[r.Item]:
+                    before: tuple[datetime, str] | None = None, project_id: str | None = None,
+                    kind: str | None = None) -> list[r.Item]:
         """The tenant's items, newest first. Without `state`, everything but earlier versions. `q`
-        finds items that hold every word of it."""
+        finds items that hold every word of it. What projects remember is there only when `scope` asks for it."""
         where, params = ["deleted_at IS NULL"], {"limit": limit}
-        for name, value in (("scope", scope), ("type", type), ("trust", trust), ("state", state)):
+        if scope is None:
+            where.append("scope <> 'project'")
+        for name, value in (("scope", scope), ("type", type), ("trust", trust), ("state", state),
+                            ("project_id", project_id), ("kind", kind)):
             if value is not None:
                 where.append(f"{name} = %({name})s")
                 params[name] = value
         if state is None:
             where.append("state <> 'superseded'")
         if q:
-            where.append("to_tsvector('english', content) @@ plainto_tsquery('english', %(q)s)")
+            where.append("words @@ plainto_tsquery('english', %(q)s)")
             params["q"] = q
         if before is not None:
             where.append("(created_at, id) < (%(before_at)s, %(before_id)s)")
@@ -327,7 +342,7 @@ class MemoryStore:
         """For each item in conflict, the active fact it contradicts, by the item's id. An item is not
         there when that fact has gone meanwhile."""
         async with self._pool.connection() as conn:
-            found = {i.id: await self._rivals(conn, _place(i), i.subject, i.predicate, but=i.id)
+            found = {i.id: await self._rivals(conn, _place(i), i.subject, i.predicate, but=i.id, content=_value_of(i))
                      for i in items if i.state == r.CONFLICT}
         return {item_id: rivals[0] for item_id, rivals in found.items() if rivals}
 
@@ -345,10 +360,10 @@ class MemoryStore:
             if old.state == r.SUPERSEDED:
                 raise r.MemoryRefused("superseded")
             place = _place(old)
-            others = await self._rivals(conn, place, old.subject, old.predicate, but=old.id)
+            others = await self._rivals(conn, place, old.subject, old.predicate, but=old.id, content=_value_of(old, content))
             item = await self._insert(conn, {**place, "subject": old.subject, "predicate": old.predicate},
                                       content=content, trust=r.OWNER_ASSERTED, source_kind=r.OWNER,
-                                      source_ref=None, written_by=None, state=r.ACTIVE,
+                                      source_ref=None, written_by=None, state=r.ACTIVE, kind=old.kind,
                                       replaces=[old, *others], now=now)
             await self._event(conn, r.OWNER, "correct", [item.id, old.id], now, content=item,
                               source_kind=r.OWNER)
@@ -367,7 +382,7 @@ class MemoryStore:
                 return None
             if item.state == r.SUPERSEDED:
                 raise r.MemoryRefused("superseded")
-            rivals = await self._rivals(conn, _place(item), item.subject, item.predicate, but=item.id)
+            rivals = await self._rivals(conn, _place(item), item.subject, item.predicate, but=item.id, content=_value_of(item))
             if rivals:
                 await self._supersede(conn, rivals, now)
                 await conn.execute(
@@ -394,16 +409,17 @@ class MemoryStore:
         self._changed(item.id)
         return True
 
-    async def delete_matching(self, words: str) -> str | None:
-        """Forget the one item of the person or the tenant that holds all these words. None, and
-        nothing changes, when no item does or more than one."""
+    async def delete_matching(self, words: str, project_id: str | None = None) -> str | None:
+        """Forget the one item of the person or the tenant, or of this project, that holds all these words. None,
+        and nothing changes, when no item does or more than one."""
         now = self._clock()
         async with self._pool.connection() as conn, conn.transaction():
             await self._lock(conn)
             found = await self._select(
-                conn, "deleted_at IS NULL AND state <> 'superseded' AND scope IN ('person', 'tenant')"
-                      " AND to_tsvector('english', content) @@ plainto_tsquery('english', %(words)s)",
-                {"words": words, "limit": 2})
+                conn, "deleted_at IS NULL AND state <> 'superseded' AND"
+                      f" {_OF_PERSON if project_id is None else OF_PROJECT}"
+                      " AND words @@ plainto_tsquery('english', %(words)s)",
+                {"words": words, "project": project_id, "limit": 2})
             if len(found) != 1:
                 return None
             await self._delete(conn, found[0], now)
@@ -477,7 +493,8 @@ class MemoryStore:
                 return
             near = await _rows(
                 conn, f"SELECT {_ITEM} FROM memory_items WHERE {_SAME_PLACE} AND state = 'active' AND id <> %(id)s"
-                      " AND subject IS NOT DISTINCT FROM %(subject)s AND embedding_model = %(model)s"
+                      # One that writes for a project names a subject differently each time.
+                      " AND (scope = 'project' OR subject IS NOT DISTINCT FROM %(subject)s) AND embedding_model = %(model)s"
                       " AND 1 - (embedding <=> %(vector)s::vector) >= %(near)s"
                       " ORDER BY embedding <=> %(vector)s::vector LIMIT 5",
                 {**_place(item), "id": item.id, "subject": item.subject, "model": model,
@@ -603,13 +620,19 @@ class MemoryStore:
         return await self._first(conn, "deleted_at IS NULL AND id = %(id)s", {"id": key})
 
     async def _rivals(self, conn, place: dict, subject: str | None, predicate: str | None, *,
-                      but: str | None = None) -> list[r.Item]:
-        """The active facts about the same thing in the same place."""
+                      but: str | None = None, content: str | None = None) -> list[r.Item]:
+        """The active facts about the same thing in the same place. In a project also those that give another
+        value of what `content` says."""
         if place["type"] != r.SEMANTIC:
             return []
-        return [i for i in await self._select(
+        found = [i for i in await self._select(
             conn, f"{_SAME_PLACE} AND state = 'active' AND subject = %(subject)s AND predicate = %(predicate)s",
             {**place, "subject": subject, "predicate": predicate, "limit": None}) if i.id != but]
+        if content is not None:
+            ((words,),) = await _rows(conn, "SELECT tsvector_to_array(to_tsvector('english', %s))", (content,))
+            near = await self._by_words(conn, f"{_SAME_PLACE} AND state = 'active' AND kind <> 'question'", {**place, "limit": 50}, words)
+            found += [i for i, _ in near if i.id != but and i.id not in {f.id for f in found} and r.other_value(i.content, content)]
+        return found
 
     async def _supersede(self, conn, items: Sequence[r.Item], now: datetime) -> None:
         await conn.execute("UPDATE memory_items SET state = 'superseded', valid_to = %s WHERE id = ANY(%s)",
@@ -645,3 +668,8 @@ class MemoryStore:
 
 def _place(item: r.Item) -> dict:
     return {k: getattr(item, k) for k in _PLACE}
+
+
+def _value_of(item: r.Item | r.NewItem, content: str | None = None) -> str | None:
+    """The words to look for another value of, for _rivals: those of an item of a project that states something."""
+    return (content or item.content) if item.scope == r.PROJECT and item.kind != r.QUESTION else None

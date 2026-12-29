@@ -31,6 +31,64 @@
         "title": "Activity",
         "type": "object"
       },
+      "AddContext": {
+        "description": "What there is already by its `id`; a new source by `sourceKind` and `uri`, as POST /v1/sources takes them.",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "kind": {
+            "default": "file",
+            "enum": [
+              "file",
+              "recording",
+              "idea"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "sourceKind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "file",
+                  "folder",
+                  "url",
+                  "drive"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcekind"
+          },
+          "uri": {
+            "anyOf": [
+              {
+                "maxLength": 4000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uri"
+          }
+        },
+        "title": "AddContext",
+        "type": "object"
+      },
       "AddedConnector": {
         "properties": {
           "addedAt": {
@@ -692,6 +750,18 @@
       },
       "AskRequest": {
         "properties": {
+          "projectId": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projectid"
+          },
           "question": {
             "maxLength": 2000,
             "title": "Question",
@@ -791,6 +861,17 @@
             },
             "title": "Notices",
             "type": "array"
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projectid"
           },
           "question": {
             "title": "Question",
@@ -1250,6 +1331,65 @@
           "lastCopyAt"
         ],
         "title": "BackupHealth",
+        "type": "object"
+      },
+      "Banner": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "reminder",
+              "timer",
+              "brief",
+              "interview",
+              "appointment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "neutral": {
+            "$ref": "#/components/schemas/Words"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "silent": {
+            "title": "Silent",
+            "type": "boolean"
+          },
+          "words": {
+            "$ref": "#/components/schemas/Words"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "ref",
+          "words",
+          "neutral",
+          "silent"
+        ],
+        "title": "Banner",
+        "type": "object"
+      },
+      "BannerList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Banner"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BannerList",
         "type": "object"
       },
       "Block": {
@@ -2095,6 +2235,16 @@
             "title": "Gapschecked",
             "type": "boolean"
           },
+          "rest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "supported": {
             "default": 0,
             "title": "Supported",
@@ -2616,6 +2766,115 @@
           "state"
         ],
         "title": "ConnectorState",
+        "type": "object"
+      },
+      "ContextItem": {
+        "properties": {
+          "addedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Addedat"
+          },
+          "bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bytes"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "file",
+              "recording",
+              "idea"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "passages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passages"
+          },
+          "sourceKind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourcekind"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "sourceKind",
+          "state",
+          "error",
+          "passages",
+          "bytes",
+          "addedAt"
+        ],
+        "title": "ContextItem",
+        "type": "object"
+      },
+      "ContextList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ContextItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ContextList",
         "type": "object"
       },
       "ContextPerson": {
@@ -3617,6 +3876,55 @@
         "title": "Figures",
         "type": "object"
       },
+      "Finding": {
+        "properties": {
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "text"
+        ],
+        "title": "Finding",
+        "type": "object"
+      },
+      "Forgotten": {
+        "properties": {
+          "versions": {
+            "title": "Versions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "versions"
+        ],
+        "title": "Forgotten",
+        "type": "object"
+      },
+      "FromSession": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "FromSession",
+        "type": "object"
+      },
       "GoogleAccount": {
         "properties": {
           "email": {
@@ -4052,6 +4360,39 @@
           "at"
         ],
         "title": "JournalEntry",
+        "type": "object"
+      },
+      "KindCounts": {
+        "properties": {
+          "decision": {
+            "title": "Decision",
+            "type": "integer"
+          },
+          "fact": {
+            "title": "Fact",
+            "type": "integer"
+          },
+          "preference": {
+            "title": "Preference",
+            "type": "integer"
+          },
+          "question": {
+            "title": "Question",
+            "type": "integer"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fact",
+          "decision",
+          "preference",
+          "question",
+          "waiting"
+        ],
+        "title": "KindCounts",
         "type": "object"
       },
       "LastCall": {
@@ -5179,13 +5520,42 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fact",
+                  "decision",
+                  "preference",
+                  "question"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projectid"
+          },
           "scope": {
             "enum": [
               "person",
               "tenant",
               "agent",
               "shared",
-              "session"
+              "session",
+              "project"
             ],
             "title": "Scope",
             "type": "string"
@@ -5286,7 +5656,9 @@
           "supersedesId",
           "state",
           "versions",
-          "conflictsWith"
+          "conflictsWith",
+          "projectId",
+          "kind"
         ],
         "title": "MemoryItem",
         "type": "object"
@@ -5805,6 +6177,52 @@
         "title": "NewConnector",
         "type": "object"
       },
+      "NewItem": {
+        "properties": {
+          "content": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          },
+          "kind": {
+            "default": "fact",
+            "enum": [
+              "fact",
+              "decision",
+              "preference",
+              "question"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "NewItem",
+        "type": "object"
+      },
+      "NewReminder": {
+        "properties": {
+          "dueAt": {
+            "format": "date-time",
+            "title": "Dueat",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 200,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "dueAt"
+        ],
+        "title": "NewReminder",
+        "type": "object"
+      },
       "Note": {
         "properties": {
           "kind": {
@@ -5895,6 +6313,398 @@
           "tool"
         ],
         "title": "Notice",
+        "type": "object"
+      },
+      "NotificationItem": {
+        "properties": {
+          "aboutAt": {
+            "format": "date-time",
+            "title": "Aboutat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "reminder",
+              "timer",
+              "brief",
+              "interview",
+              "appointment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "open",
+              "taken",
+              "told",
+              "seen",
+              "withdrawn",
+              "missed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "toldAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Toldat"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "ref",
+          "text",
+          "aboutAt",
+          "state",
+          "toldAt"
+        ],
+        "title": "NotificationItem",
+        "type": "object"
+      },
+      "NotificationLine": {
+        "description": "`sentences` is empty when the gate let nothing through. `listen`: the person turned on that the microphone listens\nfor an answer after this line without the wake phrase, for eight seconds.",
+        "properties": {
+          "listen": {
+            "default": false,
+            "title": "Listen",
+            "type": "boolean"
+          },
+          "notificationId": {
+            "title": "Notificationid",
+            "type": "string"
+          },
+          "sentences": {
+            "items": {
+              "$ref": "#/components/schemas/SpokenSentence"
+            },
+            "title": "Sentences",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sentences",
+          "notificationId"
+        ],
+        "title": "NotificationLine",
+        "type": "object"
+      },
+      "NotificationList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationItem"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "NotificationList",
+        "type": "object"
+      },
+      "OccasionAnswer": {
+        "properties": {
+          "answer": {
+            "enum": [
+              "interview",
+              "not_interview",
+              "dont_tell",
+              "tell",
+              "ready",
+              "not_today",
+              "later"
+            ],
+            "title": "Answer",
+            "type": "string"
+          },
+          "minutes": {
+            "default": 20,
+            "maximum": 1440.0,
+            "minimum": 1.0,
+            "title": "Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "OccasionAnswer",
+        "type": "object"
+      },
+      "OccasionItem": {
+        "properties": {
+          "endsAt": {
+            "format": "date-time",
+            "title": "Endsat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "interview",
+              "appointment"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "boolean"
+          },
+          "startsAt": {
+            "format": "date-time",
+            "title": "Startsat",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "found",
+              "asked",
+              "due",
+              "told",
+              "closed",
+              "missed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "sure": {
+            "enum": [
+              "certain",
+              "maybe"
+            ],
+            "title": "Sure",
+            "type": "string"
+          },
+          "tellAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tellat"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "sure",
+          "title",
+          "startsAt",
+          "endsAt",
+          "state",
+          "tellAt",
+          "question"
+        ],
+        "title": "OccasionItem",
+        "type": "object"
+      },
+      "OccasionList": {
+        "properties": {
+          "calendar": {
+            "enum": [
+              "ok",
+              "not_connected",
+              "failed",
+              "never_looked"
+            ],
+            "title": "Calendar",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OccasionItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "lookedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lookedat"
+          }
+        },
+        "required": [
+          "items",
+          "calendar",
+          "lookedAt"
+        ],
+        "title": "OccasionList",
+        "type": "object"
+      },
+      "OccasionSettings": {
+        "properties": {
+          "appointmentMinutes": {
+            "anyOf": [
+              {
+                "enum": [
+                  30,
+                  60,
+                  120
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appointmentminutes"
+          },
+          "calendars": {
+            "default": [],
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Calendars",
+            "type": "array"
+          },
+          "interviewMinutes": {
+            "anyOf": [
+              {
+                "enum": [
+                  30,
+                  60,
+                  120
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 60,
+            "title": "Interviewminutes"
+          },
+          "listenForAnswer": {
+            "default": false,
+            "title": "Listenforanswer",
+            "type": "boolean"
+          }
+        },
+        "title": "OccasionSettings",
+        "type": "object"
+      },
+      "OccasionSettingsView": {
+        "properties": {
+          "appointmentMinutes": {
+            "anyOf": [
+              {
+                "enum": [
+                  30,
+                  60,
+                  120
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Appointmentminutes"
+          },
+          "calendars": {
+            "default": [],
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Calendars",
+            "type": "array"
+          },
+          "interviewMinutes": {
+            "anyOf": [
+              {
+                "enum": [
+                  30,
+                  60,
+                  120
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 60,
+            "title": "Interviewminutes"
+          },
+          "listenForAnswer": {
+            "default": false,
+            "title": "Listenforanswer",
+            "type": "boolean"
+          },
+          "words": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Words",
+            "type": "array"
+          }
+        },
+        "required": [
+          "words"
+        ],
+        "title": "OccasionSettingsView",
         "type": "object"
       },
       "Offered": {
@@ -6368,6 +7178,39 @@
         "title": "PowerEvent",
         "type": "object"
       },
+      "PreparationView": {
+        "properties": {
+          "entry": {
+            "title": "Entry",
+            "type": "string"
+          },
+          "found": {
+            "items": {
+              "$ref": "#/components/schemas/Finding"
+            },
+            "title": "Found",
+            "type": "array"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          }
+        },
+        "required": [
+          "entry",
+          "found",
+          "missing"
+        ],
+        "title": "PreparationView",
+        "type": "object"
+      },
       "Preview": {
         "description": "Something that will be done after a yes, and has not been. The next turn answers it with `answers`, the id of the\nturn it came with, until `expiresAt`.",
         "properties": {
@@ -6422,6 +7265,489 @@
           "when"
         ],
         "title": "Preview",
+        "type": "object"
+      },
+      "Project": {
+        "properties": {
+          "archivedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivedat"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/ProjectCounts"
+          },
+          "createdAt": {
+            "title": "Createdat",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ideaCount": {
+            "title": "Ideacount",
+            "type": "integer"
+          },
+          "instructions": {
+            "title": "Instructions",
+            "type": "string"
+          },
+          "lastActivityAt": {
+            "title": "Lastactivityat",
+            "type": "string"
+          },
+          "learns": {
+            "title": "Learns",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentid"
+          },
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "title": "Updatedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "parentId",
+          "createdAt",
+          "updatedAt",
+          "lastActivityAt",
+          "pinned",
+          "archivedAt",
+          "ideaCount",
+          "instructions",
+          "learns",
+          "counts"
+        ],
+        "title": "Project",
+        "type": "object"
+      },
+      "ProjectCounts": {
+        "properties": {
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "ideas": {
+            "title": "Ideas",
+            "type": "integer"
+          },
+          "memory": {
+            "title": "Memory",
+            "type": "integer"
+          },
+          "recordings": {
+            "title": "Recordings",
+            "type": "integer"
+          },
+          "reminders": {
+            "title": "Reminders",
+            "type": "integer"
+          },
+          "sessions": {
+            "title": "Sessions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sessions",
+          "files",
+          "recordings",
+          "ideas",
+          "reminders",
+          "memory"
+        ],
+        "title": "ProjectCounts",
+        "type": "object"
+      },
+      "ProjectItem": {
+        "properties": {
+          "archivedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archivedat"
+          },
+          "createdAt": {
+            "title": "Createdat",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ideaCount": {
+            "title": "Ideacount",
+            "type": "integer"
+          },
+          "lastActivityAt": {
+            "title": "Lastactivityat",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentid"
+          },
+          "pinned": {
+            "title": "Pinned",
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "title": "Updatedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "parentId",
+          "createdAt",
+          "updatedAt",
+          "lastActivityAt",
+          "pinned",
+          "archivedAt",
+          "ideaCount"
+        ],
+        "title": "ProjectItem",
+        "type": "object"
+      },
+      "ProjectList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "title": "ProjectList",
+        "type": "object"
+      },
+      "ProjectMemoryItem": {
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "conflictsWith": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Contradicted"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fact",
+                  "decision",
+                  "preference",
+                  "question"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projectid"
+          },
+          "scope": {
+            "enum": [
+              "person",
+              "tenant",
+              "agent",
+              "shared",
+              "session",
+              "project"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "session": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FromSession"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sourceKind": {
+            "title": "Sourcekind",
+            "type": "string"
+          },
+          "sourceRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourceref"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "quarantined",
+              "conflict",
+              "superseded"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "supersedesId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedesid"
+          },
+          "trust": {
+            "enum": [
+              "owner_asserted",
+              "user_stated",
+              "agent_inferred",
+              "external_untrusted"
+            ],
+            "title": "Trust",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "episodic",
+              "semantic",
+              "procedural",
+              "pinned_profile"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date-time",
+            "title": "Validfrom",
+            "type": "string"
+          },
+          "validTo": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validto"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryVersion"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "content",
+          "trust",
+          "agent",
+          "createdAt",
+          "validFrom",
+          "validTo",
+          "scope",
+          "type",
+          "sourceKind",
+          "sourceRef",
+          "supersedesId",
+          "state",
+          "versions",
+          "conflictsWith",
+          "projectId",
+          "kind",
+          "session"
+        ],
+        "title": "ProjectMemoryItem",
+        "type": "object"
+      },
+      "ProjectMemoryView": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/KindCounts"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectMemoryItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "learns": {
+            "title": "Learns",
+            "type": "boolean"
+          },
+          "most": {
+            "title": "Most",
+            "type": "integer"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "toForget": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectMemoryItem"
+            },
+            "title": "Toforget",
+            "type": "array"
+          }
+        },
+        "required": [
+          "learns",
+          "summary",
+          "counts",
+          "most",
+          "items",
+          "nextCursor",
+          "toForget"
+        ],
+        "title": "ProjectMemoryView",
         "type": "object"
       },
       "ProviderFigures": {
@@ -6578,6 +7904,48 @@
         "title": "ProviderStatus",
         "type": "object"
       },
+      "Receipt": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "voice",
+              "banner",
+              "list"
+            ],
+            "title": "Channel",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z_]{1,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "state": {
+            "enum": [
+              "said",
+              "shown",
+              "seen",
+              "refused",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "state"
+        ],
+        "title": "Receipt",
+        "type": "object"
+      },
       "RecentItem": {
         "properties": {
           "at": {
@@ -6599,6 +7967,28 @@
           "pinned": {
             "title": "Pinned",
             "type": "boolean"
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projectid"
+          },
+          "projectName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projectname"
           },
           "text": {
             "title": "Text",
@@ -6682,8 +8072,19 @@
         "type": "object"
       },
       "ReminderLineResponse": {
-        "description": "`sentences` is empty when the gate passed neither the reminder's words nor the time.",
+        "description": "`sentences` is empty when the gate passed neither the reminder's words nor the time. `notificationId` is where to\nreport whether the line was played to its end (POST /v1/notifications/{id}/receipts): fetching it says nothing.",
         "properties": {
+          "notificationId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notificationid"
+          },
           "policyVersion": {
             "title": "Policyversion",
             "type": "string"
@@ -6717,6 +8118,25 @@
           "items"
         ],
         "title": "ReminderList",
+        "type": "object"
+      },
+      "Rest": {
+        "description": "The answer shows a part of what its first source has: GET .../sources/1 gives all of it.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "open": {
+            "title": "Open",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "label",
+          "open"
+        ],
+        "title": "Rest",
         "type": "object"
       },
       "ResultSentence": {
@@ -7171,6 +8591,62 @@
           "text"
         ],
         "title": "SendMessageRequest",
+        "type": "object"
+      },
+      "Session": {
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "questions": {
+            "title": "Questions",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "questions",
+          "at"
+        ],
+        "title": "Session",
+        "type": "object"
+      },
+      "SessionList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Session"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "title": "SessionList",
         "type": "object"
       },
       "SetupDone": {
@@ -8913,6 +10389,17 @@
       },
       "UpdateProjectRequest": {
         "properties": {
+          "archived": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Archived"
+          },
           "description": {
             "anyOf": [
               {
@@ -8925,6 +10412,29 @@
             ],
             "title": "Description"
           },
+          "instructions": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instructions"
+          },
+          "learns": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learns"
+          },
           "name": {
             "anyOf": [
               {
@@ -8936,6 +10446,17 @@
               }
             ],
             "title": "Name"
+          },
+          "pinned": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinned"
           }
         },
         "title": "UpdateProjectRequest",
@@ -9359,6 +10880,20 @@
             "title": "Sessionid",
             "type": "string"
           },
+          "told": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Told"
+          },
           "turnId": {
             "title": "Turnid",
             "type": "string"
@@ -9757,6 +11292,24 @@
           "wet"
         ],
         "title": "WeatherDay",
+        "type": "object"
+      },
+      "Words": {
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "body"
+        ],
+        "title": "Words",
         "type": "object"
       },
       "app__local__routers__added_connectors__Look": {
@@ -12950,86 +14503,6 @@
         ]
       }
     },
-    "/v1/ideas/{idea_id}/prd": {
-      "get": {
-        "description": "Get PRD status and markdown.",
-        "operationId": "get_prd_v1_ideas__idea_id__prd_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "idea_id",
-            "required": true,
-            "schema": {
-              "title": "Idea Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Get Prd",
-        "tags": [
-          "ideas"
-        ]
-      },
-      "post": {
-        "description": "Generate a PRD for an idea.",
-        "operationId": "generate_prd_v1_ideas__idea_id__prd_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "idea_id",
-            "required": true,
-            "schema": {
-              "title": "Idea Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Generate Prd",
-        "tags": [
-          "ideas"
-        ]
-      }
-    },
     "/v1/ideas/{idea_id}/rescore": {
       "post": {
         "description": "Rescore an idea (creates a job).",
@@ -14710,7 +16183,7 @@
     },
     "/v1/memory": {
       "get": {
-        "description": "Newest first. `q` finds items that hold all its words. Without `state`, every item but earlier\nversions, which come under the item that replaced them. A full page has a cursor; the page after the\nlast item is empty.",
+        "description": "Newest first. `q` finds items that hold all its words. Without `state`, every item but earlier\nversions, which come under the item that replaced them. What projects remember is on their own pages, and\nhere only with `scope=project`. A full page has a cursor; the page after the\nlast item is empty.",
         "operationId": "list_memory_v1_memory_get",
         "parameters": [
           {
@@ -14725,7 +16198,8 @@
                     "tenant",
                     "agent",
                     "shared",
-                    "session"
+                    "session",
+                    "project"
                   ],
                   "type": "string"
                 },
@@ -15276,9 +16750,320 @@
         ]
       }
     },
+    "/v1/notifications": {
+      "get": {
+        "operationId": "list_notifications_v1_notifications_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Notifications",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/v1/notifications/banners": {
+      "get": {
+        "operationId": "list_banners_v1_notifications_banners_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BannerList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Banners",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/v1/notifications/{notification_id}/line": {
+      "post": {
+        "operationId": "notification_line_v1_notifications__notification_id__line_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "title": "Notification Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationLine"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Notification Line",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/v1/notifications/{notification_id}/receipts": {
+      "post": {
+        "operationId": "take_receipt_v1_notifications__notification_id__receipts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "title": "Notification Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Receipt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Take Receipt",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/v1/occasions": {
+      "get": {
+        "operationId": "list_occasions_v1_occasions_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccasionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Occasions",
+        "tags": [
+          "occasions"
+        ]
+      }
+    },
+    "/v1/occasions/settings": {
+      "get": {
+        "operationId": "read_settings_v1_occasions_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccasionSettingsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Settings",
+        "tags": [
+          "occasions"
+        ]
+      },
+      "put": {
+        "operationId": "write_settings_v1_occasions_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OccasionSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccasionSettingsView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Write Settings",
+        "tags": [
+          "occasions"
+        ]
+      }
+    },
+    "/v1/occasions/{occasion_id}/answer": {
+      "post": {
+        "operationId": "answer_v1_occasions__occasion_id__answer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "occasion_id",
+            "required": true,
+            "schema": {
+              "title": "Occasion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OccasionAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OccasionItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer",
+        "tags": [
+          "occasions"
+        ]
+      }
+    },
+    "/v1/occasions/{occasion_id}/preparation": {
+      "get": {
+        "description": "Every line has passed the gate; one that did not is left out.",
+        "operationId": "preparation_v1_occasions__occasion_id__preparation_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "occasion_id",
+            "required": true,
+            "schema": {
+              "title": "Occasion Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparationView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preparation",
+        "tags": [
+          "occasions"
+        ]
+      }
+    },
     "/v1/projects": {
       "get": {
-        "description": "List projects.",
         "operationId": "list_projects_v1_projects_get",
         "parameters": [
           {
@@ -15296,8 +17081,51 @@
             "name": "cursor",
             "required": false,
             "schema": {
-              "title": "Cursor",
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Query",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "recent",
+              "enum": [
+                "recent",
+                "name",
+                "created"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Archived",
+              "type": "boolean"
             }
           }
         ],
@@ -15305,7 +17133,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectList"
+                }
               }
             },
             "description": "Successful Response"
@@ -15323,11 +17153,10 @@
         },
         "summary": "List Projects",
         "tags": [
-          "ideas"
+          "projects"
         ]
       },
       "post": {
-        "description": "Create a project.",
         "operationId": "create_project_v1_projects_post",
         "requestBody": {
           "content": {
@@ -15343,7 +17172,9 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
               }
             },
             "description": "Successful Response"
@@ -15361,13 +17192,13 @@
         },
         "summary": "Create Project",
         "tags": [
-          "ideas"
+          "projects"
         ]
       }
     },
     "/v1/projects/{project_id}": {
       "delete": {
-        "description": "Delete a project.",
+        "description": "For good. An answer that is being made in it is stopped first.",
         "operationId": "delete_project_v1_projects__project_id__delete",
         "parameters": [
           {
@@ -15397,11 +17228,10 @@
         },
         "summary": "Delete Project",
         "tags": [
-          "ideas"
+          "projects"
         ]
       },
       "get": {
-        "description": "One project, with its idea count.",
         "operationId": "get_project_v1_projects__project_id__get",
         "parameters": [
           {
@@ -15418,7 +17248,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
               }
             },
             "description": "Successful Response"
@@ -15436,11 +17268,11 @@
         },
         "summary": "Get Project",
         "tags": [
-          "ideas"
+          "projects"
         ]
       },
       "patch": {
-        "description": "Update a project.",
+        "description": "Only what is sent changes. An empty description or null takes it away.",
         "operationId": "update_project_v1_projects__project_id__patch",
         "parameters": [
           {
@@ -15467,7 +17299,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                }
               }
             },
             "description": "Successful Response"
@@ -15485,7 +17319,158 @@
         },
         "summary": "Update Project",
         "tags": [
-          "ideas"
+          "projects"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/context": {
+      "get": {
+        "operationId": "list_context_v1_projects__project_id__context_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Context",
+        "tags": [
+          "projects"
+        ]
+      },
+      "post": {
+        "description": "A file or link that VoxScribe has already is not added twice: the one that is there becomes part of the project.",
+        "operationId": "add_context_v1_projects__project_id__context_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddContext"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContextList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Context",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/context/{kind}/{item_id}": {
+      "delete": {
+        "operationId": "remove_context_v1_projects__project_id__context__kind___item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "file",
+                "recording",
+                "idea"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Context",
+        "tags": [
+          "projects"
         ]
       }
     },
@@ -15576,6 +17561,414 @@
         "summary": "Create Feature",
         "tags": [
           "ideas"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/memory": {
+      "delete": {
+        "description": "Every item and every version, now. The sessions, files and instructions stay.",
+        "operationId": "forget_all_v1_projects__project_id__memory_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Forgotten"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget All",
+        "tags": [
+          "projects"
+        ]
+      },
+      "get": {
+        "operationId": "view_memory_v1_projects__project_id__memory_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "fact",
+                    "decision",
+                    "preference",
+                    "question"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMemoryView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "View Memory",
+        "tags": [
+          "projects"
+        ]
+      },
+      "post": {
+        "description": "The person's own words. They replace what VoxScribe worked out about the same thing.",
+        "operationId": "add_item_v1_projects__project_id__memory_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewItem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectMemoryItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Add Item",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/memory/{item_id}/keep": {
+      "post": {
+        "operationId": "keep_item_v1_projects__project_id__memory__item_id__keep_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Keep Item",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/reminders": {
+      "get": {
+        "operationId": "list_reminders_v1_projects__project_id__reminders_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Reminders",
+        "tags": [
+          "projects"
+        ]
+      },
+      "post": {
+        "description": "An ordinary reminder of the person's, told like every other one and cancelled with DELETE /v1/reminders/{id}. The\nbutton on the screen, with the words and the time beside it, is the yes.",
+        "operationId": "set_reminder_v1_projects__project_id__reminders_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewReminder"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Reminder",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/v1/projects/{project_id}/sessions": {
+      "get": {
+        "operationId": "list_sessions_v1_projects__project_id__sessions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Sessions",
+        "tags": [
+          "projects"
         ]
       }
     },

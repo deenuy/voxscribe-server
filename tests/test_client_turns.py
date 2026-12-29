@@ -623,6 +623,11 @@ async def test_a_due_timer_reaches_the_client_that_set_it(running, monkeypatch):
     assert await rows(app, "SELECT event, decision FROM gate_records WHERE session_id=%s"
                            " ORDER BY seq", (f"due:{item}",)) \
         == [("policy_applied", None), ("decision", "pass"), ("outcome", "pass")]
+    # Fetched is not said: the client reports the end of the line (VOX-NTF-002 item 3).
+    assert await rows(app, "SELECT spoken, speak_owed FROM reminders") == [(False, False)]
+    heard = await http.post(f"/v1/notifications/{fetched['notificationId']}/receipts",
+                            json={"channel": "voice", "state": "said"})
+    assert heard.status_code == 200 and heard.json()["state"] == "told"
     assert await rows(app, "SELECT spoken, speak_owed FROM reminders") == [(True, False)]
 
 

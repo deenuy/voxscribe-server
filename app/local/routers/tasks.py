@@ -89,7 +89,7 @@ async def generate_tasks(request: Request, meeting_id: str) -> dict:
         raise ConflictError("this scribe has no transcript to draft tasks from")
     project = None
     if getattr(meeting, "projectId", None):
-        from app.local.store_ideas import ProjectStore
+        from app.local.store_projects import ProjectStore
 
         try:
             project = await ProjectStore(pool).get_project(meeting.projectId)

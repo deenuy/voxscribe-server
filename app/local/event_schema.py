@@ -86,7 +86,7 @@ class IdeaDelete(_Payload):
 
 
 class ProjectUpdate(_Payload):
-    """The project record, as GET /ideas/projects/{id} returns it."""
+    """The project record, as GET /v1/projects/{id} returns it, or its id and `deleted` when it is gone."""
 
     id: str
 
@@ -190,6 +190,29 @@ class ReminderLine(_Payload):
     sessionId: str
 
 
+class NotificationChanged(_Payload):
+    """Something to tell came into the outbox, was told, seen, withdrawn or missed. Identifiers and a state only: GET
+    /v1/notifications and /v1/notifications/banners have the rest."""
+
+    notificationId: str
+    kind: Literal["reminder", "timer", "brief", "interview", "appointment"]
+    state: Literal["open", "taken", "told", "seen", "withdrawn", "missed"]
+
+
+class NotificationLine(_Payload):
+    """To the voice client: may you speak now? If so, POST /v1/notifications/{notificationId}/line gives the words, once.
+    If not, a receipt says why. An identifier only."""
+
+    notificationId: str
+
+
+class OccasionChanged(_Payload):
+    """Something ahead in the calendar was found, moved, is gone, was told or answered. GET /v1/occasions has it."""
+
+    occasionId: str
+    state: Literal["found", "asked", "due", "told", "closed", "withdrawn", "missed"]
+
+
 class AgentStateChanged(_Payload):
     """The owner paused, resumed or stopped an agent. Like the five below: identifiers and states only."""
 
@@ -276,6 +299,9 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "capture_health": CaptureHealthPayload,
     "reminder.due": ReminderDue,
     "reminder.line": ReminderLine,
+    "notification.changed": NotificationChanged,
+    "notification.line": NotificationLine,
+    "occasion.changed": OccasionChanged,
     "agent.state": AgentStateChanged,
     "run.state": RunStateChanged,
     "run.result": RunResultReady,

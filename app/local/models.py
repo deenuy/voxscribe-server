@@ -653,27 +653,6 @@ class UpdateIdeaRequest(BaseModel):
     rubric: dict | None = None
 
 
-class CreateProjectRequest(BaseModel):
-    name: str = Field(max_length=120)
-    description: str | None = Field(None, max_length=5000)
-    parentId: str | None = None
-
-    @field_validator("name")
-    @classmethod
-    def _name(cls, v):
-        return _clean(v, field="name")
-
-
-class UpdateProjectRequest(BaseModel):
-    name: str | None = Field(None, max_length=120)
-    description: str | None = Field(None, max_length=5000)
-
-    @field_validator("name")
-    @classmethod
-    def _name(cls, v):
-        return _clean(v, field="name")
-
-
 class CreateFeatureRequest(BaseModel):
     name: str = Field(max_length=120)
 

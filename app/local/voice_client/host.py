@@ -17,7 +17,11 @@ What differs from the host on the engine's own machine, and why:
     instant the phrase is recognised, in the middle of "hey vox, how are you", it covered the rest
     of the question.
   - A reminder or timer that comes due is said here when the room allows it. The engine gives its
-    line once, so it is asked for only at that moment.
+    line once, so it is asked for only at that moment, and is told whether it was played to its end.
+  - After a question that Vox put by itself it can listen for the answer for eight seconds, without the
+    wake phrase. Only when the person turned that on: the engine says so with the line. It is a
+    conversation like any other for the app, so it is seen while it is open, and it ends after the
+    answer, unless the reply asks something back.
   - The host starts off and opens the microphone when it is armed or a conversation is started by
     hand, and closes it afterwards. Armed is said once the microphone is open, never before.
 """
@@ -27,7 +31,7 @@ import asyncio
 import functools
 import logging
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -60,7 +64,15 @@ ACK_OVER_ROOM = 4.0             # a voice is this many times louder than the roo
 PHRASE_TAIL_S = 0.65            # how long the rest of the phrase can sound after its reported end
 PHRASE_PAUSE_S = 0.25           # quiet this long is a pause; the stop inside "vox" is half of it
 PHRASE_PAUSE_END_S = 0.15       # the same, where the audio heard so far ends in it
+NOTICE_QUIET_S = 2.0            # somebody is talking: the engine asks again later, it does not wait here
 PHRASE_QUIET = 0.06             # quiet: under this share of the loudest sound before it
+
+
+@dataclass(frozen=True)
+class Notice(Initiated):
+    """A line about something in the calendar: said only when `why_not` has no reason against it."""
+
+    why_not: Callable[[], str | None] = lambda: None
 
 
 def without_phrase_tail(audio: np.ndarray, room: float = 0.0) -> np.ndarray:
@@ -125,7 +137,8 @@ class ClientScope(SessionScope):
 
 class ClientHost(VoiceHost):
     def __init__(self, config: VoiceConfig, ports: VoicePorts, *,
-                 publish: Callable[[str, dict], None], scope: ClientScope | None = None) -> None:
+                 publish: Callable[[str, dict], None], scope: ClientScope | None = None,
+                 report: Callable[[str, str, str | None], None] | None = None) -> None:
         def tell(kind: str, data: dict) -> None:
             # The words are said one after another; what they look like goes to the app with the first of them.
             if kind == "wake.reply" and data.get("phase") != "thinking" and data.get("text") and (look := getattr(ports.delegate, "look", None)):
@@ -134,7 +147,10 @@ class ClientHost(VoiceHost):
 
         super().__init__(replace(config, expressiveness=PLAIN), ports=ports, publish=tell,
                          scope=scope or ClientScope())
+        self._listen_after = False      # the engine's word with the last line: listen for the answer
+        self._report = report or (lambda _notification, _state, _reason: None)
         self._armed_at_start = False
+        self._unasked = False           # the conversation was opened by Vox, to hear an answer
         self._by_hand = False           # the microphone is open for one conversation only
 
     # ------------------------------------------------------------------ the microphone
@@ -171,6 +187,7 @@ class ClientHost(VoiceHost):
         finally:
             await levels.stop()
             self.ports.talker.reset()
+            self._unasked = False
             if self._by_hand:
                 self._by_hand = False
                 await self.ports.audio_in.stop()
@@ -230,7 +247,17 @@ class ClientHost(VoiceHost):
         if control and goes_on:
             done = self.ports.talker.apply(control)
             await self.ports.audio_out.play_file(CHIME_ACK if done else CHIME_ERR)
+        if self._unasked and not self.ports.delegate.asks and not (self._open is not None and self._open.ignored):
+            return False                # answered, and nothing was asked back. A noise is no answer: the eight seconds go on
         return goes_on and not self.ports.delegate.end_session
+
+    async def _reply(self, *args, **kw):
+        result = await super()._reply(*args, **kw)
+        told, self.ports.delegate.told = self.ports.delegate.told, ()
+        for notification in told:           # what came due before is said after a reply: heard with it, or not
+            cut = result.interruption is not None
+            self._report(notification, "refused" if cut else "said", "interrupted" if cut else None)
+        return result
 
     def _control_intent(self, turn_text: str):
         intent = super()._control_intent(turn_text)
@@ -258,11 +285,47 @@ class ClientHost(VoiceHost):
         result = await self.speak_initiated(Initiated(reminder_id, None, ""))
         return result.spoken
 
+    async def say_notice(self, notification_id: str, why_not: Callable[[], str | None]) -> str | None:
+        """Say the engine's line about something in the calendar. None when it was fetched and begun, and
+        reported on here; otherwise the reason it was not, which is the caller's to report. `why_not` is
+        asked at once and again when the room is quiet, right before the line is fetched."""
+        if (reason := why_not()) is not None:
+            return reason
+        if not await self._quiet_room(NOTICE_QUIET_S):
+            return "person_speaking"
+        self._listen_after = False
+        result = await self.speak_initiated(Notice(notification_id, None, "", why_not=why_not))
+        if result.spoken and result.whole and self._listen_after and self.state == WakeState.ARMED:
+            await self._hear_answer()
+        return result.reason if not result.spoken and result.owed else None
+
+    async def _closing_cue(self, p: VoicePorts) -> None:
+        if not self._unasked:           # nobody answered, and nobody asked for this conversation: it ends in silence
+            await super()._closing_cue(p)
+
+    async def _hear_answer(self) -> None:
+        """Open a conversation without the wake phrase. With no word in FIRST_TURN_WAIT_S it closes by itself."""
+        self._unasked = True
+        log.info("voice host: listening for an answer")
+        self._publish_state(WakeState.LISTENING)        # seen before it hears anything
+        await self.trigger()
+
     async def _say_initiated(self, p: VoicePorts, u: Initiated, **kw):
-        line = await p.delegate.due_line(u.item_id)
+        if isinstance(u, Notice):
+            if (reason := u.why_not()) is not None:
+                return InitiatedResult(False, True, reason, whole=False), None
+            line = await p.delegate.notice_line(u.item_id)
+        else:
+            line = await p.delegate.due_line(u.item_id)
         if line is None:
-            return InitiatedResult(False, False, "nothing_to_say"), None
-        return await super()._say_initiated(p, replace(u, line=line), **kw)
+            return InitiatedResult(False, False, "nothing_to_say", whole=False), None
+        self._listen_after = line.listen
+        result, pre_roll = await super()._say_initiated(p, replace(u, line=line), **kw)
+        if (notification := line.notification) is not None:
+            whole = result.spoken and result.whole
+            self._report(notification, "said" if whole else "refused",
+                         None if whole else "interrupted" if result.spoken else result.reason)
+        return result, pre_roll
 
     async def _warm_lines(self, p: VoicePorts) -> None:
         """This client has no lines of its own to prepare."""

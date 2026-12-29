@@ -6,10 +6,18 @@ from app.local.ask.tools.base import Call, Found, Look, Tool, passage
 from app.local.pg_index import PostgresKnowledgeIndex
 from app.local.usage.features import doing
 
+# The sources of a project: what was added to it, and for a folder the files in it.
+_HERE = "SELECT s.id FROM project_sources f JOIN sources s ON s.id = f.source_id OR s.parent_id = f.source_id WHERE f.project_id = %s"
+
 
 async def run(c: Call, look: Look) -> Found:
     query = c.query or look.question
     index = PostgresKnowledgeIndex(look.pool)
+    here = None
+    if look.inside:
+        here = [key for (key,) in await own.rows(look, _HERE, (look.inside,))]
+        if not here:
+            return [], "0 passages"
 
     def embed() -> list[float]:
         with doing("ask"):
@@ -20,7 +28,7 @@ async def run(c: Call, look: Look) -> Found:
     except Exception:  # noqa: BLE001 - words find what a vector would have
         vector = []
     # By any of the words first: a whole question seldom stands in one place.
-    hits = await index.search(vector, own.any_word(query), k=look.limit * 2)
+    hits = await index.search(vector, own.any_word(query), k=look.limit * 2, source_ids=here)
     names = await index.source_names({h.source_id for h in hits})
     found = [passage("document", TOOL.source, h.source_id, names.get(h.source_id, "Untitled"), h.text[:1600], locator=h.locator,
                      sourceId=h.source_id, chunkId=h.chunk_id) for h in hits]

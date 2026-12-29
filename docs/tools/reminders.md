@@ -90,8 +90,8 @@ uv run --extra dev pytest tests/voice/unit/test_reminder_dialog.py tests/voice/u
 - `declined`: no yes. The reason is `no`, `silence`, `corrected`, `unrelated` or `session_ended`. A read-back that
   was interrupted confirms nothing.
 - `refused` with `gate_refused`: the gate would not say those words.
-- Set but never heard: look at `status` in `reminders`. `pending` is waiting. `fired` with `spoken` false was only a
-  notification: quiet hours, or no audio device for that person. `missed` came due while the engine was off.
+- Set but never heard: look at `status` in `reminders`. `pending` is waiting. `fired` with `spoken` false was not played
+  to its end anywhere; `notification_tries` says which ways were tried and what came back (`app/local/outbox/`). `missed` came due while the engine was off.
 - "I'm not sure that reminder was saved": the audit row could not be written, so nothing may claim it.
 
 ## Change or remove it

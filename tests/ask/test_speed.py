@@ -58,7 +58,7 @@ async def test_an_empty_day_is_answered_by_code_and_every_line_is_true(running, 
     result, events = await asked(running[0], "What does my calendar have for tomorrow?", models)
     assert time.monotonic() - began < 2 and models.sees == []
     assert result["answer"] == "There is nothing on your calendar tomorrow [1]." and result["notices"] == []
-    assert result["checks"] | {"unsupported": 0, "unsure": 0} == {"answered": True, "claims": 1, "supported": 1, "unsupported": 0, "unsure": 0, "complete": True, "unchecked": 0, "gapsChecked": True, "byCode": True}
+    assert result["checks"] | {"unsupported": 0, "unsure": 0} == {"answered": True, "claims": 1, "supported": 1, "unsupported": 0, "unsure": 0, "complete": True, "unchecked": 0, "gapsChecked": True, "byCode": True, "rest": None}
     assert [s["name"] for s in result["steps"]] == ["plan", "act", "write", "verify"] and not any(e["type"] == "token" for e in events)
 
 
@@ -161,7 +161,7 @@ async def test_reminders_are_read_out_with_their_day(running):
     await ReminderStore.for_pool(app.state.store.pool).add(kind="reminder", text="Wind the clock", fire_at=datetime.now(UTC) + timedelta(hours=3), time_zone="UTC", created_at=datetime.now(UTC))
     models = Script(None)
     result, _ = await asked(app, "What reminders do I have?", models)
-    assert result["answer"].startswith("You have one reminder to come [1].") and "Wind the clock [1]" in result["answer"] and models.sees == []
+    assert result["answer"].startswith("You have one reminder set [1].") and "Wind the clock [1]" in result["answer"] and models.sees == []
 
 
 def test_the_lines_of_a_model_are_read():

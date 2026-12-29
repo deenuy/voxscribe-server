@@ -186,6 +186,49 @@ async def test_a_timer_that_comes_due_is_said_here_while_it_listens():
             assert await _until(lambda: talker.synthesized)
             assert talker.synthesized == ["Time to stretch."] and engine.due == {
                 "r1": "Your timer is done."}
+            assert await _until(lambda: engine.receipts)            # told only once it was played to its end
+            assert engine.receipts == [("n-r2", {"channel": "voice", "state": "said"})]
+
+
+async def test_a_line_that_is_cut_short_is_reported_as_not_said():
+    async with FakeEngine() as engine, App(engine, talker=Talker()) as app:
+        app.client.host.ports.audio_out.play_clause = _stopped
+        engine.due = {"r2": "Time to stretch."}
+        await app.client.command("arm", {})
+        engine.happened = [{"event": "reminder.line", "data": {"reminderId": "r2", "sessionId": "s"}}]
+        assert await _until(lambda: engine.receipts)
+        assert engine.receipts == [("n-r2", {"channel": "voice", "state": "refused", "reason": "interrupted"})]
+
+
+async def _stopped(clause, *, on_played=None):
+    """Playback that somebody stops: the end of it is never reported."""
+
+
+async def test_a_receipt_waits_for_an_engine_that_is_away(monkeypatch):
+    from app.local.voice_client import link as link_mod
+
+    monkeypatch.setattr(link_mod, "REPORT_AGAIN_S", 0.02)
+    async with FakeEngine() as engine:
+        link = link_mod.EngineLink(engine.address)
+        engine.receipt_status = 503
+        report = asyncio.create_task(link.report("n1", "said"))
+        await asyncio.sleep(0.1)
+        await engine.down()
+        await asyncio.sleep(0.1)
+        assert not report.done()
+        engine.receipt_status = 200
+        await engine.up()
+        assert await report is True and engine.receipts == [("n1", {"channel": "voice", "state": "said"})]
+        await link.close()
+
+
+async def test_what_came_due_before_is_reported_after_the_reply_that_carried_it():
+    script = [*says("Fine.", "Earlier, your timer ended.", end=True)]
+    script[-1]["data"]["told"] = ["n7"]
+    async with FakeEngine(script) as engine, App(engine, heard=["how are you"]) as app:
+        await app.client.command("start", {})
+        assert await _until(lambda: engine.receipts)
+        assert engine.receipts == [("n7", {"channel": "voice", "state": "said"})]
 
 
 async def test_mute_and_end():

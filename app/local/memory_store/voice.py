@@ -58,7 +58,7 @@ def match_forget(text: str) -> dict | None:
     return _what(_FORGET.match(text))
 
 
-def _fact(what: str) -> tuple[str, str]:
+def fact_of(what: str) -> tuple[str, str]:
     for pattern in _SINGLE:
         if m := pattern.match(what):
             return m.group("subject").strip() or "me", m.group("predicate").lower().replace("live in", "lives in")
@@ -68,7 +68,7 @@ def _fact(what: str) -> tuple[str, str]:
 
 async def remember(app, args: dict) -> ToolResult:
     what = args["what"]
-    subject, predicate = _fact(what)
+    subject, predicate = fact_of(what)
     try:
         item = await service.remember(app, r.NewItem(
             scope=r.PERSON, type=r.SEMANTIC, content=what[0].upper() + what[1:], source_kind=r.SOURCE_TURN,

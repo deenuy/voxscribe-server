@@ -45,6 +45,7 @@ from app.local import gate as floor
 from app.local.cards import Card, Preview, collecting
 from app.local.gate_records import ENDED_CATEGORY
 from app.local.observability import trace as traces
+from app.local.occasions import answers as occasion_answers
 from app.local.tools import audit
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.runtime import CallContext
@@ -116,6 +117,7 @@ class Done:
     policy_version: str
     end_session: bool
     run_id: str | None = None
+    told: tuple[str, ...] = ()       # notifications whose lines are in this reply: whoever plays it reports on them
     cards: tuple[Card, ...] = ()     # what the answer looks like on a screen (cards.py)
 
 
@@ -143,6 +145,7 @@ class RunningTurn:
         self.complete = False            # nothing cut it short
         self.settling = False            # everything has been said; what is left is the engine's
         self.done: Done | None = None
+        self.told: list[str] = []
         self._changed = asyncio.Event()
 
     def emit(self, sentence: Sentence) -> None:
@@ -349,7 +352,7 @@ class ClientSessions:
             else:
                 self._wait_for_next(s)
             turn.finish(Done(turn.turn_id, s.id, turn.route, self._gate.policy_version,
-                             turn.end_session, handed.run_id if handed is not None else None, turn.cards))
+                             turn.end_session, handed.run_id if handed is not None else None, tuple(turn.told), turn.cards))
             if (s.turn_n == 1 and self._warmer is not None
                     and not self._warmer.is_warm_as(s.context)):
                 self._job(self._warm_for(s), "client-session-warm")
@@ -404,6 +407,7 @@ class ClientSessions:
             if gate.faulted:
                 turn.route, source = ROUTE_GATE_FAULT, self._scripted(gate.fail_closed_phrase)
             elif closing:
+                await occasion_answers.stopped(self._app, text)
                 turn.route, source = ROUTE_CLOSING, self._scripted(self._pick_farewell(ctx))
             elif control is ControlIntent.REPEAT:
                 turn.route, source = ROUTE_REPEAT, self._scripted(*_repeatable(s.last_reply))
@@ -515,6 +519,7 @@ class ClientSessions:
                     self._app, rs.ReminderStore.for_voice(self._app), now,
                     timedelta(seconds=window) if window else DEFAULT_MISSED_WINDOW):
                 turn.emit(sentence)
+                turn.told += [sentence.told] if sentence.told else []
         except Exception:  # noqa: BLE001 - the reply stands without them
             log.exception("turn: owed lines not read")
 

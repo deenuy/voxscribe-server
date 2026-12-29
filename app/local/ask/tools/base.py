@@ -14,6 +14,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from app.local.ask import reasons
+from app.local.ask.project import Project
 from app.local.tools import audit
 from app.local.tools.registry import tool_registry
 from app.local.tools.runtime import CallContext, ToolOutcome, ToolResult
@@ -44,12 +45,21 @@ class Look:
     limit: int = MOST_PASSAGES
     # tool id -> reason: what turned out not to work while it was used. It is not asked again for this question.
     failed: dict[str, str] = field(default_factory=dict)
+    told: list[tuple[str, str]] = field(default_factory=list)       # (code, sentence): said beside the answer
+    asks: list[str] = field(default_factory=list)      # what the writer is asked instead, when the passages are of another thing than was asked about
     spent: Counter = field(default_factory=Counter)     # characters of book text, for this question
     only: frozenset[str] = frozenset()      # the sources the person narrowed to; empty: everything
+    project: Project | None = None          # the project of this session
+    within: bool = False                    # look at what belongs to the project, and at nothing else
 
     def why_not(self, tool: Tool) -> str | None:
         """Why this tool is not asked again for this question."""
         return self.failed.get(tool.source) or self.failed.get(f"{tool.source}/{tool.part}")
+
+    @property
+    def inside(self) -> str | None:
+        """The project whose things alone are looked at; None: everything the person keeps."""
+        return self.project.id if self.within and self.project else None
 
     @property
     def pool(self):
@@ -75,6 +85,7 @@ class Tool:
     doing: str                                      # what the page says while it looks
     records: tuple[str, ...] = ()                   # the records of the tool runtime it calls. All of them only read
     part: str = ""                                  # what this half of a source is called, when each half can fail by itself
+    beside: int = 0                                 # so many places of its own, beside those of the other tools; its note is the step's text
     alone: bool = False                             # a hint for the planner: nothing it finds can be cited
 
 

@@ -41,10 +41,10 @@ class IdeaStore:
         async with self.pool.connection() as conn:
             await conn.execute(
                 """
-                INSERT INTO ideas (id, title, summary, type, status, score, created_at, updated_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                INSERT INTO ideas (id, title, summary, type, status, score, project_id, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
-                (idea_id, title, summary, type_, "raw", 0, now, now),
+                (idea_id, title, summary, type_, "raw", 0, project_id, now, now),
             )
             await conn.commit()
         return await self.get_idea(idea_id)
@@ -190,127 +190,6 @@ class IdeaStore:
         """Delete an idea."""
         async with self.pool.connection() as conn:
             await conn.execute("DELETE FROM ideas WHERE id = %s", (idea_id,))
-            await conn.commit()
-
-
-class ProjectStore:
-    """PostgreSQL-backed projects storage."""
-
-    def __init__(self, pool: AsyncConnectionPool):
-        self.pool = pool
-
-    async def create_project(
-        self, project_id: str, name: str, description: str = None, parent_id: str = None
-    ) -> dict:
-        """Create a project."""
-        now = datetime.now(UTC)
-        async with self.pool.connection() as conn:
-            await conn.execute(
-                """
-                INSERT INTO projects (id, name, description, parent_id, created_at, updated_at)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                """,
-                (project_id, name, description, parent_id, now, now),
-            )
-            await conn.commit()
-        return await self.get_project(project_id)
-
-    async def get_project(self, project_id: str) -> dict:
-        """Get a project by ID."""
-        async with self.pool.connection() as conn:
-            cursor = await conn.execute(
-                """
-                SELECT p.*, COUNT(i.id) as idea_count
-                FROM projects p
-                LEFT JOIN ideas i ON p.id = i.project_id
-                WHERE p.id = %s
-                GROUP BY p.id
-                """,
-                (project_id,),
-            )
-            row = await cursor.fetchone()
-            if not row:
-                raise NotFoundError(f"project {project_id} not found")
-
-            return {
-                "id": row[0],
-                "name": row[1],
-                "description": row[2],
-                "parentId": row[3],
-                "createdAt": _iso_datetime(row[4]),
-                "ideaCount": row[6],
-            }
-
-    async def list_projects(self, limit: int = 25, cursor: str = None) -> tuple[list[dict], str | None]:
-        """List all projects."""
-        async with self.pool.connection() as conn:
-            sql = """
-            SELECT p.*, COUNT(i.id) as idea_count
-            FROM projects p
-            LEFT JOIN ideas i ON p.id = i.project_id
-            WHERE parent_id IS NULL
-            GROUP BY p.id
-            ORDER BY p.created_at DESC
-            LIMIT %s
-            """
-
-            cursor_obj = await conn.execute(sql, (limit + 1,))
-            rows = await cursor_obj.fetchall()
-
-            next_cursor = None
-            if len(rows) > limit:
-                rows = rows[:limit]
-                next_cursor = rows[-1][0]
-
-            projects = []
-            for row in rows:
-                projects.append({
-                    "id": row[0],
-                    "name": row[1],
-                    "description": row[2],
-                    "parentId": row[3],
-                    "createdAt": _iso_datetime(row[4]),
-                    "ideaCount": row[6],
-                })
-
-            return projects, next_cursor
-
-    async def update_project(self, project_id: str, **kwargs) -> dict:
-        """Update a project."""
-        allowed_fields = {"name", "description"}
-        updates = {k: v for k, v in kwargs.items() if k in allowed_fields}
-
-        if not updates:
-            return await self.get_project(project_id)
-
-        now = datetime.now(UTC)
-        updates["updated_at"] = now
-
-        set_clause = ", ".join(f"{k} = %s" for k in updates.keys())
-        values = list(updates.values()) + [project_id]
-
-        async with self.pool.connection() as conn:
-            await conn.execute(
-                f"UPDATE projects SET {set_clause} WHERE id = %s", values
-            )
-            await conn.commit()
-        return await self.get_project(project_id)
-
-    async def delete_project(self, project_id: str) -> None:
-        """Delete a project if it has no children."""
-        async with self.pool.connection() as conn:
-            # Check for children
-            cursor = await conn.execute(
-                "SELECT COUNT(*) FROM projects WHERE parent_id = %s",
-                (project_id,),
-            )
-            count = (await cursor.fetchone())[0]
-            if count > 0:
-                from .errors import ConflictError
-
-                raise ConflictError("cannot delete project with children")
-
-            await conn.execute("DELETE FROM projects WHERE id = %s", (project_id,))
             await conn.commit()
 
 

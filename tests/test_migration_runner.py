@@ -6,6 +6,7 @@ higher one (another branch merged later) never ran, silently. It now works from 
 
 import asyncio
 import logging
+import re
 import uuid
 
 import psycopg
@@ -51,12 +52,20 @@ async def test_a_lower_numbered_migration_that_arrives_late_is_applied_with_a_wa
     assert caplog.records == []          # nothing left to apply, nothing to warn about
 
 
+def _newest_independent(files):
+    """The newest file before the last one whose tables the last one does not touch. A file that builds on another was
+    written on top of it, so it cannot land first: only independent ones can."""
+    last = files[-1][1].read_text()
+    return next((v, path) for v, path in reversed(files[:-1])
+                if not any(re.search(rf"\b{t}\b", last) for t in re.findall(r"CREATE TABLE (?:IF NOT EXISTS )?(\w+)", path.read_text())))
+
+
 async def test_the_shipped_files_at_version_n_with_n_minus_1_unapplied_get_it(schema, tmp_path):
-    """The real migrations, merged out of order: N lands before N-1 (two branches, the later number first)."""
+    """The real migrations, merged out of order: N lands before an earlier one (two branches, the later number first)."""
     import shutil
 
     files = migration_files()
-    (n, _), (n_minus_1, late) = files[-1], files[-2]
+    (n, _), (n_minus_1, late) = files[-1], _newest_independent(files)
     for version, path in files:
         if version != n_minus_1:
             shutil.copy(path, tmp_path / path.name)

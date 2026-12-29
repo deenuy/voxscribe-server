@@ -22,7 +22,8 @@ from app.local.routers._control import cursor_for, may_change, read_cursor
 
 router = APIRouter(prefix="/v1/memory", tags=["memory"])
 
-Scope = Literal["person", "tenant", "agent", "shared", "session"]
+Scope = Literal["person", "tenant", "agent", "shared", "session", "project"]
+Kind = Literal["fact", "decision", "preference", "question"]
 ItemType = Literal["episodic", "semantic", "procedural", "pinned_profile"]
 Trust = Literal["owner_asserted", "user_stated", "agent_inferred", "external_untrusted"]
 ItemState = Literal["active", "quarantined", "conflict", "superseded"]
@@ -52,6 +53,8 @@ class MemoryItem(MemoryVersion):
     state: ItemState
     versions: list[MemoryVersion]       # the ones it replaced, newest first
     conflictsWith: Contradicted | None  # for state conflict: the item in use that it contradicts
+    projectId: str | None           # for scope project: whose it is
+    kind: Kind | None
 
 
 class MemoryList(BaseModel):
@@ -89,6 +92,7 @@ async def _views(store: MemoryStore, items: list[records.Item]) -> list[MemoryIt
     versions, against = await store.earlier_versions(items), await store.contradicted(items)
     return [MemoryItem(**_version(item), scope=item.scope, type=item.type, sourceKind=item.source_kind,
                        sourceRef=item.source_ref, supersedesId=item.supersedes_id, state=item.state,
+                       projectId=item.project_id, kind=item.kind,
                        versions=[MemoryVersion(**_version(v)) for v in versions[item.id]],
                        conflictsWith=(Contradicted(id=other.id, content=other.content)
                                       if (other := against.get(item.id)) else None)) for item in items]
@@ -100,7 +104,8 @@ async def list_memory(request: Request, scope: Scope | None = None, type: ItemTy
                       state: ItemState | None = None, limit: int = Query(50, ge=1, le=100),
                       cursor: str | None = None) -> MemoryList:
     """Newest first. `q` finds items that hold all its words. Without `state`, every item but earlier
-    versions, which come under the item that replaced them. A full page has a cursor; the page after the
+    versions, which come under the item that replaced them. What projects remember is on their own pages, and
+    here only with `scope=project`. A full page has a cursor; the page after the
     last item is empty."""
     store = MemoryStore.for_app(request.app)
     found = await store.items(scope=scope, type=type, trust=trust, q=(q or "").strip() or None, state=state,

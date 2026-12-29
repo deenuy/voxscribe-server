@@ -29,11 +29,14 @@ import time
 from collections.abc import Callable
 
 from app.local.voice.host import (
+    NO_MICROPHONE,
+    NO_SOUND,
     DeviceUnavailable,
     SessionInProgressError,
     VoiceConfig,
     VoicePorts,
 )
+from app.local.voice_client import around as mac
 from app.local.voice_client.host import ClientHost, ClientScope
 from app.local.voice_client.link import REFUSED, UNREACHABLE, EngineLink, end_task
 from app.local.voice_client.ports import VoiceUnavailable
@@ -65,13 +68,15 @@ class CommandRefused(Exception):
 
 class VoiceClient:
     def __init__(self, link: EngineLink, emit: Callable[[dict], None], *, config: VoiceConfig,
-                 build: Callable[[], VoicePorts],
+                 build: Callable[[], VoicePorts], around: mac.Around | None = None,
                  watchdog: Callable[[VoicePorts, Callable], object] | None = None) -> None:
         self._link = link
         self._emit = emit
         self._config = config
         self._build = build
         self._make_watchdog = watchdog
+        self._around = around or mac.Unknown()
+        self._asleep = False
         self._scope = ClientScope()
         self.host: ClientHost | None = None
         self._watchdog = None
@@ -130,6 +135,26 @@ class VoiceClient:
         elif kind != "capture_health":      # what it means for the person is in the wake state
             self._emit({"event": kind, "data": data})
 
+    # ------------------------------------------------------------------ may it speak by itself
+
+    def why_silent(self) -> str | None:
+        """The reason against saying something unasked now, as a code (around.py); None: it may (VOX-JDG-003). It is
+        about this moment, so it is asked again right before the line."""
+        status = self.status
+        if status == LISTENING:
+            return mac.MUTED if self.host is not None and self.host.muted else mac.IN_CONVERSATION
+        if status == OFF:
+            return mac.OFF
+        if status in (NO_MICROPHONE, NO_SOUND):
+            return mac.NO_MICROPHONE
+        if status != READY:
+            return mac.NOT_READY
+        return mac.ASLEEP if self._asleep else mac.why_not(self._around)
+
+    async def _may_speak(self, _args: dict) -> dict:
+        reason = self.why_silent()
+        return {"may": reason is None, "reason": reason}
+
     # ------------------------------------------------------------------ lifecycle
 
     async def start(self) -> None:
@@ -154,7 +179,7 @@ class VoiceClient:
             self._loading = FAILED
             self._changed()
             return
-        self.host = ClientHost(self._config, ports, publish=self._publish, scope=self._scope)
+        self.host = ClientHost(self._config, ports, publish=self._publish, scope=self._scope, report=self._told)
         if self._make_watchdog is not None:
             self._watchdog = self._make_watchdog(ports, self.host.on_capture_health)
             self._watchdog.start()
@@ -176,11 +201,27 @@ class VoiceClient:
 
     async def _follow_engine(self) -> None:
         async for kind, data in self._link.events():
-            ref = data.get("reminderId") if kind == "reminder.line" else None
-            if isinstance(ref, str) and ref:
-                task = asyncio.create_task(self._say_due(ref), name="due-line")
-                self._due.add(task)
-                task.add_done_callback(self._due.discard)
+            if kind == "reminder.line":
+                self._in_background(self._say_due, data.get("reminderId"))
+            elif kind == "notification.line":
+                self._in_background(self._say_notice, data.get("notificationId"))
+
+    def _in_background(self, say, ref) -> None:
+        if isinstance(ref, str) and ref:
+            task = asyncio.create_task(say(ref), name="due-line")
+            self._due.add(task)
+            task.add_done_callback(self._due.discard)
+
+    async def _say_notice(self, notification_id: str) -> None:
+        """The engine asks whether something may be said now. The answer is a receipt with a code, or the line."""
+        try:
+            reason = await self.host.say_notice(notification_id, self.why_silent)
+        except Exception:
+            log.exception("client: a line about the calendar failed")
+            reason = "failed"
+        log.info("client: something in the calendar, reason=%s", reason)
+        if reason is not None:
+            self._told(notification_id, "refused", reason)
 
     async def _say_due(self, reminder_id: str) -> None:
         try:
@@ -189,6 +230,12 @@ class VoiceClient:
             log.exception("client: a due line failed")
         else:
             log.info("client: a reminder or timer is due, said=%s", said)
+
+    def _told(self, notification: str, state: str, reason: str | None) -> None:
+        """Tell the engine what became of a line, without holding the voice up."""
+        task = asyncio.create_task(self._link.report(notification, state, reason), name="receipt")
+        self._due.add(task)
+        task.add_done_callback(self._due.discard)
 
     async def stop(self) -> None:
         for task in (*self._tasks, *self._due):
@@ -211,7 +258,7 @@ class VoiceClient:
         """Do one command and answer it. Raises CommandRefused."""
         handler = {"state": self._state, "arm": self._arm, "disarm": self._disarm,
                    "start": self._start, "stop": self._stop, "mute": self._mute,
-                   "power": self._power, "identity": self._identity}.get(name)
+                   "power": self._power, "identity": self._identity, "may_speak": self._may_speak}.get(name)
         if handler is None:
             raise CommandRefused("unknown_command")
         return await handler(args)
@@ -264,6 +311,7 @@ class VoiceClient:
         event = args.get("event")
         if event not in ("sleep", "wake", "lock", "unlock"):
             raise CommandRefused("invalid_request")
+        self._asleep = event == "sleep" or self._asleep and event == "lock"
         if event == "wake":
             await self._link.reconnect()
         if self._watchdog is not None:

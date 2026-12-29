@@ -139,17 +139,18 @@ class ReminderStore:
 
     async def add(self, *, kind: str, text: str, fire_at: datetime, time_zone: str,
                   created_at: datetime, label: str | None = None,
-                  session_id: str | None = None, turn_id: str | None = None) -> Item:
+                  session_id: str | None = None, turn_id: str | None = None,
+                  project_id: str | None = None) -> Item:
         """Insert one pending row and return it. Raises when the row is not written."""
         if kind not in KINDS:
             raise ValueError(f"kind must be one of {KINDS}")
         rid = str(uuid.uuid4())
         (item,) = await self._rows(
             "INSERT INTO reminders (id, kind, text, label, fire_at, time_zone, status,"
-            " created_at, created_session_id, created_turn_id)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)" + _RETURNING,
+            " created_at, created_session_id, created_turn_id, project_id)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)" + _RETURNING,
             (rid, kind, text, label, _utc(fire_at), time_zone, PENDING, _utc(created_at),
-             session_id, turn_id))
+             session_id, turn_id, project_id))
         log.info("reminders: added id=%s kind=%s chars=%d fire_at=%s", rid, kind, len(text),
                  item.fire_at.isoformat())
         return item
@@ -184,7 +185,7 @@ class ReminderStore:
         """The delivery attempt is over: fired (or missed), with what happened. Only a row this
         deliverer claimed changes."""
         rows = await self._rows(
-            "UPDATE reminders SET status=%s, fired_at=%s, spoken=%s, speak_owed=%s, missed=%s"
+            "UPDATE reminders SET status=%s, fired_at=%s, spoken=spoken OR %s, speak_owed=%s, missed=%s"
             " WHERE id=%s AND status=%s" + _RETURNING,
             (MISSED if missed else FIRED, _utc(at), spoken, owed, missed, item_id, FIRING))
         return bool(rows)
@@ -230,8 +231,10 @@ class ReminderStore:
         rows = await self._rows(_SELECT + " WHERE id=%s", (item_id,))
         return rows[0] if rows else None
 
-    async def list_scheduled(self, kind: str | None = None) -> list[Item]:
-        """Rows still to come (pending), soonest first; one kind or both."""
+    async def list_scheduled(self, kind: str | None = None, *, project_id: str | None = None) -> list[Item]:
+        """Rows still to come (pending), soonest first; one kind or both, or those set in one project."""
+        if project_id is not None:
+            return await self._rows(_SELECT + " WHERE status=%s AND project_id=%s ORDER BY fire_at", (PENDING, project_id))
         if kind is None:
             return await self._rows(_SELECT + " WHERE status=%s ORDER BY fire_at", (PENDING,))
         return await self._rows(_SELECT + " WHERE status=%s AND kind=%s ORDER BY fire_at",

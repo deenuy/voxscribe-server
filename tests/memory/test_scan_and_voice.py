@@ -6,7 +6,7 @@ import pytest
 from app.local import gate
 from app.local.memory_store import records as r
 from app.local.memory_store.scan import scan
-from app.local.memory_store.voice import _fact, match_forget, match_remember
+from app.local.memory_store.voice import fact_of, match_forget, match_remember
 
 
 @pytest.mark.parametrize("text,found", [
@@ -63,10 +63,10 @@ def test_forget_that(text, what):
 
 
 def test_only_facts_of_which_there_is_one_replace_each_other():
-    assert _fact("my sister lives in Oslo") == ("my sister", "lives in")
-    assert _fact("I live in Oslo") == ("I", "lives in")
-    assert _fact("my favourite colour is green") == ("my", "favourite colour")
-    tall, nurse = _fact("my sister is tall"), _fact("my sister is a nurse")
+    assert fact_of("my sister lives in Oslo") == ("my sister", "lives in")
+    assert fact_of("I live in Oslo") == ("I", "lives in")
+    assert fact_of("my favourite colour is green") == ("my", "favourite colour")
+    tall, nurse = fact_of("my sister is tall"), fact_of("my sister is a nurse")
     assert tall[0] == nurse[0] == "note" and tall != nurse
 
 

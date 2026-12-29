@@ -68,4 +68,12 @@ QUESTIONS = [
     ("What is the population of the town today?", 1),
     ("Who won the rowing race in 1955, and how long is the course?", 2),
     ("What does the hall cost for a society of the town, until when can it be hired, and is there parking?", 1),
+    # Of one book, and of what only its records know.
+    ("What does Keeping the Orran Light say about the bell?", 0),
+    ("What does The Herring Years say about larch?", 0),
+    ("What does Tides and Moorings say about anchoring and about nylon rope?", 0),
+    ("What do my books say about rot?", 0),
+    ("What are the chapters of Keeping the Orran Light?", 0),
+    ("Books by Bo Mist", 0),
+    ("Do I have a book on zorbleflux?", 0),
 ]
