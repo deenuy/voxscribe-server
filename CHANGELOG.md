@@ -7,6 +7,8 @@
 - Added a skill that turns a one-line idea into requirements with a sourced market, prices of rivals, an architecture, tests, fourteen days and a launch plan, and a clickable prototype of the first version, making it possible to start building at once.
 - Added a skill that researches a company with the page behind each statement, and ends with a short list of tasks for you.
 - Added a skill that writes a specification of an agentic system in fifteen sections, with evaluation, tracing, rollout and code patterns that were run, and that calls a part of yours existing only when a file you added shows it.
+- Added importing skills in the open format of Claude, ChatGPT, Codex and Perplexity, from a Markdown file or a zip, which stay off until you have read them and turned them on.
+- Added versions of your skills, so that an earlier text can be used again.
 - Added skills of your own as plain text, with a clear sentence on what to change when Vox could not follow one.
 
 ### UX Improvements

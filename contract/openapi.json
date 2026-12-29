@@ -11660,12 +11660,24 @@
             "title": "Description",
             "type": "string"
           },
+          "guide": {
+            "title": "Guide",
+            "type": "boolean"
+          },
           "minutes": {
             "title": "Minutes",
             "type": "integer"
           },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "written",
+              "imported"
+            ],
+            "title": "Origin",
             "type": "string"
           },
           "own": {
@@ -11697,6 +11709,10 @@
             "title": "Title",
             "type": "string"
           },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
           "when": {
             "items": {
               "type": "string"
@@ -11716,7 +11732,10 @@
           "minutes",
           "sections",
           "own",
-          "active"
+          "active",
+          "origin",
+          "guide",
+          "version"
         ],
         "title": "SkillCard",
         "type": "object"
@@ -11735,12 +11754,42 @@
             "title": "Description",
             "type": "string"
           },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          },
+          "guide": {
+            "title": "Guide",
+            "type": "boolean"
+          },
           "minutes": {
             "title": "Minutes",
             "type": "integer"
           },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "origin": {
+            "enum": [
+              "written",
+              "imported"
+            ],
+            "title": "Origin",
             "type": "string"
           },
           "own": {
@@ -11776,6 +11825,10 @@
             "title": "Title",
             "type": "string"
           },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
           "when": {
             "items": {
               "type": "string"
@@ -11796,9 +11849,32 @@
           "sections",
           "own",
           "active",
-          "text"
+          "origin",
+          "guide",
+          "version",
+          "text",
+          "file",
+          "notes"
         ],
         "title": "SkillDetail",
+        "type": "object"
+      },
+      "SkillFile": {
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "text"
+        ],
+        "title": "SkillFile",
         "type": "object"
       },
       "SkillList": {
@@ -11830,6 +11906,75 @@
           "text"
         ],
         "title": "SkillText",
+        "type": "object"
+      },
+      "SkillVersion": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "createdAt",
+          "files"
+        ],
+        "title": "SkillVersion",
+        "type": "object"
+      },
+      "SkillVersionDetail": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/SkillFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "text",
+          "files"
+        ],
+        "title": "SkillVersionDetail",
+        "type": "object"
+      },
+      "SkillVersions": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SkillVersion"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SkillVersions",
         "type": "object"
       },
       "Slot": {
@@ -23586,6 +23731,50 @@
         ]
       }
     },
+    "/v1/skills/import": {
+      "post": {
+        "operationId": "import_skill_v1_skills_import_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-file-name",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 2000,
+              "title": "X-File-Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Skill",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
     "/v1/skills/{name}": {
       "delete": {
         "operationId": "remove_skill_v1_skills__name__delete",
@@ -23595,7 +23784,7 @@
             "name": "name",
             "required": true,
             "schema": {
-              "pattern": "^[a-z0-9-]{1,60}$",
+              "pattern": "^[a-z0-9-]{1,64}$",
               "title": "Name",
               "type": "string"
             }
@@ -23629,7 +23818,7 @@
             "name": "name",
             "required": true,
             "schema": {
-              "pattern": "^[a-z0-9-]{1,60}$",
+              "pattern": "^[a-z0-9-]{1,64}$",
               "title": "Name",
               "type": "string"
             }
@@ -23670,7 +23859,7 @@
             "name": "name",
             "required": true,
             "schema": {
-              "pattern": "^[a-z0-9-]{1,60}$",
+              "pattern": "^[a-z0-9-]{1,64}$",
               "title": "Name",
               "type": "string"
             }
@@ -23723,7 +23912,7 @@
             "name": "name",
             "required": true,
             "schema": {
-              "pattern": "^[a-z0-9-]{1,60}$",
+              "pattern": "^[a-z0-9-]{1,64}$",
               "title": "Name",
               "type": "string"
             }
@@ -23762,6 +23951,153 @@
           }
         },
         "summary": "Turn Skill",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/v1/skills/{name}/versions": {
+      "get": {
+        "operationId": "versions_v1_skills__name__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillVersions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Versions",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/v1/skills/{name}/versions/{number}": {
+      "get": {
+        "operationId": "one_version_v1_skills__name__versions__number__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillVersionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Version",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/v1/skills/{name}/versions/{number}/restore": {
+      "post": {
+        "operationId": "restore_v1_skills__name__versions__number__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore",
         "tags": [
           "skills"
         ]

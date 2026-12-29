@@ -9,7 +9,7 @@ import asyncio
 import logging
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 
 from app.local import events, graph_library, tenancy
@@ -295,11 +295,11 @@ async def begin(app, act: dict | None, request: str, about: str, thread: str, ru
     return said, w.id
 
 
-async def begin_skill(app, skill: Skill, text: str, on: str, about: str, thread: str, run: str, files: tuple[str, ...] = ()) -> tuple[str, str]:
+async def begin_skill(app, skill: Skill, text: str, on: str, about: str, thread: str, run: str, files: tuple[str, ...] = (), texts: Sequence[dict] = (), *, web: bool = True) -> tuple[str, str]:
     """Work as this skill says. It goes with the work as it stands now."""
     lane = Lane.of(app)
-    w = s.Work(id=str(uuid.uuid4()), thread_id=thread, kind=kinds.SKILL, title=skill.title, request=on, about=about, begun_by=run, source={"skill": skill.name, "body": text, "files": list(files)}, steps=_rows(skills.labels(skill)))
-    said = kinds.begins_skill(skill.title, web=skill.research != "none", parts=len(skill.parts), prototype=skill.prototype, minutes=skill.minutes, waits=lane.busy())
+    w = s.Work(id=str(uuid.uuid4()), thread_id=thread, kind=kinds.SKILL, title=skill.title, request=on, about=about, begun_by=run, source={"skill": skill.name, "body": text, "files": list(files), "texts": list(texts), "web": web}, steps=_rows(skills.labels(skill)))
+    said = kinds.begins_skill(skill.title, web=web and skill.research != "none", parts=len(skill.parts), prototype=skill.prototype, minutes=skill.minutes, waits=lane.busy())
     await lane.add(w)
     return said, w.id
 

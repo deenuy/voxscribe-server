@@ -50,7 +50,7 @@ def begins_skill(title: str, *, web: bool, parts: int, prototype: bool, minutes:
     first = "I read the web first and hold every statement against its page. Then I write" if web else "I write"
     screens = ", and draw screens that you can click through" if prototype else ""
     when = "It begins when the work before it is done, and takes" if waits else "It takes"
-    return (f"I'm on it, with the skill **{title}**. {first} the page in {parts} parts{screens}. What no page says I call unknown.\n\n"
+    return (f"I'm on it, with the skill **{title}**. {first} the page{f' in {parts} parts' if parts else ''}{screens}. What no page says I call unknown.\n\n"
             f"{when} about {minutes} minutes. You can go on asking me things, or close this. The result comes here and stays under Pages.")
 
 

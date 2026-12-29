@@ -212,12 +212,13 @@ async def _as_skill(app, found: skills.Found, look: Look, survey: Survey, talk: 
     skill = found.skill
     if len(found.on) < 3:
         return Told(skill.asks if skill.asks.endswith("?") else f"{skill.asks.rstrip('.')}?", by_code=True)
-    if skill.research != "none" and (source := survey.of_web()) is not None and not source.usable:
+    web_off = (source := survey.of_web()) is not None and not source.usable
+    if web_off and skill.research != "none" and not skill.guide:
         return Told(f"The skill {skill.title} needs the web, and that is turned off or does not answer. You can see it under Tools.", by_code=True)
     kept = await Skills.for_app(app).get(skill.name)
     if kept is None:
         return Told("That skill is not there any more. You can see yours under Skills.", by_code=True)
-    said, work = await lane.begin_skill(app, kept.skill, kept.text, found.on, talk.said[-3_000:], look.thread, run, look.files)
+    said, work = await lane.begin_skill(app, kept.skill, kept.text, found.on, talk.said[-3_000:], look.thread, run, look.files, (await Skills.for_app(app).version(skill.name) or {}).get("files", []) if kept.own else [], web=not web_off)
     if any(p.files for p in kept.skill.parts) and not look.files:
         said += "\n\nNo file came with this, so I cannot say what your code already has. To have it read, stop this, add up to ten files with the +, and ask again."
     return Told(said, by_code=True, work=work)

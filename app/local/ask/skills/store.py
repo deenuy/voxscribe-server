@@ -7,6 +7,7 @@ from functools import cache
 from pathlib import Path
 
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 from app.local import tenancy
 from app.local.ask.skills.format import Skill, SkillFault, parse
@@ -14,6 +15,8 @@ from app.local.ask.skills.format import Skill, SkillFault, parse
 log = logging.getLogger("app.local.ask.skills.store")
 
 MOST = 40                   # of the person
+VERSIONS = 20               # of one skill. The oldest go first
+WRITTEN, IMPORTED = "written", "imported"
 _LIBRARY = Path(__file__).parent / "library"
 
 
@@ -23,6 +26,10 @@ class Kept:
     text: str
     own: bool
     active: bool
+    origin: str = WRITTEN
+    file: str | None = None
+    notes: tuple[str, ...] = ()
+    version: int = 1
 
 
 @cache
@@ -38,6 +45,13 @@ def library() -> dict[str, tuple[Skill, str]]:
     return out
 
 
+_ROW = "name, body, active, origin, file, notes, version"
+
+
+def _kept(r: dict) -> Kept:
+    return Kept(parse(r["body"]), r["body"], True, r["active"], r["origin"], r["file"], tuple(r["notes"]), r["version"])
+
+
 class Skills:
     def __init__(self, pool) -> None:
         self._pool = pool
@@ -46,7 +60,7 @@ class Skills:
     def for_app(cls, app) -> Skills:
         return cls(app.state.store.pool)
 
-    async def _all(self, sql: str, params: tuple = ()) -> list[dict]:
+    async def _all(self, sql: str, params: tuple | dict = ()) -> list[dict]:
         async with self._pool.connection() as conn:
             conn.row_factory = dict_row
             done = await conn.execute(sql, params)
@@ -56,14 +70,14 @@ class Skills:
 
     async def all(self) -> list[Kept]:
         """Ours first, then the person's by title. One of theirs that an older engine took and this one cannot read is left out and logged by its number."""
-        rows = {r["name"]: r for r in await self._all("SELECT name, body, active FROM skills ORDER BY name")}
+        rows = {r["name"]: r for r in await self._all(f"SELECT {_ROW} FROM skills ORDER BY name")}
         out = [Kept(skill, text, False, rows[name]["active"] if name in rows else True) for name, (skill, text) in library().items()]
         unread = 0
         for name, r in rows.items():
             if name in library() or r["body"] is None:
                 continue
             try:
-                out.append(Kept(parse(r["body"]), r["body"], True, r["active"]))
+                out.append(_kept(r))
             except SkillFault:
                 unread += 1
         if unread:
@@ -73,8 +87,10 @@ class Skills:
     async def get(self, name: str) -> Kept | None:
         return next((k for k in await self.all() if k.skill.name == name), None)
 
-    async def put(self, text: str, *, instead_of: str | None = None) -> Kept:
-        """Stores one of the person's own. Raises SkillFault. `instead_of`: the name it had before, when its title may have changed."""
+    async def put(self, text: str, *, instead_of: str | None = None, files: list[dict] | None = None, file: str | None = None, notes: tuple[str, ...] = ()) -> Kept:
+        """Stores one of the person's own as a new version. Raises SkillFault. `instead_of`: the name it had before, when its title may have changed. `files`: what came with it;
+        None keeps what the last version had. `file`: it was brought in from elsewhere, so it is off until the person turns it on."""
+        text = text.replace("\x00", "")
         skill = parse(text)
         if skill.name in library():
             raise SkillFault(f"\"{library()[skill.name][0].title}\" comes with VoxScribe. Give yours another title.")
@@ -83,14 +99,36 @@ class Skills:
             raise SkillFault(f"You have a skill with the title \"{skill.title}\" already.")
         if skill.name not in known and instead_of not in known and len(known) >= MOST:
             raise SkillFault(f"You have {MOST} skills, and that is as many as I keep. Delete one first.")
-        async with self._pool.connection() as conn:
+        tenant, brought = tenancy.current_tenant(), file is not None
+        async with self._pool.connection() as conn:             # one transaction: a skill is never there without its version
             conn.row_factory = dict_row
             if instead_of is not None and instead_of != skill.name:
                 await conn.execute("UPDATE skills SET name = %s WHERE name = %s", (skill.name, instead_of))
-            row = await (await conn.execute("INSERT INTO skills (tenant, name, body) VALUES (%s, %s, %s) ON CONFLICT (name) DO UPDATE SET body = excluded.body, changed_at = now() RETURNING active",
-                                            (tenancy.current_tenant(), skill.name, text.replace("\x00", "")))).fetchone()
+            row = await (await conn.execute(f"INSERT INTO skills (tenant, name, body, active, origin, file, notes) VALUES (%(t)s, %(n)s, %(b)s, %(on)s, %(o)s, %(f)s, %(notes)s) ON CONFLICT (name) DO UPDATE SET body = excluded.body,"
+                                            " version = skills.version + 1, changed_at = now(), active = skills.active AND NOT %(new)s, origin = CASE WHEN %(new)s THEN excluded.origin ELSE skills.origin END,"
+                                            f" file = coalesce(excluded.file, skills.file), notes = CASE WHEN %(new)s THEN excluded.notes ELSE skills.notes END RETURNING {_ROW}",
+                                            {"t": tenant, "n": skill.name, "b": text, "on": not brought, "o": IMPORTED if brought else WRITTEN, "f": file, "notes": list(notes), "new": brought})).fetchone()
+            if files is None:
+                last = await (await conn.execute("SELECT files FROM skill_versions WHERE skill = %s ORDER BY number DESC LIMIT 1", (skill.name,))).fetchone()
+                files = last["files"] if last else []
+            await conn.execute("INSERT INTO skill_versions (skill, number, tenant, body, files) VALUES (%s, %s, %s, %s, %s)", (skill.name, row["version"], tenant, text, Jsonb(files)))
+            await conn.execute("DELETE FROM skill_versions WHERE skill = %s AND number <= %s", (skill.name, row["version"] - VERSIONS))
             await conn.commit()
-        return Kept(skill, text, True, row["active"])
+        return _kept(row)
+
+    async def versions(self, name: str) -> list[dict]:
+        """The newest first: {number, created_at, files}, the last a list of paths."""
+        return await self._all("SELECT number, created_at, coalesce(jsonb_path_query_array(files, '$[*].path'), '[]') AS files FROM skill_versions WHERE skill = %s ORDER BY number DESC", (name,))
+
+    async def version(self, name: str, number: int | None = None) -> dict | None:
+        """{number, body, files} of one version, or of the one that is used now."""
+        rows = await self._all("SELECT number, body, files FROM skill_versions WHERE skill = %(s)s AND (%(n)s::int IS NULL OR number = %(n)s) ORDER BY number DESC LIMIT 1", {"s": name, "n": number})
+        return rows[0] if rows else None
+
+    async def back_to(self, name: str, number: int) -> Kept | None:
+        """An earlier text as a new version, so that nothing is lost."""
+        old = await self.version(name, number)
+        return await self.put(old["body"], instead_of=name, files=old["files"]) if old else None
 
     async def turn(self, name: str, active: bool) -> bool:
         if name in library():

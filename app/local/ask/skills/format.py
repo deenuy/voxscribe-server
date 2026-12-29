@@ -29,6 +29,10 @@ The shape "as is" puts the words of the skill on the page as they stand: text, c
 "name (kind): what it does" for each box and "name -> other: label" for each arrow. {system} becomes the name of what the work is about. A column that is called Status
 holds one of STATUS, and "Exists" stands there only when a file that was added has the word that shows it.
 
+A skill of the open standard (https://agentskills.io/specification), as Claude, ChatGPT, Codex and Perplexity have them, is one as well: its head has a name and a description
+and no title, and its text is free. It says how something is done and not which parts a page has. So the parts are worked out for each request (recipes/skill.py), and
+`guide` holds its words.
+
 Only the lines that stand right under a heading are read as settings. All else is told to the model as the person wrote it. A skill that cannot be done is refused with
 a sentence that says what to change, when it is stored and not in the middle of a work.
 """
@@ -85,8 +89,8 @@ class Part(_Strict):
 
 class Skill(_Strict):
     name: str                           # of its folder or row, made from the title
-    title: str = Field(min_length=3, max_length=60)
-    description: str = Field(min_length=10, max_length=300)
+    title: str = Field(min_length=2, max_length=64)
+    description: str = Field(min_length=10, max_length=1_024)
     when: tuple[str, ...] = Field((), max_length=12)
     asks: str = Field("What shall I work on?", max_length=160)
     research: Literal["product", "company", "topic", "none"] = "none"
@@ -95,10 +99,14 @@ class Skill(_Strict):
     page: Literal["report", "spec"] = "report"
     minutes: int = Field(15, ge=1, le=120)
     rules: str = Field("", max_length=4_000)
-    parts: tuple[Part, ...] = Field(min_length=1, max_length=MOST_PARTS)
+    parts: tuple[Part, ...] = Field(max_length=MOST_PARTS)
+    guide: str = ""                     # the words of a skill of the open standard
+    tools: str = ""                     # what that one asks for, and does not get here
 
     @model_validator(mode="after")
     def _can_be_done(self) -> Skill:
+        if not self.parts and not self.guide:
+            raise SkillFault("It has no part to write. Add a heading that begins with ##, and say under it what to write.")
         shapes, before = [p.shape for p in self.parts], set()
         if len({(p.section, p.title) for p in self.parts}) < len(self.parts):
             raise SkillFault("Two parts have the same heading. Give each its own.")
@@ -122,7 +130,7 @@ class Skill(_Strict):
             raise SkillFault("The stories belong to people, so a part with the shape people comes before them.")
         if self.prototype and "stories" not in shapes:
             raise SkillFault("A prototype shows the stories, so it needs a part with the shape stories.")
-        if self.research in ("company", "topic") and not any(p.search for p in self.parts):
+        if self.research in ("company", "topic") and not self.guide and not any(p.search for p in self.parts):
             raise SkillFault("Nothing says what to look up. Give at least one part a line such as \"search: {subject} pricing {year}\".")
         return self
 
@@ -142,9 +150,11 @@ def parse(text: str) -> Skill:
         head = yaml.safe_load(m[1])
     except yaml.YAMLError:
         raise SkillFault("The head between the lines of --- cannot be read. Each line is a name, a colon and a value.") from None
+    if isinstance(head, dict) and "title" not in head and isinstance(head.get("name"), str) and "description" in head:
+        return _guide(head, m[2])
     if not isinstance(head, dict) or not isinstance(head.get("title"), str) or not name_of(head["title"]):
         raise SkillFault("The head has no title.")
-    if unknown := sorted(str(k) for k in head if k not in {"title", "description", "when", "asks", "research", "prototype", "minutes", "page", "revise"}):
+    if unknown := sorted(str(k) for k in head if k not in {"name", "title", "description", "when", "asks", "research", "prototype", "minutes", "page", "revise"}):
         raise SkillFault(f"The head has a line that means nothing here: {unknown[0]}.")
     if isinstance(head.get("when"), str):
         head["when"] = head["when"].split(",")
@@ -152,11 +162,25 @@ def parse(text: str) -> Skill:
         head["when"] = tuple(" ".join(str(w).split()) for w in head["when"] if len(str(w).split()) > 1)       # one word would catch every request
     rules, parts = _parts(m[2])
     try:
-        return Skill(name=name_of(head["title"]), rules=rules, parts=tuple(parts), **head)
+        return Skill(rules=rules, parts=tuple(parts), **(head | {"name": name_of(head["title"])}))
     except SkillFault:
         raise
     except ValidationError as exc:
         raise SkillFault(_told(exc)) from None
+
+
+def _guide(head: dict, body: str) -> Skill:
+    """One of the open standard. What its head says beside name and description means nothing here, and is no fault."""
+    name, about = head["name"].strip(), " ".join(str(head["description"]).split())
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name) or len(name) > 64:
+        raise SkillFault("Its name has to be small letters, numbers and single hyphens, such as my-skill, and at most 64 characters.")
+    if not 1 <= len(about) <= 1_024:
+        raise SkillFault("Its description has to have 1 to 1,024 characters.")
+    if not body.strip():
+        raise SkillFault("There is nothing under its head, so it does not say how anything is done.")
+    title, tools = name.replace("-", " "), head.get("allowed-tools") or head.get("allowed_tools") or ""
+    return Skill(name=name[:64], title=title[:1].upper() + title[1:], description=about if len(about) >= 10 else f"What {title} says.", asks="What shall I use this skill for?", research="topic", page="report", revise=False, minutes=15,
+                 parts=(), guide=body.strip(), tools=" ".join(map(str, tools)) if isinstance(tools, list) else str(tools))
 
 
 def _told(exc: ValidationError) -> str:
@@ -164,7 +188,7 @@ def _told(exc: ValidationError) -> str:
     if isinstance(cause := (first.get("ctx") or {}).get("error"), SkillFault):
         return str(cause)
     if first["loc"][:1] == ("parts",):
-        return "It has no part to write. Add a heading that begins with ##, and say under it what to write." if first["type"] == "too_short" else f"It has more than {MOST_PARTS} parts." if first["type"] == "too_long" else "One of its parts cannot be read."
+        return f"It has more than {MOST_PARTS} parts." if first["type"] == "too_long" else "One of its parts cannot be read."
     return f"The line \"{first['loc'][0]}\" of the head does not fit: {first['msg'].lower()}."
 
 
