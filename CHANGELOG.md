@@ -1,5 +1,24 @@
 # Changelog
 
+## What's New in VoxScribe 0.15.0
+
+### New Features
+- Added answers in blocks: your calendar, reminders, to-dos and promises come as what they are and not as a paragraph, in about a second.
+- Added an overview of your day, which puts what begins soon and what is late first.
+- Added free time worked out from your calendar, so you can answer "when am I free?" at a glance.
+- Added action cards in Ask: an event or a reminder is shown first, can be changed, and is done once, after your yes.
+- Added what to ask next under answers from your own lists, making it one press to go on.
+
+### UX Improvements
+- Improved questions about email, health, bank or job data: Vox says at once what is not connected, and reads no other list in its place.
+- Improved reports on any subject, which answer each question in a few sentences and then show the facts behind them.
+- Improved launch kits with communities and investors to show it to, and a launch day you can follow step by step.
+
+### Bug Fixes
+- Fixed answers on free time, which left out the hours before the first event.
+- Prevented entries that were not read for your question from ever being shown.
+
+
 ## What's New in VoxScribe 0.14.0
 
 ### New Features
