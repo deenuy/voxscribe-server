@@ -16,6 +16,7 @@ from app.local.ask.tools.base import Call, passage
 log = logging.getLogger("app.local.ask.web_steps")
 
 PLAN_S = 40
+WEB_ANSWER_TOKENS = 320         # the most an answer from the web writes: a short version and at most three points
 NOTHING = "I found nothing on the web that answers this."
 NOTHING_NEW = "Nothing new today."
 NOT_LOOKED = "I could not look this time. The line below says why."

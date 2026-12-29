@@ -11,11 +11,14 @@ async def run(c: Call, look: Look) -> Found:
     if not words:
         return [], "no words to search for"
     outcome = await through_the_runtime(look, builtin.WEB_SEARCH, {"query": words}, web_search.execute)
-    rows = [(title, url, text) for title, url, text in outcome.items if url.startswith("http") and web.key_of(url) not in look.seen and not (look.routine and web.only_collects(title))][:look.limit]
-    pages = await web.read_all([url for _, url, _ in rows])
+    rows = [(title, url, text) for title, url, text in outcome.items if url.startswith("http") and web.key_of(url) not in look.seen and not (look.routine and web.only_collects(title))]
+    # A question of Ask reads the pages that fit it best, and gives shorter passages. A routine reads what it is given, as before.
+    quick = look.routine is None
+    rows = web.fit(rows, f"{words} {look.question}", web.PAGES_EACH) if quick else rows[:look.limit]
+    pages = await web.read_all([url for _, url, _ in rows], quick=quick)
     found = []
     for (title, url, excerpt), page in zip(rows, pages, strict=True):
-        parts = web.best(page, f"{words} {look.question}") or ([excerpt] if excerpt.strip() else [])
+        parts = web.best(page, f"{words} {look.question}", size=web.QUICK_WINDOW if quick else web.WINDOW) or ([excerpt] if excerpt.strip() else [])
         found += [passage(web.KIND, web.SOURCE, web.key_of(url), title or web.site(url), text, section=web.site(url),
                           url=url, site=web.site(url), read=bool(page), seen=web.key_of(url)) for text in parts]
     return found, f"{len(rows)} pages, {sum(map(bool, pages))} read"

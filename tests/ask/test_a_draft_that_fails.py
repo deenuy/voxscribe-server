@@ -11,7 +11,7 @@ class Model:
     def __init__(self, *words: str) -> None:
         self.words = words
 
-    async def stream(self, _purpose, _task, *, timeout_s):
+    async def stream(self, _purpose, _task, *, timeout_s, **_):
         for word in self.words:
             yield word
         raise ModelFailed("timeout")

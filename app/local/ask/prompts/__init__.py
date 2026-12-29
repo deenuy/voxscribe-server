@@ -25,7 +25,7 @@ CURRENT = {
     "notice": "v1",     # what they stated about themselves outside projects (app/local/projects/noticing.py)
     "offer": "v2",      # what Vox can do for a goal, and where to start (offer.py)
     "web_plan": "v1",   # a request as web searches (web.py)
-    "web_write": "v1",  # an answer from pages of the web
+    "web_write": "v2",  # an answer from pages of the web: a short version and at most three points
     "roundup": "v1",    # what is new for a routine (app/local/ask/routines/)
     "draft": "v1",      # a text for the person to check (draft.py)
     "general": "v1",    # what is generally known, when nothing the person keeps answers (general.py)

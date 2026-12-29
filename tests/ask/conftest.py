@@ -55,6 +55,7 @@ class Script:
 
     writer = checker = "gemma4:12b"
     offline = False
+    stopped_by_limit = False
 
     def __init__(self, plan_: Plan | Exception | None = None, *, reflects=(), writes=("It is so [1].",), verdict=None, suggests=()) -> None:
         self.plan, self.reflects, self.writes, self.verdict = plan_, list(reflects), list(writes), verdict or (lambda _text: (True, ""))
@@ -97,7 +98,7 @@ class Script:
         asked = [int(line.partition(".")[0]) for line in about.split("Parts:\n")[1].splitlines()]
         return "\n".join(f"{n} no: {said[n].search}" if n in said else f"{n} yes 1" for n in asked)
 
-    async def stream(self, purpose, task, *, passages="", timeout_s):
+    async def stream(self, purpose, task, *, passages="", timeout_s, **_):
         self._heard(purpose, task, passages, timeout_s)
         draft = self.writes.pop(0)
         for word in draft if isinstance(draft, (list, tuple)) else draft.split(" "):

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.local.ask import graph, lines, nodes, rules
+from app.local.ask import claims, graph, lines, nodes, rules, web
 from app.local.ask.live import Answers
 from app.local.voice.reminder_store import ReminderStore
 from tests.ask.conftest import Script, asked, book_passage, call, document, frames, plan
@@ -180,3 +180,13 @@ def test_the_lines_of_a_model_are_read():
     for reader in (lambda: lines.plan("I think", "q"), lambda: lines.parts_seen("maybe", [1])):
         with pytest.raises(ValueError):
             reader()
+
+
+def test_a_question_reads_the_pages_that_fit_best_and_one_page_of_each_site():
+    rows = [("Cheap flights", "https://a.example/1", "flights"), ("Career coach role", "https://b.example/x", "career coach after twenty years"),
+            ("Career coach guide", "https://b.example/y", "career coach role"), ("120 coach jobs", "https://c.example/list", "")]
+    assert [url for _, url, _ in web.fit(rows, "career coach role", 2)] == ["https://b.example/x", "https://a.example/1"]
+
+
+def test_an_answer_cut_by_its_limit_ends_at_its_last_whole_sentence():
+    assert claims.whole_sentences("Short version: It is so [1]. The catch is that the") == "Short version: It is so [1]."
