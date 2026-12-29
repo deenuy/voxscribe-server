@@ -3,6 +3,21 @@
 The local engine process: the HTTP and event API, the voice host and its adapters. This repository is
 public.
 
+## Two computers: a client and a server
+
+These rules come before anything below that says something else.
+
+- **Never on the client:** install anything, or run a server, worker, model, database, build or test.
+- **Allowed on the client:** editing text files, git and `gh`, `ssh` to the server, a browser, and using the installed app.
+- **On the server:** everything else. There is one running copy, one database and one URL. No test databases, trial copies, or extra ports, also not for a short time.
+- **Deploy first, then test.** A branch, a pull request, and a merge when the checks pass. A backup, the owner's yes, the deployment, and a look that the new version runs. Only then it is
+  tested in the browser on the client, or in the installed app when the microphone is needed. Changes to the database only add something, and a new feature is off until it is tested.
+- **Tests that change or delete data** run in GitHub Actions, which throws its database away, and never against the real one.
+- **Shared services** on the server (PostgreSQL with pgvector, the model server, web search, other projects) are never stopped, restarted, upgraded or changed.
+- **Ask the owner first** before deleting, deploying, changing the live app or its settings, or stopping a program that the session did not start. A yes for one thing is no yes for the next.
+- Say what was tested and what was not. A command without `ssh` runs on the client: check before running it.
+- This repository is public: write "the client" and "the server", and no computer name, personal path or address.
+
 <!-- voxscribe-governance:start -->
 ## VoxScribe product and engineering governance
 
@@ -34,9 +49,9 @@ Verified at ROOM.
 ## Working rules
 
 - Python packages through `uv` only.
-- Unit tests need no microphone and no database: `uv run --extra dev pytest tests/voice/unit/ -q`.
-- The full suite uses a dedicated test database. A test never starts an engine without naming its
-  database, because an engine migrates the database it is given.
+- Tests run in GitHub Actions (`.github/workflows/ci.yml`), with a database that is thrown away. The voice units there need no
+  microphone and no database.
+- A test never starts an engine without naming its database, because an engine migrates the database it is given.
 - The engine core is consumed only as the pinned wheel in `wheels/`.
 - Everything the assistant speaks passes the gate.
 - Extend what exists before adding a file, a tool or a folder. `tests/test_code_shape.py` stops a new
