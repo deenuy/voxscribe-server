@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from app.local.config import Config
 from app.local.voice.replying import for_nobody, reply_in_progress, while_replying
+from tests.testdb import TEST_DATABASE_URL
 
 APP = SimpleNamespace(state=SimpleNamespace())
 
@@ -35,6 +36,6 @@ async def test_the_warm_up_of_the_reply_model_says_so(monkeypatch):
         seen.append(reply_in_progress(APP))
         yield "hi"
     monkeypatch.setattr(llm_adapter, "stream_reply", reply)
-    delegate = OllamaDelegate(SimpleNamespace(state=SimpleNamespace(settings=Config(database_url="postgresql://localhost/none", providers="fake"))))
+    delegate = OllamaDelegate(SimpleNamespace(state=SimpleNamespace(settings=Config(database_url=TEST_DATABASE_URL, providers="fake"))))
     await delegate.warm()
     assert seen == [False]
