@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from app.local import graph_library
-from app.local.ask import files, nodes, remember, rules
+from app.local.ask import files, nodes, person, remember, rules
 from app.local.ask import project as projects
 from app.local.ask.claims import split_claims
 from app.local.ask.models import Models
@@ -54,7 +54,7 @@ def _late(s: State) -> bool:
 
 def after_act(s: State) -> str:
     judged = len({*s["judged"], *s["dry"]}) >= len(s["parts"])      # every part was looked at, and searched for once more where it had to be
-    enough = judged or s["simple"] and s["evidence"]
+    enough = judged or s["simple"] and any(e.get("beside") != person.MARK for e in s["evidence"])
     # With no place free a search could find nothing that is used, so it is not asked what is missing either.
     return "write" if enough or s.get("fixed") is not None or s["rounds"] > MAX_ROUNDS or nodes.free(s) < 1 or _late(s) else "reflect"
 

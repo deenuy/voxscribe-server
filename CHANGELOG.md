@@ -5,6 +5,8 @@
 Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`. Migration 028 adds the table `connector_secrets`. Migrations 029 to 033 and the one for `run_states` add the tables for agents, runs, the run journal, proposals, shared memory, traces and evaluation results, and let a tool call be recorded without a voice session.
 
 ### New Features
+- Ask outside a project always looks at what the person told VoxScribe about themselves, beside its other searches (`app/local/ask/person.py`):
+  at most three things that fit the question closely, cited and counted like every source. No model is asked for it and nobody waits for it.
 - The receipt under an answer (VOX-AGT-023, `app/local/memory_store/uses.py`): `GET /v1/memory/uses?sessionId=` says for each answer of a
   thread of Ask or of a conversation by voice which remembered items it used and what was kept in it. Used means cited, read out, or seen in
   the reply's words; an item that the reply model was only given does not count. The record holds identifiers and codes, is written after the

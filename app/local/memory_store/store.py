@@ -212,10 +212,11 @@ class MemoryStore:
         return found
 
     async def stated(self, words: Sequence[str], *, vector: Sequence[float] | None = None, model: str | None = None,
-                     least: float = 0.0, all_words: bool = False, everything: bool = False, limit: int = 3) -> list[r.Item]:
+                     least: float = 0.0, all_words: bool = False, share: float = 0.0, everything: bool = False, limit: int = 3) -> list[r.Item]:
         """What the person stated or confirmed, for the conversation itself (recall.py): the pinned
         blocks, then the items that hold one of `words` (or all of them) or are close in meaning to
-        `vector`, best first. With `everything`, all of it, newest first. A read event names what was
+        `vector`, best first. With `share`, only those that hold that share of `words` or are close, and
+        no pinned block that has nothing to do with it. With `everything`, all of it, newest first. A read event names what was
         found; finding nothing leaves none."""
         now = self._clock()
         async with self._pool.connection() as conn, conn.transaction():
@@ -223,12 +224,12 @@ class MemoryStore:
                 items = await self._select(conn, _STATED, {"limit": limit})
             else:
                 params = {"limit": r.CANDIDATES}
-                pinned = [] if all_words else await self._select(
+                share = 1.0 if all_words else share
+                pinned = [] if share else await self._select(
                     conn, f"{_STATED} AND type = 'pinned_profile'", {"limit": r.MAX_PINNED_BLOCKS})
                 where = f"{_STATED} AND type <> 'pinned_profile'"
                 found = await self._by_words(conn, where, params, words) if words else []
-                if all_words:
-                    found = [(item, share) for item, share in found if share >= 1.0]
+                found = [(item, has) for item, has in found if has >= share]
                 if vector is not None:
                     found += [(i, near) for i, near in await self._by_meaning(conn, where, params, vector, model)
                               if near >= least]
