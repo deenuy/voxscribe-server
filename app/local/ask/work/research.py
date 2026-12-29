@@ -183,7 +183,7 @@ async def _on_the_subject(d: Desk, subject: dict, needs: list[e.Requirement], ro
         return rows
     rules = {n.claim: n.belongs for n in needs if n.belongs}
     named = [r.casefold() for r in subject.get("rivals") or ()]
-    known = {f["name"] for f in rows if f["type"] in _FIRMS and any(_same_firm(f["name"], r) for r in named)}
+    known = {f["name"] for f in rows if f["type"] in _FIRMS and any(facts.same_firm(f["name"], r) for r in named)}
     asked, sizes = [f for f in rows if f["type"] in rules], [f for f in rows if f["type"] == _MARKET]
     firms = [n for n in dict.fromkeys(f["name"] for f in rows if f["type"] in _FIRMS) if n not in known]
     parts, shape = [], {}
@@ -210,12 +210,6 @@ async def _on_the_subject(d: Desk, subject: dict, needs: list[e.Requirement], ro
     counted = d.made.setdefault("counted", {})
     counted["beside"] = counted.get("beside", 0) + len(rows) - len(out)
     return out
-
-
-def _same_firm(a: str, b: str) -> bool:
-    """"Fivetran" is "Fivetran Reliability Monitor", and "Shift5" is not "SHIFT": the words of the shorter name begin the longer one."""
-    x, y = sorted((re.findall(r"\w+", a.casefold()), re.findall(r"\w+", b.casefold())), key=len)
-    return bool(x) and y[: len(x)] == x
 
 
 _LIST = re.compile(r"\b(?:include|includes|including|such as|like|are|against|versus|vs\.?)\s+((?:[^,.;]{2,40},\s*)+(?:(?:and|or)\s+)?[^,.;]{2,40})", re.I)

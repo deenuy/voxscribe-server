@@ -449,8 +449,7 @@ def test_the_smallest_size_of_the_newest_year_counts():
 
 
 def test_a_firm_is_known_by_whole_words():
-    from app.local.ask.work.research import _same_firm
-    assert _same_firm("Hivewatch", "Hivewatch Reliability Monitor") and _same_firm("Monte Bee Inc", "Monte Bee") and not _same_firm("Shift5", "SHIFT")
+    assert facts.same_firm("Hivewatch", "Hivewatch Reliability Monitor") and facts.same_firm("Monte Bee Inc", "Monte Bee") and not facts.same_firm("Shift5", "SHIFT")
 
 
 def test_the_first_place_is_told_with_the_reason_that_counted():

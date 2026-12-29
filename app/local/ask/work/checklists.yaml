@@ -4,7 +4,7 @@
 # claim     the kind of statement that counts;  least: so many of them;  fields: what each has to name;  days: how old it may be
 # belongs   what makes a true statement one on this subject. Without it every backed statement counts. A firm is judged by what it sells, and a market by its name (research.py)
 # searches  the words to look for it, the first ones first. {market}, {rivals}, {numbers} come from the idea, {rival} is one search for each of the first three, {search}, {other} from a section, {year} is now
-version: 2026-12-29.5
+version: 2026-12-29.6
 
 budget:
   rounds: 3             # of looking for what is missing
@@ -91,6 +91,7 @@ requirements:
     - id: audience.found
       claim: audience
       what: a firm, a programme, a community or a person in a public role that cares about this field, with what the source says of it
+      belongs: it is one of those that are wanted, by name, and it could be shown this product. A firm that sells something alike, a customer in a story and a general website are none
       least: 4
       fields: [name]
       days: 900
