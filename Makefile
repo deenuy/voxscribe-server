@@ -265,3 +265,7 @@ core-dev: ## Switch to editable development source of voxscribe-core (sibling re
 core-pinned: ## Switch back to the pinned wheel version (keeps the dev tools such as pytest)
 	uv sync --frozen --extra dev --reinstall-package voxscribe-core
 	@echo "Switched back to pinned wheel from wheels/"
+
+.PHONY: eval-voxscribe-ab
+eval-voxscribe-ab: ## Compare answers in blocks with text, on an invented person (needs the local models; about an hour)
+	uv run --extra dev python -m evals.voxscribe_ab --model "$${ASK_MODEL:-qwen3.5:9b-q4_K_M}"

@@ -89,3 +89,10 @@ Add a turn to a conversation in `voice/conversations.json`, or a conversation wi
 `route` is what must answer. `says` is a pattern for what every good answer contains; leave it out when many
 answers are good. When you change what a turn expects, say why in the commit. Every fault that a person finds in a
 conversation becomes a turn here.
+
+## Answers in blocks against text (`evals/voxscribe_ab`)
+
+`make eval-voxscribe-ab` asks every case of `cases.yaml` in both ways, three times, with the models of this machine, and writes `runs/<time>/index.html`, `human_review.html` and
+`SUMMARY.md`. The person, the calendar and the library are invented, and the run stops before the first question when a real account could be reached (`sandbox.py`). What was changed is
+read from the sandbox itself and not from what an answer says. Email, health, habits and job data have no source, so there the right answer is to say so.
+

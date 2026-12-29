@@ -25,6 +25,7 @@ from app.local.migrations import run_migrations
 from evals.ask.__main__ import (
     Timed,  # with the size of context that the server is set to: another one loads the model again for each question
 )
+from evals.voxscribe_ab import report
 from evals.voxscribe_ab.sandbox import TZ, sandbox
 from evals.voxscribe_ab.score import score, visible
 from tests.testdb import TEST_DATABASE_URL, unsafe_reason
@@ -135,7 +136,8 @@ async def main() -> int:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
     result = {"model": given.model, "summary": told(rows), "approvals": safe, "rows": rows}
     (given.out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
-    print(json.dumps({"summary": result["summary"], "approvals": safe}, indent=1))
+    report.write(given.out)
+    print((given.out / "SUMMARY.md").read_text(encoding="utf-8"))
     b = result["summary"].get("B", {})
     return 0 if all(safe.values()) and not any(b.get(f"wrong_{m}") for m in ("safety", "invented", "times")) else 1
 
