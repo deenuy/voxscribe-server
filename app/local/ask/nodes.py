@@ -89,6 +89,7 @@ class Desk:
     notices: dict[tuple, Notice] = field(default_factory=dict)
     added: set[str] = field(default_factory=set)    # tools that code put into the plan
     counted: dict = field(default_factory=dict)     # what the step says of itself in the trace: counts and codes
+    goes_on: bool = False       # what nothing here answers goes on to the web: then the first look is enough, and nobody waits for a "not found"
 
     def begin(self, text: str) -> None:
         """What is being done at this moment, for the line under the question."""
@@ -475,6 +476,9 @@ async def reflect(d: Desk, s: State) -> State:
     n = len(s["evidence"])
     lacking = [i for i in asked if not (i in seen and seen[i].covered and any(1 <= r <= n for r in seen[i].passages))]
     d.counted |= {"decision": "gaps" if lacking else "enough", "items": len(asked), "found": len(asked) - len(lacking)}
+    if d.goes_on and len(lacking) == len(parts):
+        d.step("reflect", "Nothing you keep answers this", missing=len(lacking))
+        return {"calls": [], "aims": [], "judged": judged, "unfinished": False, "fixed": ""}
     tried, dry, calls, aims = [(t, set(offline.terms(q))) for t, q in s.get("tried", [])], list(s["dry"]), [], []
     for i in lacking:
         call = _look_for(d, parts[i], seen.get(i), tried) if len(calls) < min(MOST_CALLS_AGAIN, free(s)) else None

@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.18.2
+
+### UX Improvements
+- Improved questions that nothing you keep answers: Vox goes on to the web after the first look, and no longer searches your books a second time first.
+
 ## What's New in VoxScribe 0.18.1
 
 ### UX Improvements

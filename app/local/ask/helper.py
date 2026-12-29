@@ -34,7 +34,7 @@ from app.local.ask.skills.store import Skills
 from app.local.ask.survey import Survey, named_own
 from app.local.ask.tools.base import Look
 from app.local.ask.work import kinds, lane
-from app.local.notes import make as notes
+from app.local.notes import lately as notes
 from app.local.tools import web_search
 from app.local.tools.network import product_mode
 

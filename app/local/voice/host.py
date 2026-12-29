@@ -920,10 +920,8 @@ class SessionSettings:
     assistant_name    what the assistant is called in the reply prompt
     persona_label     the role it is introduced as ("assistant", "companion"); an empty name
                       leaves the engine's own wording
-    system_prompt     the owner's added instructions for the reply prompt, bounded; always
-                      empty in senior care and classroom
-    style             how the person wants to be spoken with (VOX-PSN), as instructions; empty: nothing was chosen
-    end_phrases       phrases that end the session in addition to STOP_PHRASES"""
+    system_prompt     the owner's added instructions, bounded; empty in senior care and classroom
+    style             how the person wants to be spoken with (VOX-PSN); end_phrases end it beside STOP_PHRASES"""
 
     voice_id: str = ""
     speed: float = 1.0

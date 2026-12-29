@@ -40,7 +40,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from app.local import tenancy
-from app.local.notes import make as notes
+from app.local.notes import lately as notes
 from app.local.personal_style import store as personal_style
 from app.local.voice.host import (
     SessionBinding,

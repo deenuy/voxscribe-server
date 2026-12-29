@@ -13,9 +13,8 @@ from datetime import UTC, datetime, timedelta
 
 from app.local.ask import prompts
 from app.local.ask.models import TASK, Models
-from app.local.context import device_zone, zone
 from app.local.memory_store.scan import scan
-from app.local.notes.store import LATELY_CHARS, NOTE_CHARS, Notes
+from app.local.notes.store import NOTE_CHARS, Notes
 from app.local.observability import trace as traces
 from app.local.projects.learning import rows
 from app.local.tools.network import product_mode
@@ -70,23 +69,3 @@ async def round_for_tenant(app, now: datetime | None = None, models: Models | No
         log.info("notes: read a conversation kind=%s kept=%s", row["kind"], made)
         done += 1
     return done
-
-
-async def lately(app, *, but: str = "") -> str:
-    """The last few notes, as lines with their day, for a step that writes to the person. Empty when notes are off or cannot be read."""
-    try:
-        store = Notes.for_app(app)
-        if product_mode(app) != "personal" or await store.since() is None:
-            return ""
-        tz, out, left = zone(device_zone(app.state.settings)), [], LATELY_CHARS
-        today = datetime.now(tz).date()
-        for n in await store.lately(but=but):
-            day = n.at.astimezone(tz).date()
-            when = {0: "Today", 1: "Yesterday"}.get((today - day).days, f"{day:%A} {day.day} {day:%B}")
-            if len(n.note) <= left:
-                out.append(f"- {when}: {n.note}")
-                left -= len(n.note)
-    except Exception as exc:  # noqa: BLE001 - an answer without them is still an answer
-        log.warning("notes: they could not be read error=%s", type(exc).__name__)
-        return ""
-    return ("What you two talked about lately, as short notes. They say what was talked about and not what is true. Take one up only when it fits what they say now.\n" + "\n".join(out)) if out else ""
