@@ -1,5 +1,30 @@
 # Changelog
 
+## What's New in VoxScribe 0.14.0
+
+### New Features
+- Added long work beside the conversation: ask for a report, requirements or a plan, go on asking other things, and the finished page comes back to you.
+- Added a report on the best ideas for you, each with the need, its market, rivals and their funding, what to build in two weeks and what would prove it wrong.
+- Added product requirements for the idea you choose, with user stories, a picture of how it is built and a plan of fourteen days, making it possible to begin at once.
+- Added clickable prototypes with made-up data, so that you can walk through a product before anybody builds it.
+- Added technical build plans for agents and services, with their steps, stops for a person, tests and what they need in earnest.
+- Added launch kits with a readme, posts and who should see them, all as drafts that nobody sends but you.
+- Added full reports on any subject, in which every statement names the page behind it.
+- Added going on after a restart, so that long work never begins again from the start.
+- Added a checklist of what has to be proven, so that Vox looks up only what is missing or too old, and tells you why it looked.
+- Added a second look at ideas, stories and plans, which sends weak work back once before you see it.
+- Added a memory for facts on markets, so that later work does not look up again what is still fresh.
+- Added changing requirements afterwards in your own words, and both pages are made anew.
+- Added measuring of every finished page, making it certain that its sources, numbers and buttons hold.
+
+### UX Improvements
+- Improved what Vox offers for a goal: when you work in a rhythm, such as a product every two weeks, it splits the work along your days.
+
+### Bug Fixes
+- Prevented numbers that do not stand in their source, and forecasts told as today's market, from reaching a report.
+- Prevented phrases on web pages that are written for an AI from reaching it.
+- Prevented tables from being made outside the place that was named for them.
+
 ## What's New in VoxScribe 0.13.1
 
 ### Bug Fixes

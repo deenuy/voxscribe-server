@@ -1757,6 +1757,39 @@
       ],
       "title": "WakeTranscript",
       "type": "object"
+    },
+    "WorkChanged": {
+      "additionalProperties": true,
+      "description": "Long work began, took a step or ended. GET /v1/works/{id} has it.",
+      "properties": {
+        "state": {
+          "enum": [
+            "waiting",
+            "running",
+            "asking",
+            "done",
+            "failed",
+            "stopped"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "threadId": {
+          "title": "Threadid",
+          "type": "string"
+        },
+        "workId": {
+          "title": "Workid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workId",
+        "threadId",
+        "state"
+      ],
+      "title": "WorkChanged",
+      "type": "object"
     }
   },
   "deviceEvents": [
@@ -1816,6 +1849,7 @@
     "wake.level": "#/$defs/WakeLevel",
     "wake.reply": "#/$defs/WakeReply",
     "wake.transcript": "#/$defs/WakeTranscript",
-    "wake_state": "#/$defs/WakeStatePayload"
+    "wake_state": "#/$defs/WakeStatePayload",
+    "work.changed": "#/$defs/WorkChanged"
   }
 }

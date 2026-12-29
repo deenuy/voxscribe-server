@@ -33,7 +33,7 @@ from app.local.voice.adapters.gate_policy import passes
 
 router = APIRouter(prefix="/v1/notifications", tags=["notifications"])
 
-Kind = Literal["reminder", "timer", "brief", "interview", "appointment", "watch", "routine"]
+Kind = Literal["reminder", "timer", "brief", "interview", "appointment", "watch", "routine", "work"]
 State = Literal["open", "taken", "told", "seen", "withdrawn", "missed"]
 
 

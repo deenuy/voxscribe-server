@@ -142,6 +142,8 @@ async def lifespan(app: FastAPI):
         app.state.also_due += [responsibilities.Keeper(app), responsibilities.timing(app), WatchTeller(app)]    # VOX-WCH
         from app.local.ask.routines import service as routines
         app.state.also_due += [routines.Keeper(app), routines.timing(app)]      # VOX-GOL-005
+        from app.local.ask.work import lane as work
+        app.state.also_due += [work.Keeper(app)]                                # VOX-WRK-002
         app.state.due_scheduler = scheduler
         scheduler.start()
         log.info("due-scheduler: started")
@@ -218,6 +220,8 @@ async def lifespan(app: FastAPI):
         await app.state.voice_host.stop()
         log.info("voice-host: stopped")
     from app.local.ask.live import Answers
+    from app.local.ask.work.lane import Lane
+    await Lane.of(app).close()
     await Answers.of(app).close()
     from app.local.connectors import executor as connectors
     await connectors.close(app)

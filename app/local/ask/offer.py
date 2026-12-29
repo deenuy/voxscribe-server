@@ -28,6 +28,7 @@ OWN = "own"             # what the person keeps: an ordinary question
 _ABILITIES = {
     aims.RESEARCH: ("web_search", "look something up on the web, read the pages, and come back with a short answer and its sources"),
     aims.ROUTINE: ("web_search", "look on the web every day or on chosen days and show only what is new, by itself"),
+    aims.WORK: ("web_search", "do a longer piece of work by itself in about ten minutes and bring back a finished page: a report on checked ideas or on any subject, product requirements with a clickable prototype, a technical build plan, or a launch kit"),
     aims.DRAFT: (None, "write a text for them to check and copy: a profile, a letter, a pitch, a plan, questions to practise with. Nothing is sent"),
 }
 _KEPT = {"apple-calendar-and-reminders": "their calendar and reminders", "things": "their to-dos", "book_library": "their own books"}
@@ -35,6 +36,7 @@ _KEPT = {"apple-calendar-and-reminders": "their calendar and reminders", "things
 _PLAIN = {
     aims.RESEARCH: ("Look things up", "I can search the web, read the pages and give you a short answer with its sources.", "Look something up on the web for me"),
     aims.ROUTINE: ("Watch for what is new", "I can look every morning and show you only what is new.", None),
+    aims.WORK: ("Do the longer work", "I can research a subject and bring you a report with its sources.", "Write a full report on what I want to do"),
     aims.DRAFT: ("Write a first version", "I can write a text for you to check and copy. Nothing is sent.", "Draft a short text about me"),
     OWN: ("Find what you keep", "I can look through what you keep here and tell you what it says.", None),
 }

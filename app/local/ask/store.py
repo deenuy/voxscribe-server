@@ -66,6 +66,12 @@ class AskStore:
     async def way(self, run: str, intent: str, ack: str) -> None:
         await self._do("UPDATE ask_runs SET intent = %s, ack = %s WHERE id = %s", (intent, ack or None, run))
 
+    async def works(self, run: str, work: str) -> None:
+        await self._do("UPDATE ask_runs SET work_id = %s WHERE id = %s", (work, run))
+
+    async def brings(self, run: str, pages: Sequence[str]) -> None:
+        await self._do("UPDATE ask_runs SET page_ids = %s::uuid[] WHERE id = %s", (list(pages), run))
+
     async def put_card(self, run: str, card: dict) -> None:
         await self._do("UPDATE ask_runs SET card = %s WHERE id = %s", (Jsonb(card), run))
 
@@ -147,4 +153,4 @@ def _text(value: str) -> str:
 def _run(r: dict) -> dict:
     return {"id": str(r["id"]), "threadId": str(r["thread_id"]), "question": r["question"], "answer": r["answer"], "askedOf": r["asked_of"],
             "sources": r["sources"], "steps": r["steps"], "checks": r["checks"], "gaps": r["gaps"], "notices": r["notices"], "ms": r["latency_ms"],
-            "projectId": r["project_id"], "intent": r["intent"], "ack": r["ack"], "card": r["card"], "routineId": str(r["routine_id"]) if r["routine_id"] else None, "good": r["good"], "createdAt": iso_z(r["created_at"])}
+            "projectId": r["project_id"], "intent": r["intent"], "ack": r["ack"], "card": r["card"], "routineId": str(r["routine_id"]) if r["routine_id"] else None, "workId": str(r["work_id"]) if r["work_id"] else None, "pages": [str(p) for p in r["page_ids"]], "good": r["good"], "createdAt": iso_z(r["created_at"])}

@@ -227,6 +227,14 @@ class RoutineChanged(_Payload):
     state: Literal["active", "paused", "deleted"]
 
 
+class WorkChanged(_Payload):
+    """Long work began, took a step or ended. GET /v1/works/{id} has it."""
+
+    workId: str
+    threadId: str
+    state: Literal["waiting", "running", "asking", "done", "failed", "stopped"]
+
+
 class AgentStateChanged(_Payload):
     """The owner paused, resumed or stopped an agent. Like the five below: identifiers and states only."""
 
@@ -318,6 +326,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "occasion.changed": OccasionChanged,
     "responsibility.changed": ResponsibilityChanged,
     "routine.changed": RoutineChanged,
+    "work.changed": WorkChanged,
     "agent.state": AgentStateChanged,
     "run.state": RunStateChanged,
     "run.result": RunResultReady,

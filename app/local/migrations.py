@@ -46,6 +46,10 @@ async def run_migrations(database_url: str, schema: str = None, *, migrations_di
     async with await psycopg.AsyncConnection.connect(database_url, autocommit=True) as conn:
         if schema:
             await conn.execute(sql.SQL("SET search_path TO {}, public").format(sql.Identifier(schema)))
+        # A schema that is not there would let everything fall into the next one of the path, which is `public`, without a word.
+        first, here = await (await conn.execute("SELECT trim(both '\" ' from split_part(current_setting('search_path'), ',', 1)), current_schema()")).fetchone()
+        if first not in ("", "$user", "public", here):
+            raise RuntimeError(f"migrations: the schema {first!r} is not in this database. Nothing was changed")
         # Session-level lock, held for the whole run; released explicitly, and by the server if the connection drops.
         await conn.execute("SELECT pg_advisory_lock(%s)", (_LOCK_KEY,))
         try:

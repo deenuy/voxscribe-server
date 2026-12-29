@@ -3,6 +3,7 @@
     goal        the person says what they want to reach, or asks what Vox can do for them: offer.py
     routine     something again and again, "every morning": app/local/ask/routines/
     draft       a text to be written for them to check: draft.py
+    work        long work that ends in a page: a report, requirements, a prototype, a build plan (app/local/ask/work/)
     research    facts from the web: web.py
     lookup      everything else, as before: a question about what they keep
 
@@ -13,8 +14,10 @@ from __future__ import annotations
 
 import re
 
-GOAL, ROUTINE, DRAFT, RESEARCH, LOOKUP = "goal", "routine", "draft", "research", "lookup"
-KINDS = (GOAL, ROUTINE, DRAFT, RESEARCH, LOOKUP)
+from app.local.ask.work import kinds
+
+GOAL, ROUTINE, DRAFT, WORK, RESEARCH, LOOKUP = "goal", "routine", "draft", "work", "research", "lookup"
+KINDS = (GOAL, ROUTINE, DRAFT, WORK, RESEARCH, LOOKUP)
 
 _I = re.IGNORECASE
 _PLEASE = r"^(?:(?:please|vox|voxscribe|hey|ok|okay|yes|so|now|then|can you|could you|would you|will you|i want you to|i'd like you to|i need you to|let's|help me(?: to)?)[\s,]+)*"
@@ -52,6 +55,8 @@ def of(text: str, *, names_own: bool = False, thread_has_goal: bool = False) -> 
         return ROUTINE
     if names_own:
         return LOOKUP
+    if kinds.of(said) is not None or kinds.changes(said):
+        return WORK
     if _DRAFT.search(said) and not _NO_DRAFT.search(said):
         return DRAFT
     if _RESEARCH.search(said):

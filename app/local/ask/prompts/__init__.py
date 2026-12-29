@@ -23,7 +23,7 @@ CURRENT = {
     "suggest": "v3",    # what to ask next
     "learn": "v1",      # what the person stated in a session of a project (app/local/projects/learning.py)
     "notice": "v1",     # what they stated about themselves outside projects (app/local/projects/noticing.py)
-    "offer": "v1",      # what Vox can do for a goal, and where to start (offer.py)
+    "offer": "v2",      # what Vox can do for a goal, and where to start (offer.py)
     "web_plan": "v1",   # a request as web searches (web.py)
     "web_write": "v1",  # an answer from pages of the web
     "roundup": "v1",    # what is new for a routine (app/local/ask/routines/)

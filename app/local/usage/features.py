@@ -23,6 +23,7 @@ FEATURES: Mapping[str, str] = {
     "added_connector": "Answers from a connector you added",
     "background_run": "Work done by the agents",
     "ask": "Questions about your recordings and documents",
+    "work": "Reports and other long work",
     "watch": "Reading what a watch of the news found",
     "live_help": "Help during a recording",
     "notes": "Writing out your notes",
