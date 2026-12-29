@@ -24,6 +24,7 @@
 
 ### Bug Fixes
 - Prevented numbers that do not stand in their source, and forecasts told as today's market, from reaching a report.
+- Fixed long work and background work that began the same step again every minute, because keeping the voice ready counted as talking to you.
 - Prevented true statements about something else, such as the size of another market, from counting as evidence for your idea.
 - Prevented answers that only tell what "the passages" do not have; Vox now says that it found nothing.
 - Prevented tasks from naming a person or a day that nobody mentioned, so you can trust what stands in your list.

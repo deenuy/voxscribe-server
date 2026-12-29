@@ -52,6 +52,7 @@ class OllamaDelegate(TurnRouter):
 
         from app.local.llm_adapter import stream_reply
         from app.local.voice.adapters.gate_policy import resolve_mode
+        from app.local.voice.replying import for_nobody
 
         try:
             log.debug("voice delegate: warming reply model=%s", self.model)
@@ -62,7 +63,7 @@ class OllamaDelegate(TurnRouter):
                 resolve_mode(None, self._settings)))
             persona = SimpleNamespace(assistant_name=name, persona_label=label,
                                       system_prompt="")
-            with doing("warm_up"):
+            with doing("warm_up"), for_nobody():
                 async for _ in stream_reply(
                         "hi", model=self.model, recency_note="",
                         system_prompt=reply_chain.talker_system_prompt(self._settings, persona,
