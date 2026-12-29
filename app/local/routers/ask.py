@@ -30,6 +30,8 @@ from app.local.ask import start as first_page
 from app.local.ask.live import Answers, Live
 from app.local.ask.store import AskStore
 from app.local.errors import ConflictError, EngineError, InvalidRequestError, NotFoundError
+from app.local.memory_store.noticed import Noticed
+from app.local.memory_store.uses import Uses
 from app.local.routers._control import may_change
 from app.local.tools.network import product_mode
 
@@ -308,11 +310,14 @@ async def pin(request: Request, kind: Literal["ask", "search"], item: uuid.UUID,
 
 @router.delete("/recent/{kind}/{item}", status_code=204, dependencies=_CHANGES)
 async def remove(request: Request, kind: Literal["ask", "search"], item: uuid.UUID) -> Response:
-    """Gone for good, its answers included. An answer that is being made is stopped first. Idempotent."""
+    """Gone for good, its answers included, and what Vox proposed from it and nobody answered. An answer that is being made is
+    stopped first. Idempotent."""
     store = _store(request)
     if kind == "ask":
         for run in await store.thread(str(item)):
             await Answers.of(request.app).stop(run["id"])
+        await Noticed.for_app(request.app).let_go(str(item))
+        await Uses.for_app(request.app).forget_session(str(item))
     await store.remove(kind, str(item))
     return Response(status_code=204)
 

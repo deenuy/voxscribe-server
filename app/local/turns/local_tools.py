@@ -16,6 +16,7 @@ from typing import Any
 
 from app.local import cards
 from app.local.chief_of_staff import voice as chief_of_staff
+from app.local.memory_store import uses
 from app.local.memory_store import voice as memory
 from app.local.tools import apple, builtin, calc, things
 from app.local.tools import runtime as tool_runtime
@@ -98,4 +99,6 @@ def goes_first(app, text: str) -> bool:
 async def answer(app, local: LocalTool, args: dict, ctx: CallContext, text: str) -> list[str]:
     outcome = await tool_runtime.call(app, local.tool, args, ctx,
                                       lambda valid: local.execute(app, valid))
+    if local.tool == builtin.MEMORY_REMEMBER and outcome.receipt is not None:
+        uses.kept(ctx.turn_id, outcome.receipt.result_ref)
     return local.say(app, text, outcome) if local.say is not None else [outcome.line]

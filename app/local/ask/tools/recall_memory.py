@@ -16,8 +16,11 @@ async def run(c: Call, look: Look) -> Found:
         found = await store.stated(await store.lexemes(query), **await embedded_question(look.app, query), least=LEAST, limit=look.limit)
         return ToolResult(fields={"count": len(found)}, items=tuple(found))
     outcome = await through_the_runtime(look, builtin.MEMORY_RECALL, {"about": query[:200]}, read)
-    return [passage("memory", TOOL.source, i.id, f"Remembered on {own.day(i.created_at)}", f"The person asked to remember: {i.content}", itemId=i.id, toolId=TOOL.source)
-            for i in outcome.items], f"{len(outcome.items)} remembered items"
+    return [place(i) for i in outcome.items], f"{len(outcome.items)} remembered items"
+
+
+def place(item) -> dict:
+    return passage("memory", TOOL.source, item.id, f"Remembered on {own.day(item.created_at)}", f"The person asked to remember: {item.content}", itemId=item.id, toolId=TOOL.source)
 
 
 async def again(look: Look, ref: dict) -> str:

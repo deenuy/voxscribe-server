@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from app.local import graph_library
-from app.local.ask import files, nodes, remember, rules
+from app.local.ask import files, nodes, person, remember, rules
 from app.local.ask import project as projects
 from app.local.ask.claims import split_claims
 from app.local.ask.models import Models
@@ -34,6 +34,7 @@ from app.local.ask.tools import TOOLS
 from app.local.ask.tools.base import Look
 from app.local.context import device_zone, zone
 from app.local.graph_library import STOP
+from app.local.memory_store import uses
 from app.local.observability import trace as traces
 from app.local.tools import builtin, listing
 
@@ -53,7 +54,7 @@ def _late(s: State) -> bool:
 
 def after_act(s: State) -> str:
     judged = len({*s["judged"], *s["dry"]}) >= len(s["parts"])      # every part was looked at, and searched for once more where it had to be
-    enough = judged or s["simple"] and s["evidence"]
+    enough = judged or s["simple"] and any(e.get("beside") != person.MARK for e in s["evidence"])
     # With no place free a search could find nothing that is used, so it is not asked what is missing either.
     return "write" if enough or s.get("fixed") is not None or s["rounds"] > MAX_ROUNDS or nodes.free(s) < 1 or _late(s) else "reflect"
 
@@ -128,7 +129,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
     async with traces.job(app, "ask", of=rid):
         now = datetime.now(UTC).astimezone(zone(device_zone(app.state.settings)))
         # What the person asks to have remembered or forgotten is done first, by rule. The rest is the question.
-        asks, kept = (question.text, []) if project is None else await remember.first(app, project, thread, question.text)
+        asks, kept = await remember.first(app, project, thread, question.text)
         look = Look(app, asks or question.text, thread, now, only=frozenset(question.sources), project=project, files=question.files)
         waiting: list[dict] = []        # steps that come after the answer was stored
 
@@ -138,8 +139,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 (waiting if result else steps).append(event)
             emit(event)
 
-        for line in kept:
-            say({"type": "step", "name": "remember", "text": line})
+        for done in kept:
+            say({"type": "step", "name": "remember", "text": done.line})
         if asks:
             emit({"type": "doing", "text": "Looking at what is connected"})
         known = Survey(()) if not asks else only_a_list(replace(question, text=asks)) or await survey(app, question.sources, in_project=project is not None, with_files=bool(question.files))
@@ -152,12 +153,16 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             result.update(id=rid, threadId=thread, question=question.text, answer=answer, sources=sources, steps=list(steps),
                           projectId=project.id if project else None, checks=state["checks"], gaps=state.get("gaps", []) if state["checks"]["answered"] else [], notices=[n.as_dict() for n in desk.notices.values()], ms=ms)
             await store.save(rid, result, desk.models.writer)
+            remembered = [x for x in sources if x["kind"] in ("memory", "project_memory")]
+            used = tuple(x["ref"]["itemId"] for x in remembered if x["cited"])
+            await uses.note(app.state.store.pool, uses.Use(uses.CITED if used else uses.KEPT, thread, run_id=rid, found=len(remembered), item_ids=used,
+                                                           kept_ids=tuple(done.item for done in kept if done.item)))
             log.info("ask: finished run=%s ms=%d steps=%d places=%d outcome=%s", rid, ms, len(steps), len(sources),
                      "answered" if state["checks"]["answered"] else "declined")
             emit({"type": "done", **result})
 
         if not asks:                    # there is nothing to look up: what happened is the answer
-            await save({"answer": " ".join(dict.fromkeys(kept)), "evidence": [], "checks": {"answered": False, "claims": 0, "unsupported": []}})
+            await save({"answer": " ".join(dict.fromkeys(done.line for done in kept)), "evidence": [], "checks": {"answered": False, "claims": 0, "unsupported": []}})
             return result
         first = {"question": asks, "history": await store.history(thread, before=rid), "started": start}
         try:

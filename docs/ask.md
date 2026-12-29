@@ -51,6 +51,13 @@ Suggestions have 60 tokens, are not begun while somebody talks, and end when a n
 | Reminders, commitments, memory | `read_reminders`, `read_promises`, `recall_memory` | what is to come, what is open, what the person asked to remember |
 | Earlier questions | `recall_answers` | a hint for the plan. It can not be cited |
 
+**About the person.** Outside a project the first look also brings what the person told VoxScribe about themselves
+(`person.py`), whoever made the plan. It is begun with the other searches, asks no model, and what it has when they are done is
+taken: nobody waits for it. At most three items, in places of their own at the end, so that no source loses one. An item fits when
+it has a third of the question's telling words or is near in meaning, and half of them when the question is not about the person.
+There is no such look when one list answers whole, when their library is asked for, for the files of a question, and when Memory is
+off or was not chosen. Alone it never counts as enough: the other searches go on as without it.
+
 All of them only read, and a tool's call goes through the tool runtime: permission, network decision, time limit, audit row.
 To add a source, write its file in `app/local/ask/tools/` and list it in `TOOLS`. Its name, state and reason come from
 `GET /v1/tools`; nothing is written down twice.

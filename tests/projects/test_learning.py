@@ -27,7 +27,7 @@ class Reads:
         self.notes, self.sees = notes, []
 
     async def ask(self, purpose, task, *, timeout_s, **_more):
-        assert purpose == "learn"
+        assert purpose in ("learn", "notice")
         self.sees.append(task.partition(TASK)[2])
         if self.notes and isinstance(self.notes[0], Exception):
             raise self.notes[0]
@@ -70,6 +70,7 @@ def test_only_what_states_something_counts(question, found):
 @pytest.mark.parametrize("text, said, ok", [
     ("The launch is on 3 March", "the launch is now on 3 March", True),
     ("The team decided to use red lanterns", "We decided to use red lanterns", True),
+    ("I prefer morning meetings", "I prefer morning meetings", True),           # a word is stemmed once
     ("The launch is on 4 March", "the launch is on 3 March", False),            # another number
     ("The launch is not on 3 March", "the launch is on 3 March", False),        # a no that nobody said
     ("Ana Duarte leads the walk", "Ana leads the walk", False),                 # a name that nobody said

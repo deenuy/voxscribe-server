@@ -36,7 +36,7 @@ ENGINE = "engine"           # an actor: engine code that writes for no role
 SOURCE_TURN = "turn"        # what the person said or typed to the assistant
 SOURCE_AGENT = "agent"      # what a role concluded itself
 SOURCE_CONSOLIDATION = "consolidation"      # what the engine drew from episodes at night
-SOURCE_SESSION = "session"  # what the engine drew from the person's words in a session of a project
+SOURCE_SESSION = "session"  # what the engine drew from the person's words in a session with Ask, in a project or outside
 SOURCE_DERIVED = "derived"  # what a role concluded in a run that had read untrusted content
 SOURCE_BOOKS = "books"
 # Kinds that hold the person's private content: a run that reads such an item has read it too
@@ -116,6 +116,11 @@ class NewItem:
     @property
     def trust(self) -> str:
         return trust_for(self.source_kind)
+
+
+def is_proposal(item: Item) -> bool:
+    """What Vox noticed in Ask and asks about. Nothing uses it before the person's yes."""
+    return item.scope == PERSON and item.source_kind == SOURCE_SESSION and item.state == QUARANTINED
 
 
 def first_state(item: NewItem, *, flagged: bool) -> str:
@@ -324,11 +329,26 @@ def same_words(a: str, b: str) -> bool:
     return len(x & y) >= 0.85 * max(len(x | y), 1) and same_telling_words(a, b)
 
 
+_ENDING = re.compile(r"(?:ings?|ed|es|s)$")
+_SAYS_NOTHING = _LITTLE | frozenset("i my we you it is are was am be do does very really usually or".split())
+
+
+def digest_of(content: str) -> str:
+    """A sentence as a digest that is the same for the same words in another order, with other endings or small words. What
+    the person said no to is kept as this and not as words. A no in the sentence makes it another one."""
+    words = {_ENDING.sub("", w) if len(w) > 4 else w for w in re.findall(r"\w+", content.casefold()) if w not in _SAYS_NOTHING}
+    return hashlib.sha256(f"{has_not(content)}|{' '.join(sorted(words))}".encode()).hexdigest()
+
+
 # ── keeping and forgetting ───────────────────────────────────────────────────
 
 EPISODE_DAYS = 90
 UNTRUSTED_DAYS = 30
 SESSION_DAYS = 7
+USE_DAYS = 90                   # which answer used which item (uses.py)
+PROPOSAL_DAYS = 30              # what Vox noticed and nobody answered
+# A proposal to the person, in the words of the database (noticed.py).
+PROPOSED = "deleted_at IS NULL AND scope = 'person' AND source_kind = 'session' AND state = 'quarantined'"
 CONFIRMATIONS_NEEDED = 2        # how often later episodes must give a drawn fact again
 PROJECT_ITEMS = 300             # with so many in use, a project learns nothing more by itself
 PROJECT_NEARLY = 270            # from here the ones unused for longest are proposed for forgetting

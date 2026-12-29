@@ -212,10 +212,11 @@ class MemoryStore:
         return found
 
     async def stated(self, words: Sequence[str], *, vector: Sequence[float] | None = None, model: str | None = None,
-                     least: float = 0.0, all_words: bool = False, everything: bool = False, limit: int = 3) -> list[r.Item]:
+                     least: float = 0.0, all_words: bool = False, share: float = 0.0, everything: bool = False, limit: int = 3) -> list[r.Item]:
         """What the person stated or confirmed, for the conversation itself (recall.py): the pinned
         blocks, then the items that hold one of `words` (or all of them) or are close in meaning to
-        `vector`, best first. With `everything`, all of it, newest first. A read event names what was
+        `vector`, best first. With `share`, only those that hold that share of `words` or are close, and
+        no pinned block that has nothing to do with it. With `everything`, all of it, newest first. A read event names what was
         found; finding nothing leaves none."""
         now = self._clock()
         async with self._pool.connection() as conn, conn.transaction():
@@ -223,12 +224,12 @@ class MemoryStore:
                 items = await self._select(conn, _STATED, {"limit": limit})
             else:
                 params = {"limit": r.CANDIDATES}
-                pinned = [] if all_words else await self._select(
+                share = 1.0 if all_words else share
+                pinned = [] if share else await self._select(
                     conn, f"{_STATED} AND type = 'pinned_profile'", {"limit": r.MAX_PINNED_BLOCKS})
                 where = f"{_STATED} AND type <> 'pinned_profile'"
                 found = await self._by_words(conn, where, params, words) if words else []
-                if all_words:
-                    found = [(item, share) for item, share in found if share >= 1.0]
+                found = [(item, has) for item, has in found if has >= share]
                 if vector is not None:
                     found += [(i, near) for i, near in await self._by_meaning(conn, where, params, vector, model)
                               if near >= least]
@@ -449,8 +450,8 @@ class MemoryStore:
         return True
 
     async def export(self, person: str | None = None) -> dict[str, list[dict[str, Any]]]:
-        """The tenant's items (every version), grants and memory events as plain rows; with `person`,
-        that person's items and the events that name them."""
+        """The tenant's items (every version), grants, memory events and which answers used an item, as plain rows;
+        with `person`, that person's items and the rows that name them."""
         now = self._clock()
         async with self._pool.connection() as conn, conn.transaction():
             where, params = "deleted_at IS NULL", {"limit": None}
@@ -463,10 +464,14 @@ class MemoryStore:
             rows = await (await conn.execute(
                 f"SELECT {', '.join(names)} FROM memory_events WHERE %s OR item_ids && %s::uuid[] ORDER BY seq",
                 (person is None, ids))).fetchall()
+            used = ("session_id", "turn_id", "run_id", "agent", "rule", "found", "item_ids", "kept_ids", "at")
+            uses = await _rows(conn, f"SELECT {', '.join(used)} FROM memory_uses WHERE %s OR item_ids && %s::uuid[] OR kept_ids && %s::uuid[] ORDER BY at, id",
+                               (person is None, ids, ids))
             grants = [] if person is not None else await (await conn.execute(
                 f"SELECT {_GRANT} FROM memory_grants ORDER BY created_at, id")).fetchall()
         return {"items": [{f.name: getattr(i, f.name) for f in fields(i)} for i in items],
                 "grants": [{f.name: getattr(g, f.name) for f in fields(g)} for g in map(_grant, grants)],
+                "uses": [dict(zip(used, row, strict=True)) for row in uses],
                 "events": [dict(zip(names, row, strict=True)) for row in rows]}
 
     # ── what runs behind (service.py, upkeep.py) ─────────────────────────────
@@ -513,24 +518,23 @@ class MemoryStore:
 
     async def expire(self) -> int:
         """Empty what has passed its time: an untrusted item nobody confirmed, a conversation's items
-        after it ended, and an episode that no fact cites."""
+        after it ended, a proposal without an answer, and an episode that no fact cites. Old receipts go too."""
         now = self._clock()
         async with self._pool.connection() as conn, conn.transaction():
             await self._lock(conn)
-            rows = await _rows(
-                conn, f"UPDATE memory_items SET {_EMPTIED}, deleted_at = %(now)s WHERE deleted_at IS NULL AND ("
+            ids = await self._empty(
+                conn, "deleted_at IS NULL AND ("
                       " (trust = 'external_untrusted' AND created_at < %(untrusted)s)"
+                      f" OR ({r.PROPOSED} AND created_at < %(proposal)s)"
                       " OR (scope = 'session' AND COALESCE((SELECT m.ended_at FROM meetings m"
                       "     WHERE m.id = memory_items.session_id), created_at) < %(session)s)"
                       " OR (type = 'episodic' AND created_at < %(episode)s AND id NOT IN (SELECT unnest(f.cites)"
-                      "     FROM memory_items f WHERE f.type = 'semantic' AND f.deleted_at IS NULL))"
-                      ") RETURNING id",
-                {"now": now, "untrusted": now - timedelta(days=r.UNTRUSTED_DAYS),
+                      "     FROM memory_items f WHERE f.type = 'semantic' AND f.deleted_at IS NULL)))",
+                {"untrusted": now - timedelta(days=r.UNTRUSTED_DAYS),
+                 "proposal": now - timedelta(days=r.PROPOSAL_DAYS),
                  "session": now - timedelta(days=r.SESSION_DAYS),
-                 "episode": now - timedelta(days=r.EPISODE_DAYS)})
-            ids = [str(row[0]) for row in rows]
-            if ids:
-                await self._event(conn, r.ENGINE, "expire", ids, now)
+                 "episode": now - timedelta(days=r.EPISODE_DAYS)}, now)
+            await conn.execute("DELETE FROM memory_uses WHERE at < %s", (now - timedelta(days=r.USE_DAYS),))
         for item_id in ids:
             self._changed(item_id)
         return len(ids)
@@ -597,8 +601,18 @@ class MemoryStore:
         """One writer at a time in this tenant, so two facts about one thing are never both active."""
         await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || '.memory', 0))")
 
+    async def _empty(self, conn, where: str, params: dict, now: datetime) -> list[str]:
+        """The engine empties these rows. What nobody decided about leaves no trace of a decision."""
+        rows = await _rows(conn, f"UPDATE memory_items SET {_EMPTIED}, deleted_at = %(now)s WHERE {where} RETURNING id", {**params, "now": now})
+        ids = [str(row[0]) for row in rows]
+        if ids:
+            await self._event(conn, r.ENGINE, "expire", ids, now)
+        return ids
+
     async def _delete(self, conn, item: r.Item, now: datetime) -> None:
-        """Empty an item and every version of it. The owner asked."""
+        """Empty an item and every version of it. The owner asked. Of a proposal that is a no, and its digest is kept."""
+        if r.is_proposal(item):
+            await conn.execute("INSERT INTO memory_declined (digest, at) VALUES (%s, %s) ON CONFLICT DO NOTHING", (r.digest_of(item.content), now))
         rows = await _rows(conn, f"UPDATE memory_items SET {_EMPTIED}, deleted_at = %s WHERE root_id = %s"
                                  " AND deleted_at IS NULL RETURNING id", (now, item.root_id))
         await self._event(conn, r.OWNER, "delete", [str(row[0]) for row in rows], now, source_kind=item.source_kind)

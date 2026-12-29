@@ -28,7 +28,7 @@ from dataclasses import dataclass
 
 from app.local import cards
 from app.local.memory_store import records as r
-from app.local.memory_store import service
+from app.local.memory_store import service, uses
 from app.local.memory_store.scan import scan
 from app.local.memory_store.store import MemoryStore
 from app.local.observability import trace as traces
@@ -64,9 +64,9 @@ _REPLY_BLOCK = ("In earlier conversations they told you, in their own words:\n{i
                 "Go by this when it matters for what they say next. Otherwise leave it out.")
 
 
-async def for_reply(app, text: str) -> str | None:
+async def for_reply(app, text: str, turn_id: str | None = None) -> str | None:
     """What the reply model is given for this turn, or None. Never raises, and never holds the turn up
-    for longer than TURN_WAIT_S."""
+    for longer than TURN_WAIT_S. What it was given is noted on the turn, for its receipt (uses.py)."""
     if product_mode(app) != "personal":
         return None
     started = time.monotonic()
@@ -86,12 +86,15 @@ async def for_reply(app, text: str) -> str | None:
     except Exception as exc:  # noqa: BLE001 - a reply without memory is still a reply
         log.warning("memory: nothing for the reply error=%s", type(exc).__name__)
         return None
-    lines, left = [], REPLY_CHARS
+    lines, given, left = [], [], REPLY_CHARS
     for item in items:
         line = " ".join(item.content.split())
         if len(line) <= left:
             lines.append(f'- "{line}"')
+            given.append(item)
             left -= len(line)
+    if given:
+        uses.given(turn_id, given, text, COMMON)
     took = int((time.monotonic() - started) * 1000)
     log.info("memory: for the reply items=%d by_meaning=%s ms=%d", len(lines), bool(embedded), took)
     if (trace := traces.current()) is not None:
@@ -318,6 +321,7 @@ class RecallDialog:
                 cards.ChecklistItem(title=i.content, due=None, overdue=False, list=None) for i in found[:SPOKEN_ITEMS]]), self._app)
             if len(found) == 1:
                 self._last[session_id] = found[0]
+            uses.read_out(turn_id, found[:SPOKEN_ITEMS])
             lines = [spoken(i) for i in found[:SPOKEN_ITEMS]]
             return [*lines, MORE] if len(found) > SPOKEN_ITEMS else lines
         if await self._waits(asked.topic):
@@ -327,6 +331,7 @@ class RecallDialog:
         if _said_here(asked.topic, history, facts):
             return None                         # this conversation holds it, and the reply model has that
         near = await self._near(asked.topic)
+        uses.read_out(turn_id, [near] if near is not None else [])
         return [NOT_EXACTLY, spoken(near)] if near is not None else [MISSING]
 
     async def _project(self, text: str, ctx: CallContext) -> list[str] | None:
@@ -404,6 +409,7 @@ class RecallDialog:
         if not outcome.executed or not made:
             return [outcome.line]
         self._last[session_id] = made[0]
+        uses.kept(ctx.turn_id, made[0].id)
         return [outcome.line, spoken(made[0])]
 
 

@@ -42,6 +42,40 @@ what was said or are close in meaning: "I am allergic to walnuts" for "can I eat
 person stated or confirmed takes part, never what came from outside or what an agent concluded. The turn does not
 wait for the embedding model: it has 60 ms, and the whole look-up 150 ms.
 
+**The page.** `GET /v1/memory/known` is everything the person stated or confirmed, and what the engine drew for them, under headings:
+you, your people, your work, your preferences, your household, other. Rules on the words choose the heading (`known.py`), and no
+model writes the page, so what was forgotten is never still in it. What waits for a yes stands apart. It is made of the newest
+500 items. `POST /v1/memory` adds one in the person's own words, with the scan.
+
+**Typed in Ask.** "Remember that ..." and "forget that ..." at the front of a question outside a project are the same two tools
+(`app/local/ask/remember.py`), with the same lines, switch and audit rows. Inside a project they belong to the project.
+
+**What Vox noticed.** Ten minutes after the last question of a session with Ask outside projects, what the person stated in it
+is read once (`app/local/projects/noticing.py`, with the reading of projects, `docs/projects.md`). The local model proposes, and
+code keeps a proposal only when it rests on their own words, speaks of the same person and the scan finds nothing in it.
+
+| | |
+|---|---|
+| Switch | `PUT /v1/memory/learning`, off until the person turns it on. Questions from before, or from while it was off, are never read |
+| What a proposal is | an item with `scope` person, `source_kind` session, `state` quarantined. Every reader asks for `active`, so nothing uses it |
+| Yes, other words, no | `confirm`, `PATCH`, `DELETE` of the item |
+| A no | kept in `memory_declined` as a digest of its telling words. The same in other words of the same kind is not proposed again; a real rewording can be |
+| Limits | three a day; then sessions wait for the next day. Gone after 30 days, or with the conversation |
+| Never read | spoken conversations, recordings, files, web pages, answers, sessions of projects (they have their own) |
+
+**The receipt.** `memory_uses` (migration 046) has one row for each answer that used an item or kept one: identifiers, a code
+and a count. `GET /v1/memory/uses?sessionId=` gives the items as they are now, for the line under an answer.
+
+| Rule | An item counts as used when |
+|---|---|
+| `cited` | an answer of Ask cites it |
+| `read_out` | a rule read it to the person |
+| `in_words` | the reply model was given it, and a telling word of it that was not in the question is in the reply |
+
+The last one is a plain comparison of words. It misses an item that shaped the reply without a word of it, and then says
+nothing. An item given to an agent in a background run is not recorded yet. A spoken answer's row is written with its other
+records, after the last sentence. Rows are kept for 90 days and go with their conversation.
+
 What a project remembers is in the same store and is not read here (`docs/projects.md`). "What do we know about <project>?" with
 its exact name is answered from it.
 
@@ -61,6 +95,9 @@ item is found by its words, and the embedding is made within the hour after the 
 - `app/local/memory_store/store.py`, `records.py`: the rows and the rules (migration 032)
 - `app/local/memory_store/projects.py`: what one project remembers
 - `app/local/memory_store/upkeep.py`: expiry, missing embeddings and the nightly consolidation
+- `app/local/memory_store/known.py`, `app/local/routers/known.py`: the page, its text file, and adding to it
+- `app/local/memory_store/noticed.py`, `app/local/projects/noticing.py`: proposals, the switch and what was refused (migration 045)
+- `app/local/memory_store/uses.py`, `app/local/routers/memory_uses.py`: the receipt (migration 046)
 - `app/local/routers/memory.py`: the owner's controls
 - `app/local/tools/builtin.py`: the two records
 

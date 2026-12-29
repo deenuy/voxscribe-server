@@ -68,6 +68,7 @@ class Meeting(BaseModel):
 
 
 class ConversationTurn(BaseModel):
+    id: str         # as in GET /v1/memory/uses
     turn: int
     heard: str      # what the person said
     reply: str      # what the assistant said, as the gate let it through; empty while it is being made

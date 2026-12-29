@@ -444,12 +444,12 @@ class MeetingStore:
         async with self.pool.connection() as conn:
             conn.row_factory = dict_row
             rows = await (await conn.execute(
-                "SELECT t.turn_n, t.user_text, t.started_at,"
+                "SELECT t.id, t.turn_n, t.user_text, t.started_at,"
                 " CASE WHEN r.gate_category = 'pending' THEN '' ELSE COALESCE(r.text, '') END AS reply"
                 " FROM turns t LEFT JOIN LATERAL (SELECT text, gate_category FROM replies"
                 "   WHERE meeting_id = t.meeting_id AND turn_n = t.turn_n ORDER BY created_at DESC LIMIT 1) r ON true"
                 " WHERE t.meeting_id = %s ORDER BY t.turn_n", (meeting_id,))).fetchall()
-        return [ConversationTurn(turn=row["turn_n"], heard=row["user_text"] or "", reply=row["reply"],
+        return [ConversationTurn(id=str(row["id"]), turn=row["turn_n"], heard=row["user_text"] or "", reply=row["reply"],
                                  at=str(row["started_at"])) for row in rows]
 
     async def transcript_state(self, meeting_id: str) -> tuple[bool, int]:

@@ -333,6 +333,10 @@ GET    /v1/approvals                       proposals (state)
 POST   /v1/approvals/{id}/approve          yes, to the arguments named by argsDigest; also /decline
 
 GET    /v1/memory                          what the agents remember (scope, type, trust, q, state, cursor)
+POST   /v1/memory                          the person adds something in their own words
+GET    /v1/memory/known                    what is known about the person, under headings; /known/text gives it as a text file
+PUT    /v1/memory/learning                 may Vox propose what to keep from what is typed in Ask; off until turned on
+GET    /v1/memory/uses?sessionId=          what each answer of a conversation used of memory, and what was kept in it
 PATCH  /v1/memory/{id}                     correct an item: a new version, marked the owner's
 POST   /v1/memory/{id}/confirm             accept a quarantined, untrusted or contradicting item
 DELETE /v1/memory/{id}                     forget an item and every version of it

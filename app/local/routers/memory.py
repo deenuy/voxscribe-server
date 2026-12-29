@@ -116,8 +116,8 @@ async def list_memory(request: Request, scope: Scope | None = None, type: ItemTy
 
 @router.get("/export", response_class=JSONResponse)
 async def export_memory(request: Request, person: str | None = Query(None, max_length=200)) -> JSONResponse:
-    """A JSON download of the items with every version, the grants and the memory events; with
-    `person`, that person's items and events."""
+    """A JSON download of the items with every version, the grants, the memory events and which answers used an item; with
+    `person`, that person's items and the rows that name them."""
     exported = await MemoryStore.for_app(request.app).export(person)
     return JSONResponse(jsonable_encoder({"exportedAt": datetime.now(UTC), **exported}),
                         headers={"Content-Disposition": 'attachment; filename="voxscribe-memory.json"'})

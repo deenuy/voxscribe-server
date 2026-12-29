@@ -27,7 +27,18 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from app.local.agents.models import ModelFailed
-from app.local.ask import claims, files, library, lines, offline, prompts, reasons, rules, tools
+from app.local.ask import (
+    claims,
+    files,
+    library,
+    lines,
+    offline,
+    person,
+    prompts,
+    reasons,
+    rules,
+    tools,
+)
 from app.local.ask import project as projects
 from app.local.ask.claims import FENCE, split_claims
 from app.local.ask.models import TASK, TIMED_OUT, Models
@@ -69,6 +80,7 @@ class Desk:
     emit: Callable[[dict], None]
     clock: Callable[[], float] = time.monotonic
     early: dict[str, asyncio.Task] = field(default_factory=dict)    # tool -> a search for the question itself, begun before the plan
+    about: person.AboutThePerson | None = None      # what the person told about themselves, looked up beside the first look
     notices: dict[tuple, Notice] = field(default_factory=dict)
     added: set[str] = field(default_factory=set)    # tools that code put into the plan
     counted: dict = field(default_factory=dict)     # what the step says of itself in the trace: counts and codes
@@ -154,14 +166,16 @@ def begin_early(d: Desk, question: str) -> None:
 
 
 def begin_recall(d: Desk, question: str) -> None:
-    """What the project remembers is looked up while the plan is made, by code or by a model: it is asked for in every session."""
+    """What the project remembers is looked up while the plan is made, by code or by a model: it is asked for in every session.
+    Outside a project it is what the person told about themselves."""
+    d.about = d.about or person.begin(d.look, d.survey, question)
     tool = "recall_project_memory"
     if tool in d.survey.usable() and tool not in d.early:
         d.early[tool] = asyncio.create_task(tools.run(Call(tool=tool, query=question[:300], why="the question itself"), d.look, tools.TOOLS[tool].beside))
 
 
 def end_early(d: Desk) -> None:
-    for task in d.early.values():
+    for task in (*d.early.values(), *filter(None, (d.about,))):
         task.cancel()
 
 
@@ -201,6 +215,8 @@ async def plan(d: Desk, s: State) -> State:
     if (wanted := rules.lists(q) or rules.records(q)) is not None and wanted.call.tool in survey.usable():
         d.counted = {"of": "code"}
         d.step("plan", "Your library can tell that" if wanted.call.tool == "ask_library" else "A list answers this" if wanted.whole else "Looking in one list for this", parts=[q])
+        if not wanted.whole and wanted.call.tool != "ask_library":
+            begin_recall(d, q)
         # A list is the whole answer in a project too. A question about something in it may be answered by the project.
         return {**empty, "calls": [wanted.call] if wanted.whole else _project_first(d, q, [wanted.call]), "rule": wanted.whole}
     begin_recall(d, q)
@@ -359,6 +375,10 @@ async def act(d: Desk, s: State) -> State:
             d.tell(known.notice(code, part))
     for code, text in d.look.told:
         d.tell(Notice(code, text))
+    about, d.about = d.about, None
+    if about is not None and (told := about.take()) and s["calls"] and (evidence or not d.look.failed):      # it never stands in for what could not be used
+        if fresh := _place(evidence, told, person.MOST, f"{d.look.question} {s['question']}"):
+            d.emit({"type": "step", "name": "act", **person.step(fresh)})
     d.counted = {"items": len(evidence)}
     d.emit({"type": "sources", "sources": sources_of(evidence)})
     after = {"evidence": evidence, "notes": notes, "dry": sorted(set(dry)), "rounds": s["rounds"] + 1, "tried": s.get("tried", []) + done}

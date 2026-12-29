@@ -5,15 +5,30 @@
 Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`. Migration 028 adds the table `connector_secrets`. Migrations 029 to 033 and the one for `run_states` add the tables for agents, runs, the run journal, proposals, shared memory, traces and evaluation results, and let a tool call be recorded without a voice session.
 
 ### New Features
-<<<<<<< HEAD
+- Ask outside a project always looks at what the person told VoxScribe about themselves, beside its other searches (`app/local/ask/person.py`):
+  at most three things that fit the question closely, cited and counted like every source. No model is asked for it and nobody waits for it.
+- The receipt under an answer (VOX-AGT-023, `app/local/memory_store/uses.py`): `GET /v1/memory/uses?sessionId=` says for each answer of a
+  thread of Ask or of a conversation by voice which remembered items it used and what was kept in it. Used means cited, read out, or seen in
+  the reply's words; an item that the reply model was only given does not count. The record holds identifiers and codes, is written after the
+  answer, is kept for 90 days, goes with its conversation, and is in the export and an erase. `GET /v1/memory/known` says in how many answers
+  of this month an item was used. A turn of `GET /v1/meetings/{id}/turns` has its `id`. Migration 046 adds `memory_uses`.
+- "Vox noticed ...": when a session with Ask outside projects is over, the local model may propose what to keep of what the person stated
+  about themselves: "You said you prefer morning meetings. Keep it?" (`app/local/projects/noticing.py`). Nothing uses a proposal before the
+  yes. It is off until `PUT /v1/memory/learning` turns it on, and no question from before that is read. At most three a day, never aloud,
+  gone after 30 days without an answer or with the conversation it came from. A no is kept as a digest, so that the same is not proposed
+  again. Spoken conversations are not read. Migration 045 adds `memory_settings` and `memory_declined`. A note that says exactly what the
+  person said was sometimes thrown away in projects, because a word such as "meetings" was cut short twice; that is put right.
+- What Vox knows about you, as one page (`app/local/memory_store/known.py`): `GET /v1/memory/known` puts what is remembered about the person
+  and their household under headings, says what is new this week and what waits for a yes, and names the projects that have a memory of their
+  own without showing it. `GET /v1/memory/known/text` is the same as a text file, and `POST /v1/memory` adds something in the person's own
+  words. Rules make the page and no model does. "Remember that ..." and "forget that ..." typed in Ask outside a project are now done, as they
+  are by voice. Personal product only, no migration.
 - Ask answers what the library's own records know (chapters, authors, pages, books by an author or on a subject) by the assistant's rules, whole and without a model, and looks inside a book that is named before it looks elsewhere. Lists show ten lines and offer the rest (`checks.rest`). What the person only asked before is no evidence.
-=======
 - Words can be dictated into a field of the app, on the Mac from beginning to end (`app/local/voice_client/dictation.py`). The voice client
   uses the microphone it has and the recognizer of a conversation, and gives the words to the app over their pipe. No sound and no word
   goes to the engine, into a file or into a log. Commands `dictate_start`, `dictate_stop`, `dictate_cancel`; the message `dictation` says
   what the microphone does. It ends after two seconds of silence, ten in which nothing was said, or sixty in any case, and gives way to a
   conversation. With the wake phrase off the microphone is open for the dictation alone; with it on, what is dictated never wakes Vox.
->>>>>>> a507339 (Dictation on the Mac itself: the voice client hears and writes, and nothing leaves it)
 - Files can be sent to the engine (`POST /v1/sources/upload`, `app/local/kept_files.py`): the app usually runs on another machine, whose
   disk the engine cannot read. The file is kept in the person's own folder under a name of ours and read like every other source. What
   it is, is told by its content: PDF, Word, Excel, web page, Markdown, CSV, text. 50 MB at most (`VOXSCRIBE_MAX_UPLOAD_BYTES`), 5 MB

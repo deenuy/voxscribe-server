@@ -66,12 +66,13 @@ def fact_of(what: str) -> tuple[str, str]:
     return "note", r.content_hash(what)[:16].translate(_LETTERS)
 
 
-async def remember(app, args: dict) -> ToolResult:
+async def remember(app, args: dict, ref: str | None = None) -> ToolResult:
+    """`ref`: the conversation with Ask that the words were typed in, so that the person can open it again."""
     what = args["what"]
     subject, predicate = fact_of(what)
     try:
         item = await service.remember(app, r.NewItem(
-            scope=r.PERSON, type=r.SEMANTIC, content=what[0].upper() + what[1:], source_kind=r.SOURCE_TURN,
+            scope=r.PERSON, type=r.SEMANTIC, content=what[0].upper() + what[1:], source_kind=r.SOURCE_TURN, source_ref=ref,
             subject=subject, predicate=predicate))
     except r.MemoryRefused as exc:
         raise ToolFailed(exc.code) from None
