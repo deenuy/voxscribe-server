@@ -108,6 +108,14 @@ class TurnDetector:
         """Milliseconds of audio fed since reset(): the clock tick() expects."""
         return self._samples_fed * 1000 // _SAMPLE_RATE
 
+    @property
+    def speaking(self) -> bool:
+        return self._adapter.speaking
+
+    def silence_ms(self) -> int:
+        """How long nobody has spoken: 0 while somebody does, and before anybody did."""
+        return self._adapter.silence_ms(self.stream_ms + self._settle_ms) if self._adapter.turn_open else 0
+
     def reset(self, room=None) -> None:
         """Start a new turn. `room` is the room as it sounds when nobody speaks (float32 mono
         at 16 kHz, any length): the detector settles on it. Without it the detector settles on

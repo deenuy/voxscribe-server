@@ -9,11 +9,13 @@ and speaks.
                    other text can reach the voice, whatever asked for it
   Volume           the voice, as loud as the person asked for
   SessionLedger    a session here is an identifier. What was said is the engine's to keep; this
-                   process stores and logs none of it
+                   process stores and logs none of it. After each reply it tells the engine how many
+                   clauses were played and how long the person waited: a count and durations
   build_voice      the Caramel voice with no other voice behind it
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 import uuid
@@ -31,7 +33,7 @@ from voxscribe.session.ports import (
 
 from app.local.voice.clause_splitter import split_into_clauses
 from app.local.voice.controls import ControlState
-from app.local.voice.host import StreamClock, VoicePorts, current_session
+from app.local.voice.host import StreamClock, VoicePorts, current_session, spec_text_changed
 from app.local.voice_client.link import Began, Done, EngineLink, EngineUnavailable, Line, Shown
 
 log = logging.getLogger("app.local.voice_client")
@@ -60,7 +62,8 @@ class VoiceUnavailable(RuntimeError):
 
 
 class _NotStarted:
-    """No reply is started on words that may still change: a request makes a turn on the engine."""
+    """No reply is read before the turn is over. The engine gets its own ready when it is given the words early
+    (EngineDelegate.prepare)."""
 
     def cancel(self) -> None:
         pass
@@ -73,8 +76,15 @@ class _NotStarted:
 
 
 class EngineDelegate:
-    def __init__(self, link: EngineLink) -> None:
+    def __init__(self, link: EngineLink, alone=None, *, head_start: bool = False) -> None:
         self._link = link
+        self._head_start = head_start       # VOX-WAK-013 item 2 lets the text of a heard turn leave, and no more
+        self._alone = alone                 # alone.Alone: what can be answered while the engine is away
+        self.turn: tuple[str, str] | None = None    # the engine's (conversation, turn) of the last reply
+        self.sent = 0                       # the clauses it sent for it
+        self.unreported: dict | None = None     # what was heard of a reply, until the engine has it
+        self._prepared = ""                 # the words that were sent early
+        self._early: set[asyncio.Task] = set()
         self._sayable: set[str] = set()     # the clauses of what may be said in this turn
         self._session: str | None = None    # the engine's id for the conversation, once it said
         self._asked = False                 # its last sentence was a question
@@ -89,7 +99,18 @@ class EngineDelegate:
         await self._link.check()
 
     def speculate(self, partial_text: str, history: Sequence[dict] | None) -> _NotStarted:
+        self.prepare(partial_text)
         return _NotStarted()
+
+    def prepare(self, text: str) -> None:
+        """Give the engine the words so far, while the pause is still being judged or the last of them written down.
+        It answers nothing and keeps nothing; the turn that follows is what counts."""
+        if not self._head_start or self._prepared and not spec_text_changed(self._prepared, text):
+            return
+        self._prepared = text
+        task = asyncio.create_task(self._link.draft(text, self._session), name="voice-draft")
+        self._early.add(task)
+        task.add_done_callback(self._early.discard)
 
     async def reply(self, turn_text: str, session_id: str, *, turn_id: str | None = None,
                     history: Sequence[dict] | None = None, speculation=None,
@@ -100,15 +121,18 @@ class EngineDelegate:
         self._asked = self.end_session = False
         self._question_until = 0.0
         self.control, self.look, self.told = "", None, ()
+        self.turn, self.sent, self._prepared = None, 0, ""
         return ReplyStream(sentences=self._sentences(turn_text, turn_id), source="engine")
 
     async def _sentences(self, text: str, turn_id: str | None) -> AsyncIterator[str]:
         count = 0
-        events = self._link.turn(text, turn_id=turn_id, session_id=self._session)
+        events = self._link.turn(text, turn_id=turn_id, session_id=self._session, heard=self.unreported)
         try:
             async for event in events:
                 if isinstance(event, Began):
-                    self._session = event.session_id
+                    self._session, self.unreported = event.session_id, None     # it read the report with the turn
+                    if event.turn_id or turn_id:
+                        self.turn = (event.session_id, event.turn_id or turn_id)
                     continue
                 if isinstance(event, Shown):
                     self.look = event.look
@@ -120,13 +144,16 @@ class EngineDelegate:
                         self.control = event.route.removeprefix(CONTROL_ROUTE)
                     continue
                 count += 1
+                self.sent += len(split_into_clauses(event.text))
                 self._asked = event.text.rstrip().endswith("?")
                 yield self._allow(event.text)
         except EngineUnavailable as exc:
             log.warning("engine: the reply stopped after %d sentence(s) reason=%s", count,
                         exc.reason)
             self._asked = False
-            yield self._allow(UNAVAILABLE_LINE)
+            # Only when nothing of the turn reached the engine: what it may have done is not answered twice.
+            here = await self._alone.answer(text) if self._alone is not None and not count and self.turn is None else None
+            yield self._allow(here or UNAVAILABLE_LINE)
         finally:
             await events.aclose()
 
@@ -162,6 +189,7 @@ class EngineDelegate:
     async def session_closed(self, session_id: str) -> None:
         self._session = None
         self._asked = self.end_session = False
+        self._prepared = ""
         self._sayable.clear()
 
 
@@ -181,10 +209,19 @@ class EngineGate:
         return GateDecision(GATE_REFUSE, NOT_FROM_ENGINE, UNAVAILABLE_LINE)
 
 
+def _since(start_ms: int, at_ms: int | None) -> int | None:
+    return max(0, at_ms - start_ms) if at_ms is not None and start_ms else None
+
+
 # ── sessions ─────────────────────────────────────────────────────────────────
 
 
 class SessionLedger:
+    def __init__(self, delegate: EngineDelegate | None = None, link: EngineLink | None = None) -> None:
+        self._delegate, self._link = delegate, link
+        self._reports: set[asyncio.Task] = set()
+        self._unfounded: str | None = None      # the turn whose cut was taken back
+
     async def record_wake(self, **_kw) -> None:
         pass                                # the host has logged its score and its reason
 
@@ -206,7 +243,39 @@ class SessionLedger:
 
     async def add_turn(self, turn: TurnRecord, outcome, *, turn_end_ms: int,
                        asr_final_ms: int | None = None, interruption=None) -> None:
-        pass
+        """The reply is over, or the person spoke over it. The engine is told what was heard of it."""
+        engine, link = self._delegate, self._link
+        if engine is None or link is None or engine.turn is None:
+            return                              # nothing of the engine's was said
+        _session, of = engine.turn
+        here = current_session()
+        # A line of this client's own, said when the engine went away in the middle, is not one of the reply's.
+        report = {"clauses": min(len(outcome.sentences), engine.sent), "cut": interruption is not None}
+        for name, ms in (("pauseMs", here.turn_silence_ms if here is not None else None),
+                         ("writtenMs", _since(turn_end_ms, asr_final_ms)),
+                         ("soundMs", _since(turn_end_ms, outcome.first_audio_ms))):
+            if ms is not None:
+                report[name] = ms
+        log.info("voice: heard clauses=%d cut=%s pause_ms=%s written_ms=%s sound_ms=%s", report["clauses"], report["cut"],
+                 report.get("pauseMs"), report.get("writtenMs"), report.get("soundMs"))
+        engine.unreported = {"turnId": of, **report}
+        self._tell(of, report, engine.unreported)
+
+    def unfounded(self) -> None:
+        """The last interruption was no person: a noise, or the assistant's own voice."""
+        of = self._delegate.turn[1] if self._delegate is not None and self._delegate.turn is not None else None
+        if of is not None and of != self._unfounded:
+            self._unfounded = of
+            self._tell(of, {"clauses": 0, "unfounded": True}, None)
+
+    def _tell(self, turn_id: str, report: dict, kept: dict | None) -> None:
+        async def tell() -> None:
+            if await self._link.heard(turn_id, report) and kept is not None and self._delegate.unreported is kept:
+                self._delegate.unreported = None
+
+        task = asyncio.create_task(tell(), name="voice-heard")
+        self._reports.add(task)
+        task.add_done_callback(self._reports.discard)
 
     async def close_session(self, session_id: str) -> None:
         pass
@@ -301,13 +370,14 @@ def default_voices_dir(home: Path | None = None) -> str:
     return str(folder) if (folder / "voices.json").is_file() else ""
 
 
-def build_ports(settings, link: EngineLink) -> VoicePorts:
+def build_ports(settings, link: EngineLink, alone=None) -> VoicePorts:
     """The production ports, with the recognizer and the wake detector loaded and run once. Call
     off the event loop. The microphone stays closed until the host is armed."""
     import os
 
     from app.local.audio_engine import AudioEngine
     from app.local.providers import LocalASRProvider
+    from app.local.voice import turn_hint
     from app.local.voice.adapters import audio_portaudio
     from app.local.voice.adapters.asr_whisper import WhisperRecognizer
     from app.local.voice.adapters.speech_heuristic import HeuristicSpeech
@@ -320,6 +390,8 @@ def build_ports(settings, link: EngineLink) -> VoicePorts:
     recognizer.warm()
     wake = make_detector(transcribe=recognizer.confirm_words)
     speech = HeuristicSpeech(settings.end_of_turn_pause_s)
+    if (hint := turn_hint.load(settings.turn_hint, settings.turn_hint_model)) is not None:
+        speech = turn_hint.HintedSpeech(speech, hint, settings.turn_hint)
     second = np.zeros(audio_portaudio.CAPTURE_RATE, dtype=np.float32)
     speech.reset()                          # loads the turn detector
     speech.voice_ratio(second)              # and the voice check
@@ -332,9 +404,9 @@ def build_ports(settings, link: EngineLink) -> VoicePorts:
         playback_device=os.environ.get("VOXSCRIBE_PLAYBACK_DEVICE") or None,
         echo_cancellation=settings.aec_enabled,
         noise_suppression=settings.noise_suppress_enabled, echo_guard=settings.voice_echo_guard)
-    delegate = EngineDelegate(link)
+    delegate = EngineDelegate(link, alone, head_start=settings.head_start)
     return VoicePorts(
         audio_in=audio_portaudio.PortAudioIn(audio, owned=True),
         audio_out=audio_portaudio.PortAudioOut(audio), wake=wake, recognizer=recognizer,
         talker=Volume(voice), delegate=delegate, speech=speech, gate=EngineGate(delegate),
-        store=SessionLedger(), clock=StreamClock(mono=audio_portaudio.monotonic_ms))
+        store=SessionLedger(delegate, link), clock=StreamClock(mono=audio_portaudio.monotonic_ms))

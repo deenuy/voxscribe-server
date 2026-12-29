@@ -203,7 +203,14 @@ async def serve(address, pipe: AppPipe, *, commands_fd: int = 0) -> None:
 
     settings, config = voice_settings()
     link = EngineLink(address)
-    client = VoiceClient(link, pipe.send, config=config, build=lambda: build_ports(settings, link), around=this_machine(),
+    alone = None
+    if settings.answer_alone:
+        from voxscribe.profile.loader import load_profile
+
+        from app.local.voice_client.alone import Alone
+
+        alone = Alone(settings, load_profile(os.environ.get("VOXSCRIBE_PROFILE") or None))
+    client = VoiceClient(link, pipe.send, config=config, build=lambda: build_ports(settings, link, alone), around=this_machine(),
                          watchdog=lambda ports, heard: CaptureWatchdog(ports.audio_in.engine,
                                                                        on_event=heard))
     loop = asyncio.get_running_loop()

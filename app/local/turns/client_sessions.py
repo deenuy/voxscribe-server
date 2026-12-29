@@ -22,9 +22,13 @@ One turn:
 The heard record is written before anything else, and each sentence's evaluation before it is sent.
 What came due while no client was listening is said after the first reply of the next session.
 
-What the engine cannot know here: which of the sentences it sent were played. After an interruption
-the history holds what was sent. The end of a reply in the room is estimated from its length, for
-the read-back window and the idle limit.
+What was played is known only where the sound is. The client says it afterwards (heard(), heard.py): after an
+interruption the conversation and the stored reply then hold what the person heard. Until it does, and for a client
+that never does, they hold what was sent, and the end of a reply in the room is estimated from its length, for the
+read-back window and the idle limit.
+
+While the person's last pause is still being judged the client may send the words so far (draft(), drafts.py), and the
+reply model starts on them. Nothing else does: no rule, no tool and no record.
 
 Nothing here logs what was said: identifiers, routes, counts and times only.
 """
@@ -35,6 +39,7 @@ import contextvars
 import logging
 import time
 import uuid
+from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -44,11 +49,15 @@ from voxscribe.session.ports import ReplyOutcome, ReplyStream, TranscriptSegment
 from app.local import gate as floor
 from app.local.cards import Card, Preview, collecting
 from app.local.gate_records import ENDED_CATEGORY
+from app.local.observability import spans
 from app.local.observability import trace as traces
+from app.local.observability.tracer import tracer
 from app.local.occasions import answers as occasion_answers
 from app.local.tools import audit
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.runtime import CallContext
+from app.local.turns import heard as hearing
+from app.local.turns.drafts import Drafts
 from app.local.turns.due import CLIENT_DEVICE, owed_lines
 from app.local.turns.text_reply import Sentence, TextReply
 from app.local.voice import expression
@@ -89,6 +98,7 @@ CLIENT_DELAY_S = 2.0
 # the session this much longer, for a turn that was already being spoken then.
 IDLE_GRACE_S = 30.0
 SCREEN_ANSWER_S = 120.0          # how long a preview on a screen waits for its yes. By voice it is the read-back window
+MAX_UNREPORTED = 64              # replies kept for the client to say what was heard of them
 MAX_OPEN_SESSIONS = 8            # per tenant; past it the one unused longest is closed
 
 READBACK_LOST_LINE = ("I'd stopped waiting for that answer, so nothing was changed."
@@ -252,6 +262,8 @@ class ClientSessions:
         self._recovered: set[str | None] = set()     # tenants whose unheard work was read back
         self._farewell: dict[str | None, str] = {}   # the last one said, per tenant
         self._jobs: set[asyncio.Task] = set()
+        self._spoken: OrderedDict[tuple[str | None, str], hearing.Spoken] = OrderedDict()    # by tenant and turn
+        self._drafts = Drafts()
         self._warmer: OllamaDelegate | None = None   # set by stay_warm()
         self._warm_task: asyncio.Task | None = None
 
@@ -284,7 +296,8 @@ class ClientSessions:
 
     async def start(self, text: str, *, session_id: str | None = None, turn_id: str | None = None,
                     tenant: str | None = None, identity=None, screen: bool = False, show: bool = False,
-                    answers: str | None = None, about: str | None = None) -> RunningTurn:
+                    answers: str | None = None, about: str | None = None,
+                    heard: tuple[str, hearing.Report] | None = None) -> RunningTurn:
         """Start the turn whose words are `text`. A session id that is unknown, has ended or is
         another tenant's starts a new session, and the caller cannot tell which it was.
 
@@ -293,7 +306,10 @@ class ClientSessions:
 
         `screen`: the answer is read and not heard, so it has cards, and a preview waits longer for its yes.
         `show`: it is heard, and what it looks like goes with it. `answers` is the turn whose preview the person answered on the screen. A yes to any other, or one that
-        comes too late, does nothing and says so."""
+        comes too late, does nothing and says so. `heard` is a report on an earlier turn that has not reached
+        the engine by itself yet: it counts before these words are answered."""
+        if heard is not None:
+            await self.heard(*heard, tenant=tenant)
         again = self._sent_before(tenant, turn_id)
         if again is not None:
             await asyncio.wait({again.task})
@@ -343,6 +359,7 @@ class ClientSessions:
                 turn.emit(Sentence(self._gate.fail_closed_phrase, "replace",
                                    ENDED_CATEGORY["failed"]))
         finally:
+            self._drafts.drop(s.context.tenant)         # not taken by now: a rule answered
             now = self._now()
             said = " ".join(x.text for x in turn.sentences)
             s.used_at, s.quiet_at = now, now + CLIENT_DELAY_S + speaking_s(said)
@@ -359,7 +376,7 @@ class ClientSessions:
 
     async def _turn(self, s: ClientSession, turn: RunningTurn, text: str,
                     previous: str | None) -> None:
-        started = self._now()
+        started, began_at = self._now(), datetime.now(UTC)
         started_ms = int(started * 1000)
         ctx = s.context
         # For the read-back window: when the last reply was over in the room, and when these words
@@ -399,7 +416,7 @@ class ClientSessions:
 
         async def ask() -> ReplyStream:
             asked.append(await self._ask(s, record, text, interrupted))
-            turn.source = asked[0].source
+            turn.source = _route_of(asked[0])
             return asked[0]
 
         ended = "cancelled"
@@ -434,17 +451,21 @@ class ClientSessions:
             turn.settling = True
             if asked:
                 turn.route = (ROUTE_DELEGATE if s.delegate.handed is not None
-                              else asked[0].source)
+                              else _route_of(asked[0]))
             if reply.failed:
                 turn.stands_from = len(turn.sentences) - 1
+            entry = None
             if in_history:
                 ctx.history.append({"role": "user", "content": text})
                 if reply.text:
-                    ctx.history.append({"role": "assistant", "content": reply.text})
+                    entry = {"role": "assistant", "content": reply.text}
+                    ctx.history.append(entry)
                     s.last_reply = [x.text for x in reply.sent]
             ctx.played_text = reply.text if ctx.barge_in else ""
             if (trace := traces.current()) is not None:
                 trace.route = turn.route
+            if not turn.screen:
+                self._await_report(turn.turn_id, hearing.Spoken(s, record, [x.text for x in reply.sent], entry, began_at))
             await self._keep(s, record, reply, text, started, started_ms, ended)
         # Never between a question and its answer, and never beside the answer on a tool's page: a conversation tells it.
         if s.owes_lines and turn.about is None and not turn.end_session and not s.delegate.awaiting_answer(s.id):
@@ -471,7 +492,10 @@ class ClientSessions:
         ctx = s.context
         prefix = prompt_prefix(s.memory, s.control, text, s.turn_n)
         note = interruption_note(ctx.played_text) if interrupted else None
-        return await s.delegate.reply(text, s.id, turn_id=record.turn_id,
+        # A draft was asked with the plain instructions. What this turn adds to them, it does not know.
+        early = self._drafts.take(ctx.tenant, s.id if s.turn_n > 1 else None, text,
+                                  usable=not (note or prefix or s.turn is not None and (s.turn.screen or s.turn.about)))
+        return await s.delegate.reply(text, s.id, turn_id=record.turn_id, speculation=early,
                                       history=ctx.history or None, system_note=note,
                                       system_prefix=prefix, screen=s.turn is not None and s.turn.screen,
                                       about=s.turn.about if s.turn is not None else None)
@@ -538,14 +562,90 @@ class ClientSessions:
         cut = Interruption(reply.text, reply.text) if ended == "cancelled" else None
         await self._store.add_turn(record, outcome, turn_end_ms=started_ms, interruption=cut)
 
+    # ------------------------------------------------------------------ what was heard
+
+    def _await_report(self, turn_id: str, spoken: hearing.Spoken) -> None:
+        self._spoken[(spoken.session.context.tenant, turn_id)] = spoken
+        while len(self._spoken) > MAX_UNREPORTED:
+            self._spoken.popitem(last=False)
+
+    async def heard(self, turn_id: str, report: hearing.Report, *, tenant: str | None) -> bool:
+        """The client says what was heard of the reply to `turn_id`. Counted once, however often it is sent: False
+        when it was counted before, or the turn is not known (any more)."""
+        if report.unfounded:
+            owner = next((s for s in self._open.values() if s.context.tenant == tenant and s.turn is not None
+                          and s.turn.turn_id == turn_id), None)
+            if owner is not None:
+                with self._scope.bound(owner.context.binding):
+                    tracer(self._app).emit(trace=spans.trace_id(turn_id), kind="interruption", status="unfounded",
+                                           attributes={"turn": turn_id, "session": owner.id})
+            return owner is not None
+        last = next((s.turn for s in self._open.values() if s.turn is not None and s.turn.turn_id == turn_id
+                     and s.context.tenant == tenant), None)
+        if last is not None and not last.task.done():
+            if report.cut:
+                last.stop()
+            await asyncio.wait({last.task})
+        spoken = self._spoken.pop((tenant, turn_id), None)
+        if spoken is None:
+            return False
+        s, text = spoken.session, hearing.played(spoken.sentences, report.clauses)
+        with self._scope.bound(s.context.binding):
+            for step in hearing.steps(report, spoken):
+                more = step.pop("attributes", {})
+                tracer(self._app).emit(trace=spans.trace_id(turn_id), attributes={"turn": turn_id, "session": s.id, **more}, **step)
+            if report.cut and report.clauses < hearing.total(spoken.sentences):
+                await self._store.heard_only(spoken.record, played=text, full=" ".join(spoken.sentences))
+        if report.cut and spoken.entry is not None:
+            spoken.entry["content"] = text
+            s.context.history[:] = [e for e in s.context.history if e is not spoken.entry or text]
+        if last is not None and s.turn is last and not s.ended:     # nothing was said since
+            s.context.barge_in, s.context.played_text = report.cut, text if report.cut else ""
+            s.used_at = s.quiet_at = self._now()        # the room is quiet now: known, and not estimated any more
+            if s.idle is not None:
+                s.idle.cancel()
+            self._wait_for_next(s)
+        log.info("turn: heard clauses=%d cut=%s waited_ms=%s session_id=%s", report.clauses, report.cut,
+                 report.waited_ms, s.id)
+        return True
+
+    # ------------------------------------------------------------------ a head start
+
+    async def draft(self, text: str, *, session_id: str | None, tenant: str | None, identity=None) -> bool:
+        """Start the reply model on words that may still change. False when a rule will answer them, or when this
+        conversation needs more than the plain instructions now. The turn that follows takes it when it holds the
+        same words; otherwise it is thrown away unread."""
+        s = self._open.get(session_id or "")
+        if s is not None:
+            if (s.context.tenant != tenant or s.context.barge_in or s.delegate.awaiting_answer(s.id)
+                    or s.turn is not None and s.turn.done is None):
+                return False
+            context, delegate = s.context, s.delegate
+        else:
+            binding = self._binding(tenant, identity)
+            with self._scope.bound(binding):
+                context = SessionContext(binding=binding, settings=await self._scope.prepare(binding),
+                                         expressiveness=self.config.expressiveness)
+            delegate = self._warmer or self._delegate()
+        if (is_closing(text, self.config.wake_phrase, context.settings.end_phrases)
+                or detect_control(text) is not ControlIntent.NONE or not delegate.is_for_model(text)):
+            return False
+        with self._scope.bound(context.binding), session_in_scope(context):
+            started = delegate.speculate(text, context.history or None)
+        self._drafts.keep(tenant, s.id if s is not None else None, text, started)
+        return True
+
     # ------------------------------------------------------------------ sessions
 
-    async def _open_session(self, tenant: str | None, identity) -> ClientSession:
-        binding = SessionBinding(
+    def _binding(self, tenant: str | None, identity) -> SessionBinding:
+        return SessionBinding(
             tenant=tenant, device=CLIENT_DEVICE,
             product=getattr(getattr(self._app.state, "profile", None), "mode", "") or "",
             organization=getattr(identity, "organization", None),
             role=getattr(identity, "role", None))
+
+    async def _open_session(self, tenant: str | None, identity) -> ClientSession:
+        binding = self._binding(tenant, identity)
         mine = [s for s in self._open.values() if s.context.tenant == tenant]
         if len(mine) >= MAX_OPEN_SESSIONS:
             idle = [s for s in mine if s.turn is None or s.turn.done is not None]
@@ -624,6 +724,9 @@ class ClientSessions:
         """The tenant's data is being erased: stop their turns and drop their sessions and
         background work, writing nothing more for them once this returns."""
         mine = [s for s in self._open.values() if s.context.tenant == tenant]
+        self._drafts.drop(tenant)
+        for key in [k for k in self._spoken if k[0] == tenant]:
+            del self._spoken[key]
         for s in mine:
             s.ended = True
             self._open.pop(s.id, None)
@@ -648,6 +751,7 @@ class ClientSessions:
         the next start (finalize.recover_unfinished), and unheard work is read back then."""
         if self._warm_task is not None:
             self._warm_task.cancel()
+        self._drafts.drop_all()
         running = [s.turn.task for s in self._open.values()
                    if s.turn is not None and not s.turn.task.done()]
         for s in self._open.values():
@@ -664,6 +768,11 @@ class ClientSessions:
                          *(d for kept in self._kept.values() for d in kept)]:
             await delegate.drain()
         self._open.clear()
+
+
+def _route_of(stream: ReplyStream) -> str:
+    """An answer begun early is the reply model's like any other."""
+    return "llm" if stream.source == "pre_stream" else stream.source
 
 
 def _repeatable(sentences: list[str]) -> list[str]:

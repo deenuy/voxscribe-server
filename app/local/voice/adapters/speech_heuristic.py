@@ -55,6 +55,17 @@ class HeuristicSpeech:
         if self._td is not None:
             self._td.update_text(text)
 
+    @property
+    def speaking(self) -> bool:
+        return self._td is not None and self._td.speaking
+
+    @property
+    def stream_ms(self) -> int:
+        return self._td.stream_ms if self._td is not None else 0
+
+    def silence_ms(self) -> int:
+        return self._td.silence_ms() if self._td is not None else 0
+
     def voice_ratio(self, pcm_float32_mono: np.ndarray) -> float:
         if self._voice is None:
             from app.local.voice.adapters.wake_confirm import SileroVoiceRatio

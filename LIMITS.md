@@ -136,18 +136,35 @@ in the current build, with the measured number and the reason.
   - The token limit has a default (60000), so it is never missing and no engine stops for the lack of it
     (VOX-AGT-004 item 1).
 
-## What a voice client elsewhere played is not known to the engine
+## What a voice client elsewhere played: what is still not exact
 
-**Bar:** after an interruption the conversation holds only the clauses that were heard (VOX-RPL-006,
-  requirement 2)
-**Current:** for a client that speaks away from this machine (`POST /v1/voice/turns`), the conversation
-  and the stored reply hold every sentence that was sent to it before it stopped the reply. A sentence
-  it received and did not play is kept as if it had been heard.
-**Reason:** the request carries the words heard, a session and a turn, and nothing about playback. The
-  end of a reply in the room, which the read-back window and the idle limit need, is estimated from the
-  reply's length.
-**Resolution path:** the client reports how many sentences it played with its next turn.
-**Item:** PL82
+**Bar:** after an interruption the conversation holds only the clauses that were heard (VOX-RPL-006, requirement 2)
+**Current:** the client reports how many clauses were played (`POST /v1/voice/turns/{turnId}/heard`), and the conversation and the
+  stored reply are put right. A clause that was cut part way counts as not heard. A report that never arrives, because the
+  client ended first or is older than this, leaves the whole reply in the conversation. A clause the voice could not produce
+  in a reply that was not cut counts as heard. The first sound is the moment it was handed to the speaker: the speaker's own
+  delay is not in the figure.
+**Item:** PL120
+
+## The end of a turn: tone of voice is built, and does not decide yet
+
+**Bar:** VOX-TRN-003, item 4: 0 false ends of 15 on T1 and a median time to end under 1 s on T3
+**Current:** `VOXSCRIBE_TURN_HINT` is off unless it is set, and the model's file is not included. The rules around it were tried with a
+  stand-in for the model and two synthetic sentences: a finished question ended after 0.5 s in place of 0.9 s, and "can you
+  tell me", a second of silence and the rest stayed one turn. Without it that second splits the sentence in two.
+**With the real model:** six synthetic sentences, one pass, 25 ms each. Four finished ones 0.95 to 0.98 and "I was thinking about the" 0.01,
+  all right; "Can you tell me" 0.93 and "Remind me to call" 0.95, wrong for a person who only pauses. A synthetic voice ends
+  every sentence as if it were finished, so this says little about people: only watching them does.
+**Resolution path:** put the file in place, `watch` for a few days, read the log, run the T fixtures, then `on`.
+**Item:** PL74
+
+## Head start: when it does not help
+
+**Current:** off unless the person turned it on (`VOXSCRIBE_HEAD_START`): it sends words before the turn is over (VOX-WAK-013 item 9).
+  With it the reply model starts during the last pause (`POST /v1/voice/drafts`). The start is thrown away when something remembered,
+  a length request, a fact from this conversation or an interruption changes the instructions, and when a rule answers.
+**Number:** ten invented questions on a MacBook with llama3.2, one pass: first sentence 458 ms at the median without it, 310 ms with
+  0.4 s of lead, 38 ms with 0.7 s. Slowest 790, 924 and 1036 ms: a long first sentence is still waited for whole.
 
 ## Shared memory: a background run writes nothing into it
 

@@ -85,6 +85,7 @@ from voxscribe.session.ports import (
     WakeDetector,
 )
 from voxscribe.session.stages.reply import speak_reply
+from voxscribe.silence_policy import assess_completeness
 from voxscribe.wake.gate import ASR_CONFIRM_PHRASE, FRAME_SAMPLES, GateConfig, WakeGate
 
 from app.local.voice.barge_in import (
@@ -101,6 +102,14 @@ from app.local.voice.barge_in import (
 )
 from app.local.voice.held import Held
 from app.local.voice.initiated import Initiated, InitiatedResult, chime_and_say, until_played
+from app.local.voice.partials import (  # noqa: F401 - known by these names here
+    DRIFT_GATE_THRESHOLD,
+    FUNCTION_WORDS,
+    StablePartial,
+    _words,
+    partial_drift,
+    spec_text_changed,
+)
 
 log = logging.getLogger("app.local.wake")
 log_tts = logging.getLogger("app.local.tts")
@@ -169,10 +178,6 @@ FINALIZE_TIMEOUT_MS = 2000
 # a fault; a person's words thrown away is a worse one (room session of 2026-12-26: two turns
 # were dropped as empty and their transcripts landed moments later).
 FINALIZE_NO_PARTIAL_MS = 8000
-# A partial is stable when it revises at most this share of the words the previous partial had
-# (words appended after them are new speech, not drift).
-DRIFT_GATE_THRESHOLD = 0.15
-
 # Speech guard (T03): a turn is answered only if it looks like a person spoke. Whisper hears the
 # acknowledgement chime as one of CHIME_TRANSCRIPTS.
 CHIME_TRANSCRIPTS = frozenset({"beep", "boop", "bing", ""})
@@ -222,15 +227,6 @@ STOP_PHRASES: dict[str, set[str]] = {
         "stop listening", "stop vox", "stop wox",
     },
 }
-
-# Words a final flush may add without changing the meaning; any other added word cancels the
-# speculative reply (owner-decided 2026-10-17).
-FUNCTION_WORDS = frozenset({
-    "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for",
-    "of", "with", "by", "is", "it", "this", "that", "i", "you", "my",
-    "your", "we", "me", "s", "ll", "d", "re", "ve", "m", "t",
-})
-
 
 # A person's own end phrase (SessionSettings.end_phrases) ends the session when it is most of
 # the turn: the phrase's words in a row, and at most this many other words around them, so
@@ -319,35 +315,6 @@ def is_stop_speaking(text: str) -> bool:
     return 0 < len(words) <= 4 and _is_one_of(words, STOP_SPEAKING_PHRASES)
 
 
-def spec_text_changed(pre: str, final: str) -> bool:
-    """True when the final text is not the pre-flush text plus function words only."""
-    pre_words = re.sub(r"[^\w\s]", " ", pre.lower()).split()
-    final_words = re.sub(r"[^\w\s]", " ", final.lower()).split()
-    if final_words[:len(pre_words)] != pre_words:
-        return True
-    return any(w not in FUNCTION_WORDS for w in final_words[len(pre_words):])
-
-
-def _words(text: str) -> list[str]:
-    return re.sub(r"[^\w\s]", " ", text.lower()).split()
-
-
-def partial_drift(previous: str, latest: str) -> float:
-    """Word error of the latest partial against the previous one, over the previous one's words.
-
-    Words the latest partial appends after them are new speech and do not count as drift."""
-    ref = _words(previous)
-    if not ref:
-        return 0.0
-    hyp = _words(latest)[:len(ref)]
-    row = list(range(len(hyp) + 1))
-    for i, r in enumerate(ref, 1):
-        prev_diag, row[0] = row[0], i
-        for j, h in enumerate(hyp, 1):
-            prev_diag, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev_diag + (r != h))
-    return row[-1] / len(ref)
-
-
 # One-word answers that count as speech when the assistant has just asked a question (a
 # read-back's "Shall I set it?"): a plain "yes" must not end the session.
 SHORT_ANSWERS = frozenset({"yes", "yeah", "yep", "yup", "sure", "okay", "ok", "correct",
@@ -373,23 +340,6 @@ def is_genuine_speech(text: str, audio_duration_ms: int,
     if no_speech_prob is not None and no_speech_prob > MAX_NO_SPEECH_PROB:
         return False
     return True
-
-
-class StablePartial:
-    """The open utterance's last stable partial, the fallback when the final decode is late."""
-
-    def __init__(self) -> None:
-        self._previous = ""
-        self.text = ""
-
-    def update(self, partial: str) -> None:
-        if not self._previous or partial_drift(self._previous, partial) <= DRIFT_GATE_THRESHOLD:
-            self.text = partial
-        self._previous = partial
-
-    def clear(self) -> None:
-        """A stable segment ended the utterance: its text is in the turn's stable texts now."""
-        self._previous = self.text = ""
 
 
 class WakeState(str, Enum):
@@ -1030,6 +980,7 @@ class SessionContext:
     unused_s: float = 0.0
     listened_s: float = 0.0
     wait_after_s: float = 0.0
+    turn_silence_ms: int | None = None      # the silence that ended this turn, measured from the last word
     listen_end: str = ""            # how the last listen ended: closed | idle | limit | gap | ...
     listen_heard: bool = False      # it heard words
     usable_turns: int = 0           # turns the engine used (answered, closed, a control)
@@ -1758,9 +1709,18 @@ class VoiceHost:
         if session.pre_roll is not None and session.pre_roll.size:
             listen_q = PreRollQueue(session.pre_roll, audio_q)
         session.pre_roll = None
-        session.speech_onset_mono = session.reply_ended_mono = None
+        session.speech_onset_mono = session.reply_ended_mono = session.turn_silence_ms = None
 
-        if await self._listen(p, listen_q, ring, turn_n, use_turns, session, hearing):
+        def pausing() -> None:
+            """A finished thought and a pause: a delegate that can may get its answer ready (VOX-RPL-001)."""
+            prepare = getattr(p.delegate, "prepare", None)
+            said = " ".join([*texts, partial.text]).strip()
+            if (prepare is not None and not session.barge_in and len(said.split()) >= SPEC_MIN_WORDS
+                    and assess_completeness(said).complete
+                    and not is_closing(said, self.config.wake_phrase, session.settings.end_phrases)):
+                prepare(said)
+
+        if await self._listen(p, listen_q, ring, turn_n, use_turns, session, hearing, pausing):
             heard = bool(texts) or bool(partial.text)
             if session.stop_requested:
                 log.info("[Vox Stopped] ended from the app (turn=%d)", turn_n)
@@ -1847,12 +1807,14 @@ class VoiceHost:
             # No words: a cough, a door, the room. Never the end of a session (PL61).
             log.info("[Vox Listening] the turn held no words (turn=%d); listening on", turn_n)
             cancel_speculation()
+            self._unfounded(p, session)
             return self._ignore_turn(session)
         if session.barge_in and is_self_echo(turn_text, session.echo_text):
             # The interruption was the reply's own sound, and this turn is the reply heard back.
             # Checked before the stop and closing phrases: an echoed "thanks" ends nothing.
             cancel_speculation()
             speculation = None
+            self._unfounded(p, session)
             question = session.echo_question
             session.barge_in, session.played_text, session.echo_text = False, "", ""
             if not question or session.echo_retried:
@@ -1965,6 +1927,13 @@ class VoiceHost:
         held, session.held_captions = session.held_captions, []
         for payload in held:
             self._publish("wake.transcript", payload)
+
+    @staticmethod
+    def _unfounded(p: VoicePorts, session: SessionContext) -> None:
+        """The reply was cut short, and nobody had spoken: a store that counts such cuts is told once."""
+        tell = getattr(p.store, "unfounded", None)
+        if session.barge_in and tell is not None:
+            tell()
 
     @staticmethod
     def _ignore_turn(session: SessionContext) -> bool:
@@ -2101,7 +2070,8 @@ class VoiceHost:
 
     async def _listen(self, p: VoicePorts, audio_q, ring: _TurnRing, turn_n: int,
                       use_turns: bool, session: SessionContext | None = None,
-                      hearing: TurnHearing | None = None) -> bool:
+                      hearing: TurnHearing | None = None,
+                      pausing: Callable[[], None] = lambda: None) -> bool:
         """Stage turn: feed capture to the recognizer and the turn policy until the turn ends.
 
         Returns True when the turn timed out (no audio, or idle past the deadline) or the session
@@ -2224,11 +2194,17 @@ class VoiceHost:
                     if d is not None and d.closes_turn:
                         log.info("wake: turn %d closed action=%s silence_ms=%d",
                                  turn_n, d.action, d.silence_ms)
+                        if session is not None:
+                            session.turn_silence_ms = d.silence_ms
                         return ended("closed")
+                    if d is not None and "SilenceAction" in d.action:
+                        pausing()
                 else:
                     silence_run = silence_run + 1 if rms < RMS_FLOOR else 0
                     if silence_run >= silence_needed:
                         log.info("wake: turn %d end-of-silence chunks=%d", turn_n, chunks)
+                        if session is not None:
+                            session.turn_silence_ms = silence_run * CHUNK_FRAMES * 1000 // SAMPLE_RATE
                         return ended("closed")
 
                 if chunks >= cap_chunks:

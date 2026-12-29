@@ -5,6 +5,17 @@
 Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`. Migration 028 adds the table `connector_secrets`. Migrations 029 to 033 and the one for `run_states` add the tables for agents, runs, the run journal, proposals, shared memory, traces and evaluation results, and let a tool call be recorded without a voice session.
 
 ### New Features
+- What the person heard of a reply, and how long they waited (`app/local/turns/heard.py`): `POST /v1/voice/turns/{turnId}/heard`, or `heard` with
+  the next turn. After an interruption the conversation and the stored reply hold the clauses that were played and not all that was sent. The
+  client sends a count and durations, never words. New steps in a trace: `pause`, `written`, `wait`, `interruption`. The latency command shows
+  the wait from the last word to the first sound, the 99th percentile, and the interruptions where nobody had spoken.
+- A head start for the reply model (`app/local/turns/drafts.py`), off: with `VOXSCRIBE_HEAD_START=on` the voice client sends the words so far to
+  `POST /v1/voice/drafts` in the last pause of a finished thought. Only the model starts: no rule, no tool, no record. The turn takes it when it holds the same words.
+- When the reply model does not answer (`app/local/voice/spare.py`): after two failures it is left alone for 30 seconds in place of being waited
+  for with each question. `VOXSCRIBE_VOICE_SPARE_MODEL` names a second model; without one Vox says what still works (personal product).
+- An audio model's opinion on whether the person is finished (`app/local/voice/turn_hint.py`), off: `VOXSCRIBE_TURN_HINT=off|watch|on`. A hint to
+  the rules, which goes on deciding. The file is not included.
+- A voice client can tell the time and do sums while its engine is away (`app/local/voice_client/alone.py`), off: `VOXSCRIBE_ANSWER_ALONE=on`.
 - Ask outside a project always looks at what the person told VoxScribe about themselves, beside its other searches (`app/local/ask/person.py`):
   at most three things that fit the question closely, cited and counted like every source. No model is asked for it and nobody waits for it.
 - The receipt under an answer (VOX-AGT-023, `app/local/memory_store/uses.py`): `GET /v1/memory/uses?sessionId=` says for each answer of a

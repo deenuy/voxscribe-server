@@ -54,16 +54,20 @@ async def _sentence_stream(
     history: list[dict] | None = None,
     system_prompt: str | None = None,
     recency_note: str | None = None,
+    spare_model: str | None = None,
 ) -> AsyncIterator[str]:
-    """Stream LLM tokens and yield complete sentences at punctuation boundaries."""
+    """Stream LLM tokens and yield complete sentences at punctuation boundaries. Raises
+    spare.ModelDown when neither `model` nor `spare_model` answers (voice/spare.py)."""
     from app.local.llm_adapter import stream_reply
+    from app.local.voice import spare
+
+    def ask(name: str) -> AsyncIterator[str]:
+        return stream_reply(user_text, model=name, history=history, system_prompt=system_prompt, recency_note=recency_note)
 
     buf = ""
     try:
         async with asyncio.timeout(timeout_s):
-            async for token in stream_reply(user_text, model=model, history=history,
-                                            system_prompt=system_prompt,
-                                            recency_note=recency_note):
+            async for token in spare.words(ask, model, spare_model):
                 buf += token
                 while True:
                     m = _SENTENCE_RE.search(buf)
@@ -396,7 +400,8 @@ def talker_sentences(
         late = None if late is None else f"{late}\n{remembered}".strip()
         prompt = prompt if late is not None else f"{prompt}\n\n{remembered}"
     return ReplySource(_sentence_stream(user_text, model, _OLLAMA_TIMEOUT_S, history=history,
-                                        system_prompt=prompt, recency_note=late),
+                                        system_prompt=prompt, recency_note=late,
+                                        spare_model=getattr(settings, "voice_spare_model", None)),
                        source="llm")
 
 

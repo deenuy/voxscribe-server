@@ -16,10 +16,12 @@ import math
 import re
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
 import httpx
+
+from app.local.voice.clause_splitter import split_into_clauses
 
 DATA = Path(__file__).parent / "conversations.json"
 THRESHOLDS = Path(__file__).parent.parent / "thresholds.json"
@@ -47,6 +49,7 @@ class Heard:
     session: str | None = None
     first_ms: int | None = None
     error: str | None = None        # a code: the engine did not answer the turn
+    turn: str | None = None
 
 
 @dataclass(frozen=True)
@@ -129,13 +132,25 @@ async def ask(http: httpx.AsyncClient, text: str, session: str | None) -> Heard:
         return Heard(session=session, error="connection_lost")
     if not done:
         return Heard(session=session, sentences=tuple(sentences), error="not_finished")
-    return Heard(done["route"], tuple(sentences), done["sessionId"], first)
+    return Heard(done["route"], tuple(sentences), done["sessionId"], first, turn=done["turnId"])
+
+
+async def spoken_over(http: httpx.AsyncClient, heard: Heard, clauses: int) -> str | None:
+    """Tell the engine that the person heard only the first `clauses` of this reply, as the voice client does, and read what the
+    conversation holds then. None when that is what was heard, else a code."""
+    whole = [c for s in heard.sentences for c in split_into_clauses(s["text"])]
+    told = await http.post(f"/v1/voice/turns/{heard.turn}/heard", json={"clauses": clauses, "cut": True}, timeout=15)
+    if told.status_code != 200 or not told.json()["counted"]:
+        return "report_not_counted"
+    kept = (await http.get(f"/v1/meetings/{heard.session}/turns", timeout=15)).json()["items"]
+    return None if kept and kept[-1]["reply"] == " ".join(whole[:clauses]) else "kept_what_was_not_heard"
 
 
 async def hold(http: httpx.AsyncClient, conversation: dict, forget: Callable[[str], Awaitable[None]]) -> list[Judged]:
     """One conversation from its first turn to its last. The meetings it made are removed again, at once:
     a session that ends is summarized by the large model, which would slow the next conversation. A turn
-    marked `new` comes after a goodbye, in a conversation of its own."""
+    marked `new` comes after a goodbye, in a conversation of its own. After a turn with `cut` the person speaks over the
+    reply when that many of its clauses were heard."""
     out, session, made = [], None, []
     for n, turn in enumerate(conversation["turns"], 1):
         if turn.get("new") and session:
@@ -143,7 +158,10 @@ async def hold(http: httpx.AsyncClient, conversation: dict, forget: Callable[[st
             await forget(session)
             session = None
         heard = await ask(http, turn["say"], session)
-        out.append(judge(conversation["id"], n, turn, heard))
+        verdict = judge(conversation["id"], n, turn, heard)
+        if "cut" in turn and verdict.outcome == RIGHT and (wrong := await spoken_over(http, heard, turn["cut"])):
+            verdict = replace(verdict, outcome=NOT_RIGHT, why=wrong)
+        out.append(verdict)
         session = heard.session
         if session and session not in made:
             made.append(session)
@@ -162,7 +180,7 @@ def percentile(values: list[int], share: int) -> int | None:
 
 def _times(judged: list[Judged]) -> dict:
     ms = [j.first_ms for j in judged if j.first_ms is not None and j.outcome != LOST]
-    return {"turns": len(ms), "p50_ms": percentile(ms, 50), "p95_ms": percentile(ms, 95)}
+    return {"turns": len(ms), "p50_ms": percentile(ms, 50), "p95_ms": percentile(ms, 95), "p99_ms": percentile(ms, 99)}
 
 
 def scores(judged: list[Judged]) -> dict:

@@ -171,7 +171,7 @@ def test_natural_writes_a_lowercase_profile_name_as_a_name():
 async def test_natural_reaches_the_model_with_the_barge_in_note(monkeypatch):
     seen: list[str] = []
 
-    async def stream(user_text, model, timeout_s, history=None, system_prompt=None, recency_note=None):
+    async def stream(user_text, model, timeout_s, history=None, system_prompt=None, recency_note=None, spare_model=None):
         seen.append(system_prompt)
         yield "Sure."
 

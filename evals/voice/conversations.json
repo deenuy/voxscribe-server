@@ -117,6 +117,10 @@
       {"say": "Hey Vox, where does my cousin Ottoline live?", "new": true, "route": "recall", "says": "troms"},
       {"say": "What did I tell you about Ottoline?", "route": "recall", "says": "troms"},
       {"say": "What do you remember about me?", "new": true, "route": "recall", "says": "troms"},
-      {"say": "How many legs does a spider have?", "route": "llm", "says": "eight|\\b8\\b", "never": "ottoline|troms"}]}
+      {"say": "How many legs does a spider have?", "route": "llm", "says": "eight|\\b8\\b", "never": "ottoline|troms"}]},
+    {"id": "voice-017", "about": "spoken over: only what was heard is in the conversation", "turns": [
+      {"say": "Tell me two facts about elephants.", "route": "llm", "says": "elephant", "cut": 1},
+      {"say": "What is the capital of Italy?", "route": "llm", "says": "rome", "cut": 0},
+      {"say": "What is frozen water called?", "route": "llm", "says": "ice"}]}
   ]
 }

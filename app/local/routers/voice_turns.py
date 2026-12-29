@@ -1,6 +1,8 @@
 """A voice turn for a client elsewhere (VOX-RPL-013, VOX-WAK-013, VOX-SAF; IDS-DSK-011).
 
-    POST /v1/voice/turns   {text, sessionId?, turnId?, screen?, answers?, about?}
+    POST /v1/voice/turns                   {text, sessionId?, turnId?, screen?, answers?, about?, heard?}
+    POST /v1/voice/turns/{turnId}/heard    {clauses, cut?, pauseMs?, writtenMs?, soundMs?}
+    POST /v1/voice/drafts                  {text, sessionId?}
 
 A voice client on another machine sends the words it heard and speaks back only the sentences this
 route returns, in order. The turn is a turn of a voice session (app/local/turns/client_sessions.py):
@@ -36,6 +38,15 @@ turns/local_tools.py), cancel, delegate, delivery, llm, closing, repeat, length,
 readback_lost, gate_fault, or `control.<name>` (slower, faster, volume_up,
 volume_down, hold), which has no sentence and is for the client's own voice to act on.
 
+`heard`: when a reply is over, or the person spoke over it, the client says how many of its clauses were played to their end
+and how long the person waited. The conversation then holds what they heard and not what was sent. It is a count and
+durations, never words. It goes in a request of its own, and with the next turn (`heard`, with its `turnId`) while that one
+has no answer yet: it is counted once.
+
+`drafts`: while the client still waits to see whether the person is finished, it may send the words so far. The reply model
+starts on them and nothing else does: no rule, no tool, no record. The turn that follows is what counts; it takes the draft
+when it holds the same words.
+
 Nothing the person said or the model wrote is logged here: the log records counts and outcomes only.
 """
 
@@ -53,6 +64,7 @@ from pydantic import BaseModel, Field
 
 from app.local.cards import AnyCard, Progress
 from app.local.errors import InvalidRequestError
+from app.local.turns import heard as hearing
 from app.local.turns.client_sessions import Done, RunningTurn, client_sessions
 from app.local.turns.text_reply import Sentence
 
@@ -65,6 +77,40 @@ MAX_TEXT_CHARS = 2000
 EVENT_STREAM = "text/event-stream"
 
 
+MAX_WAIT_MS = 600_000
+Ms = Annotated[int, Field(ge=0, le=MAX_WAIT_MS)]
+
+
+class HeardReply(BaseModel):
+    clauses: int = Field(ge=0, le=1000)     # of the reply, played to their end
+    cut: bool = False                       # the person spoke over it or ended the conversation
+    pauseMs: Ms | None = None               # silence after their last word, until the turn was taken to be over
+    writtenMs: Ms | None = None             # from then until the words were written down
+    soundMs: Ms | None = None               # from then until the first sound of the reply
+
+    unfounded: bool = False                 # said later of a cut: nobody had spoken, it was a noise or the reply itself
+
+    def report(self) -> hearing.Report:
+        return hearing.Report(self.clauses, self.cut, self.pauseMs, self.writtenMs, self.soundMs, self.unfounded)
+
+
+class HeardBefore(HeardReply):
+    turnId: UUID
+
+
+class HeardCounted(BaseModel):
+    counted: bool       # false: it was counted before, or the turn is not known any more
+
+
+class DraftRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
+    sessionId: Annotated[str, Field(max_length=64)] | None = None
+
+
+class DraftStarted(BaseModel):
+    started: bool       # false: a rule will answer this, or this conversation needs more than a draft knows
+
+
 class VoiceTurnRequest(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
     sessionId: Annotated[str, Field(max_length=64)] | None = None
@@ -73,6 +119,7 @@ class VoiceTurnRequest(BaseModel):
     show: bool = False              # the answer is heard and also seen: `look` comes before its first sentence
     answers: UUID | None = None
     about: Annotated[str, Field(max_length=80)] | None = None       # the id of the tool that these words are about
+    heard: HeardBefore | None = None        # what was heard of an earlier reply, when that is not acknowledged yet
 
 
 class SpokenSentence(BaseModel):
@@ -143,6 +190,7 @@ async def voice_turn(request: Request, body: VoiceTurnRequest):
 
     turn = await client_sessions(request.app).start(
         heard, about=body.about, screen=body.screen, show=body.show, answers=str(body.answers) if body.answers else None, session_id=body.sessionId, turn_id=str(body.turnId) if body.turnId else None,
+        heard=(str(body.heard.turnId), body.heard.report()) if body.heard else None,
         tenant=getattr(request.state, "tenant", None),
         identity=getattr(request.state, "identity", None))
 
@@ -155,3 +203,19 @@ async def voice_turn(request: Request, body: VoiceTurnRequest):
     done = turn.done or Done(turn.turn_id, turn.session_id, turn.route, "", False)
     return VoiceTurnResponse(sentences=[SpokenSentence.of(s) for s in sentences[turn.stands_from:]],
                              **VoiceTurnDone.fields_of(done))
+
+
+@router.post("/turns/{turn_id}/heard", response_model=HeardCounted)
+async def voice_heard(request: Request, turn_id: UUID, body: HeardReply):
+    """What the person heard of the reply to a turn, and how long they waited for it."""
+    counted = await client_sessions(request.app).heard(str(turn_id), body.report(), tenant=getattr(request.state, "tenant", None))
+    return HeardCounted(counted=counted)
+
+
+@router.post("/drafts", response_model=DraftStarted)
+async def voice_draft(request: Request, body: DraftRequest):
+    """Start the reply model on words that may still change. Nothing is answered or kept here."""
+    started = await client_sessions(request.app).draft(
+        body.text.strip(), session_id=body.sessionId, tenant=getattr(request.state, "tenant", None),
+        identity=getattr(request.state, "identity", None)) if body.text.strip() else False
+    return DraftStarted(started=started)

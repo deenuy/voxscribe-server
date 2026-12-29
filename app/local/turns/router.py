@@ -79,7 +79,7 @@ from app.local.tools.runtime import CallContext
 from app.local.turns import about as page_of
 from app.local.turns import background, local_tools
 from app.local.voice import delegate_lane as dl
-from app.local.voice import expression, remind_me
+from app.local.voice import expression, remind_me, spare
 from app.local.voice import reminder_store as rs
 from app.local.voice.adapters.events_app import publish as publish_event
 from app.local.voice.adapters.store_postgres import PostgresDelegateTaskStore
@@ -293,13 +293,34 @@ class TurnRouter:
                 cancel()
             own = _each(fixed) if isinstance(fixed, list) else fixed
         if trace is not None:
-            trace.routed(source, since_ms=started)
+            trace.routed("llm" if source == "pre_stream" else source, since_ms=started)
         log.info("voice delegate: route=%s session_id=%s", source, session_id)
-        return ReplyStream(sentences=self._with_delivery(_prepend_then(prefix, own),
-                                                         deliver, screen=screen),
-                           source=source,
-                           cue=_cue(text),
-                           fallback=reply_chain.FALLBACK_PHRASE)
+        stream = ReplyStream(sentences=self._with_delivery(_prepend_then(prefix, self._or_down(own, lambda: stream)),
+                                                           deliver, screen=screen),
+                             source=source,
+                             cue=_cue(text),
+                             fallback=reply_chain.FALLBACK_PHRASE)
+        return stream
+
+    async def _or_down(self, sentences: AsyncIterator[str], stream: Callable[[], ReplyStream]) -> AsyncIterator[str]:
+        """With no reply model there is no point in asking the person to say it again: the line for a reply that holds
+        nothing says what still works instead (VOX-RPL-008). Elsewhere than in the personal product the reply fails closed."""
+        try:
+            async for sentence in sentences:
+                yield sentence
+        except spare.ModelDown:
+            if product_mode(self._app) != "personal":
+                raise
+            stream().fallback = spare.DOWN_LINE
+
+    def is_for_model(self, text: str) -> bool:
+        """Whether the reply model would probably answer these words, asked without acting on any of them. It decides
+        only what is worth starting early: the turn itself is routed as always."""
+        return (spare.may_ask(self.model) and dl.detect_intent(text) is None and reply_chain.route_turn(self._settings, text) is None
+                and not dl.delegation_signal(text) and not runs.asks_for_run(text)
+                and local_tools.find(self._app, text) is None
+                and all(record(text) is None for record in page_of.RECORDS.values())
+                and (product_mode(self._app) != "personal" or remind_me.told(text) is None))
 
     def _submitter(self, said: str, session_id: str, turn_id: str | None, hist: list[dict] | None,
                    about: str | None = None) -> Submit:
