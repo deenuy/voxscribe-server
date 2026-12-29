@@ -7,7 +7,7 @@ import uuid
 import pytest
 from psycopg.types.json import Jsonb
 
-from app.local.ask import cards, graph, yes
+from app.local.ask import aims, cards, graph, helper, talk, yes
 from app.local.ask.store import AskStore
 from tests.ask.conftest import do, fetch, frames
 
@@ -113,3 +113,55 @@ def test_the_lines_of_a_yes_carry_no_digits_and_no_promise():
     lines = (yes.NOTHING_TO_SAY_YES_TO, yes.NOTHING_TO_SAY_NO_TO, yes.WHICH, yes.PUT_AWAY, yes.APPROVE, yes.NOT_ADDED, yes.TAKEN)
     assert not any(any(c.isdigit() for c in line) for line in lines)
     assert not any("saved" in line.lower() or "I'll" in line for line in lines)
+
+
+@pytest.fixture
+def talked(monkeypatch):
+    """What Vox says in a conversation, without a model: what it was asked and the earlier exchange it was given."""
+    heard = []
+
+    async def write(models, text, before, known, say, fine):
+        heard.append((text, before))
+        return "Good to hear that.", False
+
+    async def nothing(*_args, **_kwargs):
+        return ""
+    monkeypatch.setattr(talk, "write", write)
+    monkeypatch.setattr(helper, "_remembered", nothing)
+    return heard
+
+
+async def talk_run(app, question: str, answer: str, *, project: str | None = None) -> tuple[str, str]:
+    """A conversation's reply, as Ask keeps it: it asks something and holds no offer. Returns (run, thread)."""
+    store = AskStore(app.state.store.pool)
+    run = str(uuid.uuid4())
+    thread, _, _ = await store.begin(run, question, None, (), project)
+    await store.way(run, aims.TALK, None)
+    await store.save(run, {"answer": answer, "sources": [], "steps": [], "checks": {"answered": True}, "gaps": [], "notices": [], "blocks": [],
+                           "followUps": [], "ms": 5}, "")
+    return run, thread
+
+
+async def test_a_yes_after_a_question_in_a_conversation_is_an_answer_to_it(running, talked):
+    app, http = running
+    _, thread = await talk_run(app, "I slept badly last night", "Did you sleep any better?")
+    await said(http, thread, "yes")
+    run = await last_answer(http, thread)
+    assert run["answer"] == "Good to hear that." and run["intent"] == aims.TALK
+    assert talked[0][0] == "yes" and "Did you sleep any better?" in talked[0][1]        # with the earlier exchange, and never searched
+
+
+async def test_a_no_after_a_question_in_a_conversation_is_an_answer_to_it(running, talked):
+    app, http = running
+    _, thread = await talk_run(app, "I slept badly last night", "Did you sleep any better?")
+    await said(http, thread, "no")
+    assert (await last_answer(http, thread))["answer"] == "Good to hear that." and talked[0][0] == "no"
+
+
+async def test_a_yes_in_a_projects_conversation_stays_in_the_project(running, talked):
+    app, http = running
+    project = (await http.post("/v1/projects", json={"name": "Plan"})).json()["id"]
+    _, thread = await talk_run(app, "Can we plan the week?", "Shall I start with Monday?", project=project)
+    await said(http, thread, "yes")
+    run = await last_answer(http, thread)
+    assert run["projectId"] == project and run["answer"] == "Good to hear that."

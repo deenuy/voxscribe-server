@@ -141,6 +141,8 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
             return Way(aims.DRAFT, draft.ACK, act, request)
         if kind == aims.WORK:
             return Way(aims.WORK, "", act, request)
+        if kind == aims.TALK:                   # a yes or a no to what Vox asked in a conversation (ask/yes.py): answered, never looked up
+            return Way(aims.TALK)
         return Way(aims.LOOKUP)
     if product_mode(app) != "personal":
         return Way(aims.LOOKUP)
