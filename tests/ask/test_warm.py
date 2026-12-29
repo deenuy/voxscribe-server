@@ -59,6 +59,8 @@ async def test_a_told_thing_gets_got_it_and_no_closer(running, monkeypatch):
     run, thread = await answered(app, "I slept badly", options=[("Yes, look on the web", LOOK)], intent=aims.TALK)
     assert await warm.opener(app, run, thread, aims.TALK, "I slept badly") == "Got it, Mara."
     assert await warm.closer(app, run, {"checks": {"answered": True}, "intent": aims.TALK}) == ""
+    for said in ("Good evening Vox, how are you?", "I feel sad, my dog passed away", "yes"):
+        assert await warm.opener(app, run, thread, aims.TALK, said) == ""                      # the reply itself answers these
 
 
 async def test_nothing_is_said_for_words_about_something_hard_or_outside_the_personal_product(running, monkeypatch):

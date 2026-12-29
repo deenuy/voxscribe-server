@@ -1,5 +1,14 @@
 # Changelog
 
+## What's New in VoxScribe 0.19.0
+
+### New Features
+- Added Quality by conversation: one row for each conversation with its questions, tokens, checks, times and votes, so a weak answer is easy to find.
+- Added greetings, off until you choose them: Vox says a short word with your name before it works, and offers a next step only when it can really do it.
+
+### UX Improvements
+- Improved a plain "yes" or "no" after an offer: it does what was offered or puts it away, and is never searched.
+
 ## What's New in VoxScribe 0.18.3
 
 ### UX Improvements

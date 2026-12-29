@@ -1,7 +1,7 @@
 """Whether Ask says its opener and its closer, and what it says (VOX-PSN-006). The words are fixed templates in personal_style/warmth.py.
 
 Nothing is said with the engine's switch off (VOXSCRIBE_WARMTH), outside the personal product, when the person chose no greeting, for
-words about something hard (talk.in_danger), or for words that are only told. Light says the opener. Warm also says the closer, and only
+words about something hard (talk.in_danger), and for a greeting or a feeling: the reply itself answers those. Light says the opener. Warm also says the closer, and only
 when a card with one offer, or a waiting calendar action, stands behind it. The name comes from the settings, at most once in an answer.
 """
 from __future__ import annotations
@@ -42,7 +42,7 @@ async def _turn(store: AskStore, thread: str, run: str) -> int:
 async def opener(app, run: str, thread: str, intent: str, text: str) -> str:
     """What is said before the work of a question begins, or empty."""
     s = await _chosen(app)
-    if s is None or talk.in_danger(text) or intent not in KIND:
+    if s is None or talk.in_danger(text) or intent not in KIND or (intent == aims.TALK and not talk.is_news(text)):
         return ""
     return warmth.opener(KIND[intent], await _turn(AskStore(app.state.store.pool), thread, run), await _name(app, s))
 

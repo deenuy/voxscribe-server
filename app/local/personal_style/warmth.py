@@ -20,7 +20,7 @@ OPENERS = {
     "routine": ("Good idea{who}. Let me work out what to look for.", "Okay{who}. Let me see what to watch for.", "Let me work out the searches{who}.", "Sure{who}. Let me plan how to watch for that."),
     "work": ("On it{who}. This one takes a while.", "Okay{who}. This is longer work, so let me set it up.", "Let me set that up{who}.", "Good{who}. Let me get the longer work ready."),
     "action": ("Sure{who}. Let me set that up.", "Okay{who}. Let me get that ready for you.", "Let me get that ready{who}.", "Sure. Let me prepare that{who}."),
-    "talk": ("Got it{who}.", "Got it{who}, thanks.", "Okay{who}, got it.", "Thanks{who}, I have that."),
+    "talk": ("Got it{who}.", "I hear you{who}.", "Thanks for telling me{who}.", "Okay{who}, I hear you."),
 }
 
 CLOSERS = {
