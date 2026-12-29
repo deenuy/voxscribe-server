@@ -32,7 +32,7 @@ class Lists:
 _SAID = frozenset((
     "what what's whats which when who how is are am was do does did have has had got get give show read tell list check find see look say know want need would like can could may let "
     "me my mine i i'd we us our you your please vox hey ok okay so and the a an any some all of on in for to at from with it's there anything something nothing much many more else up "
-    "come coming going upcoming next this that rest open left still set scheduled planned booked happening lined free busy available today tonight tomorrow day days week weekend month "
+    "come coming going upcoming next this that following couple days weeks months two three four five six eight nine ten fourteen rest open left still set scheduled planned booked happening lined free busy available today tonight tomorrow day days week weekend month "
     "morning afternoon evening night few seven coming monday tuesday wednesday thursday friday saturday sunday now soon ahead calendar schedule agenda appointment meeting event booking plans plan "
     "apple reminder reminders app things thing to-do todo to-dos todos do task list lists inbox someday anytime deadline deadlines due repeating "
     "promise promised promises commitment owe owes owed waiting made").split())

@@ -1,4 +1,5 @@
 """The person's calendar on the engine's own Mac. The model gives words such as "next week"; code makes the days."""
+import re
 from datetime import UTC, date, datetime, timedelta
 
 from app.local.ask.lists import iso, listed, when
@@ -11,9 +12,27 @@ AHEAD_DAYS = 30
 _UNIT = ("event", "events")
 
 
+_NEXT = re.compile(r"\b(?:next|coming|following)\s+(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|fourteen|couple of|few)\s+(day|week|month)s\b", re.I)
+_MANY = {w: n for n, w in enumerate("two three four five six seven eight nine ten".split(), 2)} | {"fourteen": 14, "couple of": 2, "few": 3}
+MOST_DAYS = 92
+
+
+def _stretch(words: str, now: datetime) -> DayRange | None:
+    """"The next two weeks": from now on, so many days."""
+    m = _NEXT.search(words)
+    if m is None:
+        return None
+    n = int(m[1]) if m[1].isdigit() else _MANY[m[1].lower()]
+    days = min(n * {"day": 1, "week": 7, "month": 30}[m[2].lower()], MOST_DAYS)
+    end = datetime.combine(now.date() + timedelta(days=days + 1), datetime.min.time(), now.tzinfo)
+    return DayRange(now, end, f"in the next {m[1].lower()} {m[2].lower()}s", (0, 0))
+
+
 def _days(look: Look, *said: str) -> DayRange:
     """The days that the words name, those of the call before those of the question. The next month when nothing names any."""
     for words in filter(None, said):
+        if (ahead := _stretch(words, look.now)) is not None:
+            return ahead
         found = question_range(words, now=look.now, tz=look.now.tzinfo)
         if found is None:                                   # it names a stretch that no rule here reads
             continue

@@ -28,7 +28,7 @@ from app.local.answer_blocks import (
 )
 from app.local.ask import rules
 from app.local.ask.answer.check import checked
-from app.local.ask.lists import MOST_ANSWERED, counted, flat
+from app.local.ask.lists import MOST_ANSWERED, counted, flat, when
 
 SOON = timedelta(hours=2)
 HOURS = (time(9), time(18))         # when a free slot is looked for
@@ -141,7 +141,16 @@ def day(evidence: Sequence[dict], question: str, now: datetime) -> str:
             out.append(_calendar_in_words(block, words, now) + f" [{n}]")
         elif block.items:
             out.append(f"{_list_in_words(block)} [{n}]")
-    return " ".join(f"{_REFS.sub('', x)}{''.join(_REFS.findall(x))}." for x in out) or f"Nothing is planned {words}."
+    said = " ".join(f"{_REFS.sub('', x)}{''.join(_REFS.findall(x))}." for x in out) or f"Nothing is planned {words}."
+    # The text has the entries as well: it is all that a client without blocks can show.
+    rows = [f"- {line} [{n}]" for n, _place, block in _parts_of_day(evidence, day_, now) for line in _lines(block, now)]
+    return "\n\n".join([said, "\n".join(rows)]) if rows else said
+
+
+def _lines(block, now: datetime) -> list[str]:
+    if isinstance(block, Agenda):
+        return [f"{'all day' if i.allDay else f'{_at(i.start):%H:%M} to {_at(i.end):%H:%M}'}: {i.title}" for i in block.items[:MOST_ANSWERED]]
+    return [f"{i.title}{'' if i.due is None else f', {when(_at(i.due) or _day(i.due), now.tzinfo)}'}" for i in block.items[:MOST_ANSWERED]]
 
 
 def _calendar_in_words(block: Agenda, words: str, now: datetime) -> str:
@@ -187,7 +196,7 @@ def _urgent(block, now: datetime) -> tuple[int, int]:
 
 def blocks(*, question: str, answer: str, evidence: Sequence[dict], checks: dict, notices: Sequence, now: datetime) -> list:
     """Nothing, when the answer is only text: then the text is shown."""
-    away = [Abstain(reason=n.text, missing=n.name, tool=n.tool) for n in notices if n.name]
+    away = [Abstain(reason=n.text, missing=n.name, tool=n.tool) for n in notices if n.name or n.code == "only_reads"]
     if not checks["answered"]:
         return away
     lists = [(n, p) for n, p in enumerate(evidence, 1) if "items" in p]
@@ -195,7 +204,7 @@ def blocks(*, question: str, answer: str, evidence: Sequence[dict], checks: dict
         return []
     if rules.day(question):
         found = [b for _, _, b in _parts_of_day(evidence, now.date() + timedelta(days=rules.day(question) == "tomorrow"), now) if isinstance(b, Agenda) or b.items]
-        out = [Summary(text=_REFS.sub("", answer)), *sorted(found, key=lambda b: _urgent(b, now))]
+        out = [Summary(text=_REFS.sub("", answer.split("\n", 1)[0])), *sorted(found, key=lambda b: _urgent(b, now))]
     elif checks.get("byCode"):
         place = lists[0][1]
         shown = agenda(place, now) if place["kind"] == CALENDAR else a_list(place, now)

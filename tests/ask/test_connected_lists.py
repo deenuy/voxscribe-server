@@ -202,3 +202,16 @@ async def test_mail_that_is_not_connected_is_said_and_no_other_list_stands_in_fo
     result, _ = await asked(app, "Anything urgent in my inbox?", models)
     assert models.saw("plan") == [] and models.saw("write") == [] and result["sources"] == [] and not result["checks"]["answered"]
     assert [(b["type"], b["missing"]) for b in result["blocks"]] == [("abstain", "email")]
+
+
+@pytest.mark.parametrize(("said", "days"), [("What's on my calendar in the next two weeks?", 15), ("next 3 days", 4), ("the next couple of weeks", 15)])
+def test_a_stretch_of_days_is_counted_by_code(said, days):
+    found = read_calendar._days(Look(None, said, "", NOW), said)
+    assert (found.end.date() - NOW.date()).days == days
+
+
+@pytest.mark.parametrize("said", ["Move my 3 PM to tomorrow morning.", "Reply to the recruiter and say Thursday works.", "Cancel my interview on Friday"])
+async def test_what_ask_cannot_do_is_said_at_once(running, helper, said):
+    models = Script(None)
+    result, _ = await asked(running[0], said, models)
+    assert models.sees == [] and [b["type"] for b in result["blocks"]] == ["abstain"] and "after your yes" in result["blocks"][0]["reason"] and helper.made == {}

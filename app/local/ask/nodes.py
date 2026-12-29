@@ -68,8 +68,10 @@ NOTHING = "I found nothing about this in what I looked at."
 _BROKEN = (ModelFailed, ValueError)
 _CHANGE = re.compile(r"^(?:(?:please|vox|hey|ok|okay|can you|could you|would you|will you|i want you to)[\s,]+)*"
                      r"(?:remind me (?:to|at|on|in|every)\b|"
+                     r"(?:move|reschedule|shift|push|cancel|postpone)\s+my\s+(?:\d|noon|next\b|\w+\s+(?:to|until|by)\b)|"
+                     r"(?:reply|respond|answer|write back|get back)\s+to\s+(?!(?:this|the|my)\s+question)|"
                      r"(?:add|create|set(?: up)?|schedule|book|delete|remove|cancel|send|move|reschedule|rename|mark|put|write)\b"
-                     r"(?=.*\b(?:events?|meetings?|appointments?|reminders?|timers?|alarms?|to-?dos?|tasks?|calendar|e-?mails?|messages?|lists?|promises?|notes?)\b))", re.I)
+                     r"(?=.*\b(?:events?|meetings?|appointments?|reminders?|timers?|alarms?|to-?dos?|tasks?|calendar|calls?|interviews?|e-?mails?|messages?|lists?|promises?|notes?)\b))", re.I)
 
 
 @dataclass

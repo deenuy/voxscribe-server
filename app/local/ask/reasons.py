@@ -42,7 +42,7 @@ _STATE = {"off": "{name} is turned off, so it was not used. You can see it in To
           "not_available": "{name} is not available on this engine."}
 _FAILED = "{name} did not work just now, so it was not searched to the end."
 
-ONLY_READS = "Ask only looks things up and changes nothing. To add or change something, tell the assistant."
+ONLY_READS = "I can't do that here. I can add an event or a reminder, after your yes. I don't move or cancel events, and I don't send messages. To cancel a reminder, tell the assistant."
 OUT_OF_TIME = "The time for one answer ran out, so this one rests on what was found until then."
 
 
