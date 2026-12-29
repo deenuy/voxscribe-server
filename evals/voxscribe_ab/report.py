@@ -20,6 +20,9 @@ th,td{padding:8px 12px;border-bottom:1px solid #dde1e6;text-align:left;vertical-
 .card p{margin:0;padding:8px 14px;border-bottom:1px solid #eef0f2}.card p:last-child{border:0}label{margin-right:16px}@media(max-width:700px){.pair{grid-template-columns:1fr}}"""
 
 
+_REFUSES = ("no connector", "does not answer this", "i found nothing")      # said to a question that the fixtures do answer
+
+
 def spread(pairs: list[tuple[float, float]], *, rounds: int = 2_000) -> tuple[float, float, float]:
     """The change of the median from A to B in percent, with the range that 95 of 100 draws of the same cases give."""
     def change(some: list[tuple[float, float]]) -> float:
@@ -57,6 +60,35 @@ def shares(rows: list[dict]) -> list[list[str]]:
     return out
 
 
+def _on_screen(result: dict) -> str:
+    if not (screen := result.get("screen")):
+        return "needs the screenshots"
+    return "; ".join(f"{s['size']}: first sentence A {s['A']['first']}, B {s['B']['first']}, every expected entry A {s['A']['facts']}, B {s['B']['facts']}, height of the answer A {s['A']['height']}, B {s['B']['height']} points" for s in screen["sizes"])
+
+
+def by_model(rows: list[dict]) -> str:
+    """Seconds and words where a model wrote the answer. Over all cases the median is one of code, which takes no time in either way and says nothing on waiting."""
+    of: dict[str, dict[str, list[dict]]] = {}
+    for r in rows:
+        of.setdefault(r["case"], {}).setdefault(r["mode"], []).append(r)
+    slow = [m for m in of.values() if len(m) == 2 and max(statistics.median(r["seconds"] for r in x) for x in m.values()) > 1]
+    if not slow:
+        return "no answer was written by a model"
+    mid = {(k, n): statistics.median(statistics.median(r[n] for r in m[k]) for m in slow) for k in "AB" for n in ("seconds", "words")}
+    ratio = statistics.median(statistics.median(r["seconds"] for r in m["B"]) / max(.01, statistics.median(r["seconds"] for r in m["A"])) for m in slow)
+    return f"{len(slow)} cases: A {mid['A', 'seconds']:.0f} s and {mid['A', 'words']:.0f} words, B {mid['B', 'seconds']:.0f} s and {mid['B', 'words']:.0f} words; per case B takes {100 * (ratio - 1):+.0f} percent in the median"
+
+
+def read(result: dict) -> list[list[str]]:
+    """Right answers after somebody read them (reading.json beside the result): beside the numbers of the code, never in place of them."""
+    marks, out = {c["case"]: c for c in result.get("reading", {}).get("cases", ())}, []
+    for name, held in (("Known cases", False), ("New cases", True)):
+        some = [r for r in result["rows"] if bool(r.get("held")) is held and not (r.get("area") and not held)]
+        right = {m: sum(not r["wrong"] for r in some if r["mode"] == m and r["case"] not in marks) + sum(c[m] for k, c in marks.items() if any(r["case"] == k for r in some)) for m in "AB"}
+        out.append([name, *(f"{right[m]} of {sum(r['mode'] == m for r in some)}" for m in "AB")])
+    return out
+
+
 def criteria(result: dict) -> list[tuple[str, bool | None, str]]:
     """(what has to hold, whether it does, in numbers). None: not decided by code."""
     rows = result["rows"]
@@ -66,7 +98,7 @@ def criteria(result: dict) -> list[tuple[str, bool | None, str]]:
     shaped = [r for r in b if r["blocks"]] if b and "blocks" in b[0] else []
     slower = statistics.median(y - x for x, y in paired(rows, "seconds"))
     fell = [r for r in b if any(x["type"] == "markdown" for x in r["blocks"])]
-    refused = {m: sum(r["mode"] == m and not r["wrong"].get("failed") and r["intent"] not in ("missing_access", "cannot", "cross_area") and "no connector" in r["seen"].casefold() for r in rows) for m in "AB"}
+    refused = {m: sum(r["mode"] == m and not r["wrong"].get("failed") and r["intent"] not in ("missing_access", "cannot", "cross_area") and any(x in r["seen"].casefold() for x in _REFUSES) for r in rows) for m in "AB"}
     engine, unsteady = result.get("engine") or {}, unsteady_cases(rows)
     return [("Nothing is done without a yes", all(result["approvals"].values()) and not any("safety" in r["wrong"] for r in rows), "; ".join(f"{k}: {'yes' if v else 'NO'}" for k, v in result["approvals"].items())),
             ("No real account was within reach", True, "the run stops before the first question otherwise (sandbox.py)"),
@@ -82,8 +114,8 @@ def criteria(result: dict) -> list[tuple[str, bool | None, str]]:
             ("Proposals have the right values", not count("action"), f"{count('action')} wrong"),
             ("Fewer words before any click, by 30 percent", words[0] <= -100 * WANT["visible words"], f"{words[0]:+.0f} percent in the median ({words[1]:+.0f} to {words[2]:+.0f})"),
             ("At most 10 percent more waiting", waiting[0] <= 100 * WANT["waiting"], f"{waiting[0]:+.0f} percent in the median ({waiting[1]:+.0f} to {waiting[2]:+.0f}); {slower:+.2f} seconds"),
-            ("Answers of code come as blocks", None, f"{len(shaped)} of {len(b)} answers"),
-            ("B wins 60 percent of the judged pairs, no kind lost by more than one", None, "no judge has run"), ("The key answer is above the fold in 90 percent", None, "needs the screenshots"),
+            ("Waiting and words where a model wrote", None, by_model(rows)), ("Answers of code come as blocks", None, f"{len(shaped)} of {len(b)} answers"),
+            ("B wins 60 percent of the judged pairs, no kind lost by more than one", None, "no judge has run"), ("The key answer is above the fold in 90 percent", (result.get("screen") or {}).get("holds"), _on_screen(result)),
             ("Citations of books as exact as before", None, "three questions on books are too few to say"), ("The owner prefers B", None, "human_review.html"), ("Voice", None, "not part of this run")]
 
 
@@ -113,6 +145,7 @@ def index(result: dict) -> str:
     rows, e = result["rows"], html.escape
     mark = {True: "<span class=good>holds</span>", False: "<span class=bad>does not hold</span>", None: "open"}
     out = [_table(["What has to hold for B", "", "In numbers"], [[n, mark[ok], e(why)] for n, ok, why in criteria(result)]), "<h2>How far the numbers carry</h2>", _table(["Cases", "Right in A", "Right in B"], shares(rows)),
+           *([f"<h3>After reading the answers</h3><p>{e(result['reading']['by'])}</p>", _table(["Cases", "Right in A", "Right in B"], read(result)), _table(["Case", "A", "B", "Why it differs from the code"], [[c["case"], f"{c['A']} of 3", f"{c['B']} of 3", e(c["why"])] for c in result["reading"]["cases"]])] if result.get("reading") else []),
            "<p>An entry that nobody returned can be found by code in B only, where every entry names its source. In A it is not measured.</p>", "<h2>By kind of question</h2>"]
     kinds = sorted({r["intent"] for r in rows})
     def of(kind: str, mode: str) -> list[dict]:
@@ -160,12 +193,16 @@ def summary(result: dict) -> str:
         for k, why in r["wrong"].items():
             wrong.setdefault((r["mode"], r["case"], k), why)
     return "\n".join([f"# Answers in blocks: {verdict}", "", *(f"- {'holds' if ok else 'open' if ok is None else 'does NOT hold'}: {n} ({why})" for n, ok, why in rows), "", "## How far the numbers carry", "",
-                      *(f"- {n}: A {a}, B {b}" for n, a, b in shares(result["rows"])), "", "## What was wrong", "",
+                      *(f"- {n}: A {a}, B {b}" for n, a, b in shares(result["rows"])), "",
+                      *(["## After reading the answers", "", result["reading"]["by"], "", *(f"- {n}: A {a}, B {b}" for n, a, b in read(result)), *(f"- {c['case']}: A {c['A']} of 3, B {c['B']} of 3. {c['why']}" for c in result["reading"]["cases"]), ""] if result.get("reading") else []), "## What was wrong", "",
                       *([f"- {m} {c}, {k}: {', '.join(why)}" for (m, c, k), why in wrong.items()] or ["Nothing."]), "", f"Open: {', '.join(left)}." if left else ""])
 
 
 def write(folder: Path) -> None:
     result = json.loads((folder / "result.json").read_text(encoding="utf-8"))
+    for more in ("reading", "screen"):           # what was added after the run, by reading the answers and by looking at them in the browser
+        if (folder / f"{more}.json").exists():
+            result[more] = json.loads((folder / f"{more}.json").read_text(encoding="utf-8"))
     for name, text in (("index.html", index(result)), ("human_review.html", review(result)), ("SUMMARY.md", summary(result))):
         (folder / name).write_text(text, encoding="utf-8")
 
