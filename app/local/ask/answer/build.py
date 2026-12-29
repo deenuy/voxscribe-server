@@ -34,6 +34,7 @@ SOON = timedelta(hours=2)
 HOURS = (time(9), time(18))         # when a free slot is looked for
 SHORTEST = timedelta(minutes=30)
 MOST_DAYS = 7
+MOST_BESIDE = 6                 # entries of a list under an answer that a model wrote
 CALENDAR = "calendar"
 _LISTS = {"reminders": "Reminders", "apple_reminders": "Apple Reminders", "todos": "To-dos", "promises": "Promises"}
 _ONE = {"reminders": ("reminder", "reminders"), "apple_reminders": ("reminder in Apple Reminders", "reminders in Apple Reminders"), "todos": ("to-do", "to-dos"), "promises": ("promise due", "promises due")}
@@ -204,7 +205,7 @@ def blocks(*, question: str, answer: str, evidence: Sequence[dict], checks: dict
     else:                           # a model wrote the answer; the lists that it cites stand under it
         cited = {int(n) for found in re.findall(r"\[(\d+(?:,\s*\d+)*)\]", answer) for n in found.split(",")}
         under = [agenda(p, now) if p["kind"] == CALENDAR else a_list(p, now) for n, p in lists if n in cited]
-        out = [Markdown(text=answer), *(b for b in under if b.items)]
+        out = [Markdown(text=answer), *(b for b in under if 0 < len(b.items) <= MOST_BESIDE)]      # a long one is noise beside an answer, and its source opens it
         if len(out) == 1:
             return away and [out[0], *away]
     return checked([*out, *away], evidence)

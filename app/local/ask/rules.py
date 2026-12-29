@@ -52,7 +52,7 @@ def lists(text: str) -> Lists | None:
     if found is None:
         return None
     tool, query = found
-    return Lists(Call(tool=tool, query=query, why="read the list"), _whole(said))
+    return Lists(Call(tool=tool, query=query, why="read the list"), _whole(said) or _FREE.search(said) is not None and tool == "read_calendar" and query == said[:300] and _TIME.search(said) is not None)
 
 
 _DAY = re.compile(
@@ -86,7 +86,14 @@ def personal(text: str) -> bool:
     return _OWN.search(_ANYBODY.sub("", re.sub(r"\bmy\s+(?:own\s+)?(?:books?|library)\b", "", text, flags=_I))) is not None
 
 
+_FREE = re.compile(r"\b(?:free|available|availability|open slots?|gaps?)\b", _I)
+_FREE_SAID = frozenset("slot slots time times gap gaps hour hours half between availability room find next".split())
+
+
 def _asked(said: str) -> tuple[str, str] | None:
+    # When there is time is worked out from the calendar by code (answer/build.py): a model gets it wrong.
+    if _FREE.search(said) and _TIME.search(said) and all(w in _FREE_SAID or _whole(w) for w in re.findall(r"[a-z][a-z'-]*|\d+", said.lower())):
+        return "read_calendar", said[:300]
     if (wanted := things_dialog.match(said)) is not None:
         if wanted.tool == builtin.THINGS_LIST and "list" in wanted.args and not wanted.cost:
             return "read_things", wanted.args["list"]

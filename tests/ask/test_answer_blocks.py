@@ -119,3 +119,9 @@ def test_a_day_says_how_much_is_late_and_puts_it_first():
     place = reminders(("r1", "Call Mara", NOW.replace(hour=17).isoformat()), ("r2", "Feed the bees", NOW.replace(hour=8).isoformat()), ("r3", "Order frames", "2026-05-03"))
     summary, block = made("What's my day look like?", place)
     assert summary.text == "Three reminders, two late." and [i.title for i in block.items] == ["Order frames", "Feed the bees", "Call Mara"]
+
+
+@pytest.mark.parametrize(("said", "read"), [("When am I free tomorrow?", True), ("Do I have a free slot on Friday afternoon?", True), ("What times am I available next week?", True), ("Is Mara free tomorrow?", False), ("Find free courses on bees this week", False)])
+def test_free_time_is_worked_out_from_the_calendar_and_by_no_model(said, read):
+    found = rules.lists(said)
+    assert (found is not None and found.whole and found.call.tool == "read_calendar") is read

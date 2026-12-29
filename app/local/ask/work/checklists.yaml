@@ -4,7 +4,7 @@
 # claim     the kind of statement that counts;  least: so many of them;  fields: what each has to name;  days: how old it may be
 # belongs   what makes a true statement one on this subject. Without it every backed statement counts. A firm is judged by what it sells, and a market by its name (research.py)
 # searches  the words to look for it, the first ones first. {market}, {rivals}, {numbers} come from the idea, {rival} is one search for each of the first three, {search}, {other} from a section, {year} is now
-version: 2026-12-29.4
+version: 2026-12-29.5
 
 budget:
   rounds: 3             # of looking for what is missing
@@ -83,9 +83,10 @@ requirements:
     - id: sections.statements
       claim: statement
       what: a fact that answers the question of the section
+      belongs: it answers the question of the section for exactly what was asked for, with what somebody does, found or measured. A definition, the settings of one product, or a technique of another field with the same name does not
       least: 4
       days: 1500
-      searches: ["{search}", "{other}"]
+      searches: ["{search}", "{other}", "{search} examples results {year}"]
   audience:
     - id: audience.found
       claim: audience

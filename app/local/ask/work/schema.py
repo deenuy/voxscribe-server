@@ -184,6 +184,7 @@ class WorkState(TypedDict, total=False):
     show: dict
     # report and launch kit
     outline: dict
+    leads: dict                         # section -> its answer in a few sentences
     short: dict
     readme: dict
     posts: dict
