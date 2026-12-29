@@ -11,6 +11,7 @@ from app.local.ask.routines import propose
 from app.local.ask.store import AskStore
 from app.local.personal_style import warmth
 from app.local.personal_style.store import Styles, name_of, switched_on
+from app.local.personal_style.words import Style
 from app.local.tools import builtin
 
 KIND = {aims.LOOKUP: "lookup", aims.RESEARCH: "research", aims.GOAL: "goal", aims.DRAFT: "draft", aims.ROUTINE: "routine", aims.WORK: "work", aims.ACTION: "action",
@@ -69,3 +70,11 @@ async def _offer(store: AskStore, run: str, card: dict | None) -> str | None:
         return None
     options = [o for o in card["options"] if o["act"].get("kind") != propose.NO]
     return OFFER.get(options[0]["act"].get("kind")) if len(options) == 1 else None
+
+
+async def preview(app, s: Style) -> tuple[str, str]:
+    """(opener, closer) of the Personalize page's "Try a conversation": the words that the draft would say, in text. Nothing is kept."""
+    if not switched_on(app) or s.greetings == "off":
+        return "", ""
+    name = "" if not s.use_name else warmth.clean_name(s.preferred_name) or warmth.clean_name(await name_of(app))
+    return warmth.opener("lookup", 0, name), (warmth.closer("research", 0) if s.greetings == "warm" else "")

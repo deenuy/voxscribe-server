@@ -9408,6 +9408,107 @@
         "title": "PersonalStyle",
         "type": "object"
       },
+      "PersonalStyleOut": {
+        "properties": {
+          "about": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "About",
+            "type": "string"
+          },
+          "available": {
+            "default": false,
+            "title": "Available",
+            "type": "boolean"
+          },
+          "depth": {
+            "default": 1,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Depth",
+            "type": "integer"
+          },
+          "directness": {
+            "default": 1,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Directness",
+            "type": "integer"
+          },
+          "greetings": {
+            "default": "off",
+            "enum": [
+              "off",
+              "light",
+              "warm"
+            ],
+            "title": "Greetings",
+            "type": "string"
+          },
+          "length": {
+            "default": 1,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Length",
+            "type": "integer"
+          },
+          "listenFirst": {
+            "default": true,
+            "title": "Listenfirst",
+            "type": "boolean"
+          },
+          "manner": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Manner",
+            "type": "string"
+          },
+          "preferredName": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Preferredname",
+            "type": "string"
+          },
+          "speakWhileWorking": {
+            "default": false,
+            "title": "Speakwhileworking",
+            "type": "boolean"
+          },
+          "style": {
+            "default": "",
+            "enum": [
+              "",
+              "companion",
+              "advisor",
+              "assistant",
+              "mentor",
+              "research",
+              "professor"
+            ],
+            "title": "Style",
+            "type": "string"
+          },
+          "useName": {
+            "default": true,
+            "title": "Usename",
+            "type": "boolean"
+          },
+          "voiceShort": {
+            "default": true,
+            "title": "Voiceshort",
+            "type": "boolean"
+          },
+          "warmth": {
+            "default": 1,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Warmth",
+            "type": "integer"
+          }
+        },
+        "title": "PersonalStyleOut",
+        "type": "object"
+      },
       "Picked": {
         "properties": {
           "key": {
@@ -9823,6 +9924,16 @@
         "properties": {
           "answer": {
             "title": "Answer",
+            "type": "string"
+          },
+          "closer": {
+            "default": "",
+            "title": "Closer",
+            "type": "string"
+          },
+          "opener": {
+            "default": "",
+            "title": "Opener",
             "type": "string"
           }
         },
@@ -23074,7 +23185,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PersonalStyle"
+                  "$ref": "#/components/schemas/PersonalStyleOut"
                 }
               }
             },
@@ -23103,7 +23214,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PersonalStyle"
+                  "$ref": "#/components/schemas/PersonalStyleOut"
                 }
               }
             },

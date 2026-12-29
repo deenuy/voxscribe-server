@@ -112,3 +112,13 @@ async def test_the_model_instructions_drop_the_name_only_when_a_greeting_is_on(r
     monkeypatch.setattr(app.state.settings, "warmth", True)
     assert "Their name is" not in await told(app)                                              # on: the name comes from the templates only
     assert style_store.greets(app, Style(greetings="warm")) is True
+
+
+async def test_the_preview_says_the_opener_and_closer_only_when_they_are_on(running, monkeypatch):
+    app, _ = running
+    draft = Style(greetings="warm", preferred_name="Mara")
+    assert await warm.preview(app, draft) == ("", "")                                       # the engine has them off
+    monkeypatch.setattr(app.state.settings, "warmth", True)
+    assert await warm.preview(app, draft) == ("Sure, Mara. Let me check that.", "Want me to look on the web for that?")
+    assert await warm.preview(app, Style(greetings="light", preferred_name="Mara")) == ("Sure, Mara. Let me check that.", "")
+    assert await warm.preview(app, Style()) == ("", "")
