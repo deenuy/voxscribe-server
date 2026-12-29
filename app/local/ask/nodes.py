@@ -41,7 +41,7 @@ from app.local.ask import (
     web_steps,
 )
 from app.local.ask import project as projects
-from app.local.ask.answer import build
+from app.local.ask.answer import build, intents
 from app.local.ask.claims import FENCE, split_claims
 from app.local.ask.models import TASK, TIMED_OUT, Models
 from app.local.ask.reasons import Notice
@@ -219,6 +219,14 @@ async def plan(d: Desk, s: State) -> State:
         return _only_reads(d, empty)
     if d.look.files:
         return files.plan(d, q, empty)
+    if areas := intents.away(q, [x.id for x in survey.sources]):
+        # Nothing stands in for a source that is not there: an inbox of to-dos is no mail.
+        for name in areas:
+            d.tell(reasons.no_connector(name))
+        if intents.only_that(q):
+            d.counted = {"of": "code"}
+            d.step("plan", "That needs something that cannot be used now")
+            return {**empty, "fixed": ""}
     if (day := rules.day(q)) and (calls := [Call(tool=t, query=day, why="read what the day has") for t in _DAY_TOOLS if t in survey.usable()]):
         d.counted = {"of": "code"}
         if (calendar := survey.of("read_calendar")) is not None and not calendar.usable:

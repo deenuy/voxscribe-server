@@ -88,7 +88,7 @@ def free(place: dict, now: datetime) -> FreeSlots:
         day += timedelta(days=1)
         if datetime.combine(day, time(0), now.tzinfo) >= ends:
             break
-    return FreeSlots(title=f"Free {place['ref']['words']}", timeZone=str(now.tzinfo), within="9:00 to 18:00", items=slots, source=_source(place))
+    return FreeSlots(title=f"Free {place['ref']['words']}", timeZone=str(now.tzinfo), within="9:00 and 18:00", items=slots, source=_source(place))
 
 
 def _free_in_words(slots: FreeSlots, now: datetime) -> str:

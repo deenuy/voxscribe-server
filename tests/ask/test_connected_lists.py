@@ -194,3 +194,11 @@ async def test_an_older_look_can_be_asked_for(running, helper):
     app.state.settings.answer_mode = "prose"
     result, events = await asked(app, "How does my day look tomorrow?", Script(plan(call("read_calendar", "tomorrow"), simple=True)))
     assert result["blocks"] == [] and "blocks" not in [e["type"] for e in events] and "Dentist" in result["answer"]
+
+
+async def test_mail_that_is_not_connected_is_said_and_no_other_list_stands_in_for_it(running, helper):
+    app, _ = running
+    models = Script(plan(call("read_things", "inbox"), simple=True), writes=["There are no urgent to-dos."])
+    result, _ = await asked(app, "Anything urgent in my inbox?", models)
+    assert models.saw("plan") == [] and models.saw("write") == [] and result["sources"] == [] and not result["checks"]["answered"]
+    assert [(b["type"], b["missing"]) for b in result["blocks"]] == [("abstain", "email")]
