@@ -1248,6 +1248,18 @@
           "checks": {
             "$ref": "#/components/schemas/Checks"
           },
+          "closer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Closer"
+          },
           "createdAt": {
             "title": "Createdat",
             "type": "string"
@@ -9322,6 +9334,16 @@
             "title": "Directness",
             "type": "integer"
           },
+          "greetings": {
+            "default": "off",
+            "enum": [
+              "off",
+              "light",
+              "warm"
+            ],
+            "title": "Greetings",
+            "type": "string"
+          },
           "length": {
             "default": 1,
             "maximum": 2.0,
@@ -9340,6 +9362,17 @@
             "title": "Manner",
             "type": "string"
           },
+          "preferredName": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Preferredname",
+            "type": "string"
+          },
+          "speakWhileWorking": {
+            "default": false,
+            "title": "Speakwhileworking",
+            "type": "boolean"
+          },
           "style": {
             "default": "",
             "enum": [
@@ -9353,6 +9386,11 @@
             ],
             "title": "Style",
             "type": "string"
+          },
+          "useName": {
+            "default": true,
+            "title": "Usename",
+            "type": "boolean"
           },
           "voiceShort": {
             "default": true,

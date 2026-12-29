@@ -43,6 +43,16 @@ class Styles:
             await conn.commit()
 
 
+def switched_on(app) -> bool:
+    """The engine's switch for the opener and the closer (VOXSCRIBE_WARMTH), in the personal product only."""
+    return bool(getattr(app.state.settings, "warmth", False)) and product_mode(app) == "personal"
+
+
+def greets(app, s: Style) -> bool:
+    """Whether the person chose a greeting and the engine has it on. Then the name comes from the templates alone, not from the instructions."""
+    return s.greetings != "off" and switched_on(app)
+
+
 async def name_of(app) -> str:
     """What to call the person: the given name of the profile, else the first word of the name."""
     p = await People.for_app(app).read()
@@ -55,7 +65,8 @@ async def told(app, *, voice: bool = False, draft: Style | None = None) -> str:
         if product_mode(app) != "personal":
             return ""
         s = draft if draft is not None else await Styles.for_app(app).read()
-        return (words.for_voice if voice else words.for_text)(s, await name_of(app)) if s.chosen else ""
+        name = "" if greets(app, s) else await name_of(app)
+        return (words.for_voice if voice else words.for_text)(s, name) if s.chosen else ""
     except Exception as exc:  # noqa: BLE001 - see above
         log.warning("personal style: it could not be read error=%s", type(exc).__name__)
         return ""

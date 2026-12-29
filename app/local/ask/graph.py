@@ -33,6 +33,7 @@ from app.local.ask import (
     person,
     remember,
     rules,
+    warm,
     web,
     yes,
 )
@@ -221,11 +222,13 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 if held:
                     question = replace(question, sources=agent.places)
                     look = replace(look, only=frozenset(agent.places))
-        to_web, web_only = way.intent == aims.RESEARCH, None
+        to_web, web_only, no_web = way.intent == aims.RESEARCH, None, False
         if asks and to_web:
             web_only = await survey(app, helper.ONLY_WEB)
             if web.TOOL not in web_only.usable():
-                way.ack = ""                # nobody says "I'm looking this up" and then does not
+                way.ack, no_web = "", True                # nobody says "I'm looking this up" and then does not
+        if asks and not no_web and (line := await warm.opener(app, rid, thread, way.intent, asks)):
+            way.ack = line                                # the opener of VOX-PSN-006 replaces the acknowledgement; it is never a second one
         if asks:
             await store.way(rid, way.intent, way.ack)
             if way.ack:

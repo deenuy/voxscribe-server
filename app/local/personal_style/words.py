@@ -36,6 +36,9 @@ _SOURCES = "When you answer from passages, the manner lies in the choice of word
 _SPOKEN = "In speech, answer in one to three short sentences."
 
 
+_NOT_INSTRUCTIONS = ("voice_short", "listen_first", "greetings", "use_name", "preferred_name", "speak_while_working")
+
+
 @dataclass(frozen=True)
 class Style:
     about: str = ""
@@ -47,12 +50,16 @@ class Style:
     length: int = 1
     voice_short: bool = True
     listen_first: bool = True
+    greetings: str = "off"              # off, light (an opener) or warm (an opener and a closer): VOX-PSN-007. Never in the model instructions
+    use_name: bool = True
+    preferred_name: str = ""
+    speak_while_working: bool = False   # voice only (VOX-PSN-008)
 
     @property
     def chosen(self) -> bool:
-        """Whether anything differs from Vox as it is. The two switches alone say nothing: they shape what else was chosen."""
+        """Whether anything differs from Vox as it is. The switches alone say nothing: they shape what else was chosen, and the greetings are not instructions."""
         plain = Style()
-        return any(getattr(self, f.name) != getattr(plain, f.name) for f in fields(self) if f.name not in ("voice_short", "listen_first"))
+        return any(getattr(self, f.name) != getattr(plain, f.name) for f in fields(self) if f.name not in _NOT_INSTRUCTIONS)
 
 
 def cleaned(text: str) -> str:

@@ -58,6 +58,9 @@ class AskStore:
                        (_text(result["answer"]), Jsonb(result["sources"]), Jsonb(result["steps"]), Jsonb(result["checks"]),
                         result["gaps"], Jsonb(result["notices"]), model, result["ms"], Jsonb(result.get("blocks") or []), Jsonb(result.get("followUps") or []), run))
 
+    async def put_closer(self, run: str, text: str) -> None:
+        await self._do("UPDATE ask_runs SET closer = %s WHERE id = %s", (text, run))
+
     async def add_notice(self, run: str, notice: dict) -> None:
         await self._do("UPDATE ask_runs SET notices = notices || %s WHERE id = %s", (Jsonb([notice]), run))
 
@@ -89,7 +92,7 @@ class AskStore:
 
     async def waiting_actions(self, run: str) -> list[dict]:
         """The calendar or reminder actions of a run that wait for their own approval button (answer/actions.py)."""
-        return await self._all("SELECT id::text FROM ask_actions WHERE run_id = %s::uuid AND state = 'waiting'", (run,))
+        return await self._all("SELECT id::text, tool FROM ask_actions WHERE run_id = %s::uuid AND state = 'waiting'", (run,))
 
     async def dismiss(self, run: str) -> bool:
         return bool(await self._do("UPDATE ask_runs SET card = jsonb_set(card, '{dismissed}', 'true') WHERE id = %s AND card IS NOT NULL AND card->>'chosen' IS NULL", (run,)))
@@ -161,4 +164,4 @@ def _text(value: str) -> str:
 def _run(r: dict) -> dict:
     return {"id": str(r["id"]), "threadId": str(r["thread_id"]), "question": r["question"], "answer": r["answer"], "askedOf": r["asked_of"],
             "sources": r["sources"], "steps": r["steps"], "checks": r["checks"], "gaps": r["gaps"], "notices": r["notices"], "ms": r["latency_ms"],
-            "projectId": r["project_id"], "agentId": str(r["agent_id"]) if r["agent_id"] else None, "intent": r["intent"], "ack": r["ack"], "card": r["card"], "routineId": str(r["routine_id"]) if r["routine_id"] else None, "workId": str(r["work_id"]) if r["work_id"] else None, "pages": [str(p) for p in r["page_ids"]], "blocks": r["blocks"], "followUps": r["follow_ups"], "good": r["good"], "createdAt": iso_z(r["created_at"])}
+            "projectId": r["project_id"], "agentId": str(r["agent_id"]) if r["agent_id"] else None, "intent": r["intent"], "ack": r["ack"], "closer": r["closer"], "card": r["card"], "routineId": str(r["routine_id"]) if r["routine_id"] else None, "workId": str(r["work_id"]) if r["work_id"] else None, "pages": [str(p) for p in r["page_ids"]], "blocks": r["blocks"], "followUps": r["follow_ups"], "good": r["good"], "createdAt": iso_z(r["created_at"])}

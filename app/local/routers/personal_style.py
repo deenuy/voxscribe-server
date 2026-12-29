@@ -35,6 +35,10 @@ class PersonalStyle(BaseModel):
     length: Step = 1
     voice_short: bool = Field(True, alias="voiceShort")
     listen_first: bool = Field(True, alias="listenFirst")
+    greetings: Literal["off", "light", "warm"] = "off"          # VOX-PSN-007: the opener, and the closer with Warm
+    use_name: bool = Field(True, alias="useName")
+    preferred_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = Field("", alias="preferredName")
+    speak_while_working: bool = Field(False, alias="speakWhileWorking")     # voice only (VOX-PSN-008)
     model_config = {"populate_by_name": True}
 
 

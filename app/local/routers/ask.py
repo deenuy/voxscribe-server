@@ -12,7 +12,7 @@
     POST   /v1/ask/actions/{id}             a yes or a no to an action card, or a yes to changed values
     PUT    /v1/ask/runs/{id}/card           put the question back away, or say no to it. A yes is a question of its own: POST with `picked`
 
-The events: `started` {id, threadId, ms}, `ack` {text, intent}: said at once, `card` {card}: a question back, after `done`, `blocks` {blocks}: the answer in parts, just before `done`, `follow_ups` {followUps}: what may be asked next, `doing` {text}, `step`, `sources`, `notice`, `reset` (a draft begins), `token`, `done` (the
+The events: `started` {id, threadId, ms}, `ack` {text, intent}: said at once, `card` {card}: a question back, after `done`, `blocks` {blocks}: the answer in parts, just before `done`, `follow_ups` {followUps}: what may be asked next, `closer` {text}: the offer after the answer, `doing` {text}, `step`, `sources`, `notice`, `reset` (a draft begins), `token`, `done` (the
 whole run), `error` {code, text}. A step with the name `suggest` comes after `done`.
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.local.agents.models import ModelFailed
 from app.local.answer_blocks import Block, FollowUp, ResultCard
-from app.local.ask import cards, files, graph, opened, search, yes
+from app.local.ask import cards, files, graph, opened, search, warm, yes
 from app.local.ask import project as projects
 from app.local.ask import start as first_page
 from app.local.ask.answer import actions
@@ -191,6 +191,7 @@ class AskRun(BaseModel):
     createdAt: str
     blocks: list[Block] = []                # what the answer is made of when it is more than text (app/local/answer_blocks.py); empty: show `answer`
     followUps: list[FollowUp] = []
+    closer: str | None = None       # the offer after the answer, when a card stands behind it (VOX-PSN-006)
 
 
 class ActionChanges(BaseModel):
@@ -313,7 +314,9 @@ async def ask(request: Request, body: AskRequest) -> StreamingResponse:
 
     async def work(live: Live) -> None:
         try:
-            await graph.ask(app, question, live.emit)
+            result = await graph.ask(app, question, live.emit)
+            if line := await warm.closer(app, question.id, result):
+                live.emit({"type": "closer", "text": line})            # after the answer, as a block of its own (VOX-PSN-006)
         except Exception as exc:  # noqa: BLE001 - the stream has started: the error goes in it
             # The exception's text can carry a prompt or a model's words: only its type is logged or sent.
             code = exc.code if isinstance(exc, ModelFailed) else "project_archived" if isinstance(exc, ConflictError) else "internal_error"
