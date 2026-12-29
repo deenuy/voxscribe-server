@@ -205,6 +205,7 @@ ACTION_TOOL_TYPES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("mail",     ("mail", "message", "newsletter", "inbox")),
     ("memory",   ("to memory", "from memory", "in memory")),
     ("things",   ("to things", "in things", "to-do", "to do list")),
+    ("watch",    ("that watch", "the watch", "your watch")),
     ("commitment", ("noted as yours", "noted that you're waiting", "marked")),
 )
 
@@ -228,6 +229,8 @@ _CLAIM_SHAPES_RE = re.compile("|".join((
     rf"(?<!\bshall )(?<!\bshould )(?<!\bcould )(?<!\bcan )(?<!\bmay )(?<!\bdid )(?<!\bif )(?<!\bwhen )(?<!\bonce )"
     rf"(?<!\bbefore )(?<!\buntil )\bi(?:'ve| have)?(?: just| already| now| also| gone ahead and| went ahead and)* {_DONE}\b"
     rf"[^.?!]*\b(?:{_OWN}|{_MAIL})\b",
+    # The lines of watch.start, watch.stop and watch.change, and a model's words for them.
+    rf"(?<!\bif )(?<!\bwhen )(?<!\bonce )(?<!\buntil )\bi(?:'ve| have)?(?: just| already| now| also)* (?:{_DONE}|changed|ended|paused|resumed) (?:that|the|your) watch\b",
     # "I added milk to Things": the app, and not "I added a few things".
     rf"(?<!\bshall )(?<!\bif )(?<!\bcan )(?<!\bcould )\bi(?:'ve| have)?(?: just| already| now| also)* {_DONE}\b[^.?!]*\b(?:to|in) things\s*(?:[.!,;]|$)",
     rf"\byour {_OWN} (?:is|are|has been|have been)(?: now| all| already)* {_DONE}\b",
@@ -335,10 +338,15 @@ _STANDING_RE = re.compile("|".join((
 )))
 
 
+# "If you set a timer, I'll tell you when it ends" says how a timer works. Nothing is said to be going on.
+_IF_THEY_SET_ONE_RE = re.compile(r"^\W*(?:if|when|once) you (?:set|start|make|add|ask for) (?:an? |the |your )?(?:timer|reminder|alarm)\b")
+
+
 def find_standing_claim(sentence: str) -> str | None:
     """The words that say Vox is watching, or will tell the person later. None when there are none. Cheap: no I/O."""
-    found = _STANDING_RE.search(_normalise(sentence))
-    return found.group(0) if found else None
+    text = _normalise(sentence)
+    found = _STANDING_RE.search(text)
+    return found.group(0) if found and not _IF_THEY_SET_ONE_RE.search(text) else None
 
 
 def check_standing_claim(sentence: str, receipts: Iterable[str]) -> tuple[str, str]:

@@ -1,48 +1,62 @@
 # Changelog
 
-## Unreleased
+## What's New in VoxScribe 0.13.0
+
+### New Features
+- Added goal planning in Ask: tell Vox what you want to reach, and it answers with the work it can take on for you, fitted to what you already said.
+- Added questions with ready-made choices, so you can tell Vox where to start with one press or answer in your own words.
+- Added web research in Ask, which begins with a short answer and names the page behind each statement, making it easy to check what you read.
+- Added routines: ask for something "every morning", see exactly what will be done and which words leave your home, and it begins only after your yes.
+- Added a first result on request for a new routine, so you can see what it brings without waiting for the next morning.
+- Added first versions of letters, pitches and profiles written only from what you told Vox, for you to check and copy.
+- Added a news watch that looks for one event for as long as it takes and tells you once at the first sign.
+- Added truthful answers to "what are you working on for me?", so you always know what Vox is really doing.
+- Added web search that runs on your own computer, so no search company stands between you and the web.
+- Added the time, the date and sums on your Mac while your main computer is away, so simple questions still get an answer.
+- Added a voice report that shows how long you wait for an answer and how often Vox was interrupted by nobody, making it possible to see whether conversations get better.
+- Added an optional second voice model that answers when the usual one does not.
+- Added an optional way for Vox to begin speaking with the first part of a sentence, which stays off until it has been tried with real voices.
+- Added optional preparation of an answer during your last pause, which stays off until it has been shown to shorten the wait.
+
+### UX Improvements
+- Improved Ask by saying at once what Vox is going to do, so you never wait in front of a silent page.
+- Improved questions that nothing you keep can answer by offering to look on the web, instead of ending with "I found nothing".
+- Improved research about rules and permits by using only pages about the place you ask about.
+- Improved conversations by waiting when a sentence is clearly half finished, such as "Can you tell me", so you have time to think.
+- Improved Tools by showing both parts of the web search and checking each of them.
+- Improved the message when the voice model is not available, so it says what still works.
+
+### Bug Fixes
+- Fixed Ask searching through books and recordings for requests that needed neither.
+- Fixed Vox remembering a whole answer after you had interrupted it, so follow-up questions fit what you really heard.
+- Fixed the news watch refusing its own example questions on its page in Tools.
+- Prevented a failed search from being reported as "nothing new".
+- Prevented Vox from saying that it is looking something up while the web is turned off.
+- Prevented Vox from claiming that nothing was set when the connection broke after your words had been sent.
+- Prevented words that were sent early from being answered after you had gone on speaking.
+- Prevented web pages from leading Vox to addresses inside your home network.
+- Prevented Vox from claiming that it is watching, has stopped or has changed something for you when nothing of the kind was done.
+
+### Changed
+- Changed web search to use only your own search service, so Firecrawl is no longer part of VoxScribe.
+- Changed the data store to two databases only, one for your live data and one for development, making it impossible for a test to reach what you keep.
+
+## Technical notes on changes between 0.12.0 and 0.13.0
 
 Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`. Migration 028 adds the table `connector_secrets`. Migrations 029 to 033 and the one for `run_states` add the tables for agents, runs, the run journal, proposals, shared memory, traces and evaluation results, and let a tool call be recorded without a voice session.
 
 ### New Features
-- Goals, routines and answers from the web in Ask (VOX-GOL, `app/local/ask/helper.py`, `app/local/ask/routines/`). Rules tell what kind of request
-  it is before anything is looked up: a goal is answered with what Vox can take on, made from the abilities that are set up now, and a question
-  where to start; "research ..." is answered from pages of the web, each statement compared with the page it cites and left out when no page
-  backs it; "every morning ..." is read back with its search words and begins after a yes; "draft ..." gives a text to check. New: `card`,
-  `ack`, `intent` and `routineId` of an answer, `picked` of `POST /v1/ask`, `PUT /v1/ask/runs/{id}/card`, `/v1/routines`, the event
-  `routine.changed`, the notification kind `routine`. Migration 048. Personal product only.
-- Web search is the operator's own (VOX-TLS-010): searxNcrawl, an MCP server, over SearXNG, both beside the engine (`app/local/tools/searxncrawl.py`).
-  Firecrawl and `VOXSCRIBE_SEARCH_PROVIDER` are gone, and `VOX_SEARXNG_URL` is now `VOXSCRIBE_SEARXNG_URL`. Tools shows both parts and checks each.
-  An answer by voice comes in the turn that asked, up to 8 seconds later (`VOXSCRIBE_LOOKUP_WAIT_S`), and names its source.
-- What the person heard of a reply, and how long they waited (`app/local/turns/heard.py`): `POST /v1/voice/turns/{turnId}/heard`, or `heard` with
-  the next turn. After an interruption the conversation and the stored reply hold the clauses that were played and not all that was sent. The
-  client sends a count and durations, never words. New steps in a trace: `pause`, `written`, `wait`, `interruption`. The latency command shows
-  the wait from the last word to the first sound, the 99th percentile, and the interruptions where nobody had spoken.
-- A head start for the reply model (`app/local/turns/drafts.py`), off: with `VOXSCRIBE_HEAD_START=on` the voice client sends the words so far to
-  `POST /v1/voice/drafts` in the last pause of a finished thought. Only the model starts: no rule, no tool, no record. The turn takes it when it holds the same words.
-  The drafts of one utterance have numbers. When the person goes on speaking the client takes them back
-  (`DELETE /v1/voice/drafts/{utteranceId}`) and the engine stops at once; a draft that arrives late is refused; the turn says which was the
-  last (`draft`). At most four for one utterance, ten seconds each, personal product only. `VOXSCRIBE_HEAD_START=off` on the engine refuses
-  them whatever a client has set. A trace has a step `draft`: how many were begun, whether one was used, and how long its lead was.
 - Half a sentence is no longer answered after the short pause because the recognizer put a full stop behind it (`app/local/voice/unfinished.py`).
   "Can you tell me?", "I was wondering.", "Remind me to." and the like are held as unfinished: 2.5 seconds in place of 0.9 at a conversation's
   pace. A sentence that is whole ends as before, and the patient pace of senior care and classroom is not touched.
 - The first clause of an answer may be said while its sentence is still being written (`app/local/voice/opening.py`), off:
   `VOXSCRIBE_EARLY_CLAUSE=on`. Only in the personal product, only a clause that the gate passes and in which nothing that a rule finds fault
   with can begin, and never when the question asks for something that changes. The gate still judges the whole sentence before the rest is said.
-- When the reply model does not answer (`app/local/voice/spare.py`): after two failures it is left alone for 30 seconds in place of being waited
-  for with each question. `VOXSCRIBE_VOICE_SPARE_MODEL` names a second model; without one Vox says what still works (personal product).
 - The voice client on sound from files (`python -m evals.voice.from_files script.json`): the real detector, recognizer, connection, engine
   and voice, with neither microphone nor loudspeaker. It measures the machine and not how well people are understood.
 - The steps that were missing between the last word and the first sound: the network, reading the model into memory, making the voice, and how long
   an interruption takes to stop the reply. `VOXSCRIBE_SOUND_SOURCE=microphone|replay|synthetic` marks what the client hears. The scorecard
   (`python -m app.local.observability.scorecard`) gives each figure with its count, keeps the three apart, and says what is too few to tell.
-- An audio model's opinion on whether the person is finished (`app/local/voice/turn_hint.py`), off: `VOXSCRIBE_TURN_HINT=off|watch|on`. A hint to
-  the rules, which goes on deciding. The file is not included. While it watches, each turn's trace counts how often it would have ended the turn
-  sooner, how often that would have cut the person off, and how often it would have waited.
-- A voice client can tell the time and do sums while its engine is away (`app/local/voice_client/alone.py`), off: `VOXSCRIBE_ANSWER_ALONE=on`.
-  "Louder" and "quieter" work too. When the connection broke after the words had left, it says that it does not know whether a reminder was
-  set, and no longer that nothing was. Each turn asks the engine first; nothing is kept to be done later.
 - Ask outside a project always looks at what the person told VoxScribe about themselves, beside its other searches (`app/local/ask/person.py`):
   at most three things that fit the question closely, cited and counted like every source. No model is asked for it and nobody waits for it.
 - The receipt under an answer (VOX-AGT-023, `app/local/memory_store/uses.py`): `GET /v1/memory/uses?sessionId=` says for each answer of a

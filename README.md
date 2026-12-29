@@ -442,7 +442,7 @@ Open contract steps:
   that ships 021: copy into `gate_records` any `gate_decisions` rows written by older engines after 021 (as 021 copied
   the earlier ones), then drop `gate_decisions` and its trigger function, with the marker above.
 
-Locally: `ideascribe_dev`. Production: set `DATABASE_URL`.
+Two databases and no other: `voxscribe` holds the live data, `voxscribe_dev` is for development (schema `dev`) and tests (throwaway schemas).
 
 ## voxscribe-core dependency
 
@@ -466,7 +466,7 @@ uv run --extra dev ruff check app/                 # lint
 ```
 
 No test touches a real microphone or the network, and no test touches the engine's database: tests use their own
-database (`VOXSCRIBE_TEST_DATABASE_URL`, default `ideascribe_test`), created once with `make test-db`, and refuse to
+database (`VOXSCRIBE_TEST_DATABASE_URL`, default `voxscribe_dev`), created once with `make test-db`, and refuse to
 run when it is the engine's database. See `tests/README.md`.
 
 ## Project structure

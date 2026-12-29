@@ -28,7 +28,7 @@ Usage examples
     --report /tmp/c3_sweep.json
 
 Environment variables:
-  VOXSCRIBE_DATABASE_URL   DB URL (default postgresql://localhost:5432/ideascribe_dev)
+  VOXSCRIBE_DATABASE_URL   DB URL (default postgresql://localhost:5432/voxscribe_dev?options=-c%20search_path%3Ddev,public)
   ROOMPLAY_VOICE           macOS say voice for utterance generation (default Samantha)
   ROOMPLAY_POLL_S          DB poll interval in seconds (default 0.3)
   ROOMPLAY_TIMEOUT_S       Max seconds to wait for ledger row after utterance (default 90)
@@ -56,7 +56,7 @@ logging.basicConfig(format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
                     level=logging.INFO)
 
 _DB_URL       = os.environ.get("VOXSCRIBE_DATABASE_URL",
-                               "postgresql://localhost:5432/ideascribe_dev")
+                               "postgresql://localhost:5432/voxscribe_dev?options=-c%20search_path%3Ddev,public")
 _ENGINE_URL   = os.environ.get("ROOMPLAY_ENGINE_URL", "http://127.0.0.1")
 _ENGINE_PORT  = int(os.environ.get("ROOMPLAY_ENGINE_PORT", "0"))   # 0 = auto-detect from ready line
 _VOICE        = os.environ.get("ROOMPLAY_VOICE", "Samantha")

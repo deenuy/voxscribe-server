@@ -21,7 +21,7 @@ def test_config_defaults(monkeypatch, tmp_path):
         if key.startswith("VOXSCRIBE_") or key == "OLLAMA_HOST":
             monkeypatch.delenv(key)
     cfg = Config.from_env()
-    assert cfg.database_url == "postgresql://localhost:5432/ideascribe_dev"
+    assert cfg.database_url == "postgresql://localhost:5432/voxscribe_dev?options=-c%20search_path%3Ddev,public"
     assert cfg.providers == "local"
     assert cfg.privacy_mode == "offline"
     assert cfg.log_level == "info"

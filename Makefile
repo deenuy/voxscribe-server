@@ -4,7 +4,7 @@ COMPOSE := docker compose
 BASE := http://localhost:8000
 
 ENGINE_PORT          ?= 65364
-ENGINE_DB            ?= postgresql://localhost:5432/ideascribe_dev
+ENGINE_DB            ?= postgresql://localhost:5432/voxscribe_dev?options=-c%20search_path%3Ddev,public
 ENGINE_LOG           ?= /tmp/engine.log
 ENGINE_READY_TIMEOUT ?= 30
 
@@ -197,7 +197,7 @@ local: ## Run the local engine with voxscribe-engine
 test: ## Run tests with pytest
 	uv run pytest tests/ -v
 
-# Tests use their own database (VOXSCRIBE_TEST_DATABASE_URL, default ideascribe_test), never the engine's.
+# Tests use their own database (VOXSCRIBE_TEST_DATABASE_URL, default voxscribe_dev, each in a throwaway schema), never the live one, `voxscribe`.
 .PHONY: test-db
 test-db: ## Create the test database and its extensions (safe to repeat; refuses the engine's own database)
 	uv run python -m tests.testdb create
@@ -214,17 +214,17 @@ lint: ## Lint with ruff
 .PHONY: db-migrate
 db-migrate: ## Run pending database migrations
 	@echo "Migrations run at startup automatically"
-	@echo "To test: VOXSCRIBE_DATABASE_URL=postgresql://localhost/ideascribe_dev uv run python -c 'from app.local.migrations import run_migrations; import asyncio; asyncio.run(run_migrations(\"postgresql://localhost/ideascribe_dev\"))'"
+	@echo "To test: VOXSCRIBE_DATABASE_URL=postgresql://localhost/voxscribe_dev?options=-c%20search_path%3Ddev,public uv run python -c 'from app.local.migrations import run_migrations; import asyncio; asyncio.run(run_migrations(\"postgresql://localhost/voxscribe_dev?options=-c%20search_path%3Ddev,public\"))'"
 
 .PHONY: db-status
 db-status: ## Show database status and migration version
-	@psql $${VOXSCRIBE_DATABASE_URL:-postgresql://localhost/ideascribe_dev} -c "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1;" || echo "No migrations applied"
+	@psql $${VOXSCRIBE_DATABASE_URL:-postgresql://localhost/voxscribe_dev?options=-c%20search_path%3Ddev,public} -c "SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1;" || echo "No migrations applied"
 
 .PHONY: db-reset
-db-reset: ## Drop and recreate the engine schema (requires CONFIRM=yes)
-	@test "$$CONFIRM" = "yes" || (echo "DANGER: This will delete all engine data."; echo "Run with: make db-reset CONFIRM=yes"; exit 1)
+db-reset: ## Drop and recreate the development engine's schema `dev` (requires CONFIRM=yes)
+	@test "$$CONFIRM" = "yes" || (echo "DANGER: This deletes all data of the development engine (schema dev)."; echo "Run with: make db-reset CONFIRM=yes"; exit 1)
 	@echo "Dropping engine schema..."
-	@psql $${VOXSCRIBE_DATABASE_URL:-postgresql://localhost/ideascribe_dev} -c "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;"
+	@psql $${VOXSCRIBE_DATABASE_URL:-postgresql://localhost/voxscribe_dev?options=-c%20search_path%3Ddev,public} -c "DROP SCHEMA IF EXISTS dev CASCADE; CREATE SCHEMA dev;"
 
 .PHONY: clean
 clean: ## Remove the local data directory

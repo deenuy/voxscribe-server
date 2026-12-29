@@ -114,7 +114,7 @@ async def test_nightly_work_missed_at_three_is_done_later_that_day(app, monkeypa
 # ── a responsibility ─────────────────────────────────────────────────────────
 
 
-@still_open("a standing request is answered like any other talk, and nothing is stored")
+@still_open("only the news can be watched: a page of a company cannot")
 async def test_a_standing_request_is_stored_apart_from_the_conversation(client, app, monkeypatch):
     from app.local import llm_adapter
 
@@ -124,7 +124,7 @@ async def test_a_standing_request_is_stored_apart_from_the_conversation(client, 
     monkeypatch.setattr(llm_adapter, "stream_reply", talk)
     await _say(client, "keep an eye on the careers page of Acme and tell me about new positions until I tell you to stop")
     kept = await client.get("/v1/responsibilities")
-    assert kept.status_code == 200 and len(kept.json()["responsibilities"]) == 1
+    assert kept.status_code == 200 and len(kept.json()["items"]) == 1
 
 
 @still_open("no part of the engine starts a run by a schedule")
@@ -145,7 +145,6 @@ async def test_an_interview_in_an_hour_is_brought_up_by_itself(app, clock, conne
     assert await _scheduler(app, clock).next_due() == clock() + timedelta(hours=1)
 
 
-@still_open("asked what it did, the reply model answers from nothing")
 async def test_what_have_you_been_doing_for_me_is_answered_from_the_records(client, monkeypatch):
     from app.local import llm_adapter
 

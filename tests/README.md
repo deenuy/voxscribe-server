@@ -57,10 +57,10 @@ Key points:
 ## The test database
 
 Tests use one database, defined once in `tests/testdb.py`: `VOXSCRIBE_TEST_DATABASE_URL`, default
-`postgresql://localhost:5432/ideascribe_test`. Never the engine's database. Create it once (safe to repeat):
+`postgresql://localhost:5432/voxscribe_dev`. Never the engine's database. Create it once (safe to repeat):
 
 ```bash
-make test-db                       # creates ideascribe_test and installs the vector extension in its public schema
+make test-db                       # creates voxscribe_dev and installs the vector extension in its public schema
 make test-db-reset CONFIRM=yes     # drop and recreate it
 ```
 

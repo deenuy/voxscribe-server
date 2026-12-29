@@ -7,12 +7,19 @@ then from built-in defaults. Environment variables take precedence.
 import dataclasses
 import os
 import re
-import sys
 from dataclasses import dataclass
 from datetime import datetime
 from datetime import time as dtime
 from pathlib import Path
 from typing import Literal
+
+from app.local.config_read import (  # noqa: F401 - same_model is asked of here by others
+    _fail,
+    _parse_env_file,
+    _parse_float,
+    _parse_int,
+    same_model,
+)
 
 # Turn detectors the live path can run: the two energy gates in core's LiveTranscriber, and the two real detectors
 # of core's speech capability. Order is the order a person reads in an error message.
@@ -85,7 +92,8 @@ class Config:
     """Typed configuration for the voxscribe engine."""
 
     # Database
-    database_url: str = "postgresql://localhost:5432/ideascribe_dev"
+    # Development, in a schema of its own beside the tests. The live database is `voxscribe`, and only its service names it.
+    database_url: str = "postgresql://localhost:5432/voxscribe_dev?options=-c%20search_path%3Ddev,public"
 
     # Providers
     providers: Literal["fake", "local"] = "local"
@@ -194,13 +202,10 @@ class Config:
     voice_reply_model: str = "llama3.2"  # 3B-4B class for spoken replies
     voice_spare_model: str | None = None  # answers when that one does not (VOXSCRIBE_VOICE_SPARE_MODEL); has to be installed
     turn_hint: str = "off"              # an audio model's opinion on whether the person is finished (VOXSCRIBE_TURN_HINT): off, watch or on
-    # A voice client sends the words so far in the last pause (VOXSCRIBE_HEAD_START). Unset: this machine's client sends none,
-    # and an engine takes them from a client that does. off on the engine: it takes none, whatever a client has set.
-    head_start: bool | None = None
-    # The first clause of an answer may be said before its sentence is whole (VOXSCRIBE_EARLY_CLAUSE, voice/opening.py)
-    early_clause: bool = False
-    # What this machine's voice client hears, so that a report never calls a test a conversation (VOXSCRIBE_SOUND_SOURCE)
-    sound_source: str = "microphone"    # microphone | replay | synthetic
+    # A voice client sends the words so far in the last pause (VOXSCRIBE_HEAD_START). Unset: this one sends none, and an engine takes
+    head_start: bool | None = None      # them from a client that does. off on the engine: it takes none, whatever a client has set
+    early_clause: bool = False          # the first clause of an answer may be said before its sentence is whole (VOXSCRIBE_EARLY_CLAUSE)
+    sound_source: str = "microphone"    # what this client hears: microphone | replay | synthetic, for reports (VOXSCRIBE_SOUND_SOURCE)
     answer_alone: bool = False          # a voice client tells the time and does sums while its engine is away (VOXSCRIBE_ANSWER_ALONE)
     turn_hint_model: str = ""           # its file (VOXSCRIBE_TURN_HINT_MODEL). Empty: ~/.voxscribe/turn/ (voice/turn_hint.py)
     voice_lookup_wait_s: float = 8.0  # how long a turn waits for the web search it asked for; 0: never
@@ -600,14 +605,12 @@ class Config:
         for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
-        if turn_hint := env_vars.get("VOXSCRIBE_TURN_HINT", "").strip().lower():
-            if turn_hint not in ("off", "watch", "on"):
-                _fail("VOXSCRIBE_TURN_HINT", f"must be off|watch|on, got {turn_hint!r}")
-            config_dict["turn_hint"] = turn_hint
-        if sound_source := env_vars.get("VOXSCRIBE_SOUND_SOURCE", "").strip().lower():
-            if sound_source not in ("microphone", "replay", "synthetic"):
-                _fail("VOXSCRIBE_SOUND_SOURCE", f"must be microphone|replay|synthetic, got {sound_source!r}")
-            config_dict["sound_source"] = sound_source
+        for env_name, field, choices in (("VOXSCRIBE_TURN_HINT", "turn_hint", ("off", "watch", "on")),
+                                         ("VOXSCRIBE_SOUND_SOURCE", "sound_source", ("microphone", "replay", "synthetic"))):
+            if given := env_vars.get(env_name, "").strip().lower():
+                if given not in choices:
+                    _fail(env_name, f"must be {'|'.join(choices)}, got {given!r}")
+                config_dict[field] = given
         if config_dict.get("providers", cls.providers) != "fake":
             reply = config_dict.get("voice_reply_model", cls.voice_reply_model)
             for env_name, field in (("VOXSCRIBE_LLM_MODEL", "llm_model"), ("VOXSCRIBE_LIVE_MODEL", "live_model"),
@@ -736,75 +739,3 @@ class Config:
         )
 
         return cls(**config_dict)
-
-
-def _parse_env_file(path: str) -> dict[str, str]:
-    """Parse a simple KEY=VALUE .env file.
-
-    Ignores GOOGLE_* and keys with SECRET, TOKEN, PASSWORD, or KEY in the name.
-    Returns a dict of {key: value} pairs.
-    """
-    env_vars = {}
-    try:
-        with open(path) as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                if "=" not in line:
-                    continue
-                key, _, value = line.partition("=")
-                key = key.strip()
-                value = value.strip()
-
-                # Skip GOOGLE_* keys (they're secrets)
-                if key.startswith("GOOGLE_"):
-                    continue
-
-                # Skip app-only keys (not for engine)
-                if key.startswith("IDEASCRIBE_"):
-                    continue
-                if key in ("VOXSCRIBE_SERVER_DIR", "VOXSCRIBE_CORE_DIR"):
-                    continue
-
-                env_vars[key] = value
-    except FileNotFoundError:
-        pass
-
-    return env_vars
-
-
-def _parse_int(env_vars: dict[str, str], key: str, default: int) -> int:
-    """Parse an integer from env_vars, return default if not set."""
-    value = env_vars.get(key, "").strip()
-    if not value:
-        return default
-    try:
-        return int(value)
-    except ValueError:
-        _fail(key, f"must be an integer, got {value!r}")
-
-
-def _parse_float(env_vars: dict[str, str], key: str, default: float) -> float:
-    """Parse a float from env_vars, return default if not set."""
-    value = env_vars.get(key, "").strip()
-    if not value:
-        return default
-    try:
-        return float(value)
-    except ValueError:
-        _fail(key, f"must be a float, got {value!r}")
-
-
-def same_model(one: str, other: str) -> bool:
-    """Whether two names mean one model of the local model server: a name with no version means `latest`."""
-    def full(name: str) -> str:
-        name = name.strip().lower()
-        return name if ":" in name else f"{name}:latest"
-    return full(one) == full(other)
-
-
-def _fail(key: str, detail: str) -> None:
-    """Print error and exit with status 2."""
-    print(f"{key}: {detail}", file=sys.stderr)
-    sys.exit(2)

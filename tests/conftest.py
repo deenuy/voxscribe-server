@@ -32,6 +32,27 @@ def no_real_calendar_helper():
         yield
 
 
+@pytest.fixture(autouse=True)
+def no_real_web_search():
+    """No test sends a word to the search services beside the engine, which may well be running on this machine."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("VOXSCRIBE_SEARXNG_URL", "http://searxng.test")
+        patch.setenv("VOXSCRIBE_CRAWLER_URL", "http://127.0.0.1:9/mcp")          # nothing listens on the discard port
+        yield
+
+
+@pytest.fixture(autouse=True)
+def no_small_hours(request):
+    """Before four in the morning Vox asks what "tomorrow" means. test_spoken_time.py tests that with a clock of its own;
+    all other tests hold at any hour of the day they run."""
+    from app.local.voice import spoken_time
+
+    with pytest.MonkeyPatch.context() as patch:
+        if request.path.name != "test_spoken_time.py":
+            patch.setattr(spoken_time, "EARLY_HOURS_END", 0)
+        yield
+
+
 @pytest.fixture
 async def throwaway_schema():
     """Create a test database schema and clean it up afterward.
