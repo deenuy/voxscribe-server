@@ -40,6 +40,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from app.local import tenancy
+from app.local.notes import make as notes
 from app.local.personal_style import store as personal_style
 from app.local.voice.host import (
     SessionBinding,
@@ -364,7 +365,7 @@ class TenantSessionScope(SessionScope):
                                        getattr(self._app.state, "profile", None))
         store.set_config(tenant, cfg, revision)
         with tenancy.tenant_scope(tenant) if tenant is not None else contextlib.nullcontext():
-            style = await personal_style.told(self._app, voice=True)
+            style = "\n\n".join(filter(None, (await personal_style.told(self._app, voice=True), await notes.lately(self._app))))
         return dataclasses.replace(_session_settings(cfg, revision, self._app), style=style)
 
     def device_binding(self, tenant: str | None = None) -> SessionBinding:

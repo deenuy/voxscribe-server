@@ -29,6 +29,7 @@ CURRENT = {
     "roundup": "v1",    # what is new for a routine (app/local/ask/routines/)
     "draft": "v1",      # a text for the person to check (draft.py)
     "general": "v1",    # what is generally known, when nothing the person keeps answers (general.py)
+    "note": "v1",       # what a conversation was about, when the person wants notes (app/local/notes/)
     "talk": "v1",       # an answer to something that was told and not asked (talk.py)
     "routine": "v1",    # what a routine looks for
 }

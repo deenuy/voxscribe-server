@@ -34,6 +34,7 @@ from app.local.ask.skills.store import Skills
 from app.local.ask.survey import Survey, named_own
 from app.local.ask.tools.base import Look
 from app.local.ask.work import kinds, lane
+from app.local.notes import make as notes
 from app.local.tools import web_search
 from app.local.tools.network import product_mode
 
@@ -206,7 +207,7 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
         _token(say)(f"\n\n{draft.END}")
         return Told(f"{body}\n\n{draft.END}")
     if way.intent == aims.TALK:
-        body, by_code = await talking.write(models, text, talk.lines, await _remembered(look, survey, f"{text} about me", say), _token(say), fine)
+        body, by_code = await talking.write(models, text, talk.lines, "\n\n".join(filter(None, (await _remembered(look, survey, f"{text} about me", say), await notes.lately(app, but=look.thread)))), _token(say), fine)
         return Told(body, by_code=by_code)
     if way.intent == aims.ACTION:
         said, card = await actions.prepare(app, way.request, run=run, thread=look.thread, now=look.now)
