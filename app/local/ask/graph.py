@@ -128,6 +128,7 @@ class Question:
     routine: object | None = None       # the routine it is for (app/local/ask/routines/)
     seen: frozenset[str] = frozenset()  # pages it showed before
     agent: str | None = None            # the personal agent that a new chat is begun with. One that goes on keeps its own
+    web: bool = True                    # False: the person turned the web off
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
 
@@ -207,6 +208,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 asks, look = clear, replace(look, question=clear)          # "the day after", with the day it speaks of
             asked_skill = None if question.act is not None else await helper.skill_of(app, asks, talk, agent)
             way = helper.decide(app, asks, question.act, talk, skill=asked_skill, names_own=bool(named_own(asks)), narrowed=question.sources, inside=project is not None or bool(question.files))
+            if not question.web and way.act is None and way.intent == aims.RESEARCH:
+                way = helper.Way(aims.LOOKUP)
             if agent is not None and agent.places and not question.sources and not question.files and project is None:
                 way, held = helper.held_to(agent, way)
                 if held:
@@ -234,7 +237,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         may_know = bool(asks) and way.intent == aims.LOOKUP and not chosen and project is None and question.routine is None and question.act is None and helper.product_mode(app) == "personal" and (suggest or general.fits(asks))
 
         # What nothing here answers goes on to the web, for a person's own question in a chat that is held to no place by their choice.
-        may_go_on = bool(asks) and not suggest and not chosen and project is None and question.routine is None and question.act is None
+        may_go_on = question.web and bool(asks) and not suggest and not chosen and project is None and question.routine is None and question.act is None
         goes_on = []
 
         async def by_heart() -> dict | None:
@@ -318,7 +321,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         if to_web and result["checks"]["answered"] and web.needs_care(look.question) and question.routine is None:
             emit({"type": "notice", "notice": (care := Notice("general", web.GENERAL)).as_dict()})
             await store.add_notice(rid, care.as_dict())
-        if question.routine is None:
+        if question.routine is None and (question.web or to_web):
             await ask_back(await helper.next_card(app, way, talk, known, models, look, question=asks, answered=result["checks"]["answered"], looked=not result["notices"] or bool(result["sources"])))
         if waiting:
             await store.add_steps(rid, waiting)

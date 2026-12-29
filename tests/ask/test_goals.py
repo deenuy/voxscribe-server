@@ -176,6 +176,13 @@ async def test_a_question_that_tells_something_of_theirs_is_not_sent_without_a_y
     assert not the_web.sent and result["card"]["options"][0]["text"] == "Yes, look on the web"
 
 
+@pytest.mark.parametrize("question", ["How long does a violin bow last?", "Research the work permit rules for musicians"])
+async def test_with_the_web_turned_off_nothing_goes_there_and_nothing_is_offered(running, the_web, question):
+    app, _ = running
+    result, _ = await asked(app, question, Script(plan(call("search_own", "violin")), writes=["NOT_FOUND", "NOT_FOUND"]), web=False)
+    assert not the_web.sent and result["card"] is None and result["intent"] == aims.LOOKUP and not any(s["kind"] == web.KIND for s in result["sources"])
+
+
 async def test_what_the_web_does_not_have_either_is_answered_from_general_knowledge(running, the_web):
     app, _ = running
     the_web.rows = []

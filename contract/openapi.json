@@ -1122,6 +1122,11 @@
               }
             ],
             "title": "Threadid"
+          },
+          "web": {
+            "default": true,
+            "title": "Web",
+            "type": "boolean"
           }
         },
         "required": [

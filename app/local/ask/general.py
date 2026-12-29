@@ -1,4 +1,4 @@
-"""An answer from what is generally known (VOX-GOL-007), for a question that nothing the person keeps answers: "what does a career coach do?".
+"""An answer from what is generally known (VOX-GOL-009), for a question that nothing the person keeps answers: "what does a career coach do?".
 
 Code decides which questions may have one. It is never asked for what needs a source: the person's own things, a named person or
 product, anything of today, a number, a price, a date, health, law and money. Those end as before, with "not found" and the offer

@@ -314,7 +314,7 @@ def of_theirs(text: str) -> bool:
 
 
 def goes_on_to_the_web(app, way: Way, text: str, survey: Survey, web_: Survey) -> bool:
-    """Whether a question that nothing they keep answers is looked up on the web at once, without a question back (the owner, 2026-12-29).
+    """Whether a question that nothing they keep answers is looked up on the web at once, without a question back (VOX-GOL-010; the owner, 2026-12-29).
     Not when its own words tell something of theirs: then they are asked. Only the words of the question go, and nothing that was read or said here."""
     return way.intent == aims.LOOKUP and product_mode(app) == "personal" and not of_theirs(text) and rules.lists(text) is None and web.TOOL in web_.usable()
 
