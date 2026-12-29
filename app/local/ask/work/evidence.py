@@ -27,7 +27,8 @@ from app.local.ask.work.schema import ClaimType
 
 PLAN, INVESTOR, SECTIONS, AUDIENCE = "plan", "investor", "sections", "audience"
 TYPES = get_args(ClaimType)
-_WORDS = ("market", "rivals", "numbers", "search", "other")
+_WORDS = ("market", "rivals", "rival", "numbers", "search", "other")
+EACH = 3                    # rivals that are looked up by name, each on its own
 _FIELDS = ("name", "amount", "when")
 UNDATED_DAYS = 120
 
@@ -40,6 +41,7 @@ class Requirement(_Strict):
     id: str
     claim: str
     what: str
+    belongs: str = ""
     least: int = Field(1, ge=1, le=6)
     fields: tuple[str, ...] = ()
     days: int = Field(365, ge=1, le=3650)
@@ -149,8 +151,10 @@ def searches(gap: Gap, subject: dict, round_: int, year: int) -> list[str]:
     """The words for this round. One that has no more words has been looked for enough."""
     if round_ >= len(gap.need.searches):
         return []
-    said = gap.need.searches[round_].format(**{k: subject.get(k, "") for k in _WORDS}, year=year).split()
-    return [" ".join(said)] if len(said) > 1 else []
+    words, rivals = gap.need.searches[round_], [r for r in subject.get("rivals") or () if r]
+    said = {k: subject.get(k, "") for k in _WORDS} | {"rivals": ", ".join(rivals), "year": year}
+    rows = [words.format(**said | {"rival": r}).split() for r in (rivals[:EACH] if "{rival}" in words else ("",))]
+    return [" ".join(r) for r in rows if len(r) > 1]
 
 
 # ── how the work goes on, day by day ─────────────────────────────────────────

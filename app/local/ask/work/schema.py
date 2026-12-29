@@ -142,6 +142,7 @@ class WorkState(TypedDict, total=False):
     searched: Annotated[list[str], add]
     counted: Annotated[dict[str, int], count]
     log: Annotated[list[str], add]      # what was decided, and why
+    # `counted["beside"]`: true statements that were about something else
     looked: Annotated[list[list[str]], add]     # each search: [subject, what was missing, how much of it was there, the words]
     caveats: Annotated[list[str], add]
     # the second look

@@ -1,10 +1,10 @@
 """The best few ideas for what the person wants to build, each checked (VOX-WRK-006): who has the problem, how large the market is, who is
 in it with what money, what to build first, and what would prove it wrong.
 
-    intake -> signals -> generate -> RESEARCH (research.py) -> assess, side by side -> size -> second_look --an idea fails: the next candidate--> RESEARCH
+    intake -> signals -> generate -> compare -> RESEARCH (research.py) -> assess, side by side -> size -> second_look --an idea fails: the next candidate--> RESEARCH
                                                                                                  `--> rank -> report -> the person chooses (founder.py)
 
-The points are the model's, their weights and the order are code's. The size of a market comes from a page or is not given. The part of it that can
+Which idea is better at what is the model's judgement, made by comparing them; the points, their weights and the order are code's. The size of a market comes from a page or is not given. The part of it that can
 be reached is an estimate that says so, with its sum.
 """
 from __future__ import annotations
@@ -56,49 +56,72 @@ async def signals(d) -> None:
     d.note(f"I've read {sum(s['opened'] for s in d.sources)} pages on what investors ask for, where money goes and what people struggle with. Next I'll narrow it to {_word(d.made['wanted'])} ideas and size the market for each.")
 
 
-_POINTS = {"demand": "demand that the sources show: 1 none, 3 some, 5 many buyers or an investor who asks for exactly this", "fit": "fit: 1 anybody could do it, 5 it needs what this builder has done for years",
-           "two_weeks": "two weeks: 1 one person cannot show anything that works, 3 a narrow demo on sample data, 5 a tool that somebody can use", "room": "room: 1 a large firm gives it away, 5 nobody does this part well"}
+_BEST_FIRST = {"demand": "demand: for which do the sources show the most buyers who have the problem and pay for it", "fit": "fit: which needs most what this builder has done for years, and which could anybody do",
+               "two_weeks": "two_weeks: which can one person show working in two weeks, with sample data", "room": "room: where does no known firm do this part well"}
 
 
 async def generate(d) -> None:
+    """One idea for each job that the person knows. What an investor asks for comes in later: a model that reads a list of wishes copies it."""
     f, mine = d.made["frame"], d.of(SIGNALS)
-    points = {k: number(1, 5, whole=True) for k in WEIGHTS}
-    ask = (f"The builder: {f['who']}\nStrong at: {', '.join(f['strengths'])}\nLimits: {', '.join(f['limits']) or 'none said'}\nJobs they know from the inside:\n" + "\n".join(f"- {x}" for x in f["jobs"]) + f"\nThey ask for: {d.made['request']}\n\n"
-           "Give six different ideas for a first product. Each takes one of these jobs, or two that belong together, and does the painful part of it for a buyer who has a budget. None is for consumers. None repeats a company, a product or a listed idea of the sources: a source shows that somebody needs it, or that somebody pays for it, and never what to build. "
-           "For each: a name of one unusual word made of two parts, that no company you know has; one sentence that says what it does, whose first word is a verb such as \"Compares\" or \"Moves\" and never \"It\", and that names what makes it different; who pays, as a role in a kind of company; the problem in one or two sentences; the sources that show the need; one sentence that begins with \"Y Combinator asks for\" and says which request "
-           "of the first source it answers, in that source's words, or nothing when it answers none; why this builder, naming what they did; the name of its market as analysts write it, two to five words; three or four firms that sell something alike, by name; words to search for numbers on the problem, three to seven; and points from 1 to 5 for " + "; ".join(_POINTS.values()) + ". Use the whole range.")
-    first, others = [n for n in mine if d.sources[n - 1]["url"] == RFS], [n for n in mine if d.sources[n - 1]["url"] != RFS]
-    made = await d.fill("generate", "You find product ideas that join what the market asks for with what one builder has done for years. Prefer a narrow tool that proves something over a platform, and over a wrapper around a chat model.", ask,
-                        form(ideas=many(form(name=text(24), line=text(200), buyer=text(100), problem=text(320), refs=refs(len(d.sources)), asked=text(220), why_you=text(240), market=text(60), rivals=text(80), numbers=text(90), **points), 6, 6)),
-                        sources=f"{d.passages(first, chars=5_000)}\n\n{d.passages(others, chars=560)}", most=3_000)
+    others = [n for n in mine if d.sources[n - 1]["url"] != RFS]
+    jobs = "\n".join(f"{n}. {x}" for n, x in enumerate(f["jobs"], 1))
+    ask = (f"The builder: {f['who']}\nStrong at: {', '.join(f['strengths'])}\nLimits: {', '.join(f['limits']) or 'none said'}\nThey ask for: {d.made['request']}\nJobs they know from the inside:\n{jobs}\n\n"
+           "Give six ideas for a first product, one for each job, in the order of the jobs. Each does the painful part of its job for a team that has this job and a budget. None is for consumers, and none leaves the job for another field. A source shows what people struggle with or pay for, and never what to build. "
+           "For each: the number of its job; a name of one unusual word made of two parts, that no company you know has; one sentence that says what it does, whose first word is a verb such as \"Compares\" or \"Moves\" and never \"It\" or the name, and that says what goes in and what comes out; who pays, as a role in a kind of company; the problem in one or two sentences; "
+           "the sources that show the need; one plain sentence of at most 25 words that begins with \"You\" and says why this builder, with nothing about them that they did not say; the kind of software it is as analysts name it, two to four words, such as \"data observability\"; "
+           "three firms that sell something for the same job, by name; and words to search for numbers on the problem, three to seven.")
+    made = await d.fill("generate", "You find product ideas inside the work that one builder has done for years. Prefer a narrow tool that proves something over a platform, and over a wrapper around a chat model.", ask,
+                        form(ideas=many(form(job=number(1, 6, whole=True), name=text(24), line=text(200), buyer=text(100), problem=text(320), refs=refs(len(d.sources)), why_you=text(240), market=text(50), rivals=many(text(40), 3, 3), numbers=text(90)), 6, 6)),
+                        sources=d.passages(others, chars=560), most=3_000)
     names, ideas, read_ = set(), [], " ".join(s["text"] for s in d.sources).casefold()
     for i in made["ideas"]:
         name = re.sub(r"[^\w-]", "", i["name"].split()[0] if i["name"].split() else "")
         if name and name.casefold() not in names and i["line"]:
             names.add(name.casefold())
-            score = {k: i.pop(k) for k in WEIGHTS}
-            taken = name.casefold() in read_                # the name stands on a page: it belongs to somebody
-            ideas.append(i | {"name": name, "line": re.sub(r"^It\s+(\w)", lambda m: m[1].upper(), i["line"]), "score": score, "points": round(sum(score[k] * w for k, w in WEIGHTS.items()) - (1 if taken else 0), 2)})
+            ideas.append(i | {"name": name, "line": _upper(re.sub(rf"^(?:{re.escape(i['name'])}|{re.escape(name)}|It)\s+(?=\w)", "", i["line"])), "job": f["jobs"][i["job"] - 1], "taken": name.casefold() in read_})
+    d.made["ideas"] = ideas
+
+
+async def compare(d) -> None:
+    """The six are put in order for each question, because a model that gives points gives every idea a five. Points and sum are made by code from the places."""
+    ideas = d.made["ideas"]
+    names = [i["name"] for i in ideas]
+    told = "\n".join(f"- {i['name']}: {i['line']} Who pays: {i['buyer']} The problem: {i['problem']} It comes from this job: {i['job']}. Known firms: {', '.join(i['rivals'])}" for i in ideas)
+    made = await d.fill("compare", "You compare product ideas for a sceptical investor. You decide between them: no two are equal.",
+                        f"The builder: {d.made['frame']['who']}\n\nThe ideas:\n{told}\n\nFor each question put all {len(names)} names in order, the best first and each name once:\n" + "\n".join(f"- {q}" for q in _BEST_FIRST.values()),
+                        form(**{k: many(one_of(*names), len(names), len(names)) for k in WEIGHTS}), most=700)
+    for i in ideas:
+        i["place"] = {k: 1 + [*dict.fromkeys([*made[k], *names])].index(i["name"]) for k in WEIGHTS}
+        i["points"] = round(sum((5 - 4 * (i["place"][k] - 1) / max(1, len(names) - 1)) * w for k, w in WEIGHTS.items()) - (1 if i.pop("taken") else 0), 2)      # a name that stands on a page belongs to somebody
     ideas.sort(key=lambda i: -i["points"])
     d.made["ideas"], d.made["reserve"] = ideas[:d.made["wanted"]], ideas[d.made["wanted"]:]
-    await _said_by_an_investor(d, first)
+    await _said_by_an_investor(d)
     d.made["subjects"] = [subject(i) for i in d.made["ideas"]]
     listed = ", ".join(f"{i['name']} {i['points']:.1f}" for i in ideas)
-    d.decided(f"{len(ideas)} candidates by points: {listed}. I go on with the first {_word(d.made['wanted'])}.")
+    d.decided(f"I compared {len(ideas)} candidates, one for each of six jobs that you know: {listed}. I go on with the first {_word(d.made['wanted'])}.")
     d.note(f"These look strongest: {_and([i['name'] for i in d.made['ideas']])}. Now I look up their markets, rivals and recent funding.")
 
 
-async def _said_by_an_investor(d, page: list[int]) -> None:
+async def _said_by_an_investor(d) -> None:
     """The request of an investor that an idea answers, as a claim of its own: only when that page says it."""
     from app.local.ask.work.research import (
         _id,  # lazy: research.py builds on the desk, as this does
     )
     from app.local.ask.work.schema import Claim
 
-    rows = [{"text": i["asked"], "refs": page, "of": i["name"]} for i in d.made["ideas"] if i["asked"].startswith("Y Combinator asks") and page]
-    for x in await d.backed(rows):
+    page, ideas = [s["n"] for s in d.sources if s["url"] == RFS and s["text"]], d.made["ideas"]
+    if not page:
+        return
+    made = await d.fill("asked_for", "You match product ideas with what an investor asks founders to build. You are strict: a request on another subject is no match, and most ideas have none.",
+                        "The ideas:\n" + "\n".join(f"- {i['name']}: {i['line']} Who pays: {i['buyer']}" for i in ideas) + "\n\nWhich of them does exactly what a request on this page asks for? For each such idea its name and one sentence that begins with \"Y Combinator asks for\" and says the request in the page's words. Give nothing for an idea that has no match.",
+                        form(matches=many(form(idea=one_of(*(i["name"] for i in ideas)), asks=text(220)), 0, len(ideas))), sources=d.passages(page, chars=5_000), most=400)
+    for x in await d.backed([{"text": m["asks"], "refs": page, "of": m["idea"]} for m in made["matches"] if m["asks"].startswith("Y Combinator asks")]):
         c = Claim(id=_id(x["of"], "investor_request", x["text"]), type="investor_request", subject=x["of"], text=x["text"], refs=x["refs"], name="Y Combinator", as_of=d.now.date().isoformat())
         d.made.setdefault("claims", {})[c.id] = c.model_dump()
+
+
+def _upper(line: str) -> str:
+    return line[:1].upper() + line[1:]
 
 
 def subject(i: dict) -> dict:
@@ -195,27 +218,42 @@ async def rank(d) -> None:
 async def report(d) -> None:
     ideas, words, looks = d.made["ideas"], d.made["words"], d.made["critiques"]
     out = [b.section("In short"), b.text(f"**I would start with {ideas[0]['name']}.** {words['first']}")]
-    sized = [i for i in ideas if i["size"]]
-    out.append(b.tiles(b.tile(str(len(ideas)), "Ideas checked", "from six candidates"), b.tile(str(sum(s["opened"] for s in d.sources)), "Pages read"),
+    sized, six = [i for i in ideas if i["size"]], len(ideas) + len(d.made["reserve"]) + d.made["loops"]
+    out.append(b.tiles(b.tile(str(len(ideas)), "Ideas checked", f"from {six} candidates, one for each of your jobs"), b.tile(str(sum(s["opened"] for s in d.sources)), "Pages read"),
                        *(b.tile(facts.money(i["size"]["size"]), f"Market of {i['name']}", cited(i["size"]["of"], [i["size"]["ref"]])) for i in sized[:2])))
     out += [b.section("Side by side"), b.table(["", *(i["name"] for i in ideas)], [
         ["What it does", *(i["line"] for i in ideas)], ["Who pays", *(i["buyer"] for i in ideas)],
-        *([label, *(f"{i['score'][k]} of 5" for i in ideas)] for k, label in SCORES.items()), ["**Points**", *(f"**{i['points']:.1f}**" for i in ideas)], ["Second look", *(f"{looks[i['name']]['mean']} of 5" for i in ideas)],
+        *([label, *(f"{_nth(i['place'][k])} of {six}" for i in ideas)] for k, label in SCORES.items()), ["**Points**", *(f"**{i['points']:.1f}**" for i in ideas)], ["Second look", *(f"{looks[i['name']]['mean']} of 5" for i in ideas)],
         ["Market", *(f"{facts.money(i['size']['size'])} [{i['size']['ref']}]" if i["size"] else "no figure found" for i in ideas)]]),
-        b.text("Points are my own judgement: demand and fit count 30 percent each, the two-week build 25, room beside rivals 15. The second look is a judge with other instructions, who sees only what was found.")]
+        b.text("The places are my own judgement: I put all candidates in order for each question. In the points, from 1 to 5, demand and fit count 30 percent each, the two-week build 25, room beside rivals 15. The second look is a judge with other instructions, who sees only what was found.")]
     if len(sized) > 1:
         out.append(b.chart("What each could reach", "$ million", [i["name"] for i in sized], [("Part that can be served (estimate)", [round(i["size"]["reach"] / 1e6, 1) for i in sized])], "My estimate: the market a page names, times the share I assume."))
     for n, i in enumerate(ideas, 1):
         out += one(i, f"{n}. {i['name']}", shorter=False)
     out += [b.section("How we go on"), b.text("Two weeks from here, when you choose one today. What is mine can be ready within the hour; the days are for you to read and decide."), b.table(["What", "Whose", "When"], e.cadence()),
             b.section("Why I looked things up"), b.text(f"I look something up only when the checklist asks for it and it is missing or too old: {len(d.made.get('searched', []))} searches in {d.made.get('rounds', 0)} rounds.", b.bullets(d.made.get("log", []))),
-            b.table(["Idea", "What had to be proven", "Known then", "What I searched for"], d.made.get("looked", []), tabs=0),
+            b.table(["Idea", "What had to be proven", "At first", "Searches", "In the end"], _looked(d), tabs=0),
             b.text("A statement is on this page only when the page it cites says it, and a number only when it stands there. Names of ideas are working titles: check that they are free.")]
     for line in critic.below(d):
         d.caveat(line)
     page = {"id": str(uuid.uuid4()), "kind": "ideas", "title": words["title"] or f"{len(ideas)} ideas in {d.made['frame']['field']}", "summary": words["summary"], "blocks": out, "sources": d.shown_sources(b.used_sources(out)), "checks": d.checks() | {"estimates": b.estimates(out)},
             "data": {"ideas": ideas, "frame": d.made["frame"], "sources": d.sources, "claims": d.made.get("claims", {}), "assessed": d.made["assessed"]}}
     d.made["pages"], d.made["origin"], d.made["ending"] = [page], page["id"], ending(d)
+
+
+def _looked(d) -> list[list[str]]:
+    """One row for each thing that had to be proven, and not one for each search."""
+    sources, needed = {s["n"] for s in d.sources}, e.requirements(d.made["rigor"])
+    rows: dict[tuple[str, str], list] = {}
+    for subject_, what, known, _words in d.made.get("looked", []):
+        rows.setdefault((subject_, what), [known, 0])[1] += 1
+    names = [i["name"] for i in d.made["ideas"]]
+    still = {(s, g.need.what[:1].upper() + g.need.what[1:]): g.reason for s in names for g in e.gaps(needed, [c for c in d.made.get("claims", {}).values() if c["subject"] == s], sources, d.now.date())}
+    return [[s, what.split(",")[0], known, "one" if n == 1 else f"{n} rounds", still.get((s, what), "proven")] for (s, what), (known, n) in rows.items() if s in names]
+
+
+def _nth(n: int) -> str:
+    return f"{n}{'st' if n == 1 else 'nd' if n == 2 else 'rd' if n == 3 else 'th'}"
 
 
 def one(i: dict, title: str, *, shorter: bool) -> list[dict]:

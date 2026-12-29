@@ -27,6 +27,18 @@ def refs(sources: int, low: int = 1, high: int = 3) -> dict:
     return many({"type": "integer", "minimum": 1, "maximum": max(1, sources)}, low, high)
 
 
+def tidy(shape: dict, value):
+    """A text that was cut off where the form ended loses its last, half sentence. The model server stops in the middle of a word."""
+    if shape["type"] == "object":
+        return {k: tidy(v, value[k]) for k, v in shape["properties"].items()}
+    if shape["type"] == "array":
+        return [tidy(shape["items"], v) for v in value]
+    if not isinstance(value, str) or len(value) < shape.get("maxLength", len(value) + 1) - 1 or value.rstrip()[-1:] in ".!?":
+        return value
+    whole = max(value.rfind(x) for x in (". ", "! ", "? "))
+    return value[:whole + 1] if whole > 0 else value.rsplit(" ", 1)[0].rstrip(" ,;:")
+
+
 def fault(shape: dict, value, at: str = "the form") -> str | None:
     """What is wrong with a filled-in form, in words that a model can use; None when it fits. The model server holds a model to the form, and not every
     build of a model can be held: this makes sure. A text that is too long is no fault."""

@@ -33,7 +33,7 @@ def chain(g: StateGraph, desk, steps: Sequence[tuple], *, start: bool = False, e
 
 
 LABELS = {
-    "ideas": ["Working out what fits you", "Reading what investors ask for and where money goes", "Turning that into ideas", "Checking what is still missing", "Reading the web", "Holding every fact against its page", "Weighing each idea", "Looking at each idea a second time",
+    "ideas": ["Working out what fits you", "Reading what investors ask for and where money goes", "Finding an idea in each job you know", "Comparing the ideas with each other", "Checking what is still missing", "Reading the web", "Holding every fact against its page", "Weighing each idea", "Looking at each idea a second time",
               "Putting them in order", "Writing the report"],
     "found": ["Working out what the product is", "Checking what is still missing", "Reading the web", "Holding every fact against its page", "Weighing each idea"],
     "prd": ["Writing what it is and why", "Describing who uses it", "Setting goals and what stays out", "Writing the user stories", "Looking at the stories a second time", "Splitting it into parts", "Designing how it is built", "Planning fourteen days", "Looking at the plan a second time",
@@ -82,18 +82,18 @@ def founder(desk, saver):
     g = StateGraph(WorkState)
     g.add_conditional_edges(START, _enter, ["intake", "brief", "write_why", "screen_map"])
     # from what a person said to checked ideas
-    chain(g, desk, [("intake", ideas.intake, L[0]), ("signals", ideas.signals, L[1]), ("generate", ideas.generate, L[2])])
+    chain(g, desk, [("intake", ideas.intake, L[0]), ("signals", ideas.signals, L[1]), ("generate", ideas.generate, L[2]), ("compare", ideas.compare, L[3])])
     chain(g, desk, [("brief", prd.brief, LABELS["found"][0])])
     g.add_node("research", research.graph(desk))
-    g.add_edge("generate", "research")
+    g.add_edge("compare", "research")
     g.add_edge("brief", "research")
-    g.add_node("assess", node(desk, ideas.assess, L[6]))
+    g.add_node("assess", node(desk, ideas.assess, L[7]))
     g.add_conditional_edges("research", ideas.to_assess, ["assess"])
     g.add_node("size", node(desk, ideas.size))
     g.add_edge("assess", "size")
     g.add_conditional_edges("size", lambda s: "second_look" if s["begin"] == "ideas" else "write_why", ["second_look", "write_why"])
-    g.add_node("second_look", node(desk, ideas.second_look, L[7]), destinations=("research", "rank"))
-    chain(g, desk, [("rank", ideas.rank, L[8]), ("report", ideas.report, L[9])])
+    g.add_node("second_look", node(desk, ideas.second_look, L[8]), destinations=("research", "rank"))
+    chain(g, desk, [("rank", ideas.rank, L[9]), ("report", ideas.report, L[10])])
     g.add_node("choose", choose, destinations=("write_why",))
     g.add_edge("report", "choose")
     # from an idea to requirements

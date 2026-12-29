@@ -162,7 +162,7 @@ class Desk:
             try:
                 made = json.loads(await self._complete(name, messages, form, most * attempt))
                 if (fault := forms.fault(form, made)) is None:
-                    return self.clean(made)
+                    return self.clean(forms.tidy(form, made))
             except ValueError:              # it was cut off in the middle, or is no JSON
                 fault = "the answer was not one whole JSON object"
             log.info("work: a form was not filled in step=%s attempt=%d", name, attempt)

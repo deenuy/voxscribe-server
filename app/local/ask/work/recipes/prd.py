@@ -50,8 +50,8 @@ async def _fill(d, name: str, ask: str, shape: dict, *, told: str = "", most: in
 async def brief(d) -> None:
     before = "\n".join(f"{p['title']}: {p['summary']}" for p in d.made.get("before", []))
     made = await d.fill("brief", _TOLD, f"{'Earlier in this conversation:' + chr(10) + before + chr(10) + chr(10) if before else ''}What they ask for:\n{d.made['request']}\n\nAbout them:\n{d.made['about']}\n\n"
-                        "Say what the product is: its name, the one they gave or an invented one of one word; one sentence that says what it does; who pays; the problem in one or two sentences without numbers; why this builder; the name of its market as analysts write it; three or four firms that sell something alike; and words to search for numbers on the problem.",
-                        form(name=text(40), line=text(220), buyer=text(100), problem=text(320), why_you=text(240), market=text(60), rivals=text(80), numbers=text(90)))
+                        "Say what the product is: its name, the one they gave or an invented one of one word; one sentence that says what it does; who pays; the problem in one or two sentences without numbers; why this builder; the kind of software or service it is as analysts name it, two to four words; three or four firms that sell something alike; and words to search for numbers on the problem.",
+                        form(name=text(40), line=text(220), buyer=text(100), problem=text(320), why_you=text(240), market=text(60), rivals=many(text(40), 3, 4), numbers=text(90)))
     if not made["line"]:
         raise WorkFailed("I could not tell from this what the product is. Say in a sentence what it does and for whom.")
     d.made["idea"], d.made["rigor"], d.made["subjects"] = made, e.INVESTOR, [ideas.subject(made)]

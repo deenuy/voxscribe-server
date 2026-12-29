@@ -23,7 +23,7 @@ from app.local.ask.tools.base import Unavailable
 from app.local.ask.work import evidence as e
 from app.local.ask.work import facts
 from app.local.ask.work.desk import Desk, WorkFailed
-from app.local.ask.work.forms import form, many, one_of, refs, text
+from app.local.ask.work.forms import form, many, number, one_of, refs, text
 from app.local.ask.work.schema import REDUCED, Claim, Task, WorkState, changes
 from app.local.graph_library import END, START, RetryPolicy, Send, StateGraph
 
@@ -154,11 +154,37 @@ async def extract(d: Desk, *, subject: dict, new: list[int]) -> None:
                         "and the month or year that it speaks of, else empty. When the sources have nothing of a kind, give nothing for it.",
                         form(facts=many(form(type=one_of(*dict.fromkeys(n.claim for n in missing)), text=text(300), refs=refs(max(s["n"] for s in d.sources)), name=text(50), amount=text(50), when=text(24)), 0, 8)),
                         sources=d.passages(new, chars=1_300), most=1_500)
-    rows = [f | {"refs": [r for r in f["refs"] if r in new]} for f in made["facts"] if f["text"] and _fits(f, d)]
-    for f in await d.backed(rows):
+    rows = [f for m in made["facts"] if m["text"] and _fits(f := _raised(m) | {"refs": [r for r in m["refs"] if r in new]}, d)]
+    for f in await d.backed(await _on_the_subject(d, subject, missing, rows)):
         when = e.as_of(f["when"], today) or e.as_of(max((y for y in re.findall(r"\b20[0-4]\d\b", f["text"]) if int(y) <= today.year), default=""), today)
         c = Claim(id=_id(subject["key"], f["type"], f["text"]), subject=subject["key"], as_of=(when or today).isoformat(), dated=when is not None, **{k: f[k] for k in ("type", "text", "refs", "name", "amount", "when")})
         d.made.setdefault("claims", {})[c.id] = c.model_dump()
+
+
+_FIRMS = ("funded_firm", "competitor")
+
+
+async def _on_the_subject(d: Desk, subject: dict, needs: list[e.Requirement], rows: list[dict]) -> list[dict]:
+    """A statement can be true and still say nothing about this idea. Each is held against what makes one of its kind belong here, and each firm against
+    what it sells: a sentence on where a firm sits says nothing on whether it is a rival."""
+    rules = {n.claim: n.belongs for n in needs if n.belongs}
+    asked, firms = [f for f in rows if f["type"] in rules], list(dict.fromkeys(f["name"] for f in rows if f["type"] in _FIRMS))
+    if d.offline or not (asked or firms) or not subject.get("market"):
+        return rows
+    said = await d.fill("belongs", "You check the evidence of a colleague before an investor reads it. You are strict: most weak reports fail because true statements are about something else.",
+                        f"The product: {subject['about']}\n\n" + ("When a statement belongs here:\n" + "\n".join(f"- {k}: {v}" for k, v in rules.items()) + "\n\nThe statements:\n" + "\n".join(f"{n}. ({f['type']}) {f['text']}" for n, f in enumerate(asked, 1))
+                        + "\n\nFor each statement in turn: in at most twelve words what it is really about, and then whether it belongs.\n\n" if asked else "")
+                        + ("The firms, with what the sources say of them:\n" + "\n".join(f"- {n}: {' '.join(f['text'] for f in rows if f['name'] == n)[:260]}" for n in firms) + "\nFor each firm: its name; in at most eight words what it sells, or \"unknown\" when neither the sources nor you know this firm; "
+                           "and then whether that does the same job as the product, or a larger job that has this one in it, for the same kind of buyers. An unknown one does not, and neither does an investor." if firms else ""),
+                        form(statements=many(form(n=number(1, max(1, len(asked)), whole=True), about=text(110), belongs=one_of("yes", "no")), len(asked), len(asked)), firms=many(form(firm=one_of(*(firms or ["none"])), sells=text(80), same_job=one_of("yes", "no")), len(firms), len(firms))),
+                        most=70 * len(asked) + 60 * len(firms) + 80)
+    # Named by number and by name, because a list that is only counted slips by one. What is not named does not belong.
+    good = {id(asked[r["n"] - 1]) for r in said["statements"] if r["belongs"] == "yes"}
+    rivals = {r["firm"] for r in said["firms"] if r["same_job"] == "yes" and "unknown" not in r["sells"].casefold()}
+    out = [f for f in rows if (f["name"] in rivals if f["type"] in _FIRMS else id(f) in good or f["type"] not in rules)]
+    counted = d.made.setdefault("counted", {})
+    counted["beside"] = counted.get("beside", 0) + len(rows) - len(out)
+    return out
 
 
 def _fits(f: dict, d: Desk) -> bool:
@@ -173,6 +199,13 @@ def _fits(f: dict, d: Desk) -> bool:
     if f["type"] == "investor_request":
         return any(s["site"].endswith(_YC) for s in d.sources if s["n"] in f["refs"])
     return f["type"] not in ("competitor", "audience") or bool(f["name"])
+
+
+def _raised(f: dict) -> dict:
+    """"Fivetran has raised more than $850 million" is told of a rival and says what it raised: it counts as that."""
+    if f["type"] == "competitor" and (m := re.search(r"\brais(?:ed|es)\b[^.]{0,60}?([$€£]\s?\d[\d.,]*\s?(?:billion|million|bn|m|b)\b)(?! valuation)", f["text"], re.I)):
+        return f | {"type": "funded_firm", "amount": f["amount"] or m[1]}
+    return f
 
 
 def is_money(words: str) -> bool:
