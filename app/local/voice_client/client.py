@@ -54,6 +54,7 @@ FAILED = "failed"
 
 ARM_WAIT_S = 3.0                # how long an arm waits for the microphone, to answer truthfully
 ARM_POLL_S = 0.02
+HELD_POLL_S = 0.25
 PROFILE_EVERY_S = 3.0           # a voice that was just chosen speaks in the next conversation
 _FATAL = (VOICE_UNAVAILABLE, FAILED)
 
@@ -149,6 +150,8 @@ class VoiceClient:
             return mac.NO_MICROPHONE
         if status != READY:
             return mac.NOT_READY
+        if self.host is not None and self.host.held.active:
+            return mac.PERSON_SPEAKING              # into a field
         return mac.ASLEEP if self._asleep else mac.why_not(self._around)
 
     async def _may_speak(self, _args: dict) -> dict:
@@ -225,6 +228,8 @@ class VoiceClient:
 
     async def _say_due(self, reminder_id: str) -> None:
         try:
+            while self.host.held.active:            # it would be written into the field; the hold ends by itself
+                await asyncio.sleep(HELD_POLL_S)
             said = await self.host.say_due(reminder_id)
         except Exception:
             log.exception("client: a due line failed")
@@ -258,7 +263,8 @@ class VoiceClient:
         """Do one command and answer it. Raises CommandRefused."""
         handler = {"state": self._state, "arm": self._arm, "disarm": self._disarm,
                    "start": self._start, "stop": self._stop, "mute": self._mute,
-                   "power": self._power, "identity": self._identity, "may_speak": self._may_speak}.get(name)
+                   "power": self._power, "identity": self._identity, "may_speak": self._may_speak,
+                   "hold": self._hold}.get(name)
         if handler is None:
             raise CommandRefused("unknown_command")
         return await handler(args)
@@ -306,6 +312,15 @@ class VoiceClient:
         muted = self.host.set_muted(args.get("muted") is True) if self.host is not None else False
         self._changed()
         return {"muted": muted, "state": self.wake_state()["state"]}
+
+    async def _hold(self, args: dict) -> dict:
+        """The person dictates into a field: what they say is no wake phrase, and nothing is said into it. It ends by itself
+        (voice/held.py), also when the app that asked is gone. `seconds` 0 ends it."""
+        seconds = args.get("seconds")
+        if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or seconds < 0:
+            raise CommandRefused("invalid_request")
+        self._loaded().held.hold(seconds)
+        return {"held": self.host.held.active}
 
     async def _power(self, args: dict) -> dict:
         event = args.get("event")

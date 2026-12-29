@@ -620,6 +620,10 @@ class ClientSessions:
             # callbacks may not have run: without this the loop would never end.
             self._jobs.difference_update(jobs)
 
+    def talking(self, tenant: str | None) -> bool:
+        """Whether a spoken turn of this person is being answered now. One that is read on a screen is no conversation."""
+        return any(s.context.tenant == tenant and s.turn is not None and not s.turn.screen and s.turn.done is None and not s.ended for s in self._open.values())
+
     async def forget(self, tenant: str | None) -> None:
         """The tenant's data is being erased: stop their turns and drop their sessions and
         background work, writing nothing more for them once this returns."""

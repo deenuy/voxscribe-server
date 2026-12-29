@@ -37,6 +37,31 @@
     }
   },
   "description": "The live meeting socket. Connect once a meeting is recording. The server sends typed frames; the client may send control frames.",
+  "dictation": {
+    "auth": "ticket query parameter (from POST /v1/tickets with path=/v1/dictation)",
+    "clientFrames": {
+      "(binary)": "16-bit little-endian mono sound at 16 kHz, at most one second",
+      "cancel": "throw it away; closing the connection does the same",
+      "stop": "write down what was said and end"
+    },
+    "description": "Say something into a field. Nothing is kept: no sound, no words, no meeting. 60 seconds at most, one at a time for a person.",
+    "route": "/v1/dictation",
+    "serverFrames": {
+      "done": {
+        "reason": "stopped | silence | nothing | time | conversation | replaced",
+        "text": "all words"
+      },
+      "error": {
+        "code": "conversation_open | mode_not_allowed | role_not_permitted | provider_unavailable | invalid_audio"
+      },
+      "ready": {
+        "loaded": "boolean: false while the recognizer is read from disk"
+      },
+      "words": {
+        "text": "all words so far; the last ones may still change"
+      }
+    }
+  },
   "frameEnvelope": {
     "description": "Every frame (server and client) is a JSON object with 'type' and 'data'.",
     "schema": {

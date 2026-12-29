@@ -5,6 +5,12 @@
 Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`. Migration 028 adds the table `connector_secrets`. Migrations 029 to 033 and the one for `run_states` add the tables for agents, runs, the run journal, proposals, shared memory, traces and evaluation results, and let a tool call be recorded without a voice session.
 
 ### New Features
+- Words can be dictated into a field (`WS /v1/dictation`, `app/local/dictation.py`): sound in, text out, with the recognizer that writes
+  the transcripts of recordings. Nothing is kept: the sound is in memory while it is worked on, there is no meeting and no row, and no
+  word is in a log, a trace or an event. It ends after two seconds of silence, ten in which nothing was said, or sixty in any case, and
+  gives way to a conversation with Vox. One at a time for a person. `POST /v1/tickets` gives a ticket for it.
+- The voice client can set the wake phrase aside for a moment (`hold`), so that what is dictated never wakes Vox. It ends by itself after
+  70 seconds at most, also when the app that asked is gone.
 - Files can be sent to the engine (`POST /v1/sources/upload`, `app/local/kept_files.py`): the app usually runs on another machine, whose
   disk the engine cannot read. The file is kept in the person's own folder under a name of ours and read like every other source. What
   it is, is told by its content: PDF, Word, Excel, web page, Markdown, CSV, text. 50 MB at most (`VOXSCRIBE_MAX_UPLOAD_BYTES`), 5 MB

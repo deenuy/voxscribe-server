@@ -28,8 +28,8 @@ from dataclasses import dataclass
 from app.local.errors import EngineError
 from app.local.identity import Identity
 
-# The routes a ticket opens: the event stream and a meeting's live socket. Nothing else accepts one.
-_TICKETABLE = re.compile(r"^/v1/events$|^/v1/meetings/[A-Za-z0-9._~-]{1,128}/live$")
+# The routes a ticket opens: the event stream, a meeting's live socket and dictation. Nothing else accepts one.
+_TICKETABLE = re.compile(r"^/v1/events$|^/v1/dictation$|^/v1/meetings/[A-Za-z0-9._~-]{1,128}/live$")
 
 # Outstanding tickets one tenant may hold at a time, so no caller can grow the book without bound.
 MAX_OUTSTANDING_PER_TENANT = 64
@@ -75,7 +75,7 @@ class TicketBook:
 
     def issue(self, path: str, *, tenant: str | None, identity: Identity | None) -> str:
         if not ticketable(path):
-            raise ValueError("tickets are issued only for the live socket and the event stream")
+            raise ValueError("tickets are issued only for the live socket, dictation and the event stream")
         now = self._clock()
         self._sweep(now)
         if sum(1 for g in self._grants.values() if g.tenant == tenant) >= MAX_OUTSTANDING_PER_TENANT:

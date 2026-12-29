@@ -240,6 +240,23 @@ _WEBSOCKET: dict = {
             },
         },
     },
+    # A socket of its own (app/local/routers/dictation.py). Its frames are flat: the fields stand beside `type`.
+    "dictation": {
+        "route": "/v1/dictation",
+        "auth": "ticket query parameter (from POST /v1/tickets with path=/v1/dictation)",
+        "description": "Say something into a field. Nothing is kept: no sound, no words, no meeting. 60 seconds at most, one at a time for a person.",
+        "clientFrames": {
+            "(binary)": "16-bit little-endian mono sound at 16 kHz, at most one second",
+            "stop": "write down what was said and end",
+            "cancel": "throw it away; closing the connection does the same",
+        },
+        "serverFrames": {
+            "ready": {"loaded": "boolean: false while the recognizer is read from disk"},
+            "words": {"text": "all words so far; the last ones may still change"},
+            "done": {"reason": "stopped | silence | nothing | time | conversation | replaced", "text": "all words"},
+            "error": {"code": "conversation_open | mode_not_allowed | role_not_permitted | provider_unavailable | invalid_audio"},
+        },
+    },
 }
 
 

@@ -6,7 +6,7 @@ voice settings are the engine's own (VOXSCRIBE_CARAMEL_VOICE, VOXSCRIBE_END_OF_T
 
 The app talks to it over the pipes it started it with, one JSON object a line. No port is opened.
 
-  stdin    {"id": 1, "cmd": "arm"}, and disarm, start, stop, mute {"muted"}, state,
+  stdin    {"id": 1, "cmd": "arm"}, and disarm, start, stop, mute {"muted"}, hold {"seconds"}, state,
            power {"event"}, identity {"token"}, may_speak, quit
   stdout   {"event": "state", ...}, {"event": "wake.transcript", ...}, {"event": "wake.reply", ...}
            and {"event": "answer", "id": 1, "result": {...}} or {..., "error": "<code>"}
