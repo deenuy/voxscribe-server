@@ -45,6 +45,7 @@ WITH_PASSAGES = "You work with numbered passages quoted from what one person kee
 
 class Models:
     manner = ""             # of the personal agent whose chat this is: for what is written to the person, and for no other step
+    of_agent = ""           # the agent's part of it alone: long work keeps this, and reads what the person chose anew each time it writes
     stopped_by_limit = False        # the last answer of stream() ended at its token limit, and not at its end
 
     def __init__(self, app, *, feature: str = "ask") -> None:

@@ -202,7 +202,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             asks = ""
         models, talk, way = models or Models(app), helper.Talk(), helper.Way(aims.RESEARCH)
         if agent is not None:
-            models.manner = agent.told
+            models.manner = models.of_agent = agent.told
         if question.routine is None and (style := await personal_style.told(app)):
             models.manner = f"\n\n{style}{models.manner}"         # the manner of the agent comes last, and so it counts more
         if asks and question.routine is None:
@@ -302,9 +302,9 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             return result
         onward = may_go_on and way.intent == aims.LOOKUP and helper.goes_on_to_the_web(app, way, asks, known, await survey(app, helper.ONLY_WEB))
         desk.goes_on = onward
-        only_web = onward and helper.only_lists(agent) and general.fits(asks)
+        only_web = onward and helper.no_place_of_its_own(agent) and general.fits(asks)
         first = {"question": look.question if to_web else asks, "history": [] if to_web else await store.history(thread, before=rid), "started": start}
-        if only_web:                    # lists cannot answer it, so no time goes into reading them
+        if only_web:                    # a general question goes there at once (the owner, 2026-12-29): the look through what they keep was the longest wait
             goes_on.append(True)
         else:
             try:

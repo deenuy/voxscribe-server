@@ -132,6 +132,7 @@ async def test_skills_of_the_person_are_kept_changed_turned_off_and_deleted(beek
 
 class _Desk(Desk):
     """A desk whose model says what a test wrote down."""
+    app = None              # no engine: nothing was chosen under Personalize Vox
 
     def __init__(self, made: dict, says: dict) -> None:
         self.made, self._says, self.offline = made, says, True
