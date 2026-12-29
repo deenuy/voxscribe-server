@@ -2,6 +2,7 @@
 
     the last run of the conversation has one open card option, and nothing else waits -> yes presses it (the same row, the same act)
                                                                                  no    -> the card is put away
+    no open offer, after a conversation's reply                                     -> the yes or no is answered as talk, with what came before
     no open offer, or several                                                       -> one line asks what is meant; no search
 
 Only what code put on a card counts. The words of an answer, a mail, a page or a book never make an offer. A calendar or reminder
@@ -13,6 +14,7 @@ import re
 import time
 from dataclasses import dataclass
 
+from app.local.ask import aims
 from app.local.ask.answer import actions
 from app.local.ask.routines import propose
 from app.local.ask.store import AskStore
@@ -61,6 +63,8 @@ async def reply(app, thread: str | None, text: str) -> Reply | None:
     waiting = await store.waiting_actions(last["id"]) if last else []
     offers = len(options) + len(waiting)
     if offers == 0:
+        if last is not None and last.get("intent") == aims.TALK:
+            return Reply(text, {"kind": aims.TALK})     # Vox asked something in a conversation: the yes or no answers it, with what came before
         return _line(text, NOTHING_TO_SAY_YES_TO if kind == "yes" else NOTHING_TO_SAY_NO_TO)
     if offers > 1:
         return _line(text, WHICH)
