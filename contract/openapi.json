@@ -8033,6 +8033,44 @@
         "title": "Note",
         "type": "object"
       },
+      "NoteOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "edited": {
+            "title": "Edited",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "ask",
+              "voice"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ref",
+          "at",
+          "note",
+          "edited"
+        ],
+        "title": "NoteOut",
+        "type": "object"
+      },
       "NotesAcceptedResponse": {
         "properties": {
           "accepted": {
@@ -8044,6 +8082,45 @@
           "accepted"
         ],
         "title": "NotesAcceptedResponse",
+        "type": "object"
+      },
+      "NotesOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NoteOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "keptDays": {
+            "default": 90,
+            "title": "Keptdays",
+            "type": "integer"
+          },
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "required": [
+          "on",
+          "since",
+          "items"
+        ],
+        "title": "NotesOut",
         "type": "object"
       },
       "NotesRequest": {
@@ -12787,19 +12864,6 @@
         "title": "SummaryJobResponse",
         "type": "object"
       },
-      "Switch": {
-        "properties": {
-          "on": {
-            "title": "On",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "on"
-        ],
-        "title": "Switch",
-        "type": "object"
-      },
       "Table": {
         "additionalProperties": false,
         "properties": {
@@ -12864,6 +12928,21 @@
           "measured"
         ],
         "title": "TestView",
+        "type": "object"
+      },
+      "Text": {
+        "properties": {
+          "note": {
+            "maxLength": 400,
+            "minLength": 2,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "Text",
         "type": "object"
       },
       "TicketRequest": {
@@ -16205,6 +16284,37 @@
           "durationMs"
         ],
         "title": "RunResult",
+        "type": "object"
+      },
+      "app__local__routers__known__Switch": {
+        "properties": {
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "Switch",
+        "type": "object"
+      },
+      "app__local__routers__notes__Switch": {
+        "properties": {
+          "forget": {
+            "default": false,
+            "title": "Forget",
+            "type": "boolean"
+          },
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "Switch",
         "type": "object"
       },
       "app__local__routers__personal_agents__Activity": {
@@ -21593,7 +21703,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Switch"
+                "$ref": "#/components/schemas/app__local__routers__known__Switch"
               }
             }
           },
@@ -21961,6 +22071,172 @@
         "summary": "Select Model",
         "tags": [
           "models"
+        ]
+      }
+    },
+    "/v1/notes": {
+      "get": {
+        "operationId": "page_v1_notes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Page",
+        "tags": [
+          "notes"
+        ]
+      }
+    },
+    "/v1/notes/switch": {
+      "put": {
+        "operationId": "switch_v1_notes_switch_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__local__routers__notes__Switch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Switch",
+        "tags": [
+          "notes"
+        ]
+      }
+    },
+    "/v1/notes/{kind}/{ref}": {
+      "delete": {
+        "operationId": "remove_v1_notes__kind___ref__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ask",
+                "voice"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove",
+        "tags": [
+          "notes"
+        ]
+      },
+      "patch": {
+        "operationId": "change_v1_notes__kind___ref__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ask",
+                "voice"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Text"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change",
+        "tags": [
+          "notes"
         ]
       }
     },
