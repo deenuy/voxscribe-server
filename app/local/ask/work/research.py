@@ -206,7 +206,7 @@ async def _on_the_subject(d: Desk, subject: dict, needs: list[e.Requirement], ro
     # Named by number and by name, because a list that is only counted slips by one. What is not named does not belong.
     good = {id(asked[r["n"] - 1]) for r in said.get("statements", ()) if r["belongs"] != "something else"} | {id(sizes[r["n"] - 1]) for r in said.get("markets", ()) if r["kind"] == "its market"}
     rivals = known | {r["firm"] for r in said.get("firms", ()) if r["same_job"] == "yes" and "unknown" not in r["sells"].casefold()}
-    out = [f for f in rows if (f["name"] in rivals if f["type"] in _FIRMS else id(f) in good or f["type"] not in {*rules, _MARKET})]
+    out = [f for f in rows if (f["type"] not in _FIRMS or f["name"] in rivals) and (id(f) in good or f["type"] not in {*rules, _MARKET})]
     counted = d.made.setdefault("counted", {})
     counted["beside"] = counted.get("beside", 0) + len(rows) - len(out)
     return out

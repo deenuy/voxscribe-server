@@ -258,7 +258,7 @@ async def test_a_specification_has_its_sections_its_picture_and_is_changed_on_th
 
 
 async def test_rivals_and_the_name_of_the_market_come_from_pages(monkeypatch):
-    says = {"searches": ["scales for hives"] * 3, "rivals": ["Combly", "Inventedly", "Hum"], "market": "hive monitoring", "search": "hive scale tools", "numbers": "", "other": ""}
+    says = {"searches": ["scales for hives"] * 3, "rivals": ["Combly", "Inventedly", "Hum"], "market": "hive monitoring", "search": "hive scale tools", "numbers": "no survey was found in the pages", "other": ""}
     d = _Desk(_found(why_you="", market="guessed", rivals=["Guessly"], numbers="winter losses", problem="They starve."), says)
     d.sources[0]["subjects"] = [recipe.SCOUT]
     async def look(*_a, **_k):
@@ -297,3 +297,12 @@ async def test_a_finding_on_code_that_stands_in_no_file_is_dropped(monkeypatch):
     monkeypatch.setattr(recipe, "_in_files", files)
     made, _ = await recipe._table(_Desk({"request": "x", "about": "", "frame": {"name": "", "what": "x"}}, {"rows": [row, row | {"c1": "eval(user_input)"}]}), part)
     assert [r[1] for r in made[0]["rows"]] == ["`return a / b`"]
+
+
+async def test_another_product_with_the_same_name_is_no_rival():
+    from app.local.ask.work import evidence, research
+    needs = [n for n in evidence.requirements(evidence.STARTUP) if n.claim == "competitor"]
+    rows = [{"type": "competitor", "name": "Combly", "text": t, "refs": [1]} for t in ("Combly weighs hives.", "Combly sells combs for hair.")]
+    d = _Desk({}, {"statements": [{"n": 1, "about": "hives", "belongs": "this"}, {"n": 2, "about": "hair", "belongs": "something else"}], "firms": [{"firm": "Combly", "sells": "hive scales", "same_job": "yes"}]})
+    d.offline = False
+    assert [r["text"] for r in await research._on_the_subject(d, {"about": "Hum weighs hives.", "market": "hive scales"}, needs, rows)] == ["Combly weighs hives."]

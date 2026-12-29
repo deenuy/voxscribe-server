@@ -117,15 +117,18 @@ async def scout(d) -> None:
     if not (pages := d.of(SCOUT)):
         return
     made = await d.fill("scout", "You find out what a kind of software is called and who makes it, from pages and from nothing else.", f"The idea: {i['line']}\nThe problem: {i['problem']}\n\nFrom the pages:\n- rivals: up to six products, open source ones as well, that the pages name and that do this same job or most of it, written as the pages write them. "
-                        "No platform that such a tool only connects to\n- market: what this kind of software is called there, in two to four words\n- search: five to eight words that find such tools, with the word that the pages use for it\n- numbers: three to seven words that find a survey or report on how often or how badly the problem happens\n"
+                        "No database, warehouse or platform that such a tool only connects to\n- market: what this kind of software is called there, in two to four words\n- search: five to eight words that find such tools, with the word that the pages use for it\n- numbers: three to seven words that find a survey or report on how often or how badly the problem happens\n"
                         "- other: five to eight words that find what changed in the last two years for the people who have this problem, such as a new platform, a rule or a kind of model, named by its name",
                         form(rivals=many(text(40), 0, 6), market=text(50), search=text(80), numbers=text(80), other=text(80)), sources=d.passages(pages[:9], chars=900), most=600)
     read = " ".join(f"{s['title']} {s['text']}" for s in d.sources).casefold()
     if found := [r for r in made["rivals"] if r and r.casefold() in read and not facts.same_firm(r, i["name"])]:
         i["rivals"] = found
-    i["market"] = made["market"] or i["market"]
-    i["numbers"] = made["numbers"] or i["numbers"]
-    d.made["subjects"] = [ideas.subject(i) | {"search": made["search"] or i["market"], "other": made["other"] or i["market"]}]
+    def words(k: str, usual: str) -> str:
+        said = made[k].strip()          # now and then it is a sentence that nothing was found, and that finds nothing
+        return said if said and len(said.split()) <= 10 and not re.match(r"(?:no|none|not|unknown|n/a)\b", said, re.I) else usual
+    i["market"] = words("market", i["market"])
+    i["numbers"] = words("numbers", i["numbers"])
+    d.made["subjects"] = [ideas.subject(i) | {"search": words("search", i["market"]), "other": words("other", i["market"])}]
     d.decided(f"I looked for such tools first. The pages call them {i['market']}" + (f", and name {', '.join(found)}." if found else ", and name none that does the same job."))
 
 
@@ -233,7 +236,7 @@ async def _cited(d, p: Part) -> tuple[list[dict], str]:
                        "Then what the rules ask for and no fact answers, each in two to six words, such as \"who its customers are\"; nothing when all is answered.",
                        form(unknown=many(text(70), 0, 3), points=many(form(text=text(340), refs=refs(max(s["n"] for s in d.sources))), 1, high)), found=found, most=220 * high + 200)
     allowed = {r for c in found for r in c["refs"]}
-    good = await d.backed([x | {"refs": [r for r in x["refs"] if r in allowed]} for x in made["points"] if x["text"]])
+    good = await d.backed([x | {"text": facts.REFS.sub("", x["text"]).strip(), "refs": [r for r in x["refs"] if r in allowed]} for x in made["points"] if x["text"]])
     rows = [cited(x["text"], x["refs"]) for x in good] or [cited(c["text"], c["refs"]) for c in found[:high]]        # the facts themselves were compared before
     open_ = [f"Unknown, because no page that I read says it: {'; '.join(x.strip().rstrip('.') for x in made['unknown'])}."] if made["unknown"] else []
     return [b.text(b.bullets(rows), *open_)], " ".join(rows)
@@ -283,7 +286,7 @@ async def _table_rows(d, p: Part, found: list[dict], files: str, named: tuple[st
         cells["refs"] = refs(max(s["n"] for s in d.sources), 0, 4)
     ask = (f"Fill a table with {low if low == high else f'{low} to {high}'} rows. " + (f"The rows are in this order, one for each of: {'; '.join(f'{k}. {x}' for k, x in enumerate(named, 1))}. " if named else "") + "Its columns are: "
            + "; ".join(f"c{k} is \"{p.columns[k]}\"" for k in asked) + ". Each cell is short and says one thing."
-           + (" refs are the numbers of the sources of that row, and a cell that the facts do not answer says unknown." if found else "")
+           + (" refs are the numbers of the sources of that row, and a cell that the facts do not answer says unknown. A column with \"our view\" is your judgement of what the facts say, and is never unknown." if found else "")
            + (" Status: Exists or Partly exists only when the added files show it, and then seen is the one name in them that shows it, letter by letter, such as a function or a constant. Otherwise New for what has to be built, or Check repo, and seen is empty." if status is not None else ""))
     made = await _fill(d, p, ask, form(rows=many(form(**cells), min(low, 1) if found and not named else low, high)), found=found, files=files, most=min(3_600, 190 * high + 500))
     rows, allowed = [], {r for c in found for r in c["refs"]}
