@@ -81,8 +81,10 @@ class HeadStart:
         if self._prepare is None:
             return
         if decision is not None and "SilenceAction" in decision.action:
+            from app.local.voice.unfinished import as_judged  # lazy: boundary test
+
             said = self._said()
-            if assess_completeness(said).complete and self._allowed(said):
+            if assess_completeness(as_judged(said)).complete and self._allowed(said):
                 self._begun = True
                 self._prepare(said)
         elif self._begun and self._withdraw is not None and getattr(speech, "speaking", False):

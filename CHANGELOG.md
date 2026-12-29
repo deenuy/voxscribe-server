@@ -24,6 +24,9 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
   (`DELETE /v1/voice/drafts/{utteranceId}`) and the engine stops at once; a draft that arrives late is refused; the turn says which was the
   last (`draft`). At most four for one utterance, ten seconds each, personal product only. `VOXSCRIBE_HEAD_START=off` on the engine refuses
   them whatever a client has set. A trace has a step `draft`: how many were begun, whether one was used, and how long its lead was.
+- Half a sentence is no longer answered after the short pause because the recognizer put a full stop behind it (`app/local/voice/unfinished.py`).
+  "Can you tell me?", "I was wondering.", "Remind me to." and the like are held as unfinished: 2.5 seconds in place of 0.9 at a conversation's
+  pace. A sentence that is whole ends as before, and the patient pace of senior care and classroom is not touched.
 - The first clause of an answer may be said while its sentence is still being written (`app/local/voice/opening.py`), off:
   `VOXSCRIBE_EARLY_CLAUSE=on`. Only in the personal product, only a clause that the gate passes and in which nothing that a rule finds fault
   with can begin, and never when the question asks for something that changes. The gate still judges the whole sentence before the rest is said.

@@ -155,6 +155,11 @@ in the current build, with the measured number and the reason.
 **With the real model:** six synthetic sentences, one pass, 25 ms each. Four finished ones 0.95 to 0.98 and "I was thinking about the" 0.01,
   all right; "Can you tell me" 0.93 and "Remind me to call" 0.95, wrong for a person who only pauses. A synthetic voice ends
   every sentence as if it were finished, so this says little about people: only watching them does.
+**Pauses, synthetic voices, no recognizer:** eight sentences with a silence in the middle, four voices, two of them Indian English. Ended inside a
+  silence of one second: 32 of 32 by the rules, with the words as the recognizer writes them; 29 with the model's hint on; 12 since unfinished words are
+  recognised (`voice/unfinished.py`), 11 with both. The 12 are "What is the weather ... in Toronto", "Tell me about the moon ... and Mars", "on Tuesday ...
+  sorry, Wednesday": only the voice could tell. A finished sentence ends after 0.99 s, with the hint on 0.52 s. So on these voices the hint makes
+  answers sooner and does not make cutting off rarer.
 **Resolution path:** put the file in place, `watch` for a few days, read the log, run the T fixtures, then `on`.
 **Item:** PL74
 
@@ -171,6 +176,11 @@ in the current build, with the measured number and the reason.
 **Current:** the gate judges sentences, so an answer that opens with a long one starts late. `VOXSCRIBE_EARLY_CLAUSE` lets the first clause out
   before that, in the personal product, under conditions that take nothing from the gate (`app/local/voice/opening.py`). It is off.
 **What stays:** with it a person can hear a harmless beginning and then the scripted line, where they heard only the line.
+**From the last word to the first sound it saves nothing yet.** The client on sound from files, synthetic voices, one MacBook, nine questions for
+  the model: a draft was begun for 5, taken for 2, and the leads were 0.03 and 1.2 s. Median wait 3.4 s with it and 3.5 s without. A draft needs the
+  last words, and the recognizer writes what it has every half second and its last word only after the turn is over (0.7 to 0.9 s). The 38 ms
+  above are for a client that knows the words 0.7 s early, which this one seldom does. Writing the last words down when the pause begins, and
+  not when it ends, would serve both.
 **Item:** PL120
 
 ## An interruption: from the first sound to silence

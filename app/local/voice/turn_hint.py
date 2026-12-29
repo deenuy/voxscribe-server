@@ -31,6 +31,8 @@ import numpy as np
 from voxscribe.session.ports import TurnDecision
 from voxscribe.silence_policy import assess_completeness
 
+from app.local.voice.unfinished import as_judged
+
 log = logging.getLogger("app.local.voice.turn_hint")
 
 OFF, WATCH, ON = "off", "watch", "on"
@@ -144,7 +146,7 @@ class HintedSpeech:
         self._forget()
 
     def update_text(self, text: str) -> None:
-        self._text = text
+        self._text = as_judged(text)
         self._inner.update_text(text)
 
     def process(self, pcm_float32_mono: np.ndarray) -> list[TurnDecision]:
