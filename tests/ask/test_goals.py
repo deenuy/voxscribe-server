@@ -155,10 +155,32 @@ async def test_a_time_shows_what_is_new_and_a_failure_is_no_nothing_new(running,
     assert await service.work(app, r.id, 4) is None and (await http.delete(f"/v1/routines/{r.id}")).status_code == 204
 
 
-async def test_the_web_is_offered_and_not_searched_after_a_look_at_what_they_keep(running, the_web):
+async def test_what_nothing_here_answers_is_looked_up_at_once_with_the_words_of_the_question_alone(running, the_web):
+    """The owner, 2026-12-29: no question back. Before that the web was only offered."""
     app, _ = running
-    result, _ = await asked(app, "How long does a violin bow last?", Script(plan(call("search_own", "violin bow"))))
+    before, _ = await asked(app, "I am a violin teacher in Lyon and I look for work", Script())
+    the_web.sent.clear()
+    models = Script(plan(call("search_own", "violin bow")), writes=["A bow lasts for decades [1]."])
+    result, events = await asked(app, "How long does a violin bow last?", models, thread=before["threadId"])
+    assert the_web.sent and result["intent"] == aims.RESEARCH and result["card"] is None and result["checks"]["answered"]
+    # The step that makes the search words sees this question, and nothing that was said before.
+    planned = next(text for purpose, _, text in models.sees if purpose == "web_plan")
+    assert "violin bow last" in planned and "Lyon" not in planned and "teacher" not in planned
+    assert [e["text"] for e in events if e["type"] == "ack"] == ["On it. I'm looking this up on the web."] and sum(e["type"] == "done" for e in events) == 1
+
+
+@pytest.mark.parametrize("question", ["How long does my violin bow last?", "What did I promise the choir?", "How old is our violin?"])
+async def test_a_question_that_tells_something_of_theirs_is_not_sent_without_a_yes(running, the_web, question):
+    app, _ = running
+    result, _ = await asked(app, question, Script(plan(call("search_own", "violin bow"))))
     assert not the_web.sent and result["card"]["options"][0]["text"] == "Yes, look on the web"
+
+
+async def test_what_the_web_does_not_have_either_is_answered_from_general_knowledge(running, the_web):
+    app, _ = running
+    the_web.rows = []
+    result, _ = await asked(app, "How do violinists learn to hold a bow?", Script(plan(call("search_own", "bow")), writes=["Slowly, with a teacher."]))
+    assert the_web.sent and result["answer"] == "Slowly, with a teacher." and [n["code"] for n in result["notices"]] == ["general_knowledge"]
 
 
 def test_no_private_address_is_opened(monkeypatch):

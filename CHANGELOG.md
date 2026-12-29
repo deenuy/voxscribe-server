@@ -1,5 +1,20 @@
 # Changelog
 
+## What's New in VoxScribe 0.17.0
+
+### New Features
+- Added looking on the web without asking first when nothing you keep answers a question, so an answer comes at once; a question that speaks of something of yours still asks.
+- Added answers from general knowledge when neither your things nor the web have one, always marked as such.
+- Added suggestions: ask for five to-dos or three questions for something, and you get them made from the conversation and not from your list.
+- Added the time and the date here and in any larger city, told at once without a search.
+- Added naming an agent for a single question in a chat that belongs to another.
+
+### UX Improvements
+- Improved the specification of agentic systems: its tables hold what is known, and only what belongs to your system is written anew.
+
+### Changed
+- Changed when the web is used: only the words of the question go there, without your name, addresses or numbers, and nothing that was read or said here.
+
 ## What's New in VoxScribe 0.16.0
 
 ### New Features

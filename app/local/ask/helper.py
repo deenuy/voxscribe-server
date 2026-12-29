@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
@@ -29,7 +30,7 @@ from app.local.ask.routines import store as routines
 from app.local.ask.routines.words import DAY_NAMES, When, clock
 from app.local.ask.skills import find as skills
 from app.local.ask.skills.store import Skills
-from app.local.ask.survey import Survey
+from app.local.ask.survey import Survey, named_own
 from app.local.ask.tools.base import Look
 from app.local.ask.work import kinds, lane
 from app.local.tools import web_search
@@ -302,6 +303,20 @@ async def next_card(app, way: Way, talk: Talk, survey: Survey, models: Models, l
     plan = await propose.prepare(models, wanted["act"].get("ask") or wanted["text"], talk.said, look.names)
     when = When(tuple(plan["days"]), plan["at_minute"])
     return propose.card(plan, f"Want me to bring you what is new {when}? {plan['title']}")
+
+
+# A question with one of these speaks of something of theirs, and its words would tell it.
+_OF_THEIRS = re.compile(r"\b(?:my|mine|myself|our|ours|me|us|i (?:said|wrote|promised|owe|agreed|told|met|recorded|saved|noted))\b", re.I)
+
+
+def of_theirs(text: str) -> bool:
+    return bool(named_own(text)) or _OF_THEIRS.search(text.replace("\u2019", "'")) is not None
+
+
+def goes_on_to_the_web(app, way: Way, text: str, survey: Survey, web_: Survey) -> bool:
+    """Whether a question that nothing they keep answers is looked up on the web at once, without a question back (the owner, 2026-12-29).
+    Not when its own words tell something of theirs: then they are asked. Only the words of the question go, and nothing that was read or said here."""
+    return way.intent == aims.LOOKUP and product_mode(app) == "personal" and not of_theirs(text) and rules.lists(text) is None and web.TOOL in web_.usable()
 
 
 def looks_for(way: Way, look: Look, talk: Talk, text: str) -> Look:
