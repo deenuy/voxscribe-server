@@ -25,3 +25,28 @@ def form(**fields: dict) -> dict:
 def refs(sources: int, low: int = 1, high: int = 3) -> dict:
     """Numbers of sources, and no other number than those there are."""
     return many({"type": "integer", "minimum": 1, "maximum": max(1, sources)}, low, high)
+
+
+def fault(shape: dict, value, at: str = "the form") -> str | None:
+    """What is wrong with a filled-in form, in words that a model can use; None when it fits. The model server holds a model to the form, and not every
+    build of a model can be held: this makes sure. A text that is too long is no fault."""
+    kind = shape["type"]
+    if "enum" in shape:
+        return None if value in shape["enum"] else f"{at} has to be one of {', '.join(map(str, shape['enum'][:12]))}"
+    if kind == "object":
+        if not isinstance(value, dict):
+            return f"{at} is no object"
+        if missing := [k for k in shape["required"] if k not in value]:
+            return f"{at} lacks {', '.join(missing)}"
+        return next((f for k, v in shape["properties"].items() if (f := fault(v, value[k], k))), None)
+    if kind == "array":
+        if not isinstance(value, list):
+            return f"{at} is no list"
+        if not shape["minItems"] <= len(value) <= shape["maxItems"]:
+            return f"{at} has {len(value)} entries and needs {shape['minItems']} to {shape['maxItems']}"
+        return next((f for v in value if (f := fault(shape["items"], v, f"an entry of {at}"))), None)
+    if kind in ("integer", "number"):
+        if isinstance(value, bool) or not isinstance(value, int | float) or kind == "integer" and int(value) != value:
+            return f"{at} is no {'whole ' if kind == 'integer' else ''}number"
+        return None if shape.get("minimum", value) <= value <= shape.get("maximum", value) else f"{at} lies outside {shape.get('minimum')} to {shape.get('maximum')}"
+    return None if isinstance(value, str) else f"{at} is no text"

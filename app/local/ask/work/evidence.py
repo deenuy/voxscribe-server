@@ -29,6 +29,7 @@ PLAN, INVESTOR, SECTIONS, AUDIENCE = "plan", "investor", "sections", "audience"
 TYPES = get_args(ClaimType)
 _WORDS = ("market", "rivals", "numbers", "search", "other")
 _FIELDS = ("name", "amount", "when")
+UNDATED_DAYS = 120
 
 
 class _Strict(BaseModel):
@@ -63,6 +64,8 @@ class Budget(_Strict):
     rounds: int = Field(ge=1, le=5)
     searches: int = Field(ge=1, le=60)
     second_looks: int = Field(ge=0, le=3)
+    weak_below: float = Field(ge=1, le=5)
+    never_below: int = Field(ge=1, le=5)
 
 
 class Checklists(_Strict):
@@ -117,7 +120,8 @@ def as_of(when: str, today: date) -> date | None:
 
 
 def fresh(claim: dict, need: Requirement, today: date) -> bool:
-    return (today - date.fromisoformat(claim["as_of"])).days <= need.days
+    """One without a date counts from the day it was read, and for a shorter time: nobody knows how old it was then."""
+    return (today - date.fromisoformat(claim["as_of"])).days <= (need.days if claim.get("dated", True) else min(need.days, UNDATED_DAYS))
 
 
 def satisfies(claim: dict, need: Requirement, sources: set[int]) -> bool:
@@ -187,6 +191,6 @@ class Memory:
         async with self._pool.connection() as conn:
             for c in claims:
                 await conn.execute("INSERT INTO evidence (tenant, subject, type, text, fields, as_of, sources) VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (subject, type, text) DO UPDATE SET as_of = excluded.as_of, sources = excluded.sources",
-                                   (tenancy.current_tenant(), key(subject), c["type"], c["text"], Jsonb({f: c.get(f, "") for f in _FIELDS}), c["as_of"],
+                                   (tenancy.current_tenant(), key(subject), c["type"], c["text"], Jsonb({f: c.get(f, "") for f in _FIELDS} | {"dated": c.get("dated", True)}), c["as_of"],
                                     Jsonb([{k: sources[r][k] for k in ("title", "url", "site", "opened", "text")} for r in c["refs"] if r in sources])))
             await conn.commit()

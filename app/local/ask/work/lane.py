@@ -29,6 +29,7 @@ INTENT = "work"
 MOST_TRIES = 3                      # one that ended the engine so often is not taken up by itself again
 MOST_STEPS, AT_ONCE = 140, 6        # of a graph, and of its steps side by side
 SHOWN_FOR = timedelta(days=3)
+WAITS_FOR = timedelta(days=14)      # for a choice. After that the pages stay, and a choice begins the next work anew from them
 _WRONG = "Something went wrong on my side. What was done until then is kept, so I can go on from there."
 _GRAPHS = {kinds.IDEAS: graphs.founder, kinds.PRD: graphs.founder, kinds.PROTOTYPE: graphs.founder, kinds.REPORT: report.graph, kinds.SPEC: spec.graph, kinds.LAUNCH: launch.graph}
 
@@ -68,6 +69,7 @@ class Lane:
         return found
 
     async def add(self, w: s.Work) -> None:
+        await s.Store.for_app(self._app).let_go(WAITS_FOR)
         await s.Store.for_app(self._app).add(w)
         _tell(w, s.WAITING)
         self.wake()
@@ -110,6 +112,13 @@ class Lane:
         _tell(await store.get(work), s.WAITING)
         self.wake()
         return True
+
+    async def forget(self, tenant: str | None) -> None:
+        """Nothing of this tenant goes on. Their rows are deleted after this, and nothing may write one again."""
+        tasks = [t for t in (self._tasks.pop(tenant, None), self._now.pop(tenant, ("", None))[1]) if t is not None]
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
     async def close(self) -> None:
         """What is under way stays `running` in its row, and goes on at the next start."""
@@ -179,10 +188,9 @@ class Lane:
             await store.show(w)
             _tell(w, s.RUNNING)
 
-        if w.answer is not None:
-            start = graph_library.Command(resume=w.answer)
-        else:
-            start = None if await graph_library.known(graph, w.id) else await _begin_with(self._app, w)
+        known, waits = await graph_library.known(graph, w.id)
+        # The choice is given only while the graph waits for it. When the engine stopped after that, it goes on behind it, and the choice is not taken for the answer to a later question.
+        start = graph_library.Command(resume=w.answer) if w.answer is not None and waits else None if known else await _begin_with(self._app, w)
         state, asked = await graph_library.run(graph, start, thread=w.id, max_steps=MOST_STEPS, at_once=AT_ONCE, heard=heard)
         for row in w.steps:
             row["state"] = "done"
@@ -312,6 +320,7 @@ class Keeper:
         return self._take_up
 
     async def _take_up(self) -> None:
+        await s.Store.for_app(self._app).let_go(WAITS_FOR)
         if left := await s.Store.for_app(self._app).open():
             log.info("work: taken up after a start count=%d", len(left))
             Lane.of(self._app).wake()

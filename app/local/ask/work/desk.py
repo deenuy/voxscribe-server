@@ -18,7 +18,7 @@ from app.local.agents.models import LocalModel, ModelFailed
 from app.local.ask import prompts, web
 from app.local.ask.live import Answers
 from app.local.ask.tools.base import Look, Unavailable, through_the_runtime
-from app.local.ask.work import facts
+from app.local.ask.work import facts, forms
 from app.local.ask.work.schema import Source, WorkState
 from app.local.gate import ACTION_CLAIM_REASON, STANDING_CLAIM_REASON
 from app.local.observability import trace as traces
@@ -160,10 +160,13 @@ class Desk:
         messages = [{"role": "system", "content": _RULES + told}, {"role": "user", "content": (f"{_SOURCES}{sources}\n\n" if sources else "") + asked}]
         for attempt in (1, 2):
             try:
-                said = await self._complete(name, messages, form, most * attempt)
-                return self.clean(json.loads(said))
+                made = json.loads(await self._complete(name, messages, form, most * attempt))
+                if (fault := forms.fault(form, made)) is None:
+                    return self.clean(made)
             except ValueError:              # it was cut off in the middle, or is no JSON
-                log.info("work: a form was not filled in step=%s attempt=%d", name, attempt)
+                fault = "the answer was not one whole JSON object"
+            log.info("work: a form was not filled in step=%s attempt=%d", name, attempt)
+            messages = [*messages[:2], {"role": "user", "content": f"Your last answer could not be used: {fault}. Fill in the whole form again."}]
         raise WorkFailed("The AI on the engine's computer gave an answer that could not be used.")
 
     async def _complete(self, name: str, messages: list[dict], form: dict | None, most: int) -> str:

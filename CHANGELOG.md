@@ -23,6 +23,11 @@
 ### Bug Fixes
 - Prevented numbers that do not stand in their source, and forecasts told as today's market, from reaching a report.
 - Prevented phrases on web pages that are written for an AI from reaching it.
+- Prevented a number from passing for its source when only the digits agree, such as three billion for three million.
+- Prevented facts without a date from counting as fresh for years.
+- Prevented long work from going on after you erase everything, so nothing can come back.
+- Prevented your choice from being used twice when the engine stops right after it.
+- Prevented notes and error details from reaching the log when enriching a note fails.
 - Prevented tables from being made outside the place that was named for them.
 
 ## What's New in VoxScribe 0.13.1

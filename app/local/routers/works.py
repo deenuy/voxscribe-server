@@ -4,6 +4,7 @@
     GET    /v1/works/{id}            one, with its steps
     POST   /v1/works/{id}/stop       end it. What it made until then is kept for `again`
     POST   /v1/works/{id}/again      go on after the last step that was done
+    DELETE /v1/works/{id}            its record. Its pages stay, and it has to have ended
     GET    /v1/pages                 the pages, the pinned first; `query` looks in titles and summaries
     GET    /v1/pages/{id}            one, as blocks that the app draws
     PUT    /v1/pages/{id}/pin
@@ -148,6 +149,13 @@ async def again(request: Request, work: uuid.UUID) -> dict:
     if not await Lane.of(request.app).again(str(work)):
         raise ConflictError("this work goes on or is done")
     return await _one(request, work)
+
+
+@router.delete("/works/{work}", status_code=204, dependencies=_CHANGES)
+async def forget_work(request: Request, work: uuid.UUID) -> Response:
+    if not await _store(request).drop(str(work)):
+        raise ConflictError("this work goes on, or is not there")
+    return Response(status_code=204)
 
 
 @router.get("/pages", response_model=PageList)

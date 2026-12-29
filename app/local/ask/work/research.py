@@ -13,6 +13,7 @@ the `log`. A subject is what is looked into: an idea, a section of a report, peo
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import logging
 import re
@@ -67,13 +68,13 @@ async def recall(d: Desk) -> None:
             continue
         for old in await memory.of(s["market"]):
             need = next((n for n in needed if n.claim == old["type"]), None)
-            if need is None or not e.fresh(old, need, today) or not old["sources"]:
+            if need is None or not e.fresh(old | {"dated": old["fields"].get("dated", True)}, need, today) or not old["sources"]:
                 continue
             for page in old["sources"]:
                 if page["url"] not in {x["url"] for x in d.sources}:
                     d.sources.append(page | {"n": len(d.sources) + 1, "subjects": [s["key"]], "date": None})
             numbers = [next(x["n"] for x in d.sources if x["url"] == p["url"]) for p in old["sources"]]
-            c = Claim(id=_id(s["key"], old["type"], old["text"]), type=old["type"], subject=s["key"], text=old["text"], refs=numbers, as_of=old["as_of"], remembered=True, **{k: old["fields"].get(k, "") for k in ("name", "amount", "when")})
+            c = Claim(id=_id(s["key"], old["type"], old["text"]), type=old["type"], subject=s["key"], text=old["text"], refs=numbers, as_of=old["as_of"], dated=old["fields"].get("dated", True), remembered=True, **{k: old["fields"].get(k, "") for k in ("name", "amount", "when")})
             claims.setdefault(c.id, c.model_dump())
             reused += 1
     if reused:
@@ -119,9 +120,10 @@ def to_lanes(state: dict) -> list[Send] | str:
 async def lane(d: Desk, *, task: dict) -> None:
     """One search and its pages. A lane that fails says so and stops nobody else."""
     try:
-        await d.look(task["words"], task["subject"], pages=3)
-    except Unavailable:
-        d.caveat("One of the searches did not work, so something may be missing.")
+        async with asyncio.timeout(LANE_S):
+            await d.look(task["words"], task["subject"], pages=3)
+    except (Unavailable, TimeoutError) as exc:
+        d.caveat("One of the searches took too long, so something may be missing." if isinstance(exc, TimeoutError) else "One of the searches did not work, so something may be missing.")
 
 
 async def gather(d: Desk) -> None:
@@ -152,8 +154,8 @@ async def extract(d: Desk, *, subject: dict, new: list[int]) -> None:
                         sources=d.passages(new, chars=1_300), most=1_500)
     rows = [f | {"refs": [r for r in f["refs"] if r in new]} for f in made["facts"] if f["text"] and _fits(f, d)]
     for f in await d.backed(rows):
-        when = e.as_of(f["when"], today) or e.as_of(max(re.findall(r"\b20[0-4]\d\b", f["text"]), default="") if f["type"] == "market_size" else "", today) or today
-        c = Claim(id=_id(subject["key"], f["type"], f["text"]), subject=subject["key"], as_of=when.isoformat(), **{k: f[k] for k in ("type", "text", "refs", "name", "amount", "when")})
+        when = e.as_of(f["when"], today) or e.as_of(max((y for y in re.findall(r"\b20[0-4]\d\b", f["text"]) if int(y) <= today.year), default=""), today)
+        c = Claim(id=_id(subject["key"], f["type"], f["text"]), subject=subject["key"], as_of=(when or today).isoformat(), dated=when is not None, **{k: f[k] for k in ("type", "text", "refs", "name", "amount", "when")})
         d.made.setdefault("claims", {})[c.id] = c.model_dump()
 
 
@@ -194,7 +196,7 @@ def graph(desk: Desk):
     g = StateGraph(WorkState)
     g.add_node("recall", node(desk, recall))
     g.add_node("gap_check", node(desk, gap_check, "Checking what is still missing"))
-    g.add_node("lane", node(desk, lane, "Reading the web"), timeout=LANE_S)
+    g.add_node("lane", node(desk, lane, "Reading the web"))
     g.add_node("gather", node(desk, gather))
     g.add_node("extract", node(desk, extract, "Holding every fact against its page"), retry_policy=RetryPolicy(max_attempts=2, initial_interval=1.0, retry_on=WorkFailed))
     g.add_node("remember", node(desk, remember))

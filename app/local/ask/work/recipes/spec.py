@@ -113,8 +113,7 @@ async def page(d) -> None:
     d.caveat("Written from what you told me and from general knowledge of the AI on your engine. No documentation was opened, so check library names and prices before you code.")
     for line in critic.below(d):
         d.caveat(line)
-    d.made["counted"] = {"estimates": len(n["measures"])}
-    d.made["pages"] = [{"id": str(uuid.uuid4()), "kind": "spec", "title": f"{f['name']}: build plan", "summary": f["line"], "blocks": out, "sources": [], "checks": d.checks(), "related": [p["id"] for p in d.made.get("before", [])][:4], "data": {"frame": f, "nodes": g["nodes"], "arrows": g["arrows"], "evaluators": e["evaluators"], "plan": d.made["days"]}}]
+    d.made["pages"] = [{"id": str(uuid.uuid4()), "kind": "spec", "title": f"{f['name']}: build plan", "summary": f["line"], "blocks": out, "sources": [], "checks": d.checks() | {"estimates": b.estimates(out)}, "related": [p["id"] for p in d.made.get("before", [])][:4], "data": {"frame": f, "nodes": g["nodes"], "arrows": g["arrows"], "evaluators": e["evaluators"], "plan": d.made["days"]}}]
     d.made["ending"] = ending(d)
 
 

@@ -152,7 +152,7 @@ async def page(d) -> None:
         d.caveat(line) if not line.startswith(f"My second look gave {i['name']}") else None
     used = b.used_sources(out)
     cites = sum(1 for c in m.get("claims", {}).values() if c["subject"] == i["name"] and set(c["refs"]) & used)
-    m["pages"] = [{"id": m["prd_id"], "kind": "prd", "title": f"{i['name']}: product requirements", "summary": w["under"], "blocks": out, "sources": d.shown_sources(used), "checks": d.checks() | {"statements": cites, "backed": cites, "leftOut": 0, "numbers": 0, "numbersBacked": 0, "estimates": len(g["measures"]) + (3 if size else 0)}, "related": related,
+    m["pages"] = [{"id": m["prd_id"], "kind": "prd", "title": f"{i['name']}: product requirements", "summary": w["under"], "blocks": out, "sources": d.shown_sources(used), "checks": d.checks() | {"statements": cites, "backed": cites, "leftOut": 0, "numbers": 0, "numbersBacked": 0, "estimates": b.estimates(out)}, "related": related,
                    "data": {"idea": i, "people": m["people"], "stories": m["stories"], "questions": ri["questions"], "goals": g, "plan": m["plan"], "sources": d.sources, "claims": m.get("claims", {})}}]
     d.note("The requirements are written. Now I draw the screens, so that you can click through them.")
 

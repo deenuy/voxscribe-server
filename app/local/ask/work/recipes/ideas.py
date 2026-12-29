@@ -146,8 +146,6 @@ async def size(d) -> None:
                 row["does"] = c["text"]
         i |= {"demand": [{"text": c["text"], "refs": c["refs"]} for c in [*of["investor_request"], *of["problem_stat"]]], "rivals_found": list(firms.values())[:5], "against": [{"text": c["text"], "refs": c["refs"]} for c in of["risk_signal"]][:2],
               "size": _market(of["market_size"], a), "leave_out": _points(a["skip"]), "build": _points(a["build"]), **{k: a[k] for k in ("share_why", "risks", "wrong_if", "show_to")}}
-        if i["size"]:
-            d.made["counted"] = d.made.get("counted", {}) | {"estimates": d.made.get("counted", {}).get("estimates", 0) + 3}      # the share, what can be reached, and three years
 
 
 def _market(found: list[dict], a: dict) -> dict | None:
@@ -169,8 +167,9 @@ async def second_look(d):
         if i["name"] not in out:
             shown = f"The person: {d.made['frame']['who']} Strong at: {', '.join(d.made['frame']['strengths'])}\nThe idea: {i['name']}. {i['line']} Who pays: {i['buyer']} Built first: {'; '.join(i['build'])}\nFacts: " + (" ".join(x["text"] for x in i["demand"]) or "none") + "\nFirms: " + (", ".join(r["name"] for r in i["rivals_found"]) or "none found")
             out[i["name"]] = (await critic.judge(d, i["name"], critic.IDEA, shown, bar)).model_dump()
-    weak = [i for i in d.made["ideas"] if out[i["name"]]["mean"] < 3 or min(out[i["name"]]["scores"][k] for k in ("fit", "possible")) < 2]
-    if weak and d.made["reserve"] and d.made["loops"] < e.CHECKLISTS.budget.second_looks:
+    budget = e.CHECKLISTS.budget
+    weak = [i for i in d.made["ideas"] if out[i["name"]]["mean"] < budget.weak_below or min(out[i["name"]]["scores"][k] for k in ("fit", "possible")) < budget.never_below]
+    if weak and d.made["reserve"] and d.made["loops"] < budget.second_looks:
         gone, new = min(weak, key=lambda i: out[i["name"]]["mean"]), d.made["reserve"].pop(0)
         d.made["ideas"] = [new if i["name"] == gone["name"] else i for i in d.made["ideas"]]
         d.made["loops"] += 1
@@ -214,7 +213,7 @@ async def report(d) -> None:
             b.text("A statement is on this page only when the page it cites says it, and a number only when it stands there. Names of ideas are working titles: check that they are free.")]
     for line in critic.below(d):
         d.caveat(line)
-    page = {"id": str(uuid.uuid4()), "kind": "ideas", "title": words["title"] or f"{len(ideas)} ideas in {d.made['frame']['field']}", "summary": words["summary"], "blocks": out, "sources": d.shown_sources(b.used_sources(out)), "checks": d.checks(),
+    page = {"id": str(uuid.uuid4()), "kind": "ideas", "title": words["title"] or f"{len(ideas)} ideas in {d.made['frame']['field']}", "summary": words["summary"], "blocks": out, "sources": d.shown_sources(b.used_sources(out)), "checks": d.checks() | {"estimates": b.estimates(out)},
             "data": {"ideas": ideas, "frame": d.made["frame"], "sources": d.sources, "claims": d.made.get("claims", {}), "assessed": d.made["assessed"]}}
     d.made["pages"], d.made["origin"], d.made["ending"] = [page], page["id"], ending(d)
 

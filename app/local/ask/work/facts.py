@@ -13,12 +13,13 @@ def refs_of(text: str) -> list[int]:
     return list(dict.fromkeys(int(n) for group in REFS.findall(text) for n in group.split(",")))
 
 
-def _numbers(text: str) -> list[tuple[float, float, bool]]:
-    """(as it is written, with its scale, whether it says something: a plain small number may be a count of ours)."""
+def _numbers(text: str) -> list[tuple[float, str, bool]]:
+    """(with its scale, what it is: "%", "scaled" or "", whether it says something: a plain small number may be a count of ours)."""
     out = []
     for money, digits, unit in _NUMBER.findall(REFS.sub(" ", text)):
-        value = float(digits.replace(",", ""))
-        out.append((value, value * _SCALE.get((unit or "").lower(), 1), bool(money or unit) or value >= 10))
+        unit = (unit or "").lower()
+        kind = "%" if unit in ("%", "percent") else "scaled" if unit in _SCALE else ""
+        out.append((float(digits.replace(",", "")) * _SCALE.get(unit, 1), kind, bool(money or unit) or float(digits.replace(",", "")) >= 10))
     return out
 
 
@@ -27,10 +28,14 @@ def count_numbers(text: str) -> int:
 
 
 def numbers_stand_in(text: str, page: str) -> bool:
-    """Every number of the statement stands in the page, written in any scale: "$3B" is there when it says "3 billion"."""
+    """Every number of the statement stands in the page with the same size and the same meaning: "$3B" is there when it says "3 billion" or
+    "3,000 million", and not when it says "3 million"; "30 percent" is there when it says "30%", and not when it says "30 firms"."""
     there = _numbers(page)
-    plain, scaled = {round(v, 4) for v, _, _ in there}, [s for _, s, _ in there]
-    return all(not says or round(v, 4) in plain or any(abs(s - t) <= 0.006 * max(s, t) for t in scaled) for v, s, says in _numbers(text))
+    def same(v: float, kind: str, t: float, other: str) -> bool:
+        if (kind == "%") != (other == "%"):
+            return False
+        return abs(v - t) <= 0.006 * max(v, t) if "scaled" in (kind, other) else round(v, 4) == round(t, 4)       # only "$3B" is rounded: 2019 is not 2018
+    return all(not says or any(same(v, kind, t, other) for t, other, _ in there) for v, kind, says in _numbers(text))
 
 
 def money(value: float) -> str:

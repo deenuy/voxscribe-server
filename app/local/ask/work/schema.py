@@ -42,6 +42,7 @@ class Claim(_Record):
     amount: str = ""                    # as the source writes it, such as "$14 million"
     when: str = ""
     as_of: str                          # the day it speaks of at the latest, for its age
+    dated: bool = True                  # false: neither it nor its page says when, and `as_of` is the day it was read
     formula: str | None = None
     remembered: bool = False            # found by earlier work, and still fresh
 

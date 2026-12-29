@@ -111,6 +111,16 @@ class Store:
     async def again(self, work: str) -> bool:
         return bool(await self._all("UPDATE works SET state = 'waiting', reason = NULL, ended_at = NULL, tries = 0 WHERE id = %s AND state IN ('failed', 'stopped') RETURNING id", (work,)))
 
+    async def let_go(self, after) -> None:
+        """What has waited for a choice for so long is done, and what was kept to go on is deleted."""
+        for r in await self._all("UPDATE works SET state = 'done' WHERE state = 'asking' AND ended_at < now() - %s RETURNING id::text", (after,)):
+            await self._all("DELETE FROM work_writes WHERE work_id = %s", (r["id"],))
+            await self._all("DELETE FROM work_checkpoints WHERE work_id = %s", (r["id"],))
+
+    async def drop(self, work: str) -> bool:
+        """The record of a work and what was kept to go on. Its pages stay. Not while it goes on."""
+        return bool(await self._all("DELETE FROM works WHERE id = %s AND NOT state = ANY(%s) RETURNING id", (work, list(OPEN))))
+
     # ── pages ────────────────────────────────────────────────────────────────
 
     async def put(self, page: dict, w: Work) -> None:

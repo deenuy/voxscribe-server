@@ -145,7 +145,8 @@ async def run(graph, start: Any, *, thread: str, max_steps: int, at_once: int, h
     return state.values, [i.value for t in state.tasks for i in t.interrupts]
 
 
-async def known(graph, thread: str) -> bool:
-    """Whether something of this thread is stored, so that it goes on and does not begin."""
+async def known(graph, thread: str) -> tuple[bool, bool]:
+    """(whether something of this thread is stored, so that it goes on and does not begin; whether it waits for a person)."""
     with tracing_context(enabled=False):
-        return bool((await graph.aget_state({"configurable": {"thread_id": thread}})).values)
+        state = await graph.aget_state({"configurable": {"thread_id": thread}})
+    return bool(state.values), any(t.interrupts for t in state.tasks)
