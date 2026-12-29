@@ -99,6 +99,7 @@ from app.local.voice.barge_in import (
     interruption_note,
     is_self_echo,
 )
+from app.local.voice.held import Held
 from app.local.voice.initiated import Initiated, InitiatedResult, chime_and_say, until_played
 
 log = logging.getLogger("app.local.wake")
@@ -1155,6 +1156,7 @@ class VoiceHost:
         self._task: asyncio.Task | None = None
         self._cues: set[asyncio.Task] = set()      # cues playing off the hot path
         self._capture_reset_pending = False
+        self.held = Held()              # the wake phrase is set aside while the person dictates
         self._initiated: list[tuple[Initiated, asyncio.Future]] = []   # waiting for a turn's end
         self._initiated_lock = asyncio.Lock()
         self._last_voice_mono: float | None = None   # armed: when capture last held a voice
@@ -1516,7 +1518,7 @@ class VoiceHost:
                         log.info("voice host: barge-in mic_rms=%.4f pb_rms=%.4f", rms, pb_rms)
                         out.stop_playback()
             # No wake detection while the speaker plays: it would hear itself.
-            if out.is_playing:
+            if out.is_playing or self.held.over(gate):
                 continue
             if not p.audio_in.capture_muted():
                 self._room.offer(chunk)
@@ -1531,13 +1533,11 @@ class VoiceHost:
 
                 tele = gate.pop_telemetry()
                 if tele is not None:
-                    log.info("wake: peak_score=%.3f frames=%d peak_rms=%.4f",
-                             tele.peak_score, tele.frames, tele.peak_rms)
+                    log.info("wake: peak_score=%.3f frames=%d peak_rms=%.4f", tele.peak_score, tele.frames, tele.peak_rms)
                 if decision is None:
                     continue
 
-                ratio = ("n/a" if decision.speech_ratio is None
-                         else f"{decision.speech_ratio:.2f}")
+                ratio = "n/a" if decision.speech_ratio is None else f"{decision.speech_ratio:.2f}"
                 if not decision.accepted:
                     log.info("wake: candidate rejected detector=%s score=%.3f reason=%s "
                              "speech_ratio=%s", decision.detector, decision.score,
