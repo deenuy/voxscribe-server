@@ -104,6 +104,7 @@ class Agents:
         return a
 
     async def add(self, a: Agent) -> Agent:
+        await self.all()                # the ready-made ones come first, also when the person makes one before they have looked at any
         rows = await self._all("SELECT count(*) AS n, coalesce(max(position), 0) + 1 AS next, coalesce(bool_or(lower(name) = lower(%s)), false) AS there FROM personal_agents", (a.name,))
         if rows[0]["there"]:
             raise ConflictError("you have an agent with this name already")
