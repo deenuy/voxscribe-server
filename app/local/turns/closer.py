@@ -36,7 +36,7 @@ ENDED_LINE = "Okay."
 OF_THE_MODEL = ("llm", "pre_stream")        # who answered: the reply model, from what it knows
 QUIET = ("clock", "cancel", "approval")     # answers that need no close
 LATE_S = 0.9                                # so long an answer may take before the person hears that Vox is at it
-_EMPTY = re.compile(r"\bfound (?:nothing|no)\b|\bnone (?:that|of (?:them|it|those))\b|\b(?:did|could|can|do|does|was|am|is)(?:n't| not) (?:find|found|reach|open|read|get|see|know|have|tell|say|sure|able|answer|connected)\b"
+_EMPTY = re.compile(r"\bfound (?:nothing|no)\b|\bnone (?:that|of (?:them|it|those))\b|\b(?:did|could|can|do|does|was|am|is)(?:n't|'t| not) (?:find|found|reach|open|read|get|see|know|have|tell|say|sure|able|answer|connected)\b"
                     r"|\bcannot\b|\bi'm not (?:sure|able|certain)\b|\bnothing (?:about|on|in|that)\b|\bno (?:idea|results?)\b|\b(?:not|isn't) (?:available|connected|set up)\b", re.IGNORECASE)
 BETWEEN_OFFERS = 3                          # answers from one offer to the next: an offer after every answer is a nuisance
 

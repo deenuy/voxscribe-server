@@ -131,7 +131,7 @@ def test_every_close_is_short_true_without_a_number_and_taken_off_again():
     assert all(warmth.bare(f"{ANSWER} {line}") == ANSWER for line in lines) and warmth.bare(ANSWER) == ANSWER
 
 
-@pytest.mark.parametrize("said_", [search_lines.NOTHING, search_lines.NOT_CLEAR, "I can't reach your calendar right now.", "I don\u2019t know that one.", "I'm not sure about that.", "I couldn't find that list in Things."])
+@pytest.mark.parametrize("said_", [search_lines.NOTHING, search_lines.NOT_CLEAR, "I can't reach your calendar right now.", "I could not open that.", "I don\u2019t know that one.", "I'm not sure about that.", "I couldn't find that list in Things."])
 def test_an_answer_that_has_none_gets_no_close(said_):
     assert empty(f"I'm looking that up. {said_}")
 
