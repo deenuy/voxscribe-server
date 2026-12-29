@@ -203,6 +203,11 @@ class Lane:
         # The choice is given only while the graph waits for it. When the engine stopped after that, it goes on behind it, and the choice is not taken for the answer to a later question.
         start = graph_library.Command(resume=w.answer) if w.answer is not None and waits else None if known else await _begin_with(self._app, w)
         state, asked = await graph_library.run(graph, start, thread=w.id, max_steps=MOST_STEPS, at_once=AT_ONCE, heard=heard)
+        if "pages" not in state:
+            # It was stopped in a moment after which the stored steps lead nowhere. They save time and are no condition, so it begins again from what was asked for.
+            log.warning("work: the stored steps lead nowhere id=%s kind=%s known=%s steps=%d", w.id, w.kind, known, len(state))
+            await saver.adelete_thread(w.id)
+            state, asked = await graph_library.run(graph, await _begin_with(self._app, w), thread=w.id, max_steps=MOST_STEPS, at_once=AT_ONCE, heard=heard)
         for row in w.steps:
             row["state"] = "done"
         pages, ending = [{"sources": [], "checks": {}, "data": {}, "related": []} | p for p in state["pages"]], state["ending"]

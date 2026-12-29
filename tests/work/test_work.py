@@ -150,7 +150,8 @@ async def test_it_can_be_stopped_and_gone_on_with(beekeeping, monkeypatch):
     hold.set()
     assert (await http.post(f"/v1/works/{began['workId']}/again")).status_code == 200
     done = await finished(http, began["threadId"])
-    assert done["state"] == "asking", (done["reason"], wrong)
+    if done["state"] != "asking":
+        pytest.fail(f"{done['reason']}\n{''.join(wrong)[-3000:]}")
     # Added in the moment in which the lane finds that nothing waits: it is seen to all the same.
     lane, real_open = Lane.of(app), s.Store.open
 
@@ -473,3 +474,16 @@ async def test_a_work_that_people_talk_over_waits_and_does_not_fail(beekeeping, 
     began = await asked(http, IDEAS)
     done = await finished(http, began["threadId"])
     assert done["state"] == "asking" and len(tried) == 4 and done["reason"] is None
+
+
+async def test_stored_steps_that_lead_nowhere_are_no_end(beekeeping, monkeypatch):
+    _app, http = beekeeping
+    from app.local import graph_library
+    real, runs = graph_library.run, []
+
+    async def run(graph, start, **more):
+        runs.append(start)
+        return ({"request": "x"}, []) if len(runs) == 1 else await real(graph, start, **more)
+    monkeypatch.setattr(graph_library, "run", run)
+    began = await asked(http, IDEAS)
+    assert (await finished(http, began["threadId"]))["state"] == "asking" and len(runs) == 2 and runs[1]["request"] == IDEAS
