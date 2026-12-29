@@ -68,7 +68,8 @@ NOTHING = "I found nothing about this in what I looked at."
 _BROKEN = (ModelFailed, ValueError)
 _CHANGE = re.compile(r"^(?:(?:please|vox|hey|ok|okay|can you|could you|would you|will you|i want you to)[\s,]+)*"
                      r"(?:remind me (?:to|at|on|in|every)\b|"
-                     r"(?:move|reschedule|shift|push|cancel|postpone)\s+my\s+(?:\d|noon|next\b|\w+\s+(?:to|until|by)\b)|"
+                     r"(?:move|reschedule|shift|push|cancel|postpone|delay|bring|put)\s+my\s+(?:\d|noon|next\b|\w+\s+(?:to|until|by|back|forward|out)\b)|"
+                     r"(?:push|move|bring|put)\s+(?:back|forward|off)\s+my\s+\w+|delay\s+my\s+\w+|"
                      r"(?:reply|respond|answer|write back|get back)\s+to\s+(?!(?:this|the|my)\s+question)|"
                      r"(?:add|create|set(?: up)?|schedule|book|delete|remove|cancel|send|move|reschedule|rename|mark|put|write)\b"
                      r"(?=.*\b(?:events?|meetings?|appointments?|reminders?|timers?|alarms?|to-?dos?|tasks?|calendar|calls?|interviews?|e-?mails?|messages?|lists?|promises?|notes?)\b))", re.I)
@@ -559,6 +560,7 @@ async def write(d: Desk, s: State) -> State:
     gaps += [s["parts"][n - 1] for n in numbers if 0 < n <= len(s["parts"])] if len(set(numbers)) < len(s["parts"]) else []
     answer, labels = claims.without_marker(claims.without_note(text, gaps), a_subject=subject)
     answer, unsaid = claims.without_passages(claims.without_promises(claims.citations_last(answer)))
+    answer = claims.no_marker(answer, a_subject=subject)
     labels += names + unsaid
     if not answer:
         return {"kept": True} if critique and not (numbers or names) else {"answer": NOT_FOUND, "cut": False, "gaps": []}

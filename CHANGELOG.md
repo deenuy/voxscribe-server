@@ -15,6 +15,13 @@
 - Improved launch kits with communities and investors to show it to, and a launch day you can follow step by step.
 
 ### Bug Fixes
+- Fixed times such as "7 to 9 in the evening", which were read as seven minutes to nine. Two times are a beginning and an end now, in Ask and by voice, and Vox asks when both readings are possible.
+- Fixed whether one time is free, such as "could I fit in a lunch at noon tomorrow?", which is worked out from your calendar and no longer guessed.
+- Fixed answers that said there were no reminders above a list that showed one.
+- Fixed "the day after" and "that day", which now follow the day you asked about before.
+- Improved finding one entry of your calendar by its name, such as "which day is the festival?", in about a second.
+- Improved what Vox says at once that it cannot do, also when you ask in other words, such as "push my interview back" or "has she replied?".
+- Prevented a mark of the program from standing under an answer.
 - Fixed answers on free time, which left out the hours before the first event.
 - Prevented entries that were not read for your question from ever being shown.
 

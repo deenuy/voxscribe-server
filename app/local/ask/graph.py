@@ -182,6 +182,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         models, talk, way = models or Models(app), helper.Talk(), helper.Way(aims.RESEARCH)
         if asks and question.routine is None:
             talk = helper.talk_of([r for r in await store.thread(thread) if r["id"] != rid])
+            if question.act is None and (clear := rules.meant(asks, talk.last, look.now)) != asks:
+                asks, look = clear, replace(look, question=clear)          # "the day after", with the day it speaks of
             way = helper.decide(app, asks, question.act, talk, names_own=bool(named_own(asks)), narrowed=question.sources, inside=project is not None or bool(question.files))
         to_web, web_only = way.intent == aims.RESEARCH, None
         if asks and to_web:

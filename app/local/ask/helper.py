@@ -59,6 +59,7 @@ class Talk:
     before: list[str] = field(default_factory=list)     # requests that went to the web
     goal_card: dict | None = None
     last_intent: str = ""
+    last: str = ""                      # what they asked before
     open_action: str = ""               # what they asked to have done, while a question about it is open
 
 
@@ -72,6 +73,7 @@ def talk_of(runs: list[dict]) -> Talk:
         if r["intent"] == aims.GOAL and r.get("card"):
             t.goal_card = r["card"]
         t.last_intent = r["intent"] or aims.LOOKUP
+        t.last = r["question"] if mine else t.last
         t.open_action = r["question"] if r["intent"] == aims.ACTION and not r.get("blocks") and (r["answer"] or "").rstrip().endswith("?") else ""
     t.lines = "\n".join(f"They: {r['question'][:300]}\nYou: {(r['answer'] or '')[:400]}" for r in runs[-2:])
     return t

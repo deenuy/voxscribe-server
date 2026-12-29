@@ -34,7 +34,8 @@ INTENTS = {
 # What a person asks of an area. Not a word about it in a note or a meeting: "what did the email in the recording say" is about the recording.
 _KEPT = re.compile(r"\b(?:recordings?|meetings?|notes?|transcripts?|documents?|files?|books?|ideas?|projects?|calls?)\b", _I)
 _AREAS = {
-    "email": re.compile(r"\b(?:my|the)\s+(?:\w+\s+)?(?:inbox|mailbox|mails?|e-?mails?|gmail)\b|\b(?:new|unread|urgent|important|any|recent)\s+(?:\w+\s+)?(?:e-?mails?|mails?)\b|\bin\s+(?:my\s+)?gmail\b|\bdid\s+\w+\s+(?:e-?mail|write\s+to)\s+me\b", _I),
+    "email": re.compile(r"\b(?:my|the)\s+(?:\w+\s+)?(?:inbox|mailbox|mails?|e-?mails?|gmail)\b|\b(?:new|unread|urgent|important|any|recent)\s+(?:\w+\s+)?(?:e-?mails?|mails?)\b|\bin\s+(?:my\s+)?gmail\b|\bdid\s+\w+\s+(?:e-?mail|write\s+to)\s+me\b"
+                        r"|\b(?:has|have|did)\s+(?:\w+\s+){1,4}?(?:(?:written|write|got(?:ten)?|get)\s+back|replied|reply|answered\s+me|e-?mailed)\b", _I),
     "your health data": re.compile(r"\b(?:my|did\s+i|have\s+i|how\s+(?:well|much|long)\s+(?:did|have)\s+i)\s+(?:\w+\s+){0,3}?(?:sleep|slept|steps?|walk(?:ed)?|heart\s+rate|resting\s+(?:hr|heart\s+rate)|hrv|weight|workouts?|blood\s+pressure|calories)\b", _I),
     "your bank": re.compile(r"\bmy\s+(?:\w+\s+)?(?:bank|balance|account\s+balance|savings|spending|credit\s+card|transactions?)\b|\bhow\s+much\s+(?:money\s+)?(?:did|have)\s+i\s+(?:spen[dt]|got|left)\b", _I),
     "your daily habits": re.compile(r"\b(?:did|have)\s+i\s+(?:keep|kept|stick|stuck|do|done|follow(?:ed)?)\b[^.?!]{0,40}\b(?:routine|habits?|streak)\b|\bmy\s+(?:\w+\s+)?(?:streak|habits?)\b", _I),
