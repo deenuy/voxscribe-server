@@ -157,14 +157,16 @@ async def extract(d: Desk, *, subject: dict, new: list[int]) -> None:
     d.made.setdefault("read", {})[subject["key"]] = [*d.made.get("read", {}).get(subject["key"], []), *new]
     today = d.now.date()
     missing = [g.need for g in e.gaps(needs_of(d), _mine(d, subject["key"]), {s["n"] for s in d.sources}, today)] or needs_of(d)
+    told = _markets(d, new) if any(n.claim == _MARKET for n in missing) else []
+    asked = [n for n in missing if not (told and n.claim == _MARKET)] or missing        # what code has read is not asked for again
     made = await d.fill("extract", "You take facts out of sources for a careful report. You write down only what a source says, one fact in one sentence, with its numbers, names and dates exactly as the source has them. A forecast is told as a forecast.",
-                        f"The subject: {subject['about']}\n\nLook for:\n" + "\n".join(f"- {n.claim}: {n.what}" for n in missing)
+                        f"The subject: {subject['about']}\n\nLook for:\n" + "\n".join(f"- {n.claim}: {n.what}" for n in asked)
                         + "\n\nGo through the kinds one after the other. For each give one or two facts, if the sources have them, from different sources, and none that is not on this subject. A sentence that names several firms becomes a fact on each of the two that fit best. "
                         "Each sentence is understood alone: it names the firm or the market and never says \"it\" or \"the round\". For each fact: its kind from the list; the sentence; its sources; the name of the firm when it is about one, else empty; the amount of money or the size exactly as it is written with its unit, else empty; "
                         "and the month or year that it speaks of, else empty. When the sources have nothing of a kind, give nothing for it.",
-                        form(facts=many(form(type=one_of(*dict.fromkeys(n.claim for n in missing)), text=text(300), refs=refs(max(s["n"] for s in d.sources)), name=text(50), amount=text(50), when=text(24)), 0, 10)),
+                        form(facts=many(form(type=one_of(*dict.fromkeys(n.claim for n in asked)), text=text(300), refs=refs(max(s["n"] for s in d.sources)), name=text(50), amount=text(50), when=text(24)), 0, 10)),
                         sources=d.passages(new, chars=1_100), most=1_800)
-    rows = [f for m in made["facts"] if m["text"] for x in _each_firm(m) if _fits(f := _raised(x) | {"refs": [r for r in m["refs"] if r in new]}, d)]
+    rows = told + [f for m in made["facts"] if m["text"] for x in _each_firm(m) if _fits(f := _raised(x) | {"refs": [r for r in m["refs"] if r in new]}, d)]
     for f in await d.backed(await _on_the_subject(d, subject, missing, rows)):
         when = e.as_of(f["when"], today) or e.as_of(max((y for y in re.findall(r"\b20[0-4]\d\b", f["text"]) if int(y) <= today.year), default=""), today)
         c = Claim(id=_id(subject["key"], f["type"], f["text"]), subject=subject["key"], as_of=(when or today).isoformat(), dated=when is not None, **{k: f[k] for k in ("type", "text", "refs", "name", "amount", "when")})
@@ -181,7 +183,7 @@ async def _on_the_subject(d: Desk, subject: dict, needs: list[e.Requirement], ro
         return rows
     rules = {n.claim: n.belongs for n in needs if n.belongs}
     named = [r.casefold() for r in subject.get("rivals") or ()]
-    known = {f["name"] for f in rows if f["type"] in _FIRMS and any(f["name"].casefold().startswith(r) or r.startswith(f["name"].casefold()) for r in named)}
+    known = {f["name"] for f in rows if f["type"] in _FIRMS and any(_same_firm(f["name"], r) for r in named)}
     asked, sizes = [f for f in rows if f["type"] in rules], [f for f in rows if f["type"] == _MARKET]
     firms = [n for n in dict.fromkeys(f["name"] for f in rows if f["type"] in _FIRMS) if n not in known]
     parts, shape = [], {}
@@ -210,6 +212,12 @@ async def _on_the_subject(d: Desk, subject: dict, needs: list[e.Requirement], ro
     return out
 
 
+def _same_firm(a: str, b: str) -> bool:
+    """"Fivetran" is "Fivetran Reliability Monitor", and "Shift5" is not "SHIFT": the words of the shorter name begin the longer one."""
+    x, y = sorted((re.findall(r"\w+", a.casefold()), re.findall(r"\w+", b.casefold())), key=len)
+    return bool(x) and y[: len(x)] == x
+
+
 _LIST = re.compile(r"\b(?:include|includes|including|such as|like|are|against|versus|vs\.?)\s+((?:[^,.;]{2,40},\s*)+(?:(?:and|or)\s+)?[^,.;]{2,40})", re.I)
 
 
@@ -219,6 +227,15 @@ def _each_firm(f: dict) -> list[dict]:
         return [f]
     names = [re.sub(r"^(?:and|or)\s+", "", x.strip()) for x in re.split(r",\s*|\s+(?:and|or)\s+", m[1])]
     return [f | {"name": n} for n in dict.fromkeys(names) if n[:1].isupper() and len(n.split()) <= 4][:6]
+
+
+def _markets(d: Desk, numbers: list[int]) -> list[dict]:
+    """The sizes that market reports among these pages name, read by code."""
+    out = []
+    for s in d.sources:
+        if s["n"] in numbers and (m := facts.market_told(s["title"], s["text"], d.now.year)):
+            out.append({"type": _MARKET, "text": f"The {m['name'].lower() if m['name'].istitle() else m['name']} market was {m['amount']} in {m['when']}.", "refs": [s["n"]], "name": "", "amount": m["amount"], "when": m["when"]})
+    return out
 
 
 def _fits(f: dict, d: Desk) -> bool:

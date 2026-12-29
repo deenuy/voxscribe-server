@@ -63,3 +63,20 @@ _SIZE = re.compile(r"(?:US)?\$\s?(\d[\d,]*(?:\.\d+)?)\s?-?(trillion|billion|bn|m
 def sizes(page: str) -> list[float]:
     """The amounts of money that a page names, in dollars."""
     return [float((a or b).replace(",", "")) * _SCALE[(u or v).lower()] for a, u, b, v in _SIZE.findall(page)]
+
+
+_AMOUNT = r"(?P<amount>(?:US\$|USD|\$)\s?\d[\d,]*(?:\.\d+)?\s?(?:trillion|billion|million|bn|mn)\b)"
+_TOLD = tuple(re.compile(p, re.I) for p in (
+    _AMOUNT + r"\s+(?:in|for|as of)\s+(?:the year\s+)?(?P<year>20\d\d)", r"\bin\s+(?P<year>20\d\d),?\s[^.;]{0,90}?\b(?:valued|estimated|accounted|worth|stood|was|is)\b[^.;]{0,30}?" + _AMOUNT, r"\((?P<year>20\d\d)\)\s*" + _AMOUNT))
+_NAME = re.compile(r"^\W*(?:global |the |u\.?s\.? )*(?P<name>[A-Z][^:|,(]{2,70}?)\s+market\b", re.I)
+
+
+def market_told(title: str, page: str, year: int) -> dict | None:
+    """{name, amount, when}: the size of the market that a report is about, for the last year up to now. By code, because these reports put the size of today and the
+    forecast into one sentence, and a sentence with a forecast is refused as a whole."""
+    name = _NAME.match(title)
+    found = [(int(m["year"]), " ".join(m["amount"].split())) for p in _TOLD for m in p.finditer(page) if year - 2 <= int(m["year"]) <= year]
+    if name is None or not found:
+        return None
+    when, amount = max(found, key=lambda x: x[0])
+    return {"name": " ".join(name["name"].split()), "amount": amount, "when": str(when)}

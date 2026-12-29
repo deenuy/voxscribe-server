@@ -422,3 +422,31 @@ def test_steps_beside_each_other_meet_again_and_the_code_says_the_same():
     code = spec._wiring("Hive", {"nodes": nodes, "arrows": made})
     assert 'graph.add_edge("weigh", "look_up_weather")' in code and 'graph.add_edge("weigh", "look_up_prices")' in code and 'add_conditional_edges("check", after_check, ["weigh", "tell"])' in code
     compile(code, "graph", "exec")
+
+
+@pytest.mark.parametrize(("title", "page", "told"), [
+    ("Hive Sensor Market Size, Share Report 2035", "The Hive Sensor Market size was USD 2.70 Billion in 2025 and is expected to reach USD 22.34 Billion by 2035.", ("Hive Sensor", "USD 2.70 Billion", "2025")),
+    ("Hive Sensor Market Report 2026", "It will grow from $15.14 billion in 2025 to $17.57 billion in 2026 at a rate of 16%.", ("Hive Sensor", "$17.57 billion", "2026")),
+    ("Global Hive Sensor Market", "In 2024, the global hive sensor market is valued at USD 3.96 billion. It grows to USD 27 billion.", ("Hive Sensor", "USD 3.96 billion", "2024")),
+    ("Hive Sensor Market Size", "Market Size (2026) USD 29.39 Billion", ("Hive Sensor", "USD 29.39 Billion", "2026")),
+    ("Hive Sensor Market to 2034", "The market is projected to grow from $56.53 billion in 2027 to $118.96 billion by 2034.", None),
+    ("Bees in winter", "Clubs spent $3 million in 2026.", None)])
+def test_the_size_of_today_is_read_beside_its_forecast(title, page, told):
+    found = facts.market_told(title, page, 2026)
+    assert found == (dict(zip(("name", "amount", "when"), told, strict=True)) if told else None)
+
+
+def test_the_smallest_size_of_the_newest_year_counts():
+    from app.local.ask.work.recipes import ideas
+    sizes = [{"amount": a, "when": w, "as_of": f"{w}-12-28", "text": a, "refs": [1]} for a, w in (("$5.7 billion", "2026"), ("$2.5 billion", "2026"), ("$1 billion", "2024"))]
+    assert ideas._market(sizes, {"share_pct": 2, "customers_low": 10, "customers_high": 20, "price": 1000})["size"] == 2.5e9
+
+
+def test_a_firm_is_known_by_whole_words():
+    from app.local.ask.work.research import _same_firm
+    assert _same_firm("Hivewatch", "Hivewatch Reliability Monitor") and _same_firm("Monte Bee Inc", "Monte Bee") and not _same_firm("Shift5", "SHIFT")
+
+
+def test_the_first_place_is_told_with_the_reason_that_counted():
+    from app.local.ask.work.recipes import ideas
+    assert ideas._why_first({"place": {"demand": 1, "fit": 2, "two_weeks": 1, "room": 3}}) == "It came 1st for the demand that the sources show and 1st for what two weeks allow, among all candidates."

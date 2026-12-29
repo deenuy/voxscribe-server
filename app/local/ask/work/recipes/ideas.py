@@ -163,13 +163,13 @@ async def size(d) -> None:
         mine = [c for c in d.made.get("claims", {}).values() if c["subject"] == i["name"]]
         of = {t: [c for c in mine if c["type"] == t] for t in e.TYPES}
         firms: dict[str, dict] = {}
+        i["markets_told"] = sorted({facts.sizes(c["amount"])[0] for c in of["market_size"]})
         for c in [*sorted(of["funded_firm"], key=lambda c: (c.get("dated", True), c["as_of"]), reverse=True), *of["competitor"]]:        # the last round of each
-            row = firms.setdefault(re.sub(r"\W", "", c["name"].casefold()), {"name": c["name"], "does": "", "money": "", "when": "", "refs": []})
-            row["refs"] = list(dict.fromkeys([*row["refs"], *c["refs"]]))
+            row = firms.setdefault(re.sub(r"\W", "", c["name"].casefold()), {"name": c["name"], "does": "", "money": "", "when": "", "refs": [], "money_refs": []})
             if c["type"] == "funded_firm":
-                row |= {"money": c["text"], "when": c["when"]} if not row["money"] else {}
+                row |= {"money": c["text"], "when": c["when"], "money_refs": c["refs"]} if not row["money"] else {}
             elif not row["does"]:
-                row["does"] = c["text"]
+                row |= {"does": c["text"], "refs": c["refs"]}
         i |= {"demand": [{"text": c["text"], "refs": c["refs"]} for c in [*of["investor_request"], *of["problem_stat"]]], "rivals_found": list(firms.values())[:5], "against": [{"text": c["text"], "refs": c["refs"]} for c in of["risk_signal"]][:2],
               "size": _market(of["market_size"], a), "leave_out": _points(a["skip"]), "build": _points(a["build"]), **{k: a[k] for k in ("share_why", "risks", "wrong_if", "show_to")}}
 
@@ -177,7 +177,9 @@ async def size(d) -> None:
 def _market(found: list[dict], a: dict) -> dict | None:
     if not found:
         return None
-    best = sorted(found, key=lambda c: c["as_of"], reverse=True)[0]
+    # Of the newest year the smallest: reports on one market differ by half, and a small one that holds is worth more than a large one that does not.
+    newest = max(c["when"] or c["as_of"][:4] for c in found)
+    best = min((c for c in found if (c["when"] or c["as_of"][:4]) == newest), key=lambda c: facts.sizes(c["amount"])[0])
     return Market(**facts.market(facts.sizes(best["amount"])[0], a["share_pct"], (a["customers_low"], a["customers_high"]), a["price"]), year=(re.findall(r"20\d\d", best["when"]) or [best["as_of"][:4]])[0], of=best["text"], ref=best["refs"][0]).model_dump()
 
 
@@ -214,8 +216,17 @@ async def rank(d) -> None:
     d.made["ideas"] = ideas = sorted(d.made["ideas"], key=lambda i: -(i["points"] + 0.1 * min(len(i["demand"]), 4) + (0.1 if i["size"] else 0) + 0.3 * (looks[i["name"]]["mean"] - 3)))
     told = "\n".join(f"{n}. {i['name']}: {i['line']} Buyer: {i['buyer']}. Why them: {i['why_you']}" for n, i in enumerate(ideas, 1))
     d.made["words"] = await d.fill("rank", "You write the opening of a report for the person who asked for it. Speak to them as \"you\".",
-                                   f"The person: {d.made['frame']['who']}\nThe ideas in their order:\n{told}\n\nGive a title of four to nine words that names the field and says how many ideas, a summary of at most 60 words without numbers that says what the ideas have in common and for whom they are, and one sentence that begins with the words \"It comes first because\" and gives the reason, from what is written above and with nothing about the person that is not.",
-                                   form(title=text(90), summary=text(480), first=text(240)))
+                                   f"The person: {d.made['frame']['who']}\nThe ideas in their order:\n{told}\n\nGive a title of four to nine words that names the field and says how many ideas, a summary of at most 60 words without numbers that says what the ideas have in common and for whom they are, and nothing else.",
+                                   form(title=text(90), summary=text(480)))
+    d.made["words"]["first"] = _why_first(ideas[0])
+
+
+def _why_first(i: dict) -> str:
+    """From the places, so that the reason is the one that counted."""
+    label = {"demand": "for the demand that the sources show", "fit": "for how much it needs what you have done", "two_weeks": "for what two weeks allow", "room": "for the room beside its rivals"}
+    best = sorted(i["place"], key=lambda k: (i["place"][k], -WEIGHTS[k]))[:2] if i.get("place") else []
+    came = [f"{_nth(i['place'][k])} {label[k]}" for k in best]
+    return f"It came {_and(came)}, among all candidates." if came else ""
 
 
 async def report(d) -> None:
@@ -278,7 +289,7 @@ def one(i: dict, title: str, *, shorter: bool) -> list[dict]:
 
 
 def rivals_table(rows: list[dict]) -> dict:
-    return b.table(["Company", "What a page says of it", "Money raised"], [[r["name"], cited(r["does"], r["refs"]) if r["does"] else "", cited(r["money"], r["refs"]) if r["money"] else "not found"] for r in rows])
+    return b.table(["Company", "What a page says of it", "Money raised"], [[r["name"], cited(r["does"], r["refs"]) if r["does"] else "", cited(r["money"], r.get("money_refs") or r["refs"]) if r["money"] else "not found"] for r in rows])
 
 
 def market_blocks(size: dict | None, i: dict) -> list[dict]:
@@ -286,7 +297,12 @@ def market_blocks(size: dict | None, i: dict) -> list[dict]:
         return [b.note("No size that I can cite", "No page that I could open states the size of this market, so I give none.", "warn")]
     return [b.tiles(b.tile(facts.money(size["size"]), f"The whole market, {size['year']}", cited(size["of"], [size["ref"]])), b.tile(facts.money(size["reach"]), "The part it could serve", i["share_why"], estimate=True),
                     b.tile(f"{facts.money(size['ours'][0])} to {facts.money(size['ours'][1])}", "A year, after three years", "customers and price are assumed", estimate=True)),
-            b.text(f"The sum: {size['sum']}. Share, customers and price are my assumptions.")]
+            b.text(f"The sum: {size['sum']}. Share, customers and price are my assumptions." + _spread(i))]
+
+
+def _spread(i: dict) -> str:
+    told = i.get("markets_told") or []
+    return f" Reports name {facts.money(told[0])} to {facts.money(told[-1])} for this market; I took the smallest of the newest year." if len(told) > 1 else ""
 
 
 def ending(d) -> dict:
