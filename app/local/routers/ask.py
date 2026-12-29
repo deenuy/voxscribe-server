@@ -85,6 +85,8 @@ class AskRequest(BaseModel):
     files: list[str] = Field(default=[], max_length=files.MOST)
     # Who answers this question (/v1/personal-agents). A new chat is with this agent from then on. In one that goes on it is for this question alone.
     agentId: uuid.UUID | None = None
+    # False: nothing of this question goes to the web, whatever it asks for. A skill or an option that was pressed is a request of its own.
+    web: bool = True
     # The option of a card that was pressed. What it does is read from the card's row, and `question` is what it says.
     picked: Picked | None = None
 
@@ -305,7 +307,7 @@ async def ask(request: Request, body: AskRequest) -> StreamingResponse:
         if chosen is None:
             raise ConflictError("this was answered already")
         body.question, act = chosen[0], chosen[1]
-    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId, added, act=act, agent=str(body.agentId) if body.agentId else None)
+    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId, added, act=act, agent=str(body.agentId) if body.agentId else None, web=body.web)
 
     async def work(live: Live) -> None:
         try:
