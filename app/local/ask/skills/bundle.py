@@ -56,7 +56,7 @@ def read(name: str, data: bytes) -> Read:
 def _sentence(text: str, m: re.Match) -> str:
     """Where it stands, so that the person can judge it."""
     begin = max(text.rfind("\n", 0, m.start()), text.rfind(". ", 0, m.start()) + 1, m.start() - 80) + 1
-    end = min((x for x in (text.find("\n", m.end()), text.find(". ", m.end()), m.end() + 80) if x >= 0))
+    end = min(x for x in (text.find("\n", m.end()), text.find(". ", m.end()), m.end() + 80) if x >= 0)
     return " ".join(text[begin:end].split())
 
 
