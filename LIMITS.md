@@ -166,6 +166,21 @@ in the current build, with the measured number and the reason.
 **Number:** ten invented questions on a MacBook with llama3.2, one pass: first sentence 458 ms at the median without it, 310 ms with
   0.4 s of lead, 38 ms with 0.7 s. Slowest 790, 924 and 1036 ms: a long first sentence is still waited for whole.
 
+## The first sentence is waited for whole
+
+**Current:** the gate judges sentences, so an answer that opens with a long one starts late. `VOXSCRIBE_EARLY_CLAUSE` lets the first clause out
+  before that, in the personal product, under conditions that take nothing from the gate (`app/local/voice/opening.py`). It is off.
+**What stays:** with it a person can hear a harmless beginning and then the scripted line, where they heard only the line.
+**Item:** PL120
+
+## An interruption: from the first sound to silence
+
+**Current:** a trace has the time from the first sound of an interruption to the order to stop. The speaker then plays at most one more slice
+  of 40 ms and its own delay, which is not measured.
+**What was heard** is counted in whole clauses, each when its last sample was written to the device. What was still in the device when it stopped
+  counts as heard, and a clause that was cut in the middle does not.
+**Item:** PL120
+
 ## Shared memory: a background run writes nothing into it
 
 **Check blocked:** none. VOX-AGT-013 lets a run remember; it does not ask that one does

@@ -75,9 +75,12 @@ def steps(report: Report, spoken: Spoken) -> Iterator[dict[str, Any]]:
         yield {"kind": "first_audio", "duration_ms": report.sound_ms, "started_at": turn_over}
     if report.waited_ms is not None:
         yield {"kind": "wait", "duration_ms": report.waited_ms, "started_at": turn_over - timedelta(milliseconds=report.pause_ms or 0)}
-    for kind, ms in (("network", report.network_ms), ("voice", report.voice_ms), ("stop", report.stop_ms)):
-        if ms is not None:
-            yield {"kind": kind, "duration_ms": ms, "started_at": turn_over}
+    if report.network_ms is not None:
+        yield {"kind": "network", "duration_ms": report.network_ms, "started_at": spoken.at}
+    if report.voice_ms is not None:             # it ends with the first sound
+        yield {"kind": "voice", "duration_ms": report.voice_ms, "started_at": turn_over + timedelta(milliseconds=max(0, (report.sound_ms or 0) - report.voice_ms))}
+    if report.stop_ms is not None:              # when it was is not told
+        yield {"kind": "stop", "duration_ms": report.stop_ms, "started_at": turn_over}
     if report.hint is not None:
         counts = dict(report.hint)
         yield {"kind": "turn_hint", "duration_ms": counts.pop("saved_ms", 0), "started_at": turn_over, "attributes": counts}

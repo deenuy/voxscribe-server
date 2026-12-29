@@ -84,9 +84,10 @@ from app.local.tools.runtime import CallContext
 from app.local.turns import about as page_of
 from app.local.turns import background, local_tools
 from app.local.voice import delegate_lane as dl
-from app.local.voice import expression, remind_me, spare
+from app.local.voice import expression, opening, remind_me, spare
 from app.local.voice import reminder_store as rs
 from app.local.voice.adapters.events_app import publish as publish_event
+from app.local.voice.adapters.gate_policy import session_policy
 from app.local.voice.adapters.store_postgres import PostgresDelegateTaskStore
 from app.local.voice.apple_dialog import ROUTE as CALENDAR
 from app.local.voice.apple_dialog import AppleDialog, reminded_of
@@ -287,6 +288,7 @@ class TurnRouter:
         submit = self._submitter(text, session_id, turn_id, hist)
 
         offered, self._offered = self._offered, None
+        begins: asyncio.Future[str] | None = None       # the first clause, for whoever says the answer (voice/opening.py)
         fixed, source, deliver = await self._route(
             text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id), screen=screen)
         if fixed is None:
@@ -295,12 +297,16 @@ class TurnRouter:
                 speculation.cancel()
                 speculation = None
 
+            if not screen and not prefix and getattr(self._settings, "early_clause", False) and opening.allowed(session_policy(self._app), text):
+                begins = asyncio.get_running_loop().create_future()
+
             def ask(*, helper: bool) -> reply_chain.ReplySource:
                 return reply_chain.talker_sentences(
                     self._app, session_id, text, history=hist,
                     pre_stream=speculation if helper else None, system_note=system_note,
                     system_prefix=system_prefix, persona=session_persona(),
-                    expressiveness=session_register(), helper=helper, remembered=remembered)
+                    expressiveness=session_register(), helper=helper, remembered=remembered,
+                    opening=begins if helper else None)
 
             first = ask(helper=True)
             own, source = self._talk(text, first, lambda: ask(helper=False), submit), first.source
@@ -317,6 +323,7 @@ class TurnRouter:
                              source=source,
                              cue=_cue(text),
                              fallback=reply_chain.FALLBACK_PHRASE)
+        stream.opening = begins
         return stream
 
     async def _or_down(self, sentences: AsyncIterator[str], stream: Callable[[], ReplyStream]) -> AsyncIterator[str]:

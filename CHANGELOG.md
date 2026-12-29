@@ -24,8 +24,13 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
   (`DELETE /v1/voice/drafts/{utteranceId}`) and the engine stops at once; a draft that arrives late is refused; the turn says which was the
   last (`draft`). At most four for one utterance, ten seconds each, personal product only. `VOXSCRIBE_HEAD_START=off` on the engine refuses
   them whatever a client has set. A trace has a step `draft`: how many were begun, whether one was used, and how long its lead was.
+- The first clause of an answer may be said while its sentence is still being written (`app/local/voice/opening.py`), off:
+  `VOXSCRIBE_EARLY_CLAUSE=on`. Only in the personal product, only a clause that the gate passes and in which nothing that a rule finds fault
+  with can begin, and never when the question asks for something that changes. The gate still judges the whole sentence before the rest is said.
 - When the reply model does not answer (`app/local/voice/spare.py`): after two failures it is left alone for 30 seconds in place of being waited
   for with each question. `VOXSCRIBE_VOICE_SPARE_MODEL` names a second model; without one Vox says what still works (personal product).
+- The voice client on sound from files (`python -m evals.voice.from_files script.json`): the real detector, recognizer, connection, engine
+  and voice, with neither microphone nor loudspeaker. It measures the machine and not how well people are understood.
 - The steps that were missing between the last word and the first sound: the network, reading the model into memory, making the voice, and how long
   an interruption takes to stop the reply. `VOXSCRIBE_SOUND_SOURCE=microphone|replay|synthetic` marks what the client hears. The scorecard
   (`python -m app.local.observability.scorecard`) gives each figure with its count, keeps the three apart, and says what is too few to tell.

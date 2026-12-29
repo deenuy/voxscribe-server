@@ -579,6 +579,57 @@ async def test_what_was_not_heard_of_a_whole_reply_is_not_in_the_conversation(ru
     assert await rows(app, "SELECT duration_ms FROM trace_records WHERE kind = 'wait'") == [(1600,)]
 
 
+@pytest.mark.parametrize("on, first, then, route_says", [
+    (True, "Light bends inside a raindrop,", ["and each colour bends a little differently."], None),
+    (False, "Light bends inside a raindrop, and each colour bends a little differently.", [], None),
+    (True, "Light bends inside a raindrop,", [gate.ACTION_CLAIM_PHRASE], "so I have set a reminder for you."),       # the whole is judged
+])
+async def test_the_first_clause_can_be_said_while_the_rest_is_written_and_the_gate_judges_all_of_it(running, model, monkeypatch, on, first, then, route_says):
+    app, _ = running
+    app.state.settings = dataclasses.replace(app.state.settings, early_clause=on)
+    more = asyncio.Event()
+
+    async def stream(_text, **_kw):
+        for token in ("Light ", "bends ", "inside ", "a ", "raindrop, "):
+            yield token
+        if on:
+            await asyncio.wait_for(more.wait(), STEP_S)
+        yield route_says or "and each colour bends a little differently."
+
+    monkeypatch.setattr(llm_adapter, "stream_reply", stream)
+    async with served(app) as http:
+        async with http.stream("POST", "/v1/voice/turns", headers=STREAM, json={"text": "how does a rainbow form in the sky"}) as r:
+            events_ = frames(r)
+            heard = [await anext(events_)]
+            more.set()
+            heard += [e async for e in events_]
+    told = [d["text"] for e, d in heard if e == "sentence"]
+    assert told == [first, *then]
+    assert await rows(app, "SELECT text FROM replies") == [(" ".join(told),)]
+
+
+@pytest.mark.parametrize("how", ["breaks", "hangs, and the person speaks over it"])
+async def test_an_answer_that_ends_after_its_first_clause_ends_the_turn(running, monkeypatch, how):
+    app, _ = running
+    app.state.settings = dataclasses.replace(app.state.settings, early_clause=True)
+
+    async def stream(_text, **_kw):
+        yield "Light bends inside a raindrop, "
+        await asyncio.sleep(0.05 if how == "breaks" else 3600)
+        raise RuntimeError("the model's server went away")
+
+    monkeypatch.setattr(llm_adapter, "stream_reply", stream)
+    async with served(app) as http:
+        async with http.stream("POST", "/v1/voice/turns", headers=STREAM, json={"text": "how does a rainbow form in the sky"}) as r:
+            events_ = frames(r)
+            told = [(await anext(events_))[1]["text"]]
+            session = r.headers["x-voice-session"]
+            if how == "breaks":
+                told += [d["text"] async for e, d in events_ if e == "sentence"]
+        assert told[0] == "Light bends inside a raindrop," and len(told) == (2 if how == "breaks" else 1)
+        assert said(await say(http, "what time is it", session))         # nothing is left running that a turn would wait for
+
+
 async def test_the_scorecard_counts_what_was_measured_and_keeps_a_microphone_apart_from_a_test(running, model):
     app, http = running
     session = None

@@ -197,6 +197,8 @@ class Config:
     # A voice client sends the words so far in the last pause (VOXSCRIBE_HEAD_START). Unset: this machine's client sends none,
     # and an engine takes them from a client that does. off on the engine: it takes none, whatever a client has set.
     head_start: bool | None = None
+    # The first clause of an answer may be said before its sentence is whole (VOXSCRIBE_EARLY_CLAUSE, voice/opening.py)
+    early_clause: bool = False
     # What this machine's voice client hears, so that a report never calls a test a conversation (VOXSCRIBE_SOUND_SOURCE)
     sound_source: str = "microphone"    # microphone | replay | synthetic
     answer_alone: bool = False          # a voice client tells the time and does sums while its engine is away (VOXSCRIBE_ANSWER_ALONE)
@@ -595,7 +597,7 @@ class Config:
         for env_name, field in (("VOXSCRIBE_VOICE_SPARE_MODEL", "voice_spare_model"), ("VOXSCRIBE_TURN_HINT_MODEL", "turn_hint_model")):
             if given := env_vars.get(env_name, "").strip():
                 config_dict[field] = given
-        for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone")):
+        for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
         if turn_hint := env_vars.get("VOXSCRIBE_TURN_HINT", "").strip().lower():

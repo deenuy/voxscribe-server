@@ -4,14 +4,16 @@
 The engine's own microphone hands a passed clause to the talker (core's reply stage). Here a decided
 sentence leaves the engine as text, so its evaluation is in the gate's ledger before it does. The
 rules are the stage's: a refused or replaced sentence is answered with the policy's scripted line
-and ends the reply, a gate that fails is a refusal, and the candidate itself is never returned.
+and ends the reply, a gate that fails is a refusal, and the candidate itself is never returned. With VOXSCRIBE_EARLY_CLAUSE=on
+the first clause may leave before its sentence is whole; the gate then judges both (voice/opening.py).
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Any
 
 from voxscribe.session.ports import GATE_PASS, GATE_REFUSE, ReplyStream
 
@@ -22,11 +24,14 @@ from app.local.voice.adapters.gate_policy import (
     CATEGORY_NO_REPLY,
     TurnGate,
 )
+from app.local.voice.opening import rest_of
 
 log = logging.getLogger("app.local.turns.text_reply")
 
 # A reply is a few sentences. More than this is cut and not sent: a bounded reply bounds the gate's work.
 MAX_SENTENCES = 12
+
+_END: Any = object()
 
 DECISION_PASS = "pass"           # say the sentence as it is
 DECISION_REPLACE = "replace"     # a scripted line of the engine's stands in its place
@@ -38,6 +43,54 @@ class Sentence:
     decision: str
     category: str
     told: str | None = None      # the notification it tells, for whoever plays it to report on
+
+
+class _Ahead:
+    """The sentences of a source, each fetched when it is asked for and never before, in one task from beginning to end:
+    so that something else can be waited for beside the first."""
+
+    def __init__(self, source: AsyncIterator[str]) -> None:
+        self._source = source
+        self._wanted: asyncio.Queue[asyncio.Future] = asyncio.Queue()
+        self._next: asyncio.Future | None = None
+        self._task = asyncio.create_task(self._run(), name="reply-ahead")
+
+    async def _run(self) -> None:
+        try:
+            while True:
+                wanted = await self._wanted.get()
+                try:
+                    found = await anext(self._source, _END)
+                except Exception as exc:  # noqa: BLE001 - raised where it is asked for
+                    if not wanted.done():
+                        wanted.set_exception(exc)
+                    return
+                if not wanted.done():
+                    wanted.set_result(found)
+        finally:
+            await self._source.aclose()
+
+    def fetch(self) -> asyncio.Future:
+        if self._next is None:
+            self._next = asyncio.get_running_loop().create_future()
+            self._wanted.put_nowait(self._next)
+        return self._next
+
+    def __aiter__(self) -> _Ahead:
+        return self
+
+    async def __anext__(self) -> str:
+        found = await self.fetch()
+        self._next = None
+        if found is _END:
+            raise StopAsyncIteration
+        return found
+
+    async def aclose(self) -> None:
+        self._task.cancel()
+        await asyncio.wait({self._task})
+        if self._next is not None and self._next.done() and not self._next.cancelled():
+            self._next.exception()          # looked at
 
 
 class TextReply:
@@ -67,15 +120,30 @@ class TextReply:
     async def sentences(self, source: Callable[[], Awaitable[ReplyStream]]
                         ) -> AsyncIterator[Sentence]:
         """The reply `source` starts, each sentence as soon as it is decided and on record."""
-        stream = None
+        stream = ahead = None
         try:
             stream = await source()
-            async for text in stream.sentences:
+            begins = getattr(stream, "opening", None)
+            sentences = stream.sentences if begins is None else (ahead := _Ahead(stream.sentences))
+            clause = await self._opening(ahead, begins) if begins is not None else None
+            if clause is not None:
+                self.first_sentence_ms = self._now_ms()
+                self.sent.append(Sentence(clause, DECISION_PASS, "ok"))
+                yield self.sent[-1]
+            async for text in sentences:
                 if self.first_sentence_ms is None:
                     self.first_sentence_ms = self._now_ms()
                 if len(self.sent) >= MAX_SENTENCES:
                     break
-                sentence = await self._decide(text)
+                sentence = await self._decide(text)         # the whole of it, and also the clause that was said
+                if clause is not None and sentence.decision == DECISION_PASS:
+                    left, clause = rest_of(text, clause), None
+                    if left is None:
+                        log.warning("turn: the answer went on with another sentence than it began with")
+                    elif not any(c.isalnum() for c in left):
+                        continue
+                    else:
+                        sentence = replace(sentence, text=left)
                 self.sent.append(sentence)
                 yield sentence
                 if sentence.decision != DECISION_PASS:
@@ -90,6 +158,8 @@ class TextReply:
                 return
             last = self._no_reply(stream.fallback)
         finally:
+            if ahead is not None:
+                await ahead.aclose()
             aclose = getattr(getattr(stream, "sentences", None), "aclose", None)
             if aclose is not None:
                 await aclose()               # stops the reply model when the reply ended early
@@ -112,6 +182,21 @@ class TextReply:
         return sentence
 
     # ------------------------------------------------------------------ internals
+
+    async def _opening(self, ahead: _Ahead, begins: asyncio.Future[str]) -> str | None:
+        """The first clause, when it is ready before its sentence and the gate passes it. A clause that the gate does not
+        pass is not replaced: its sentence is judged when it is whole."""
+        first = ahead.fetch()
+        await asyncio.wait({first, begins}, return_when=asyncio.FIRST_COMPLETED)
+        if first.done() or not begins.done():
+            return None
+        clause = begins.result()
+        try:
+            if self._gate.needs_session_tools(clause) or self._gate.check(clause, (), user_text=self._user_text).decision != GATE_PASS:
+                return None
+        except Exception:  # noqa: BLE001 - journalled by the gate; the whole sentence fails closed in its turn
+            return None
+        return clause if await self._on_record() or not self._ledger_required else None
 
     async def _decide(self, text: str) -> Sentence:
         try:
