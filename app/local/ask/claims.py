@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import re
 
+from app.local.gate import find_standing_claim
+
 FENCE = re.compile(r"^[ \t]*```[^\n]*\n(.*?)(?:^[ \t]*```[ \t]*$|\Z)", re.M | re.S)
 MATH = re.compile(r"\s*(?:\$\$(.+?)\$\$|\\\[(.+?)\\\])", re.S)  # a formula on lines of its own
 RULE = re.compile(r"\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*")
@@ -86,6 +88,14 @@ def without_note(reply: str, gaps: list[str]) -> str:
     if body and any(x in known for x in lines) and all(x in known or x.endswith(":") for x in lines):
         reply = body
     return re.sub(r"\n{3,}", "\n\n", _LACKING.sub("", reply)).strip() or reply
+
+
+def without_promises(reply: str) -> str:
+    """The answer without a sentence in which the writer says that it is watching for something or will tell the person later:
+    nothing stands behind it (VOX-WCH-007). A sentence with a citation says what a source says, and stays."""
+    parts = re.split(r"((?<=[.!?])[ \t]+|\n+)", reply)
+    kept = [x for x in parts if re.search(r"\[\d", x) or find_standing_claim(x) is None]
+    return "".join(kept).strip() if len(kept) < len(parts) else reply
 
 
 def showable(text: str, *, a_subject: bool) -> str:

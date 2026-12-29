@@ -284,3 +284,4 @@ In the engine's log, look for lines that start with `tools: call` and `connector
 | [Things](things.md) | in the engine, over the desktop app on the person's own Mac | nothing |
 | [Added connectors](added_connectors.md) | a server the person added | What you ask of it, to the server you added |
 | [Web search](web_search.md) | in the engine | The words you ask to look up, to web search engines |
+| [News watch](news_watch.md) | in the engine | The company or person and the event you asked for, to the news sources it named |

@@ -38,6 +38,7 @@ from app.local.ask import (
     reasons,
     rules,
     tools,
+    web_steps,
 )
 from app.local.ask import project as projects
 from app.local.ask.claims import FENCE, split_claims
@@ -208,6 +209,8 @@ async def plan(d: Desk, s: State) -> State:
     q, survey = s["question"], d.survey
     empty = {"parts": [q], "simple": True, "calls": [], "evidence": [], "notes": [], "rounds": 0, "revisions": 0, "fixed": None, "aims": [], "dry": [], "judged": [],
              "gaps": [], "unfinished": False, "rule": False}
+    if d.look.web:
+        return await web_steps.plan(d, s, empty)
     if _CHANGE.search(q):
         return _only_reads(d, empty)
     if d.look.files:
@@ -488,8 +491,8 @@ async def write(d: Desk, s: State) -> State:
         d.step("write", "Reading out the list")
         return {"answer": s["evidence"][0]["answer"], "cut": False}
     d.step("write", "Revising unsupported statements" if critique else "Writing from the passages")
-    if not s["evidence"]:
-        return {"answer": NOTHING, "cut": False}
+    if not s["evidence"] or d.look.web and web_steps.nothing(d, s):
+        return {"answer": web_steps.nothing(d, s) if d.look.web else NOTHING, "cut": False}
     if d.models.offline:
         gaps = [s["parts"][i] for i in s["dry"]]
         answer = offline.write(s["question"], [e["text"] for e in s["evidence"]])
@@ -498,7 +501,8 @@ async def write(d: Desk, s: State) -> State:
     gaps = gaps if len(gaps) < len(s["parts"]) else []          # all of them: then the writer judges for itself
     subject = any(claims.MARKER in e["text"] for e in s["evidence"])
     wishes, still = d.wishes
-    prompt = f"Question: {d.look.asks[-1] if d.look.asks else s['question']}\n\nToday is {d.look.now:%A, %d %B %Y}."
+    step = web_steps.writer(d.look) if d.look.web else "write"
+    prompt = f"Question: {web_steps.asked(d.look) if d.look.web else d.look.asks[-1] if d.look.asks else s['question']}\n\nToday is {d.look.now:%A, %d %B %Y}."
     prompt += "\nWrite about the subject, never about the passages." + (_OTHER_BOOKS if any(code == "other_books" for code, _ in d.look.told) else "")
     prompt += f"\n\n{wishes}" if wishes else ""
     if gaps:
@@ -512,7 +516,7 @@ async def write(d: Desk, s: State) -> State:
     text, shown, cut = "", 0, False
     d.emit({"type": "reset"})
     try:
-        async for t in d.models.stream("write", _task("write", prompt), passages=d.read(s["evidence"]), timeout_s=max(FEWEST_S, d.left(s, CHECK_S))):
+        async for t in d.models.stream(step, _task(step, prompt), passages=d.read(s["evidence"]), timeout_s=max(FEWEST_S, d.left(s, CHECK_S))):
             text += t
             if len(now := claims.showable(text, a_subject=subject)) > shown:
                 d.emit({"type": "token", "text": now[shown:]})
@@ -524,12 +528,14 @@ async def write(d: Desk, s: State) -> State:
             raise
         cut = True
         d.tell(Notice("time", reasons.OUT_OF_TIME))
+    if d.look.web:
+        text = web_steps.tidy(text)
     if claims.found_nothing(text):
-        return {"answer": NOT_FOUND, "cut": False, "gaps": []}
+        return {"answer": web_steps.NOTHING_NEW if d.look.routine is not None else NOT_FOUND, "cut": False, "gaps": []}
     text, numbers, names = claims.without_last_line(text, a_subject=subject)
     gaps += [s["parts"][n - 1] for n in numbers if 0 < n <= len(s["parts"])] if len(set(numbers)) < len(s["parts"]) else []
     answer, labels = claims.without_marker(claims.without_note(text, gaps), a_subject=subject)
-    answer, unsaid = claims.without_passages(claims.citations_last(answer))
+    answer, unsaid = claims.without_passages(claims.without_promises(claims.citations_last(answer)))
     labels += names + unsaid
     if not answer:
         return {"kept": True} if critique and not (numbers or names) else {"answer": NOT_FOUND, "cut": False, "gaps": []}
@@ -605,7 +611,7 @@ async def verify(d: Desk, s: State) -> State:
     """Three checks, cheapest first: citations exist, sentences are cited, cited passages support the claim."""
     if s.get("kept"):                   # the second draft was not finished: the first one and its checks stand
         return {"checked": d.clock(), "revisions": s["revisions"] + 1}
-    if s.get("fixed") is not None or s["answer"] in (NOT_FOUND, NOTHING, ""):
+    if s.get("fixed") is not None or s["answer"] in (NOT_FOUND, NOTHING, web_steps.NOTHING, web_steps.NOTHING_NEW, web_steps.NOT_LOOKED, ""):
         return {"checks": {"answered": False, "claims": 0, "unsupported": []}, "checked": d.clock()}
     if s["rule"]:                       # code wrote each line from the entry it cites, and counted them
         n = len(split_claims(s["answer"]))
@@ -616,6 +622,8 @@ async def verify(d: Desk, s: State) -> State:
     s = {**s, "evidence": list(s["evidence"])}
     evidence, short = s["evidence"], []
     found, n = split_claims(s["answer"], short), len(evidence)
+    if d.look.web:
+        web_steps.cite_the_short_version(s["answer"], found)
     for c in found:
         c["ok"], c["reason"] = True, ""
         if any(not 1 <= r <= n for r in c["refs"]):
@@ -643,9 +651,12 @@ async def verify(d: Desk, s: State) -> State:
     good = len(found) - len(bad) - len(unsure)
     checks = {"answered": True, "claims": len(found), "supported": good, "unsupported": bad, "unsure": unsure, "complete": checked,
               "unchecked": len(short), "gapsChecked": not s.get("unfinished", False)}
+    answer = s["answer"]
+    if d.look.web and bad and good and (left := web_steps.without(answer, bad)):
+        answer, checks = left, checks | {"claims": good + len(unsure), "unsupported": [], "leftOut": len(bad)}
     d.counted |= {"cases": len(found), "passed": good, "failed": len(bad), "decision": "complete" if checked else "unfinished"}
     d.step("verify", f"{good} of {len(found)} backed by what they cite" if checked else "The support check did not finish")
-    return {"checks": checks, "checked": d.clock(), "revisions": s["revisions"] + 1, "evidence": evidence}
+    return {"checks": checks, "checked": d.clock(), "revisions": s["revisions"] + 1, "evidence": evidence, "answer": answer}
 
 
 # ── suggest ──────────────────────────────────────────────────────────────────

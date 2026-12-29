@@ -1,6 +1,6 @@
 """The first-party tools, as declarative records (TOOLS-CONNECTORS.md section 2.3).
 
-  web.search       the thinker's search through SearXNG (delegate lane, remote network)
+  web.search       the thinker's search through searxNcrawl and SearXNG (delegate lane, remote network)
   reminder.create  "remind me to X at T": read back, set only on the next turn's yes (ask)
   reminder.list    "what reminders do I have?"
   reminder.cancel  "cancel my reminder to X": read back, cancelled only on a yes (ask)
@@ -32,6 +32,8 @@ turn has the receipt).
 from __future__ import annotations
 
 from typing import NamedTuple
+
+from app.local.tools.watching import SENDS, WATCH_RECORDS
 
 WEB_SEARCH = "web.search"
 REMINDER_CREATE = "reminder.create"
@@ -90,11 +92,10 @@ TOOLS: dict[str, Tool] = {
     "timer": Tool("timers", "Timers", "Counts down a length of time.", "everyday"),
     "memory": Tool("memory", "Memory", "Remembers what you ask it to, and forgets it.", "everyday"),
     "web": Tool("web_search", "Web search", "Looks up current facts on the web.", "web",
-                sends="The words you ask to look up, to web search engines"),
-    "books": Tool("book_library", "Book library", "Search your books by title, author or topic.",
-                  "knowledge"),
-    "commitment": Tool("commitments", "Commitments", "Keeps what you promised and what you are waiting for.",
-                       "everyday"),
+                sends="The words you ask to look up, to public search engines"),
+    "watch": Tool("news_watch", "News watch", "Watches the news for one event and tells you.", "web", sends=SENDS),
+    "books": Tool("book_library", "Book library", "Search your books by title, author or topic.", "knowledge"),
+    "commitment": Tool("commitments", "Commitments", "Keeps what you promised and what you are waiting for.", "everyday"),
     "brief": Tool("morning_brief", "Morning brief", "Says what matters today, and reviews the week.", "everyday"),
     # One entry stands for all of them here; the list shows each that was added (listing.py).
     "added": Tool("added_connectors", "Added connectors", "Tools of MCP servers you added yourself.", "added",
@@ -118,15 +119,13 @@ MAX_SUBJECT = 200                    # spoken_time.MAX_SUBJECT_CHARS
 # A UTC instant as datetime.isoformat() writes it.
 UTC_INSTANT = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?\+00:00"
 _DAY_OR_INSTANT = rf"\d{{4}}-\d{{2}}-\d{{2}}|{UTC_INSTANT}"
-_INSTANT = {"type": "string", "maxLength": 40, "pattern": UTC_INSTANT,
-            "description": "when it fires, UTC"}
+_INSTANT = {"type": "string", "maxLength": 40, "pattern": UTC_INSTANT, "description": "when it fires, UTC"}
 _ROW_ID = {"type": "string", "maxLength": 64}
 _ZONE = {"type": "string", "maxLength": 64, "pattern": r"[A-Za-z][A-Za-z0-9_+\-/]*",
          "description": "the IANA zone the time was said in"}
 # Words a synthesizer says: letters, spaces, commas, hyphens and apostrophes. No digits.
 _WORDS = r"[A-Za-z][A-Za-z ,'\-]*"
-_WHEN = {"type": "string", "maxLength": 120, "pattern": _WORDS,
-         "description": "the moment in words, as the read-back says it"}
+_WHEN = {"type": "string", "maxLength": 120, "pattern": _WORDS, "description": "the moment in words, as the read-back says it"}
 _SUBJECT = {"type": "string", "maxLength": MAX_SUBJECT, "pattern": r"[^\r\n]+",
             "description": "what to be reminded of, in the person's words"}
 _LENGTH = {"type": "string", "maxLength": 60, "pattern": _WORDS,
@@ -168,8 +167,7 @@ def _spoken(most: int) -> dict:
 
 
 def _args(properties: dict, *required: str) -> dict:
-    return {"type": "object", "properties": properties, "required": list(required),
-            "additionalProperties": False}
+    return {"type": "object", "properties": properties, "required": list(required), "additionalProperties": False}
 
 
 def _books(name: str, summary: str, args: dict, *, store: tuple = (), hashed: tuple = ()) -> dict:
@@ -797,4 +795,5 @@ FIRST_PARTY: tuple[dict, ...] = (
             ("It's added to Things.", "Sorry, I couldn't add that to Things.", "I'm not sure that was saved in Things.",
              "I can't use Things here.", "I couldn't add that as asked."), store=("on", "when", "time_zone"), hashed=("title",),
             readback="{when}, {title}. Shall I add it to Things?"),
+    *WATCH_RECORDS,
 )

@@ -224,7 +224,7 @@ class CorePolicyGate:
         return self._engine.pack.fallback_line
 
     def needs_session_tools(self, sentence: str) -> bool:
-        return floor.find_action_claim(sentence) is not None
+        return floor.find_action_claim(sentence) is not None or floor.find_standing_claim(sentence) is not None
 
     def check(self, sentence: str, session_tools: Sequence[str] = (), *,
               user_text: str = "") -> PolicyDecision:
@@ -256,6 +256,10 @@ class CorePolicyGate:
             if decision == GATE_REPLACE:
                 return decided(GATE_REPLACE, reason, self._scripted(floor.ACTION_CLAIM_PHRASE),
                                f"{floor.FLOOR_VERSION}:{reason}")
+        decision, reason = floor.check_standing_claim(sentence, session_tools)
+        if decision == GATE_REPLACE:
+            return decided(GATE_REPLACE, reason, self._scripted(floor.STANDING_CLAIM_PHRASE),
+                           f"{floor.FLOOR_VERSION}:{reason}")
         return decided(GATE_PASS, "ok", None, RULE_PASSED)
 
     def _scripted(self, phrase: str) -> str:

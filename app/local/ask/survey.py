@@ -70,6 +70,9 @@ class Survey:
         """The source that a tool of Ask belongs to. None: one that is always there, or no tool of Ask."""
         return next((s for s in self.sources if tool in TOOLS and s.id == TOOLS[tool].source), None)
 
+    def of_web(self) -> Source | None:
+        return next((s for s in self.sources if s.id == "web_search"), None)
+
     def _asked_for(self, source: str) -> bool:
         return not self.only or source in self.only
 
@@ -78,8 +81,9 @@ class Survey:
         ready = {s.id for s in self.sources if s.usable and self._asked_for(s.id)}
         own = any(s.own and self._asked_for(s.id) for s in self.sources)
         here = self.project and self._asked_for(project.ONLY)
+        # The web is never one of several places: what they keep and the web are not looked at for one question (web.py).
         return [name for name, t in TOOLS.items()
-                if t.source in ready or (t.source == "own" and own) or (t.source == project.ONLY and here)
+                if (t.source != "web_search" or self.only == {"web_search"}) and t.source in ready or (t.source == "own" and own) or (t.source == project.ONLY and here)
                 or (t.source == files.SOURCE and self.files) or t.source == "earlier_questions"]
 
     def unusable(self) -> dict[str, Source]:
@@ -108,6 +112,11 @@ def elsewhere(question: str, said: Iterable[str] = ()) -> list[str]:
         if 2 <= len(name) <= 40 and name[0].isupper() and re.search(rf"\b(?:[Ii]n|[Oo]n|[Ff]rom|[Cc]heck|[Ss]earch|[Mm]y)\s+(?:my\s+)?{re.escape(name)}\b", question):
             found.append(name)
     return list({f.casefold(): f for f in found}.values())[:3]
+
+
+def named_own(question: str) -> list[str]:
+    """The sources of the person's own that the words name. The web and the weather are none."""
+    return [key for key, words in _NAMED.items() if key not in ("web_search", "weather") and words.search(question)]
 
 
 async def survey(app, only: Iterable[str] = (), *, in_project: bool = False, with_files: bool = False) -> Survey:

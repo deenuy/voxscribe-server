@@ -1,6 +1,7 @@
 """The tools that ask somebody on the internet."""
 from __future__ import annotations
 
+import time
 from urllib.parse import urlsplit
 
 from app.local.cards import Note
@@ -18,11 +19,12 @@ from app.local.tool_pages.contracts import (
     Verified,
     used,
 )
-from app.local.tools import builtin, firecrawl, runtime, web_search
+from app.local.tools import builtin, runtime, searxncrawl, web_search
 from app.local.tools.runtime import CallContext, ToolOutcome
 
 _NOBODY = CallContext(session_id=None, turn_id=None)
 _TOWER = "Height of the CN Tower"
+_PAGE = "https://example.com/"
 
 
 def host(address: str) -> str:
@@ -53,17 +55,13 @@ async def _ask_the_weather(app) -> list[Verified]:
 
 
 def _search_connection(_app) -> Connection:
-    if web_search.provider() == "firecrawl":
-        return Connection("mcp", "https", "firecrawl-mcp-server", host(firecrawl.ADDRESS), "Firecrawl", "nobody")
-    return Connection("http_api", "http", "SearXNG", host(web_search.address()), "The search engines SearXNG is set up with", "somebody_else")
+    return Connection("mcp", "http", "searxNcrawl, which asks SearXNG", host(searxncrawl.address()), "Public search engines, through your own SearXNG", "somebody_else")
 
 
 async def _search_settings(app) -> list[Setting]:
-    found = [Setting("Provider", web_search.provider(), "VOXSCRIBE_SEARCH_PROVIDER", ("firecrawl", "searxng")),
-             Setting("How long an answer is waited for", f"{app.state.settings.voice_lookup_wait_s:g} seconds", "VOXSCRIBE_LOOKUP_WAIT_S")]
-    if web_search.provider() == "searxng":
-        found.append(Setting("Address", host(web_search.address()), "VOX_SEARXNG_URL"))
-    return found
+    return [Setting("SearXNG, which finds pages", host(web_search.address()), "VOXSCRIBE_SEARXNG_URL"),
+            Setting("searxNcrawl, which searches and reads pages", host(searxncrawl.address()), "VOXSCRIBE_CRAWLER_URL"),
+            Setting("How long an answer is waited for", f"{app.state.settings.voice_lookup_wait_s:g} seconds", "VOXSCRIBE_LOOKUP_WAIT_S")]
 
 
 def _first(out: ToolOutcome) -> str:
@@ -71,8 +69,14 @@ def _first(out: ToolOutcome) -> str:
 
 
 async def _search(app) -> list[Verified]:
+    began = time.monotonic()
+    there = await web_search.searxng_answers()
+    parts = [Verified("SearXNG answers", there, None if there else "unreachable", host(web_search.address()) if there else None, int((time.monotonic() - began) * 1000))]
+    began = time.monotonic()
+    reads = await searxncrawl.read([_PAGE]) if await searxncrawl.is_reachable() else {}
+    parts.append(Verified("searxNcrawl reads a page", bool(reads), None if reads else "unreachable", next(iter(reads.values()), "")[:80] or None, int((time.monotonic() - began) * 1000)))
     call = runtime.call(app, builtin.WEB_SEARCH, {"query": _TOWER}, _NOBODY, web_search.execute)
-    return [await used("Web search", call, _first)]
+    return [*parts, await used("Web search", call, _first)]
 
 
 PROFILES = (
@@ -82,7 +86,7 @@ PROFILES = (
             settings=_weather_settings, steps=lambda: weather_graph.GRAPH.edges, now=_weather_now, verify=_ask_the_weather, asks="The weather in Toronto today",
             placeholder="Ask about the weather..."),
     Profile("web_search", {builtin.WEB_SEARCH: "Look something up"},
-            "Vox sends only the words to look up, and never signs in to a page for you.",
+            "Vox sends only the words to look up. SearXNG finds the pages and searxNcrawl reads them, both on the engine's own computer. It never signs in to a page for you.",
             (Example("Search the web for the latest version of Python", icon="web"), Example("Look up the height of the CN Tower", icon="web")),
             connection=_search_connection, settings=_search_settings, steps=lambda: search_graph.GRAPH.edges, verify=_search, asks=_TOWER,
             placeholder="Search the web..."),

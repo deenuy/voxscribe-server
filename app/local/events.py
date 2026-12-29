@@ -288,5 +288,11 @@ async def subscribe(last_event_id: str | None = None):
         stream.subscribers.discard(sub)
 
 
+def somebody_listens() -> bool:
+    """Whether an app or a voice client of the person in scope is connected now."""
+    stream = _streams.get(tenancy.current_tenant())
+    return stream is not None and bool(stream.subscribers)
+
+
 def subscriber_count() -> int:
     return sum(len(s.subscribers) for s in _streams.values())

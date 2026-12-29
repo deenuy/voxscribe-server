@@ -39,6 +39,10 @@ class AboutThePerson:
     def cancel(self) -> None:
         self._task.cancel()
 
+    @property
+    def done(self) -> bool:
+        return self._task.done()
+
     def take(self) -> list[dict]:
         self._task.cancel()
         return self._found

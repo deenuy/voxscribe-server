@@ -20,13 +20,13 @@ from typing import Any
 from app.local.connectors import approval, executor
 from app.local.connectors.catalog import definition_digest
 from app.local.machine import machine
-from app.local.tool_pages import added, apple, books, everyday, online, things
+from app.local.tool_pages import added, apple, books, everyday, online, things, watching
 from app.local.tool_pages.contracts import Now, Profile, Verified
 from app.local.tools import builtin, listing
 from app.local.tools.runtime import CallContext, tool_registry
 
 DAYS = 7
-PROFILES: Mapping[str, Profile] = {p.id: p for m in (everyday, online, books, apple, things) for p in m.PROFILES}
+PROFILES: Mapping[str, Profile] = {p.id: p for m in (everyday, online, books, apple, things, watching) for p in m.PROFILES}
 _STEPS = ("understand", "ask", "do", "check", "write", "say")
 
 
@@ -53,7 +53,7 @@ async def about(app, tool_id: str) -> dict[str, Any] | None:
         "steps": [{"name": n, "next": list(after)} for n, after in sorted(tool.steps().items(), key=lambda e: _order(e[0]))],
         "lately": await _lately(app, [builtin.ADDED_CALL] if own else names, connector=own), "checkAsks": tool.asks,
         "guide": {
-            "runsOn": connection.provider if row["network"] == "remote" and connection.provider else await machine(),
+            "runsOn": connection.provider if row["network"] == "remote" and connection.provider and connection.startedBy != "somebody_else" else await machine(),
             "parts": health.parts, "setup": health.next, "limits": tool.limits,
             "can": [{"name": n, "title": tool.can.get(n), "available": usable and n not in health.blocked, "reasonCode": health.blocked.get(n)}
                     for n in names],

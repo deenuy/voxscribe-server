@@ -12,6 +12,7 @@ from datetime import datetime, tzinfo
 
 from app.local.outbox import store as o
 
+NEWS = "There is news about something you asked me to look out for."
 ASK_FROM_MINUTES = 10           # nearer than this nobody is asked whether they are prepared
 
 
@@ -30,6 +31,12 @@ def words(notice: o.Notice, now: datetime, tz: tzinfo) -> tuple[str, str]:
         return "Timer", f"It ended at {at}." if minutes < -1 else "It is done."
     if notice.kind == o.BRIEF:
         return "Your brief is ready", "Open it when you like."
+    if notice.kind == o.ROUTINE:
+        first, _, rest = notice.text.partition(". ")
+        return first, rest or "Open it when you like."
+    if notice.kind == o.WATCH:
+        first, _, rest = (notice.text or NEWS).partition(". ")
+        return first.strip(".") + ".", rest or "Open it to see what was found."
     title = f"{'Interview' if notice.kind == o.INTERVIEW else notice.text or 'Appointment'} at {at}"
     if minutes < 1:
         return title, "It begins now."
@@ -39,4 +46,4 @@ def words(notice: o.Notice, now: datetime, tz: tzinfo) -> tuple[str, str]:
 def neutral(notice: o.Notice, tz: tzinfo) -> tuple[str, str]:
     at = notice.about_at.astimezone(tz).strftime("%H:%M")
     return "VoxScribe", {o.REMINDER: f"A reminder for {at}.", o.TIMER: "A timer has ended.",
-                         o.BRIEF: "Your brief is ready."}.get(notice.kind, f"An appointment at {at}.")
+                         o.BRIEF: "Your brief is ready.", o.WATCH: NEWS, o.ROUTINE: "Something you asked for is ready."}.get(notice.kind, f"An appointment at {at}.")

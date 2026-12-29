@@ -1159,6 +1159,59 @@
       "title": "ReplyPayload",
       "type": "object"
     },
+    "ResponsibilityChanged": {
+      "additionalProperties": true,
+      "description": "Something that Vox goes on with by itself was started, looked after, changed or ended. GET /v1/responsibilities has it.",
+      "properties": {
+        "responsibilityId": {
+          "title": "Responsibilityid",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "active",
+            "paused",
+            "failing",
+            "done",
+            "cancelled",
+            "looked"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "responsibilityId",
+        "state"
+      ],
+      "title": "ResponsibilityChanged",
+      "type": "object"
+    },
+    "RoutineChanged": {
+      "additionalProperties": true,
+      "description": "A routine was begun, changed, did its work or was deleted. GET /v1/routines has it.",
+      "properties": {
+        "routineId": {
+          "title": "Routineid",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "active",
+            "paused",
+            "deleted"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "routineId",
+        "state"
+      ],
+      "title": "RoutineChanged",
+      "type": "object"
+    },
     "RunResultReady": {
       "additionalProperties": true,
       "description": "A run finished; GET /v1/runs/{id}/result has its sentences.",
@@ -1752,6 +1805,8 @@
     "project.update": "#/$defs/ProjectUpdate",
     "reminder.due": "#/$defs/ReminderDue",
     "reminder.line": "#/$defs/ReminderLine",
+    "responsibility.changed": "#/$defs/ResponsibilityChanged",
+    "routine.changed": "#/$defs/RoutineChanged",
     "run.result": "#/$defs/RunResultReady",
     "run.state": "#/$defs/RunStateChanged",
     "runtime.activity": "#/$defs/RuntimeActivity",

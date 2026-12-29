@@ -2,7 +2,7 @@
 
     GET  /v1/notifications                 what the person has not opened yet, newest first, for the app's list
     GET  /v1/notifications/banners         what a banner is wanted for now, with the words for a locked screen beside it
-    POST /v1/notifications/{id}/line       the line about something in the calendar, for the voice client that was asked by the
+    POST /v1/notifications/{id}/line       the line about something in the calendar or in the news, for the voice client that was asked by the
                                            event `notification.line` and may speak now. Given once. 409: nothing to say
                                            any more. Reminders have their own (/v1/reminders/{id}/line)
     POST /v1/notifications/{id}/receipts   what became of it on one channel. Said is the end of the line and not its
@@ -25,6 +25,7 @@ from app.local.errors import ConflictError, NotFoundError
 from app.local.occasions.tell import Teller
 from app.local.outbox import banner
 from app.local.outbox import store as o
+from app.local.responsibilities.tell import WatchTeller
 from app.local.routers._control import may_change
 from app.local.routers.voice_turns import SpokenSentence
 from app.local.turns import due
@@ -32,14 +33,14 @@ from app.local.voice.adapters.gate_policy import passes
 
 router = APIRouter(prefix="/v1/notifications", tags=["notifications"])
 
-Kind = Literal["reminder", "timer", "brief", "interview", "appointment"]
+Kind = Literal["reminder", "timer", "brief", "interview", "appointment", "watch", "routine"]
 State = Literal["open", "taken", "told", "seen", "withdrawn", "missed"]
 
 
 class NotificationItem(BaseModel):
     id: str
     kind: Kind
-    ref: str                    # the reminder, the brief or the occasion it is about
+    ref: str                    # the reminder, the brief, the occasion or the responsibility it is about
     text: str | None            # the person's own words, as the gate let them through
     aboutAt: datetime
     state: State
@@ -115,8 +116,11 @@ async def list_banners(request: Request) -> BannerList:
 
 @router.post("/{notification_id}/line", response_model=NotificationLine, dependencies=[Depends(may_change)])
 async def notification_line(request: Request, notification_id: str) -> NotificationLine:
-    app, teller = request.app, Teller(request.app)
-    opening = await teller.opening(notification_id) if _is_id(notification_id) else None
+    app = request.app
+    notice = await o.Outbox.for_app(app).get(notification_id) if _is_id(notification_id) else None
+    watch = notice is not None and notice.kind == o.WATCH
+    teller = WatchTeller(app) if watch else Teller(app)
+    opening = (await teller.opening(notice) if watch else await teller.opening(notification_id)) if notice is not None else None
     if opening is None:
         raise ConflictError("there is nothing to say")
     sentence = await due.decided_line(app, notification_id, opening.line, opening.neutral)

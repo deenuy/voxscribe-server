@@ -198,8 +198,7 @@ class Config:
     answer_alone: bool = False          # a voice client tells the time and does sums while its engine is away (VOXSCRIBE_ANSWER_ALONE)
     turn_hint_model: str = ""           # its file (VOXSCRIBE_TURN_HINT_MODEL). Empty: ~/.voxscribe/turn/ (voice/turn_hint.py)
     voice_lookup_wait_s: float = 8.0  # how long a turn waits for the web search it asked for; 0: never
-    # How long a person may pause before the assistant takes its turn, in seconds
-    # (VOXSCRIBE_END_OF_TURN_PAUSE_S). Unset: the product profile's value.
+    # How long a person may pause before the assistant takes its turn (VOXSCRIBE_END_OF_TURN_PAUSE_S). Unset: the profile's value.
     end_of_turn_pause_s: float | None = None
     # How the assistant talks (VOXSCRIBE_VOICE_EXPRESSIVENESS, PL66): "plain" (the engine's replies
     # as before) or "natural" (a spoken register). Unset: the product mode's default, natural for
@@ -255,6 +254,16 @@ class Config:
     # listed as missed (VOXSCRIBE_REMINDER_MISSED_WINDOW_S). Also how long a line owed to the
     # next session stays owed.
     reminder_missed_window_s: int = 12 * 3600
+
+    # A watch of the news (app/local/responsibilities/sources.py). Which of the sources it knows are looked at
+    # (VOXSCRIBE_WATCH_SOURCES: names with commas, or "none"), feeds that the operator adds (VOXSCRIBE_WATCH_FEEDS:
+    # "name|address" or "name|address|record" for a source of record, with semicolons between them), and how often it
+    # looks unless the person says otherwise (VOXSCRIBE_WATCH_EVERY_S). A source outside this machine is never asked
+    # more often than every five minutes. "none" as VOXSCRIBE_WATCH_JUDGE: no model reads what was found.
+    watch_sources: tuple[str, ...] = ("gdelt", "npr")
+    watch_feeds: tuple[tuple[str, str, bool], ...] = ()
+    watch_every_s: int = 600
+    watch_judge: str = ""
 
     # What the tool servers need, by variable name (app/local/connectors/catalog.py lists them). Each
     # value is given only to the process of the connector that names it. Left out of repr(): one may
@@ -465,6 +474,16 @@ class Config:
         # Retrieval
         config_dict["retrieval_top_k"] = _parse_int(env_vars, "VOXSCRIBE_RETRIEVAL_TOP_K", 6)
 
+        # A watch of the news
+        config_dict["watch_every_s"] = max(1, _parse_int(env_vars, "VOXSCRIBE_WATCH_EVERY_S", cls.watch_every_s))
+        config_dict["watch_judge"] = env_vars.get("VOXSCRIBE_WATCH_JUDGE", "").strip()
+        if (named := env_vars.get("VOXSCRIBE_WATCH_SOURCES", "").strip()):
+            config_dict["watch_sources"] = tuple(x.strip() for x in named.split(",") if x.strip() and x.strip() != "none")
+        feeds = [[y.strip() for y in x.split("|")] for x in env_vars.get("VOXSCRIBE_WATCH_FEEDS", "").split(";") if x.strip()]
+        if any(len(x) not in (2, 3) or not x[1].startswith(("http://", "https://")) for x in feeds):
+            _fail("VOXSCRIBE_WATCH_FEEDS", "each feed is name|address or name|address|record")
+        config_dict["watch_feeds"] = tuple((x[0], x[1], x[2:] == ["record"]) for x in feeds)
+
         # Event stream bounds
         for env_name, field in (
             ("VOXSCRIBE_EVENTS_REPLAY_BUFFER", "events_replay_buffer"),
@@ -569,8 +588,9 @@ class Config:
         voice_reply_model = env_vars.get("VOXSCRIBE_VOICE_REPLY_MODEL", "").strip()
         if voice_reply_model:
             config_dict["voice_reply_model"] = voice_reply_model
-        if spare_model := env_vars.get("VOXSCRIBE_VOICE_SPARE_MODEL", "").strip():
-            config_dict["voice_spare_model"] = spare_model
+        for env_name, field in (("VOXSCRIBE_VOICE_SPARE_MODEL", "voice_spare_model"), ("VOXSCRIBE_TURN_HINT_MODEL", "turn_hint_model")):
+            if given := env_vars.get(env_name, "").strip():
+                config_dict[field] = given
         for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
@@ -578,8 +598,6 @@ class Config:
             if turn_hint not in ("off", "watch", "on"):
                 _fail("VOXSCRIBE_TURN_HINT", f"must be off|watch|on, got {turn_hint!r}")
             config_dict["turn_hint"] = turn_hint
-        if turn_hint_model := env_vars.get("VOXSCRIBE_TURN_HINT_MODEL", "").strip():
-            config_dict["turn_hint_model"] = turn_hint_model
         if config_dict.get("providers", cls.providers) != "fake":
             reply = config_dict.get("voice_reply_model", cls.voice_reply_model)
             for env_name, field in (("VOXSCRIBE_LLM_MODEL", "llm_model"), ("VOXSCRIBE_LIVE_MODEL", "live_model"),

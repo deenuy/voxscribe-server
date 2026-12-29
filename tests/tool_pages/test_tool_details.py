@@ -5,7 +5,7 @@ import pytest
 
 pytest.importorskip("langgraph")
 
-from app.local.tools import web_search  # noqa: E402
+from app.local.tools import searxncrawl, web_search  # noqa: E402
 from tests.test_client_turns import engine, model, say  # noqa: E402, F401 - fixture
 from tests.tool_graphs.test_weather_graph import provider  # noqa: E402, F401 - fixture
 
@@ -47,7 +47,7 @@ async def test_a_check_asks_for_something_real_and_is_on_record(running, provide
     assert (await detail(http, "weather"))["lately"]["calls"] == 2
 
 
-async def test_web_search_names_the_provider_that_is_set(running, monkeypatch):
+async def test_web_search_shows_both_of_its_parts_and_checks_each(running, monkeypatch):
     _app, http = running
 
     async def search(_q):
@@ -58,14 +58,19 @@ async def test_web_search_names_the_provider_that_is_set(running, monkeypatch):
 
     monkeypatch.setattr(web_search, "search", search)
     monkeypatch.setattr(web_search, "is_reachable", there)
-    monkeypatch.setenv("VOXSCRIBE_SEARCH_PROVIDER", "firecrawl")
+    async def pages(urls):
+        return {urls[0]: "Example Domain"}
+
+    monkeypatch.setattr(web_search, "searxng_answers", there)
+    monkeypatch.setattr(searxncrawl, "is_reachable", there)
+    monkeypatch.setattr(searxncrawl, "read", pages)
+    monkeypatch.setenv("VOXSCRIBE_SEARXNG_URL", "http://me:secret@127.0.0.1:8080/x")
     found = await detail(http, "web_search")
-    assert found["kind"] == "mcp" and found["connection"]["address"] == "mcp.firecrawl.dev"
-    assert found["sends"].endswith("to Firecrawl") and "write" in [s["name"] for s in found["steps"]]
-    assert (await http.post("/v1/tools/web_search/check")).json()["sample"].startswith("CN Tower: 553 metres.")
-    monkeypatch.setenv("VOXSCRIBE_SEARCH_PROVIDER", "searxng")
-    monkeypatch.setenv("VOX_SEARXNG_URL", "http://me:secret@127.0.0.1:8080/x")
-    assert "secret" not in str(await detail(http, "web_search"))
+    assert found["kind"] == "mcp" and found["connection"]["server"] == "searxNcrawl, which asks SearXNG"
+    assert found["sends"].endswith("to public search engines") and "write" in [s["name"] for s in found["steps"]]
+    assert [s["name"] for s in found["settings"]][:2] == ["VOXSCRIBE_SEARXNG_URL", "VOXSCRIBE_CRAWLER_URL"] and "secret" not in str(found)
+    parts = (await http.post("/v1/tools/web_search/check")).json()["parts"]
+    assert [(p["label"], p["ok"]) for p in parts] == [("SearXNG answers", True), ("searxNcrawl reads a page", True), ("Web search", True)]
 
 
 async def test_every_tool_has_a_page_and_a_check(running, provider):  # noqa: F811

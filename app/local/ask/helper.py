@@ -1,0 +1,204 @@
+"""Which way a request goes, and the ways that look at nothing the person keeps (VOX-GOL). graph.py asks here first.
+
+    request -> aims.of (rules) -> goal      offer.py: what Vox can do for it, and a card "where to start"
+                               -> draft     draft.py: a text to check
+                               -> routine   routines/propose.py: the read-back, and a card with the yes
+                               -> research  the graph of Ask, for the web alone (web_steps.py)
+                               -> lookup    the graph of Ask as it was
+    a pressed option           -> what its row says that it does (cards.py)
+
+One model call for a goal, one for a draft, one for a routine. After an answer there may be one card: go on with the goal, or look on
+the web for what was not found in what they keep. The words for that search are what the person asked, and it is done after their yes.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
+
+from app.local.ask import aims, cards, draft, offer, person, rules, web
+from app.local.ask.models import Models
+from app.local.ask.routines import propose, service
+from app.local.ask.routines import store as routines
+from app.local.ask.routines.words import DAY_NAMES, When, clock
+from app.local.ask.survey import Survey
+from app.local.ask.tools.base import Look
+from app.local.tools import web_search
+from app.local.tools.network import product_mode
+
+log = logging.getLogger("app.local.ask.helper")
+
+ONLY_WEB = frozenset({web.SOURCE})
+ACK_WEB = "On it. I'm looking this up on the web."
+ACK_ROUTINE = "Let me set out what I would do."
+RECALL_S = 0.6
+
+
+@dataclass
+class Way:
+    """What was decided for this request."""
+
+    intent: str
+    ack: str = ""
+    act: dict | None = None             # of the option that was pressed
+    request: str = ""                   # what the person wants, when the option stands for other words than its own
+
+
+@dataclass
+class Talk:
+    """What this conversation has so far."""
+
+    said: str = ""                      # what they told about themselves and their goal
+    lines: str = ""                     # the last answers, shortened
+    before: list[str] = field(default_factory=list)     # requests that went to the web
+    goal_card: dict | None = None
+    last_intent: str = ""
+
+
+def talk_of(runs: list[dict]) -> Talk:
+    """From the rows of the conversation. Only what the person typed counts as said: never an answer, a page or a routine's work."""
+    t = Talk(said=web.said_in(runs))
+    for r in runs:
+        mine = r.get("routineId") is None
+        if mine and r["intent"] == aims.RESEARCH:
+            t.before.append(r["question"])
+        if r["intent"] == aims.GOAL and r.get("card"):
+            t.goal_card = r["card"]
+        t.last_intent = r["intent"] or aims.LOOKUP
+    t.lines = "\n".join(f"They: {r['question'][:300]}\nYou: {(r['answer'] or '')[:400]}" for r in runs[-2:])
+    return t
+
+
+def decide(app, text: str, act: dict | None, talk: Talk, *, names_own: bool, narrowed: tuple[str, ...], inside: bool) -> Way:
+    """`narrowed`: the places the person chose for this question. `inside`: it has a project or files, which come first."""
+    if act is not None:
+        kind = act.get("kind", "")
+        if kind == propose.YES:
+            return Way(aims.ROUTINE, act=act)
+        request = act.get("ask", "")
+        if kind == aims.ROUTINE:
+            return Way(aims.ROUTINE, ACK_ROUTINE, act, request)
+        if kind == aims.RESEARCH:
+            return Way(aims.RESEARCH, ACK_WEB, act, request)
+        if kind == aims.DRAFT:
+            return Way(aims.DRAFT, draft.ACK, act, request)
+        return Way(aims.LOOKUP)
+    if product_mode(app) != "personal" or inside:
+        return Way(aims.LOOKUP)
+    if narrowed:
+        return Way(aims.RESEARCH, ACK_WEB) if set(narrowed) == ONLY_WEB else Way(aims.LOOKUP)
+    if rules.lists(text) is not None:           # "what else is on my list?" has a list for its answer
+        return Way(aims.LOOKUP)
+    kind = aims.of(text, names_own=names_own, thread_has_goal=bool(talk.said))
+    if kind == aims.LOOKUP and talk.last_intent == aims.RESEARCH and not names_own and rules.leans(text):
+        kind = aims.RESEARCH                    # "what about the other one?" goes on where the last answer came from
+    return Way(kind, {aims.RESEARCH: ACK_WEB, aims.DRAFT: draft.ACK, aims.ROUTINE: ACK_ROUTINE, aims.GOAL: offer.ACK}.get(kind, ""))
+
+
+@dataclass
+class Told:
+    """An answer that needed no graph."""
+
+    answer: str
+    card: dict | None = None
+    by_code: bool = False
+
+
+async def _remembered(look: Look, survey: Survey, text: str, say: Callable[[dict], None]) -> str:
+    """What the person told VoxScribe about themselves that bears on this. Nobody waits long for it."""
+    about = person.begin(look, survey, text)
+    if about is None:
+        return ""
+    await asyncio.sleep(0)
+    for _ in range(int(RECALL_S / 0.05)):
+        if about.done:
+            break
+        await asyncio.sleep(0.05)
+    found = about.take()
+    if found:
+        say({"type": "step", "name": "act", **person.step(found)})
+    return "\n".join(e["text"] for e in found)
+
+
+async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk: Talk, text: str, *, say: Callable[[dict], None], fine: Callable[[str], bool]) -> Told | None:
+    """The answer of a way that is no graph, or None: the graph goes on with it."""
+    if way.intent == aims.GOAL:
+        about = await _remembered(look, survey, text, say)
+        say({"type": "step", "name": "write", "text": "Working out what I can do for this"})
+        made = await offer.make(models, survey, text, f"{talk.said}\n\n{talk.lines}".strip(), about,
+                                await routines.Store.for_app(app).in_thread(look.thread), _token(say), fine)
+        return Told(made.text, _with_requests(made.card, talk.said or text), made.by_code)
+    if way.intent == aims.DRAFT:
+        about = await _remembered(look, survey, f"{text} about me", say)
+        say({"type": "step", "name": "write", "text": "Writing a first version"})
+        body = await draft.write(models, way.request or text, talk.lines, f"{talk.said}\n{about}".strip(), _token(say))
+        _token(say)(f"\n\n{draft.END}")
+        return Told(f"{body}\n\n{draft.END}")
+    if way.intent != aims.ROUTINE:
+        return None
+    if way.act is not None and way.act["kind"] == propose.YES:
+        return await _begin(app, way.act["routine"], look.thread, say)
+    if (source := survey.of_web()) is not None and not source.usable:
+        say({"type": "notice", "notice": source.notice().as_dict()})
+        return Told("I can't do that now: it needs a web search.", by_code=True)
+    say({"type": "step", "name": "plan", "text": "Working out what to look for, and when"})
+    plan = await propose.prepare(models, way.request or text, talk.said, look.names)
+    return Told("I can do that by myself, and bring you only what you have not seen. This is what I would do:", propose.card(plan), by_code=True)
+
+
+def _token(say: Callable[[dict], None]) -> Callable[[str], None]:
+    return lambda words: say({"type": "token", "text": words})
+
+
+def _with_requests(card: dict | None, goal: str) -> dict | None:
+    """An option of a routine is said without a time ("alert me to new roles"), and one is asked for."""
+    for o in (card or {}).get("options", ()):
+        if o["act"]["kind"] == aims.ROUTINE and not aims.AGAIN.search(o["text"]):
+            o["act"]["ask"] = f"{o['text']} every weekday"
+    return card
+
+
+async def _begin(app, plan: dict, thread: str, say: Callable[[dict], None]) -> Told:
+    """After the yes. What is said comes from the row."""
+    r, how = await service.begin(app, plan, thread)
+    if r is None:
+        return Told(f"You have {routines.MOST} routines already, and that is as many as I keep at a time. Pause or delete one under Routines, and ask me again.", by_code=True)
+    if how == "already":
+        return Told(f"I already do that: \"{r.title}\", {When(r.days, r.at_minute)}. You can change it under Routines.", by_code=True)
+    say({"type": "step", "name": "routine", "text": "Created routine", "routineId": r.id})
+    first = first_time(r, service.now_of(app))
+    text = (f"Done. The first one comes here {first}, then {When(r.days, r.at_minute)}. Each has at most eight new finds with their pages. "
+            "I leave out what I have shown you before, and when nothing new turns up I say so in one line.")
+    return Told(text, cards.make("Would you like to see the first one now?", [("Show me the first one now", {"kind": propose.NOW, "id": r.id}), ("I'll wait", {"kind": propose.NO})]), by_code=True)
+
+
+def first_time(r: routines.Routine, now) -> str:
+    from app.local.context import zone
+
+    at, today = r.next_at.astimezone(zone(r.zone)), now.astimezone(zone(r.zone)).date()
+    days = (at.date() - today).days
+    return f"{'today' if days == 0 else 'tomorrow' if days == 1 else f'on {DAY_NAMES[at.weekday()]}'} at {clock(r.at_minute)}"
+
+
+async def next_card(app, way: Way, talk: Talk, survey: Survey, models: Models, look: Look, *, question: str, answered: bool, looked: bool) -> dict | None:
+    """One card after an answer, when there is something to go on with."""
+    if way.intent == aims.LOOKUP:
+        source = survey.of_web()
+        if answered or not looked or source is None or not source.usable or rules.lists(question) or product_mode(app) != "personal" or look.inside:
+            return None
+        return cards.make("That is not in what you keep here. Shall I look on the web?", [("Yes, look on the web", {"kind": aims.RESEARCH, "ask": question}), ("Not now", {"kind": propose.NO})],
+                          detail=f"Your question goes to {web_search.SENT_TO} as search words. Nothing of what you keep goes with it")
+    if way.intent != aims.RESEARCH or not answered or talk.goal_card is None:
+        return None
+    wanted = next((o for o in talk.goal_card["options"] if o["act"]["kind"] == aims.ROUTINE), None)
+    if wanted is None or talk.goal_card["chosen"] == wanted["key"] or await routines.Store.for_app(app).in_thread(look.thread):
+        return None
+    plan = await propose.prepare(models, wanted["act"].get("ask") or wanted["text"], talk.said, look.names)
+    when = When(tuple(plan["days"]), plan["at_minute"])
+    return propose.card(plan, f"Want me to bring you what is new {when}? {plan['title']}")
+
+
+def looks_for(way: Way, look: Look, talk: Talk, text: str) -> Look:
+    """How the graph looks, for the web."""
+    return replace(look, question=way.request or text, web=True, said=talk.said, before=talk.before, only=ONLY_WEB)

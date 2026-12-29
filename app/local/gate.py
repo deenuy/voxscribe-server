@@ -31,12 +31,13 @@ from pathlib import Path
 log = logging.getLogger("app.local.gate")
 
 # Stamped on every record a floor rule decides. Bump it when a rule below changes.
-FLOOR_VERSION = "host-floor-v10"     # v2: G7 needs a receipt in this turn (PL43); v3: the
+FLOOR_VERSION = "host-floor-v11"     # v2: G7 needs a receipt in this turn (PL43); v3: the
                                      # timer and cancel claim forms, a truthful replacement (PL45);
                                      # v4: the Apple Reminders claim forms (PL88); v5: the
                                      # memory claim forms (PL86); v7: claims in a model's own words
                                      # (PL87); v8: the commitment claim forms (PL91);
-                                     # v9: "changed in memory" (PL86); v10: the to-dos of Things (PL108)
+                                     # v9: "changed in memory" (PL86); v10: the to-dos of Things (PL108);
+                                     # v11: claims of watching for something (VOX-WCH-007)
 
 # ── Fixed reply phrases (immutable per VOICE-AUTOPILOT.md) ──────────────────
 
@@ -143,6 +144,9 @@ def check(user_text: str, reply_text: str, mode: str = "default") -> tuple[str, 
 ACTION_CLAIM_PHRASE = "I haven't set anything."
 ACTION_CLAIM_REASON = "no_receipt"
 ACTION_CLAIM_BACKED = "receipt"
+
+# How a stored watch that goes on stands among the receipts: this and its subject (VOX-WCH-007, below).
+STANDING = "standing:"
 
 # Action-completion language, matched case-insensitively on word boundaries.
 ACTION_CLAIM_KEYWORDS: tuple[str, ...] = (
@@ -281,7 +285,7 @@ def _claimed_tool_types(sentence: str) -> set[str]:
 
 
 def _backing_tool_types(receipts: Iterable[str]) -> set[str]:
-    names = [t.lower() for t in receipts if t]
+    names = [t.lower() for t in receipts if t and not t.startswith(STANDING)]
     return {tool for tool, _ in ACTION_TOOL_TYPES if any(tool in n for n in names)}
 
 
@@ -307,6 +311,45 @@ def check_action_claim(sentence: str, receipts: Iterable[str]) -> tuple[str, str
     log.info("gate: blocked action claim, sentence_len=%d, reason=%s",
              len(sentence), ACTION_CLAIM_REASON)
     return "replace", ACTION_CLAIM_REASON
+
+
+# ── VOX-WCH-007: a claim of standing work needs a stored watch ─────────────
+# "I'm looking for a CEO resignation announcement at Example Robotics" was said with nothing running, and the person who
+# believes it stops looking. No receipt of a turn backs such a sentence: only a watch that is stored and goes on does, and
+# only when the sentence names what it is about. The engine's own lines about a watch are worded so that they match nothing here.
+STANDING_CLAIM_PHRASE = "I haven't started anything for that."
+STANDING_CLAIM_REASON = "no_watch"
+
+_NOW = r"(?: (?:still|currently|now|already|always|also|just|actively|continuously|constantly))*"
+_WILL = r"(?:\bi'll|\bi will|\bi shall|\bi'm going to|\bi am going to)(?: (?:be sure to|make sure to|certainly|definitely|gladly|now|also|just|then|still|happily|always))*"
+_EYE = r"(?:an? |my )?(?:close |sharp |careful )?(?:eyes?|watch|ear|track|tabs)"
+_LATER = r"\b(?:when|as soon as|if|once|the (?:moment|minute|second|instant)|immediately|right away|straight away|at the first|about any|of any|with any|should)\b"
+_STANDING_RE = re.compile("|".join((
+    rf"\bi(?:'m| am){_NOW} (?:watching|monitoring|tracking|scanning|looking (?:for|out)|searching for|on the (?:lookout|watch)"
+    rf"|checking (?:for|regularly)|following (?:the )?(?:news|story|developments)|keeping (?:{_EYE}|you (?:posted|updated|informed)))\b",
+    rf"{_WILL} (?:keep (?:{_EYE}|watching|looking|monitoring|checking|searching|scanning|tracking|following|you (?:posted|updated|informed))"
+    r"|watch (?:for|out|over|the|this|that|it|them)|monitor|be (?:watching|monitoring|tracking|looking|checking|on the (?:lookout|watch)|keeping))\b",
+    rf"{_WILL} (?:let you know|notify you|alert you|inform you|ping you|get back to you|come back to you|report back)\b",
+    rf"{_WILL} (?:tell|update|message|call) you\b.*{_LATER}",
+    rf"{_LATER}[^.?!]*{_WILL} (?:tell|update|message|call) you\b",
+)))
+
+
+def find_standing_claim(sentence: str) -> str | None:
+    """The words that say Vox is watching, or will tell the person later. None when there are none. Cheap: no I/O."""
+    found = _STANDING_RE.search(_normalise(sentence))
+    return found.group(0) if found else None
+
+
+def check_standing_claim(sentence: str, receipts: Iterable[str]) -> tuple[str, str]:
+    """(decision, reason): a pass only when a stored watch goes on whose subject the sentence names."""
+    if find_standing_claim(sentence) is None:
+        return "pass", "ok"
+    text = _normalise(sentence)
+    if any(r.startswith(STANDING) and (about := r[len(STANDING):].strip().lower()) and about in text for r in receipts):
+        return "pass", ACTION_CLAIM_BACKED
+    log.info("gate: blocked a claim of standing work, sentence_len=%d", len(sentence))
+    return "replace", STANDING_CLAIM_REASON
 
 
 def refusal_phrase(category: str, mode: str) -> str:
