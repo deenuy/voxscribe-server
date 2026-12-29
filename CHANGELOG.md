@@ -5,15 +5,17 @@
 Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`. Migration 028 adds the table `connector_secrets`. Migrations 029 to 033 and the one for `run_states` add the tables for agents, runs, the run journal, proposals, shared memory, traces and evaluation results, and let a tool call be recorded without a voice session.
 
 ### New Features
-<<<<<<< HEAD
+- What Vox knows about you, as one page (`app/local/memory_store/known.py`): `GET /v1/memory/known` puts what is remembered about the person
+  and their household under headings, says what is new this week and what waits for a yes, and names the projects that have a memory of their
+  own without showing it. `GET /v1/memory/known/text` is the same as a text file, and `POST /v1/memory` adds something in the person's own
+  words. Rules make the page and no model does. "Remember that ..." and "forget that ..." typed in Ask outside a project are now done, as they
+  are by voice. Personal product only, no migration.
 - Ask answers what the library's own records know (chapters, authors, pages, books by an author or on a subject) by the assistant's rules, whole and without a model, and looks inside a book that is named before it looks elsewhere. Lists show ten lines and offer the rest (`checks.rest`). What the person only asked before is no evidence.
-=======
 - Words can be dictated into a field of the app, on the Mac from beginning to end (`app/local/voice_client/dictation.py`). The voice client
   uses the microphone it has and the recognizer of a conversation, and gives the words to the app over their pipe. No sound and no word
   goes to the engine, into a file or into a log. Commands `dictate_start`, `dictate_stop`, `dictate_cancel`; the message `dictation` says
   what the microphone does. It ends after two seconds of silence, ten in which nothing was said, or sixty in any case, and gives way to a
   conversation. With the wake phrase off the microphone is open for the dictation alone; with it on, what is dictated never wakes Vox.
->>>>>>> a507339 (Dictation on the Mac itself: the voice client hears and writes, and nothing leaves it)
 - Files can be sent to the engine (`POST /v1/sources/upload`, `app/local/kept_files.py`): the app usually runs on another machine, whose
   disk the engine cannot read. The file is kept in the person's own folder under a name of ours and read like every other source. What
   it is, is told by its content: PDF, Word, Excel, web page, Markdown, CSV, text. 50 MB at most (`VOXSCRIBE_MAX_UPLOAD_BYTES`), 5 MB

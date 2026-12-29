@@ -42,6 +42,14 @@ what was said or are close in meaning: "I am allergic to walnuts" for "can I eat
 person stated or confirmed takes part, never what came from outside or what an agent concluded. The turn does not
 wait for the embedding model: it has 60 ms, and the whole look-up 150 ms.
 
+**The page.** `GET /v1/memory/known` is everything the person stated or confirmed, and what the engine drew for them, under headings:
+you, your people, your work, your preferences, your household, other. Rules on the words choose the heading (`known.py`), and no
+model writes the page, so what was forgotten is never still in it. What waits for a yes stands apart. It is made of the newest
+500 items. `POST /v1/memory` adds one in the person's own words, with the scan.
+
+**Typed in Ask.** "Remember that ..." and "forget that ..." at the front of a question outside a project are the same two tools
+(`app/local/ask/remember.py`), with the same lines, switch and audit rows. Inside a project they belong to the project.
+
 What a project remembers is in the same store and is not read here (`docs/projects.md`). "What do we know about <project>?" with
 its exact name is answered from it.
 
@@ -61,6 +69,7 @@ item is found by its words, and the embedding is made within the hour after the 
 - `app/local/memory_store/store.py`, `records.py`: the rows and the rules (migration 032)
 - `app/local/memory_store/projects.py`: what one project remembers
 - `app/local/memory_store/upkeep.py`: expiry, missing embeddings and the nightly consolidation
+- `app/local/memory_store/known.py`, `app/local/routers/known.py`: the page, its text file, and adding to it
 - `app/local/routers/memory.py`: the owner's controls
 - `app/local/tools/builtin.py`: the two records
 

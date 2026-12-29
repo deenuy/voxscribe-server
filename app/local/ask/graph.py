@@ -128,7 +128,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
     async with traces.job(app, "ask", of=rid):
         now = datetime.now(UTC).astimezone(zone(device_zone(app.state.settings)))
         # What the person asks to have remembered or forgotten is done first, by rule. The rest is the question.
-        asks, kept = (question.text, []) if project is None else await remember.first(app, project, thread, question.text)
+        asks, kept = await remember.first(app, project, thread, question.text)
         look = Look(app, asks or question.text, thread, now, only=frozenset(question.sources), project=project, files=question.files)
         waiting: list[dict] = []        # steps that come after the answer was stored
 

@@ -1,6 +1,7 @@
-""""Remember that ..." and "forget that ..." in a session of a project: kept in that project's memory, by rule, as the same
-words are in a conversation (app/local/memory_store/voice.py). Only what the person typed is looked at. The same words in a
-file or in an answer are text like any other, and change nothing.
+""""Remember that ..." and "forget that ..." typed in Ask, done by rule as the same words are in a conversation
+(app/local/memory_store/voice.py). In a session of a project they are kept in that project's memory. Outside, they are the
+spoken tools themselves, with their lines, their switch and their audit rows. Only what the person typed is looked at. The
+same words in a file or in an answer are text like any other, and change nothing.
 """
 from __future__ import annotations
 
@@ -10,6 +11,10 @@ from app.local.ask.project import Project
 from app.local.memory_store import records as r
 from app.local.memory_store import service, voice
 from app.local.memory_store.projects import ProjectMemory
+from app.local.tools import builtin
+from app.local.tools import runtime as tool_runtime
+from app.local.tools.network import product_mode
+from app.local.tools.runtime import CallContext
 
 KEPT = "Saved to this project's memory."
 WAITS = "Saved to this project's memory, but not used until you confirm it under Memory."
@@ -26,21 +31,32 @@ def kind_of(said: str) -> str:
     return next((kind for kind, words in _KIND if words.search(said)), r.FACT)
 
 
-async def first(app, project: Project, thread: str, text: str) -> tuple[str, list[str]]:
+async def first(app, project: Project | None, thread: str, text: str) -> tuple[str, list[str]]:
     """(what is left to answer, what happened). The sentences at the front that ask to remember or to forget are done, and the
-    rest is the question."""
+    rest is the question. Without a project they are done where the person has a memory of their own: the personal product."""
     said, rest = [], text.strip()
+    if project is None and product_mode(app) != "personal":
+        return rest, said
     while rest:
         head, _, tail = _sentence(rest)
         if (args := voice.match_remember(head)) is not None:
-            said.append(await _remember(app, project, thread, args["what"]))
+            said.append(await _remember(app, project, thread, args["what"]) if project else await _outside(app, thread, builtin.MEMORY_REMEMBER, args))
         elif (args := voice.match_forget(head)) is not None:
-            gone = await ProjectMemory.for_app(app).delete_matching(args["what"], project.id)
-            said.append(GONE if gone else NOT_ONE)
+            said.append(await _forget(app, project, args["what"]) if project else await _outside(app, thread, builtin.MEMORY_FORGET, args))
         else:
             break
         rest = tail.strip()
     return rest, said
+
+
+async def _outside(app, thread: str, tool: str, args: dict) -> str:
+    async def do(valid: dict):
+        return await (voice.remember(app, valid, ref=thread) if tool == builtin.MEMORY_REMEMBER else voice.forget(app, valid))
+    return (await tool_runtime.call(app, tool, args, CallContext(session_id=None, turn_id=None), do)).line
+
+
+async def _forget(app, project: Project, what: str) -> str:
+    return GONE if await ProjectMemory.for_app(app).delete_matching(what, project.id) else NOT_ONE
 
 
 def _sentence(text: str) -> tuple[str, str, str]:

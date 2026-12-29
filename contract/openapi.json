@@ -3916,6 +3916,24 @@
         "title": "Forgotten",
         "type": "object"
       },
+      "FromAsk": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "FromAsk",
+        "type": "object"
+      },
       "FromSession": {
         "properties": {
           "id": {
@@ -4419,6 +4437,305 @@
           "waiting"
         ],
         "title": "KindCounts",
+        "type": "object"
+      },
+      "KnownGroup": {
+        "properties": {
+          "id": {
+            "enum": [
+              "you",
+              "people",
+              "work",
+              "preferences",
+              "household",
+              "other"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/KnownItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "items"
+        ],
+        "title": "KnownGroup",
+        "type": "object"
+      },
+      "KnownItem": {
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "askedIn": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FromAsk"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asks": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asks"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "conflictsWith": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Contradicted"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "heading": {
+            "enum": [
+              "you",
+              "people",
+              "work",
+              "preferences",
+              "household",
+              "other"
+            ],
+            "title": "Heading",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fact",
+                  "decision",
+                  "preference",
+                  "question"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projectid"
+          },
+          "scope": {
+            "enum": [
+              "person",
+              "tenant",
+              "agent",
+              "shared",
+              "session",
+              "project"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "sourceKind": {
+            "title": "Sourcekind",
+            "type": "string"
+          },
+          "sourceRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourceref"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "quarantined",
+              "conflict",
+              "superseded"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "supersedesId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedesid"
+          },
+          "trust": {
+            "enum": [
+              "owner_asserted",
+              "user_stated",
+              "agent_inferred",
+              "external_untrusted"
+            ],
+            "title": "Trust",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "episodic",
+              "semantic",
+              "procedural",
+              "pinned_profile"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date-time",
+            "title": "Validfrom",
+            "type": "string"
+          },
+          "validTo": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validto"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryVersion"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "content",
+          "trust",
+          "agent",
+          "createdAt",
+          "validFrom",
+          "validTo",
+          "scope",
+          "type",
+          "sourceKind",
+          "sourceRef",
+          "supersedesId",
+          "state",
+          "versions",
+          "conflictsWith",
+          "projectId",
+          "kind",
+          "heading",
+          "confirmed",
+          "asks",
+          "askedIn"
+        ],
+        "title": "KnownItem",
+        "type": "object"
+      },
+      "KnownPage": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/KnownGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "newThisWeek": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Newthisweek",
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectWithMemory"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "waiting": {
+            "items": {
+              "$ref": "#/components/schemas/KnownItem"
+            },
+            "title": "Waiting",
+            "type": "array"
+          }
+        },
+        "required": [
+          "groups",
+          "newThisWeek",
+          "waiting",
+          "projects",
+          "more"
+        ],
+        "title": "KnownPage",
         "type": "object"
       },
       "Label": {
@@ -6258,6 +6575,21 @@
         "title": "NewItem",
         "type": "object"
       },
+      "NewKnown": {
+        "properties": {
+          "content": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "title": "NewKnown",
+        "type": "object"
+      },
       "NewReminder": {
         "properties": {
           "dueAt": {
@@ -7803,6 +8135,29 @@
           "toForget"
         ],
         "title": "ProjectMemoryView",
+        "type": "object"
+      },
+      "ProjectWithMemory": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "items"
+        ],
+        "title": "ProjectWithMemory",
         "type": "object"
       },
       "ProviderFigures": {
@@ -16514,6 +16869,46 @@
         "tags": [
           "memory"
         ]
+      },
+      "post": {
+        "description": "The person's own words, so nothing is trusted more. One the scan finds something in waits for their yes, as anywhere.",
+        "operationId": "tell_v1_memory_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewKnown"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnownItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Tell",
+        "tags": [
+          "memory"
+        ]
       }
     },
     "/v1/memory/export": {
@@ -16618,6 +17013,48 @@
           }
         },
         "summary": "Revoke Grant",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/v1/memory/known": {
+      "get": {
+        "operationId": "what_is_known_v1_memory_known_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnownPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "What Is Known",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/v1/memory/known/text": {
+      "get": {
+        "operationId": "known_as_text_v1_memory_known_text_get",
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Known As Text",
         "tags": [
           "memory"
         ]
