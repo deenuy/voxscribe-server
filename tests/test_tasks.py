@@ -232,7 +232,7 @@ async def test_owner_and_due_date_from_the_model_are_kept_only_when_they_are_rea
     model = Model(reply)
     # Three tasks need ceiling >= 3, which requires >= 1500 words (commit 7c053dd).
     # The labelled list must still contain "Alice: x" for the prompt assertion below.
-    _long_labelled = ["Alice: x"] + ["context"] * 1499
+    _long_labelled = ["Alice: x", "Alice: I send the deck by Friday."] + ["context"] * 1499
     drafts = await task_service.draft_tasks(model, lines=["x"], labelled=_long_labelled, project=None, held_on="2026-10-11", fake=False)
     assert drafts[0]["owner"] == "Alice" and drafts[0]["dueDate"] == "2026-10-16"
     assert drafts[1]["owner"] is None and drafts[1]["dueDate"] is None  # "Friday" is not a date

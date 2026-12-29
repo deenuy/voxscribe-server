@@ -10,7 +10,8 @@ reports the tasks step to the pipeline (working, then ready or failed with a rea
 import asyncio
 import os
 import re
-from datetime import date
+from datetime import date, timedelta
+from itertools import zip_longest
 
 from voxscribe.meeting.llm_json import complete_json
 
@@ -24,7 +25,7 @@ MAX_TASKS = 5  # SMART ceiling: max 5 tasks regardless of transcript length (see
 # Room for a model that reasons before it answers: that reasoning counts against the limit, and a reply cut off
 # before the answer is empty. Not retried automatically: a retry would double a wait that is already long.
 MAX_REPLY_TOKENS = 4096
-MAX_TRANSCRIPT_CHARS = 30000
+MAX_TRANSCRIPT_CHARS = 30000            # of one request. A longer recording is read in parts, one after the other
 # Wall-clock cap on drafting. The same model as the summary and a prompt of the same size, so the same cap by default.
 TASKS_TIMEOUT_S = int(os.getenv("VOXSCRIBE_TASKS_TIMEOUT_S", os.getenv("VOXSCRIBE_SUMMARY_TIMEOUT_S", "120")))
 
@@ -68,6 +69,39 @@ def _real_date(text: str) -> bool:
 
 
 _CUES = re.compile(r"\b(need to|needs to|should|must|have to|let's|will|going to|remember to|don't forget|action item|todo|follow up)\b", re.I)
+
+
+# What a deadline sounds like. Without any of it a date of the model is its own idea.
+_SAID_WHEN = re.compile(r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|january|february|march|april|june|july|august|september|october|november|december|(?:jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b\.?|"
+                        r"to(?:day|night|morrow)|deadline|due|weekend|(?:this|next|end of|end of the|by the end of|in an?|in (?:\d+|two|three|four|five|six|ten)) (?:day|week|month|quarter|year)s?|\d{1,2}(?:st|nd|rd|th)|\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2})\b", re.I)
+_MAY = re.compile(r"\bMay\b(?= \d)|(?<=\b(?:in|of|by) )May\b")
+FURTHEST = timedelta(days=730)
+
+
+def grounded(drafts: list[dict], lines: list[str], held_on: str | None) -> list[dict]:
+    """An owner only when the name was said or stands before a line, and a date only when one was spoken of and it can be meant. The model is told so too;
+    this makes sure. The task itself stays: a person can add what is missing, and cannot see that something was invented."""
+    said = "\n".join(lines)
+    names, spoken = set(re.findall(r"\w+", said.lower())), bool(_SAID_WHEN.search(said) or _MAY.search(said))
+    held = date.fromisoformat(held_on[:10]) if held_on and _real_date(held_on[:10]) else None
+    for d in drafts:
+        if d["owner"] and not names & (set(re.findall(r"\w+", d["owner"].lower())) - {"the", "a", "an", "and", "of"}):
+            d["owner"] = None
+        if d["dueDate"] and (not spoken or held and not held <= date.fromisoformat(d["dueDate"]) <= held + FURTHEST):
+            d["dueDate"] = None
+    return drafts
+
+
+def parts(lines: list[str]) -> list[list[str]]:
+    """The recording in pieces of whole lines, each small enough for one request."""
+    out, size = [[]], 0
+    for line in lines:
+        if out[-1] and size + len(line) > MAX_TRANSCRIPT_CHARS:
+            out.append([])
+            size = 0
+        out[-1].append(line)
+        size += len(line) + 1
+    return out
 
 
 def build_prompt(lines: list[str], project: dict | None, held_on: str | None = None) -> tuple[str, int]:
@@ -127,17 +161,22 @@ async def draft_tasks(llm, *, lines: list[str], project: dict | None, fake: bool
         return extractive_drafts(lines)
     if llm is None:
         raise ProviderUnavailableError("the on-device AI is not available")
-    prompt_text, word_count = build_prompt(labelled or lines, project, held_on)
-    try:
-        with doing("tasks"):
-            parsed, raw = await asyncio.to_thread(complete_json, llm, SYSTEM, prompt_text, MAX_REPLY_TOKENS, 0)
-    except LimitReached as exc:             # the person's own limit: nothing is broken, and it says so
-        raise EngineError(exc.code_seen, str(exc), 429) from None
-    except Exception:
-        raise ProviderUnavailableError("the on-device AI could not be reached") from None
-    if parsed is None or not isinstance(parsed.get("tasks"), list):
-        raise EngineError("ai_unreadable", "the AI did not return a usable task list; try again", 502)
-    return clean_drafts(parsed["tasks"], ceiling=_task_ceiling(word_count))
+    said, drafts = labelled or lines, []
+    for part in parts(said):
+        prompt_text, word_count = build_prompt(part, project, held_on)
+        try:
+            with doing("tasks"):
+                parsed, _raw = await asyncio.to_thread(complete_json, llm, SYSTEM, prompt_text, MAX_REPLY_TOKENS, 0)
+        except LimitReached as exc:             # the person's own limit: nothing is broken, and it says so
+            raise EngineError(exc.code_seen, str(exc), 429) from None
+        except Exception:
+            raise ProviderUnavailableError("the on-device AI could not be reached") from None
+        if parsed is None or not isinstance(parsed.get("tasks"), list):
+            raise EngineError("ai_unreadable", "the AI did not return a usable task list; try again", 502)
+        drafts.append(clean_drafts(parsed["tasks"], ceiling=_task_ceiling(word_count)))
+    # The first of each part before the second of any, so that the end of a long recording is not crowded out by its beginning.
+    in_turn = [d for row in zip_longest(*drafts) for d in row if d]
+    return grounded(clean_drafts(in_turn, ceiling=_task_ceiling(sum(len(line.split()) for line in said))), said, held_on)
 
 
 def failure_reason(exc: BaseException) -> str:
@@ -163,7 +202,7 @@ async def draft_and_store(pool, llm, meeting_id: str, *, lines: list[str], label
     try:
         drafts = await asyncio.wait_for(
             draft_tasks(llm, lines=lines, labelled=labelled, project=project, fake=fake, held_on=held_on),
-            timeout=TASKS_TIMEOUT_S if timeout is None else timeout,
+            timeout=TASKS_TIMEOUT_S * len(parts(labelled or lines)) if timeout is None else timeout,
         )
         created, skipped = await TaskStore(pool).add_generated(meeting_id, drafts)
     except asyncio.CancelledError:
