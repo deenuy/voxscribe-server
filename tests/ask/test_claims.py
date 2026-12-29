@@ -45,7 +45,7 @@ def test_a_formula_is_checked_with_the_sentence_before_it():
 
 
 def test_every_prompt_version_is_complete():
-    given = {"plan": {"tools", "unusable"}, "reflect": {"tools", "unusable"}}
+    given = {"plan": {"tools", "unusable"}, "reflect": {"tools", "unusable"}, "offer": {"abilities", "names", "more"}, "web_plan": {"year"}}
     files = list(prompts.HERE.glob("*/*.md"))
     assert {f.parent.name for f in files} == set(prompts.CURRENT)
     for f in files:

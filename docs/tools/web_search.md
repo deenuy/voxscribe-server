@@ -27,16 +27,19 @@ understand ──> do ──> check ──> write ──> say
 
 The network decision is asked before anything is queued. When it refuses, the person hears why at once.
 
-**Two providers.** `VOXSCRIBE_SEARCH_PROVIDER=firecrawl` uses the hosted server of
-[Firecrawl](https://github.com/firecrawl/firecrawl-mcp-server) over MCP: no key, no account, nothing to install, and a
-daily limit for each network address. Unset, or `searxng`, uses a [SearXNG](https://docs.searxng.org/) instance that
-the operator runs, which asks the search engines.
+**Two parts, both beside the engine.** [SearXNG](https://docs.searxng.org/) finds pages by asking public search engines.
+[searxNcrawl](https://github.com/DasDigitaleMomentum/searxNcrawl), an MCP server, searches through it and reads pages with a browser of
+its own. When searxNcrawl does not answer, SearXNG is asked directly and Ask reads what it can without a browser. No key, no account.
+
+**Run searxNcrawl behind a closed network.** It does not refuse addresses inside a home, so a page could lead its browser there. Close the
+private ranges in the container's network before it starts, with a second container that holds the network.
 
 ## Files
 
 - `app/local/tool_graphs/web_search.py`: the steps
-- `app/local/tools/web_search.py`: the choice of provider, SearXNG and the health check
-- `app/local/tools/firecrawl.py`: Firecrawl, over `open_hosted()` in `app/local/connectors/client.py`
+- `app/local/tools/web_search.py`: the search, SearXNG and the health check
+- `app/local/tools/searxncrawl.py`: searxNcrawl, over `open_service()` in `app/local/connectors/client.py`
+- `app/local/ask/web.py`: Ask on the web: which words leave, and reading the pages
 - `app/local/pre_router.py`: which words go to search
 - `app/local/turns/router.py`, `app/local/turns/background.py`: where a voice turn hands them over
 - `app/local/voice/delegate_lane.py`: the background lane: cancel, change, stale results
@@ -54,16 +57,15 @@ the operator runs, which asks the search engines.
 It is a remote tool: refused in senior care and classroom, refused when the profile turns the network off, and
 refused unless the person's privacy setting is "connectors". A refused search sends nothing.
 
-What leaves: the search words. With Firecrawl they go to Firecrawl, with how many results are wanted and one fixed
-sentence; how long it keeps them is not stated where we looked. With SearXNG they go to your instance and from there to
-the engines it is set up with. The audit row keeps a
-digest and a length of them. A log line has the kind of error and never the words.
+What leaves: the search words, to your SearXNG and from there to the public search engines, which see your network address. When a page is
+opened its site sees a visitor from the same address. The audit row keeps a digest and a length of the words. A log line has the kind of
+error and never the words.
 
 ## Settings and secrets
 
-- `VOXSCRIBE_SEARCH_PROVIDER`: `firecrawl` or `searxng`. Unset: `searxng`. No secret.
 - `VOXSCRIBE_LOOKUP_WAIT_S`: how long a turn waits for the answer. Unset: 8. `0`: never.
-- `VOX_SEARXNG_URL`: the address of the SearXNG instance. Unset: `http://127.0.0.1:8080`. No secret.
+- `VOXSCRIBE_SEARXNG_URL`: SearXNG. Unset: `http://127.0.0.1:8080`. No secret.
+- `VOXSCRIBE_CRAWLER_URL`: searxNcrawl. Unset: `http://127.0.0.1:9555/mcp`. A loopback address. No secret.
 - SearXNG must allow the `json` format: `search.formats` in its `settings.yml`.
 
 ## Run it alone
@@ -88,9 +90,8 @@ uv run --extra dev pytest tests/tool_graphs tests/voice/unit/test_network_decisi
 
 ## What goes wrong and how to tell
 
-- `failed` with `too_many_calls`: the free limit of the provider is used up. It is said, and works again later.
-- `firecrawl: its search tool is missing or takes something else now` in the log: the server changed. Compare it with
-  `meets_contract()` in `firecrawl.py`.
+- `searxncrawl: its tools are missing or take something else now` in the log: its version changed. Compare it with
+  `meets_contract()` in `searxncrawl.py`.
 - A list of dates ("the next eclipse") is sometimes read wrongly by the small reply model: right in 1 of 3 tries.
 - `refused` with `privacy_offline`, `mode_restricted` or `profile_network_off`: the network decision.
 - `failed` with `unavailable`: SearXNG did not answer, or answered with an error. A 403 means that `json` is not among
@@ -102,5 +103,5 @@ uv run --extra dev pytest tests/tool_graphs tests/voice/unit/test_network_decisi
 ## Change or remove it
 
 New words that mean "search" go into `pre_router.py`, with a test for what must still not go there. Another search
-service replaces `_call()`; keep the marking, the bound and the log that names only the error. To remove it, delete the
+service replaces `search()`; keep the marking, the bound and the log that names only the error. To remove it, delete the
 record, the `web` line in `TOOLS`, its hand-over in `background.py`, the tests and this page.

@@ -1,4 +1,4 @@
-"""The web search's graph and Firecrawl's answers (VOX-TLS-010). Results are made up; nothing is sent."""
+"""The web search's graph and its two servers (VOX-TLS-010). Results are made up; nothing is sent."""
 from __future__ import annotations
 
 import asyncio
@@ -12,7 +12,7 @@ pytest.importorskip("langgraph")
 
 from app.local.agents import rules  # noqa: E402
 from app.local.tool_graphs import web_search as graph  # noqa: E402
-from app.local.tools import firecrawl, web_search  # noqa: E402
+from app.local.tools import searxncrawl, web_search  # noqa: E402
 from tests.test_client_turns import engine, model, rows, said, say  # noqa: E402, F401 - fixture
 
 TOWER = "1. CN Tower: The tower in Toronto is 553.3 metres (1,815 ft) high. (https://en.wikipedia.org/wiki/CN_Tower)"
@@ -112,13 +112,10 @@ async def test_nothing_found_is_tried_once_more_and_then_said(running, model, we
     assert asked == ["what is the height of the Zorblax tower", "height Zorblax tower"] and model.asked == []
 
 
-@pytest.mark.parametrize(("gives", "line"), [
-    ("[web_search: unavailable: ConnectError]", "I can't look that up right now."),
-    ("[web_search: too many calls]", web_search.TOO_MANY_LINE)])
-async def test_a_provider_that_fails_is_said_and_no_model_is_asked(running, model, web, gives, line):  # noqa: F811
+async def test_a_search_that_fails_is_said_and_no_model_is_asked(running, model, web):  # noqa: F811
     _app, http = running
-    web[1].append(gives)
-    assert said(await say(http, "look up the height of the CN Tower")).endswith(line)
+    web[1].append("[web_search: unavailable: ConnectError]")
+    assert said(await say(http, "look up the height of the CN Tower")).endswith("I can't look that up right now.")
     assert model.asked == []
 
 
@@ -158,82 +155,76 @@ def test_only_a_plain_look_on_the_web_skips_the_team(request_, alone):
     assert rules.only_the_web(request_) is alone
 
 
-# ── Firecrawl ────────────────────────────────────────────────────────────────
+# ── searxNcrawl, and SearXNG behind it ───────────────────────────────────────
 
-LISTED = {"firecrawl_search": {"inputSchema": {"required": ["query", "objective"], "properties": {
-    "query": {"type": "string"}, "objective": {"type": "string"}, "limit": {"type": "integer"}}}}}
+PAGE = {"url": "https://en.wikipedia.org/wiki/CN_Tower", "title": "CN Tower",
+        "content": "# CN Tower\n| Height | 553.3m |\n|-|-|\nThe **CN Tower** in [Toronto](https://x.org/T_(city)).[[5]](https://x.org/#c)"}
+
+
+def _listed(**tools):
+    return {name: {"inputSchema": {"required": needs, "properties": {k: {"type": v} for k, v in searxncrawl.SENT[name].items()}}} for name, needs in tools.items()}
+
+
+LISTED = _listed(search=["query"], crawl=["urls"])
 
 
 def test_the_server_is_held_to_a_contract():
-    assert firecrawl.meets_contract(LISTED)
-    assert not firecrawl.meets_contract({})
-    schema = LISTED["firecrawl_search"]["inputSchema"]
-    more = {"firecrawl_search": {"inputSchema": {**schema, "required": ["query", "objective", "email"]}}}
-    assert not firecrawl.meets_contract(more)                                   # it wants something we do not send
-    other = {"firecrawl_search": {"inputSchema": {**schema, "properties": {**schema["properties"], "query": {"type": "object"}}}}}
-    assert not firecrawl.meets_contract(other)
-
-
-def test_results_become_plain_lines():
-    page = {"url": "https://en.wikipedia.org/wiki/CN_Tower", "title": "CN Tower",
-            "description": "# CN Tower\n| Height | 553.3m |\n|-|-|\nThe **CN Tower** in [Toronto](https://x.org/T_(city)).[[5]](https://x.org/#c)"}
-    text = firecrawl.as_lines(json.dumps({"data": {"web": [page] * 7}}), 5)
-    assert text.splitlines()[0] == "1. CN Tower: CN Tower Height 553.3m The CN Tower in Toronto. (https://en.wikipedia.org/wiki/CN_Tower)"
-    assert web_search._count_results(text) == 5
-    assert firecrawl.as_lines(json.dumps({"data": {"web": []}}), 5) == "[web_search: no results]"
-    for bad in ("", "{}", "[]", '{"data": 3}'):
-        assert firecrawl.as_lines(bad, 5).startswith("[web_search: unavailable")
+    assert searxncrawl.meets_contract(LISTED)
+    assert not searxncrawl.meets_contract({}) and not searxncrawl.meets_contract(_listed(search=["query"]))
+    assert not searxncrawl.meets_contract(_listed(search=["query", "email"], crawl=["urls"]))       # it wants something we do not send
 
 
 class _Session:
-    def __init__(self, listed, answer):
-        self.listed, self.answer, self.calls = listed, answer, []
+    def __init__(self, answers):
+        self.listed, self.answers, self.calls = LISTED, answers, []
 
     async def list_tools(self):
         return self.listed
 
     async def call(self, tool, arguments):
         self.calls.append((tool, arguments))
-        return self.answer
+        return self.answers[tool]
 
 
 @pytest.fixture
-def hosted(monkeypatch):
+def crawler(monkeypatch):
     from contextlib import asynccontextmanager
 
     from app.local.connectors import client
 
-    session = _Session(LISTED, (False, None, json.dumps({"data": {"web": []}})))
+    session = _Session({"search": (False, None, json.dumps({"results": [PAGE] * 12})), "crawl": (True, None, "")})
 
     @asynccontextmanager
-    async def visit(address):
-        assert address == firecrawl.ADDRESS
+    async def visit(address, credential, **_):
+        assert address == searxncrawl.address() and credential is None
         yield session
 
-    monkeypatch.setattr(client, "open_hosted", visit)
-    monkeypatch.setattr(firecrawl, "_seen", None)
-    monkeypatch.setenv("VOXSCRIBE_SEARCH_PROVIDER", "firecrawl")
+    monkeypatch.setattr(client, "open_service", visit)
+    monkeypatch.setattr(searxncrawl, "_seen", None)
     return session
 
 
-async def test_only_the_words_and_a_fixed_sentence_are_sent(hosted):
-    assert await web_search.search("height of the tower") == "[web_search: no results]"
-    assert hosted.calls == [("firecrawl_search", {"query": "height of the tower", "limit": 5, "objective": firecrawl.OBJECTIVE})]
+async def test_only_the_words_are_sent_and_results_become_plain_lines(crawler):
+    text = await web_search.search("height of the tower")
+    assert crawler.calls == [("search", {"query": "height of the tower", "max_results": web_search.MOST})]
+    assert text.splitlines()[0] == "1. CN Tower: CN Tower Height 553.3m The CN Tower in Toronto. (https://en.wikipedia.org/wiki/CN_Tower)"
+    assert web_search._count_results(text) == 5 and len(text.rows) == web_search.MOST       # five are said, ten can be read
 
 
-async def test_health_asks_without_a_search_and_remembers(hosted):
-    assert await web_search.is_reachable() and hosted.calls == []
-    hosted.listed = {}
-    assert await web_search.is_reachable()                                      # known for an hour
+async def test_without_the_crawler_searxng_is_asked_itself(crawler, monkeypatch, caplog):
+    import httpx
 
+    crawler.answers["search"] = (False, None, json.dumps({"error": "SearXNG: secret words", "query": "secret words"}))
+    asked = []
 
-async def test_a_changed_tool_and_a_used_up_limit_are_told_apart(hosted, monkeypatch, caplog):
-    hosted.answer = (True, None, "Rate limit exceeded for secret words")
-    assert await web_search.search("secret words") == "[web_search: too many calls]"
+    def answer(request):
+        asked.append(request.url.path)
+        return httpx.Response(200, json={"results": [PAGE]})
+    monkeypatch.setattr(web_search, "TRANSPORT", httpx.MockTransport(answer))
+    assert (await web_search.search("secret words")).startswith("1. CN Tower") and asked == ["/search"]
+    monkeypatch.setattr(web_search, "TRANSPORT", httpx.MockTransport(lambda _r: httpx.Response(403)))
+    assert (await web_search.search("secret words")).startswith("[web_search: unavailable")
     assert "secret words" not in caplog.text
-    monkeypatch.setattr(firecrawl, "_seen", None)
-    hosted.listed = {}
-    assert (await web_search.search("x")).startswith("[web_search: unavailable: contract")
 
 
 async def test_a_hosted_server_is_https_with_no_name_or_query():

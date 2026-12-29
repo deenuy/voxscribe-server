@@ -209,11 +209,11 @@ uv run python -m app.local.connectors.probe calc.evaluate '{"expression": "240 +
 The probe skips the runtime: no product mode, no network decision, no audit row. Use it to tell a broken
 server from a refused call.
 
-The engine by itself, on a database made for this, with no models:
+The engine by itself, in a schema made for this, with no models:
 
 ```bash
-createdb vox_try
-VOXSCRIBE_DATABASE_URL=postgresql://localhost:5432/vox_try VOXSCRIBE_PROVIDERS=fake \
+psql voxscribe_dev -c 'CREATE SCHEMA IF NOT EXISTS try'
+VOXSCRIBE_DATABASE_URL='postgresql://localhost:5432/voxscribe_dev?options=-c%20search_path%3Dtry,public' VOXSCRIBE_PROVIDERS=fake \
   uv run python -m app.local.engine --port 8123 --no-auth --data-dir /tmp/vox_try > /tmp/vox_try.log 2>&1 &
 curl -s --retry 40 --retry-delay 1 --retry-all-errors http://127.0.0.1:8123/v1/tools
 ```
@@ -224,8 +224,8 @@ route except health.
 Each call's row says what happened and why. Read codes and durations, not contents:
 
 ```bash
-psql postgresql://localhost:5432/vox_try -c "SELECT called_at, tool, connector, status, error_code, duration_ms
-  FROM tool_calls ORDER BY called_at DESC LIMIT 20"
+psql voxscribe_dev -c "SELECT called_at, tool, connector, status, error_code, duration_ms
+  FROM try.tool_calls ORDER BY called_at DESC LIMIT 20"
 ```
 
 With tenant isolation on, each person's rows are in a schema of their own. Clean up:
@@ -233,7 +233,7 @@ With tenant isolation on, each person's rows are in a schema of their own. Clean
 ```bash
 pkill -f "app.local.engine --port 8123"
 sleep 5
-dropdb vox_try
+psql voxscribe_dev -c 'DROP SCHEMA try CASCADE'
 rm -r /tmp/vox_try /tmp/vox_try.log
 ```
 
@@ -283,4 +283,5 @@ In the engine's log, look for lines that start with `tools: call` and `connector
 | [Apple Calendar and Reminders](apple-calendar-and-reminders.md) | in the engine, over a helper app on the same Mac | nothing |
 | [Things](things.md) | in the engine, over the desktop app on the person's own Mac | nothing |
 | [Added connectors](added_connectors.md) | a server the person added | What you ask of it, to the server you added |
-| [Web search](web_search.md) | in the engine | The words you ask to look up, to web search engines |
+| [Web search](web_search.md) | in the engine | The words you ask to look up, to public search engines |
+| [News watch](news_watch.md) | in the engine | The company or person and the event you asked for, to the news sources it named |

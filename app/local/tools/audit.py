@@ -20,6 +20,8 @@ import logging
 import uuid
 from dataclasses import astuple, dataclass, fields
 
+from app.local.gate import STANDING
+
 log = logging.getLogger("app.local.tools.audit")
 
 EXECUTED = "executed"
@@ -119,7 +121,9 @@ async def turn_receipts(pool, session_id: str, turn_id: str | None) -> list[str]
     async with pool.connection() as conn:
         cur = await conn.execute(_RECEIPTS, (session_id, turn_id, turn_id))
         rows = await cur.fetchall()
-    return [r[0] for r in rows]
+        # A watch that is stored and goes on stands behind a sentence that says so (gate.py, VOX-WCH-007).
+        standing = await (await conn.execute("SELECT subject FROM responsibilities WHERE state IN ('active', 'failing')")).fetchall()
+    return [*(r[0] for r in rows), *(f"{STANDING}{r[0]}" for r in standing)]
 
 
 async def session_receipts(pool, session_id: str) -> list[str]:

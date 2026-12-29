@@ -33,6 +33,7 @@ from app.local.kept_files import Uploads, tenant_files_dir
 from app.local.memory_store import uses as memory_uses
 from app.local.observability.tracer import tracer
 from app.local.occasions.look import LookAhead
+from app.local.responsibilities.dialog import WatchDialog
 from app.local.usage.ledger import ledger
 
 router = APIRouter(prefix="/v1", tags=["data"])
@@ -158,6 +159,7 @@ async def _forget_in_memory(app, tenant_key: str | None) -> None:
         await learner.forget(tenant_key)
     LookAhead.of(app).forget(tenant_key)
     memory_uses.forget(tenant_key)
+    WatchDialog.of(app).forget()
     cancelled = await finalize.cancel_for_tenant(tenant_key)
     events.drop_stream(tenant_key)
     buses = meeting_bus.drop_tenant(tenant_key)

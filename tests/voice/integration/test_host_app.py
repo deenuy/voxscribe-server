@@ -61,7 +61,7 @@ async def test_wake_startup_runs_the_voice_host(throwaway_schema, monkeypatch):
             # The trigger route needs the audio engine, which did not start.
             assert (await client.post("/v1/wake/trigger")).status_code == 503
             assert (await client.post("/v1/wake/power", json={"event": "sleep"})).json() == {
-                "event": "sleep", "handled": False}
+                "event": "sleep", "handled": False, "sleeping": None}
     finally:
         await lifespan.__aexit__(None, None, None)
     assert host.state == host_mod.WakeState.OFF

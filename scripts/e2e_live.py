@@ -1,6 +1,6 @@
 """Real end to end check of the engine: HTTP + live WebSocket with synthetic audio.
 Run:  cd voxscribe-server && uv run python <this file> [fake|local]
-Uses a throwaway schema in ideascribe_dev and drops it afterwards."""
+Uses a throwaway schema in voxscribe_dev and drops it afterwards."""
 import asyncio, json, math, os, signal, struct, subprocess, sys, time, uuid
 import httpx, psycopg
 sys.path.insert(0, os.getcwd())
@@ -8,7 +8,7 @@ from app.local.migrations import run_migrations
 
 MODE = sys.argv[1] if len(sys.argv) > 1 else "fake"
 TOKEN = "e2e-token"
-BASE_DB = "postgresql://localhost:5432/ideascribe_dev"
+BASE_DB = "postgresql://localhost:5432/voxscribe_dev"
 
 def pcm(seconds, freq=220.0, amp=0.5, rate=16000):
     n = int(seconds * rate)

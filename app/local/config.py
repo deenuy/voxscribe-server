@@ -7,12 +7,19 @@ then from built-in defaults. Environment variables take precedence.
 import dataclasses
 import os
 import re
-import sys
 from dataclasses import dataclass
 from datetime import datetime
 from datetime import time as dtime
 from pathlib import Path
 from typing import Literal
+
+from app.local.config_read import (  # noqa: F401 - same_model is asked of here by others
+    _fail,
+    _parse_env_file,
+    _parse_float,
+    _parse_int,
+    same_model,
+)
 
 # Turn detectors the live path can run: the two energy gates in core's LiveTranscriber, and the two real detectors
 # of core's speech capability. Order is the order a person reads in an error message.
@@ -85,7 +92,8 @@ class Config:
     """Typed configuration for the voxscribe engine."""
 
     # Database
-    database_url: str = "postgresql://localhost:5432/ideascribe_dev"
+    # Development, in a schema of its own beside the tests. The live database is `voxscribe`, and only its service names it.
+    database_url: str = "postgresql://localhost:5432/voxscribe_dev?options=-c%20search_path%3Ddev,public"
 
     # Providers
     providers: Literal["fake", "local"] = "local"
@@ -194,12 +202,14 @@ class Config:
     voice_reply_model: str = "llama3.2"  # 3B-4B class for spoken replies
     voice_spare_model: str | None = None  # answers when that one does not (VOXSCRIBE_VOICE_SPARE_MODEL); has to be installed
     turn_hint: str = "off"              # an audio model's opinion on whether the person is finished (VOXSCRIBE_TURN_HINT): off, watch or on
-    head_start: bool = False            # a voice client sends the words so far in the last pause (VOXSCRIBE_HEAD_START)
+    # A voice client sends the words so far in the last pause (VOXSCRIBE_HEAD_START). Unset: this one sends none, and an engine takes
+    head_start: bool | None = None      # them from a client that does. off on the engine: it takes none, whatever a client has set
+    early_clause: bool = False          # the first clause of an answer may be said before its sentence is whole (VOXSCRIBE_EARLY_CLAUSE)
+    sound_source: str = "microphone"    # what this client hears: microphone | replay | synthetic, for reports (VOXSCRIBE_SOUND_SOURCE)
     answer_alone: bool = False          # a voice client tells the time and does sums while its engine is away (VOXSCRIBE_ANSWER_ALONE)
     turn_hint_model: str = ""           # its file (VOXSCRIBE_TURN_HINT_MODEL). Empty: ~/.voxscribe/turn/ (voice/turn_hint.py)
     voice_lookup_wait_s: float = 8.0  # how long a turn waits for the web search it asked for; 0: never
-    # How long a person may pause before the assistant takes its turn, in seconds
-    # (VOXSCRIBE_END_OF_TURN_PAUSE_S). Unset: the product profile's value.
+    # How long a person may pause before the assistant takes its turn (VOXSCRIBE_END_OF_TURN_PAUSE_S). Unset: the profile's value.
     end_of_turn_pause_s: float | None = None
     # How the assistant talks (VOXSCRIBE_VOICE_EXPRESSIVENESS, PL66): "plain" (the engine's replies
     # as before) or "natural" (a spoken register). Unset: the product mode's default, natural for
@@ -255,6 +265,16 @@ class Config:
     # listed as missed (VOXSCRIBE_REMINDER_MISSED_WINDOW_S). Also how long a line owed to the
     # next session stays owed.
     reminder_missed_window_s: int = 12 * 3600
+
+    # A watch of the news (app/local/responsibilities/sources.py). Which of the sources it knows are looked at
+    # (VOXSCRIBE_WATCH_SOURCES: names with commas, or "none"), feeds that the operator adds (VOXSCRIBE_WATCH_FEEDS:
+    # "name|address" or "name|address|record" for a source of record, with semicolons between them), and how often it
+    # looks unless the person says otherwise (VOXSCRIBE_WATCH_EVERY_S). A source outside this machine is never asked
+    # more often than every five minutes. "none" as VOXSCRIBE_WATCH_JUDGE: no model reads what was found.
+    watch_sources: tuple[str, ...] = ("gdelt", "npr")
+    watch_feeds: tuple[tuple[str, str, bool], ...] = ()
+    watch_every_s: int = 600
+    watch_judge: str = ""
 
     # What the tool servers need, by variable name (app/local/connectors/catalog.py lists them). Each
     # value is given only to the process of the connector that names it. Left out of repr(): one may
@@ -465,6 +485,16 @@ class Config:
         # Retrieval
         config_dict["retrieval_top_k"] = _parse_int(env_vars, "VOXSCRIBE_RETRIEVAL_TOP_K", 6)
 
+        # A watch of the news
+        config_dict["watch_every_s"] = max(1, _parse_int(env_vars, "VOXSCRIBE_WATCH_EVERY_S", cls.watch_every_s))
+        config_dict["watch_judge"] = env_vars.get("VOXSCRIBE_WATCH_JUDGE", "").strip()
+        if (named := env_vars.get("VOXSCRIBE_WATCH_SOURCES", "").strip()):
+            config_dict["watch_sources"] = tuple(x.strip() for x in named.split(",") if x.strip() and x.strip() != "none")
+        feeds = [[y.strip() for y in x.split("|")] for x in env_vars.get("VOXSCRIBE_WATCH_FEEDS", "").split(";") if x.strip()]
+        if any(len(x) not in (2, 3) or not x[1].startswith(("http://", "https://")) for x in feeds):
+            _fail("VOXSCRIBE_WATCH_FEEDS", "each feed is name|address or name|address|record")
+        config_dict["watch_feeds"] = tuple((x[0], x[1], x[2:] == ["record"]) for x in feeds)
+
         # Event stream bounds
         for env_name, field in (
             ("VOXSCRIBE_EVENTS_REPLAY_BUFFER", "events_replay_buffer"),
@@ -569,17 +599,18 @@ class Config:
         voice_reply_model = env_vars.get("VOXSCRIBE_VOICE_REPLY_MODEL", "").strip()
         if voice_reply_model:
             config_dict["voice_reply_model"] = voice_reply_model
-        if spare_model := env_vars.get("VOXSCRIBE_VOICE_SPARE_MODEL", "").strip():
-            config_dict["voice_spare_model"] = spare_model
-        for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone")):
+        for env_name, field in (("VOXSCRIBE_VOICE_SPARE_MODEL", "voice_spare_model"), ("VOXSCRIBE_TURN_HINT_MODEL", "turn_hint_model")):
+            if given := env_vars.get(env_name, "").strip():
+                config_dict[field] = given
+        for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
-        if turn_hint := env_vars.get("VOXSCRIBE_TURN_HINT", "").strip().lower():
-            if turn_hint not in ("off", "watch", "on"):
-                _fail("VOXSCRIBE_TURN_HINT", f"must be off|watch|on, got {turn_hint!r}")
-            config_dict["turn_hint"] = turn_hint
-        if turn_hint_model := env_vars.get("VOXSCRIBE_TURN_HINT_MODEL", "").strip():
-            config_dict["turn_hint_model"] = turn_hint_model
+        for env_name, field, choices in (("VOXSCRIBE_TURN_HINT", "turn_hint", ("off", "watch", "on")),
+                                         ("VOXSCRIBE_SOUND_SOURCE", "sound_source", ("microphone", "replay", "synthetic"))):
+            if given := env_vars.get(env_name, "").strip().lower():
+                if given not in choices:
+                    _fail(env_name, f"must be {'|'.join(choices)}, got {given!r}")
+                config_dict[field] = given
         if config_dict.get("providers", cls.providers) != "fake":
             reply = config_dict.get("voice_reply_model", cls.voice_reply_model)
             for env_name, field in (("VOXSCRIBE_LLM_MODEL", "llm_model"), ("VOXSCRIBE_LIVE_MODEL", "live_model"),
@@ -708,75 +739,3 @@ class Config:
         )
 
         return cls(**config_dict)
-
-
-def _parse_env_file(path: str) -> dict[str, str]:
-    """Parse a simple KEY=VALUE .env file.
-
-    Ignores GOOGLE_* and keys with SECRET, TOKEN, PASSWORD, or KEY in the name.
-    Returns a dict of {key: value} pairs.
-    """
-    env_vars = {}
-    try:
-        with open(path) as f:
-            for line in f:
-                line = line.strip()
-                if not line or line.startswith("#"):
-                    continue
-                if "=" not in line:
-                    continue
-                key, _, value = line.partition("=")
-                key = key.strip()
-                value = value.strip()
-
-                # Skip GOOGLE_* keys (they're secrets)
-                if key.startswith("GOOGLE_"):
-                    continue
-
-                # Skip app-only keys (not for engine)
-                if key.startswith("IDEASCRIBE_"):
-                    continue
-                if key in ("VOXSCRIBE_SERVER_DIR", "VOXSCRIBE_CORE_DIR"):
-                    continue
-
-                env_vars[key] = value
-    except FileNotFoundError:
-        pass
-
-    return env_vars
-
-
-def _parse_int(env_vars: dict[str, str], key: str, default: int) -> int:
-    """Parse an integer from env_vars, return default if not set."""
-    value = env_vars.get(key, "").strip()
-    if not value:
-        return default
-    try:
-        return int(value)
-    except ValueError:
-        _fail(key, f"must be an integer, got {value!r}")
-
-
-def _parse_float(env_vars: dict[str, str], key: str, default: float) -> float:
-    """Parse a float from env_vars, return default if not set."""
-    value = env_vars.get(key, "").strip()
-    if not value:
-        return default
-    try:
-        return float(value)
-    except ValueError:
-        _fail(key, f"must be a float, got {value!r}")
-
-
-def same_model(one: str, other: str) -> bool:
-    """Whether two names mean one model of the local model server: a name with no version means `latest`."""
-    def full(name: str) -> str:
-        name = name.strip().lower()
-        return name if ":" in name else f"{name}:latest"
-    return full(one) == full(other)
-
-
-def _fail(key: str, detail: str) -> None:
-    """Print error and exit with status 2."""
-    print(f"{key}: {detail}", file=sys.stderr)
-    sys.exit(2)

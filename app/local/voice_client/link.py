@@ -79,9 +79,10 @@ class EngineSettingsError(ValueError):
 class EngineUnavailable(RuntimeError):
     """No reply, or not all of one. `reason` is a code, never a message from the engine."""
 
-    def __init__(self, reason: str) -> None:
+    def __init__(self, reason: str, *, nothing_sent: bool = False) -> None:
         super().__init__(reason)
         self.reason = reason
+        self.nothing_sent = nothing_sent        # certain: none of the turn reached the engine, so it did nothing
 
 
 @dataclass(frozen=True)
@@ -309,11 +310,18 @@ class EngineLink:
             return False
         return self._answered(res.status_code) or res.status_code == 404
 
-    async def draft(self, text: str, session_id: str | None) -> None:
+    async def draft(self, text: str, session_id: str | None, utterance: str, revision: int) -> None:
         """Words that may still change, for the engine's reply model to start on. Nothing depends on it."""
-        body = {"text": text} | ({"sessionId": session_id} if session_id else {})
+        body = {"text": text, "utteranceId": utterance, "revision": revision} | ({"sessionId": session_id} if session_id else {})
         try:
             await apart(self._http.post(DRAFT_PATH, headers=self._headers(), json=body))
+        except (httpx.HTTPError, RuntimeError):
+            pass
+
+    async def withdraw(self, utterance: str, revision: int) -> None:
+        """The person went on speaking: the engine stops what it began on these words."""
+        try:
+            await apart(self._http.delete(f"{DRAFT_PATH}/{utterance}", headers=self._headers(), params={"revision": revision}))
         except (httpx.HTTPError, RuntimeError):
             pass
 
@@ -354,9 +362,10 @@ class EngineLink:
     # ---------------------------------------------------------------- one turn
 
     async def turn(self, text: str, *, turn_id: str | None = None,
-                   session_id: str | None = None, heard: dict | None = None) -> AsyncIterator[Began | Shown | Sentence | Done]:
-        """The engine's reply to one heard turn. `heard` is a report that has no answer yet. Closing this closes the request, which is how
-        the engine learns that the person interrupted."""
+                   session_id: str | None = None, heard: dict | None = None,
+                   draft: tuple[str, int] | None = None) -> AsyncIterator[Began | Shown | Sentence | Done]:
+        """The engine's reply to one heard turn. `heard` is a report that has no answer yet, `draft` the last draft of these
+        words. Closing this closes the request, which is how the engine learns that the person interrupted."""
         body = {"text": text, "show": True}
         if turn_id:
             body["turnId"] = turn_id
@@ -364,7 +373,9 @@ class EngineLink:
             body["sessionId"] = session_id
         if heard:
             body["heard"] = heard
-        began, again = False, turn_id is not None
+        if draft:
+            body["draft"] = {"utteranceId": draft[0], "revision": draft[1]}
+        began, again, broke = False, turn_id is not None, False
         while True:
             events = self._attempt(body)
             try:
@@ -372,7 +383,11 @@ class EngineLink:
                     began = began or not isinstance(event, Began)
                     yield event
                 return
+            except EngineUnavailable as exc:
+                exc.nothing_sent = exc.nothing_sent and not broke
+                raise
             except httpx.HTTPError as exc:
+                broke = True
                 if again and not began:
                     again = False
                     log.info("engine: the connection broke before the reply, asking once more")
@@ -387,7 +402,7 @@ class EngineLink:
         try:
             if not self._answered(res.status_code):
                 raise EngineUnavailable(self.state if self.state == REFUSED
-                                        else f"status_{res.status_code}")
+                                        else f"status_{res.status_code}", nothing_sent=self.state == REFUSED)
             if res.headers.get(SESSION_HEADER):
                 yield Began(res.headers[SESSION_HEADER], res.headers.get(TURN_HEADER))
             kind = res.headers.get("content-type", "").partition(";")[0].strip().lower()
@@ -416,7 +431,7 @@ class EngineLink:
                     await asyncio.sleep(CONNECT_RETRY_S)
                     continue
                 self._set_state(UNREACHABLE)
-                raise EngineUnavailable(f"connect_{type(exc).__name__}") from None
+                raise EngineUnavailable(f"connect_{type(exc).__name__}", nothing_sent=True) from None
 
     async def _waited(self, awaitable):
         """The result, however slow, as long as the engine is there; at most REPLY_LIMIT_S."""

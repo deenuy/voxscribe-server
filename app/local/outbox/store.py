@@ -23,7 +23,7 @@ from app.local import tenancy
 
 log = logging.getLogger("app.local.outbox")
 
-REMINDER, TIMER, BRIEF, INTERVIEW, APPOINTMENT = "reminder", "timer", "brief", "interview", "appointment"
+REMINDER, TIMER, BRIEF, INTERVIEW, APPOINTMENT, WATCH, ROUTINE = "reminder", "timer", "brief", "interview", "appointment", "watch", "routine"
 OPEN, TAKEN, TOLD, SEEN, WITHDRAWN, MISSED = "open", "taken", "told", "seen", "withdrawn", "missed"
 VOICE, BANNER, LIST, PHONE = "voice", "banner", "list", "phone"
 ASKED, GIVEN, SHOWN, SAID, REFUSED, FAILED, UNKNOWN = "asked", "given", "shown", "said", "refused", "failed", "unknown"
@@ -275,6 +275,11 @@ class Outbox:
             found = await self._notices(conn, f"SELECT {_COLUMNS} FROM notifications WHERE kind = %s AND ref = %s"
                                               " ORDER BY created_at DESC LIMIT 1", (kind, ref))
         return found[0] if found else None
+
+    async def all_about(self, ref: str) -> list[Notice]:
+        """Everything that was told, or is to be told, about one record; the newest first."""
+        async with self._transaction() as conn:
+            return await self._notices(conn, f"SELECT {_COLUMNS} FROM notifications WHERE ref = %s ORDER BY created_at DESC LIMIT 100", (ref,))
 
     async def tries(self, notice_id: str) -> list[Try]:
         async with self._transaction() as conn:

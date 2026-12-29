@@ -33,20 +33,20 @@ class AskStore:
 
     # ── a run ────────────────────────────────────────────────────────────────
 
-    async def begin(self, run: str, question: str, thread: str | None, sources: Sequence[str], project: str | None = None) -> tuple[str, str | None]:
+    async def begin(self, run: str, question: str, thread: str | None, sources: Sequence[str], project: str | None = None, *, routine: str | None = None) -> tuple[str, str | None]:
         """The question is kept from the start, without an answer, so that leaving the page or a restart never loses it.
         (the thread, its project). The thread is the one it goes on with, if there is such a one in the project that is
         named, else a new one named after this run. A question that goes on with a session stays in the session's project,
         whether or not the caller says so. All in the one statement, so that a question outside a project asks nothing more.
         Raises ConflictError when the project is archived, and keeps nothing."""
         row = await self._all(
-            "INSERT INTO ask_runs (id, thread_id, question, asked_of, project_id)"
-            " SELECT %(run)s::uuid, coalesce(t.thread_id, %(run)s::uuid), %(question)s, %(sources)s, coalesce(%(project)s::text, t.project_id)"
+            "INSERT INTO ask_runs (id, thread_id, question, asked_of, project_id, routine_id)"
+            " SELECT %(run)s::uuid, coalesce(t.thread_id, %(run)s::uuid), %(question)s, %(sources)s, coalesce(%(project)s::text, t.project_id), %(routine)s::uuid"
             " FROM (SELECT 1) one LEFT JOIN LATERAL (SELECT r.thread_id, r.project_id FROM ask_runs r WHERE r.thread_id = %(thread)s::uuid"
             "  AND (%(project)s::text IS NULL OR r.project_id = %(project)s) LIMIT 1) t ON true"
             " WHERE NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = coalesce(%(project)s::text, t.project_id) AND p.archived_at IS NOT NULL)"
             " RETURNING thread_id::text, project_id",
-            {"run": run, "thread": thread, "project": project, "question": question, "sources": list(sources)})
+            {"run": run, "thread": thread, "project": project, "question": question, "sources": list(sources), "routine": routine})
         if not row:
             raise ConflictError(ARCHIVED)
         return row[0]["thread_id"], row[0]["project_id"]
@@ -56,6 +56,29 @@ class AskStore:
                        " finished_at = now() WHERE id = %s",
                        (_text(result["answer"]), Jsonb(result["sources"]), Jsonb(result["steps"]), Jsonb(result["checks"]),
                         result["gaps"], Jsonb(result["notices"]), model, result["ms"], run))
+
+    async def add_notice(self, run: str, notice: dict) -> None:
+        await self._do("UPDATE ask_runs SET notices = notices || %s WHERE id = %s", (Jsonb([notice]), run))
+
+    async def drop(self, run: str) -> None:
+        await self._do("DELETE FROM ask_runs WHERE id = %s", (run,))
+
+    async def way(self, run: str, intent: str, ack: str) -> None:
+        await self._do("UPDATE ask_runs SET intent = %s, ack = %s WHERE id = %s", (intent, ack or None, run))
+
+    async def put_card(self, run: str, card: dict) -> None:
+        await self._do("UPDATE ask_runs SET card = %s WHERE id = %s", (Jsonb(card), run))
+
+    async def pick(self, run: str, key: str) -> tuple[str, dict] | None:
+        """(what the option says, what it does), once: a card that was answered or put away gives nothing."""
+        rows = await self._all(
+            "UPDATE ask_runs SET card = jsonb_set(card, '{chosen}', to_jsonb(%(key)s::text)) WHERE id = %(run)s AND card->>'chosen' IS NULL"
+            " AND NOT (card->>'dismissed')::boolean AND card->'options' @> jsonb_build_array(jsonb_build_object('key', %(key)s::text)) RETURNING card", {"run": run, "key": key})
+        chosen = next((o for o in rows[0]["card"]["options"] if o["key"] == key), None) if rows else None
+        return (chosen["text"], chosen["act"]) if chosen else None
+
+    async def dismiss(self, run: str) -> bool:
+        return bool(await self._do("UPDATE ask_runs SET card = jsonb_set(card, '{dismissed}', 'true') WHERE id = %s AND card IS NOT NULL AND card->>'chosen' IS NULL", (run,)))
 
     async def add_steps(self, run: str, steps: list[dict]) -> None:
         await self._do("UPDATE ask_runs SET steps = steps || %s WHERE id = %s", (Jsonb(steps), run))
@@ -124,4 +147,4 @@ def _text(value: str) -> str:
 def _run(r: dict) -> dict:
     return {"id": str(r["id"]), "threadId": str(r["thread_id"]), "question": r["question"], "answer": r["answer"], "askedOf": r["asked_of"],
             "sources": r["sources"], "steps": r["steps"], "checks": r["checks"], "gaps": r["gaps"], "notices": r["notices"], "ms": r["latency_ms"],
-            "projectId": r["project_id"], "good": r["good"], "createdAt": iso_z(r["created_at"])}
+            "projectId": r["project_id"], "intent": r["intent"], "ack": r["ack"], "card": r["card"], "routineId": str(r["routine_id"]) if r["routine_id"] else None, "good": r["good"], "createdAt": iso_z(r["created_at"])}

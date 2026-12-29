@@ -9,8 +9,9 @@
     GET    /v1/ask/threads/{id}             a conversation; `answer` is null while one is made, or when it was cut off
     GET    /v1/ask/recent                   the newest questions and searches; PUT pins one, DELETE removes it for good
     POST   /v1/ask/search                   the same places without a model
+    PUT    /v1/ask/runs/{id}/card           put the question back away, or say no to it. A yes is a question of its own: POST with `picked`
 
-The events: `started` {id, threadId, ms}, `doing` {text}, `step`, `sources`, `notice`, `reset` (a draft begins), `token`, `done` (the
+The events: `started` {id, threadId, ms}, `ack` {text, intent}: said at once, `card` {card}: a question back, after `done`, `doing` {text}, `step`, `sources`, `notice`, `reset` (a draft begins), `token`, `done` (the
 whole run), `error` {code, text}. A step with the name `suggest` comes after `done`.
 """
 from __future__ import annotations
@@ -24,7 +25,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app.local.agents.models import ModelFailed
-from app.local.ask import files, graph, opened, search
+from app.local.ask import cards, files, graph, opened, search
 from app.local.ask import project as projects
 from app.local.ask import start as first_page
 from app.local.ask.live import Answers, Live
@@ -64,6 +65,11 @@ class AskStart(BaseModel):
     questions: list[str]
 
 
+class Picked(BaseModel):
+    run: uuid.UUID
+    key: str = Field(pattern="^[A-F]$")
+
+
 class AskRequest(BaseModel):
     question: str = Field(max_length=2000)
     threadId: uuid.UUID | None = None
@@ -72,6 +78,8 @@ class AskRequest(BaseModel):
     projectId: str | None = Field(None, max_length=200)
     # Sources that the person added to this question, each `ready`. They are looked in first; `askedOf` has them as "file:<id>".
     files: list[str] = Field(default=[], max_length=files.MOST)
+    # The option of a card that was pressed. What it does is read from the card's row, and `question` is what it says.
+    picked: Picked | None = None
 
     @field_validator("question")
     @classmethod
@@ -123,10 +131,31 @@ class Checks(BaseModel):
     unsupported: list[Unsupported] = []
     unsure: list[Unsupported] = []  # they cite a passage that was cut, and its page could not be read
     complete: bool = False          # false: the check did not finish
+    leftOut: int = 0                # sentences that no page backed: code took them out of the answer
     byCode: bool = False            # the answer is a list read out by code: no model wrote or judged it
     rest: Rest | None = None
     gapsChecked: bool = True        # false: whether something is missing was not checked to the end
     unchecked: int = 0              # short sentences with no citation and no number
+
+
+class CardOption(BaseModel):
+    key: str
+    text: str
+    no: bool = False                # it only puts the card away: PUT .../card with its key
+
+
+class Card(BaseModel):
+    """A question back, with options to press. The person may also answer in their own words."""
+
+    question: str
+    detail: str = ""                # lines "What: ..." to read before a yes
+    options: list[CardOption]
+    chosen: str | None = None
+    dismissed: bool = False
+
+
+class CardChange(BaseModel):
+    key: str | None = Field(None, pattern="^[A-F]$")       # an option that says no; without one the card is put away
 
 
 class AskRun(BaseModel):
@@ -142,6 +171,10 @@ class AskRun(BaseModel):
     notices: list[Notice]
     ms: int | None
     projectId: str | None = None
+    intent: str | None = None       # goal, research, draft, routine or lookup; null: asked before these were told apart
+    ack: str | None = None
+    card: Card | None = None
+    routineId: str | None = None    # the routine that made it, and not the person
     good: bool | None
     createdAt: str
 
@@ -238,7 +271,13 @@ async def ask(request: Request, body: AskRequest) -> StreamingResponse:
     if body.projectId is not None:
         await projects.find(app.state.store.pool, body.projectId)       # a 404 or a 409 before the stream begins
     added = await files.ready(app.state.store.pool, body.files)             # a 404 or a 409 as well
-    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId, added)
+    act = None
+    if body.picked is not None:
+        chosen = await _store(request).pick(str(body.picked.run), body.picked.key)
+        if chosen is None:
+            raise ConflictError("this was answered already")
+        body.question, act = chosen[0], chosen[1]
+    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId, added, act=act)
 
     async def work(live: Live) -> None:
         try:
@@ -272,6 +311,18 @@ async def stop(request: Request, run: uuid.UUID) -> Stopped:
     return Stopped(ok=await Answers.of(request.app).stop(str(run)))
 
 
+@router.put("/runs/{run}/card", status_code=204, dependencies=_CHANGES)
+async def answer_card(request: Request, run: uuid.UUID, body: CardChange) -> Response:
+    store = _store(request)
+    kept = await store.run(str(run))
+    option = cards.option(kept["card"], body.key) if kept and body.key else None
+    if body.key and (option is None or option["act"].get("kind") != "no"):
+        raise InvalidRequestError("this option is not a no")
+    if not (await store.pick(str(run), body.key) is not None if body.key else await store.dismiss(str(run))):
+        raise NotFoundError("there is no open question there")
+    return Response(status_code=204)
+
+
 @router.put("/runs/{run}/feedback", status_code=204, dependencies=_CHANGES)
 async def feedback(request: Request, run: uuid.UUID, body: Verdict) -> Response:
     if not await _store(request).feedback(str(run), body.good, body.reasons, body.comment):
@@ -293,7 +344,7 @@ async def one_thread(request: Request, thread: uuid.UUID) -> AskThread:
     runs = await _store(request).thread(str(thread))
     if not runs:
         raise NotFoundError("there is no conversation with that id")
-    return AskThread.model_validate({"runs": runs})
+    return AskThread.model_validate({"runs": [{**r, "card": cards.shown(r["card"])} for r in runs]})
 
 
 @router.get("/recent", response_model=RecentList)

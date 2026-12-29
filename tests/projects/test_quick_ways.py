@@ -209,7 +209,7 @@ async def test_a_question_outside_a_project_asks_the_database_nothing_about_proj
     first, _ = await asked(app, ALONE, Script(None))
     said = await statements(app, lambda: asked(app, ALONE, Script(None), thread=first["id"]))
     asked_of_projects = [s for s in said if "FROM projects WHERE id" in s or "project_sources" in s or "scope = 'project'" in s]
-    assert asked_of_projects == [] and sum("ask_runs" in s for s in said) == 3       # begin, history and save
+    assert asked_of_projects == [] and sum("ask_runs" in s for s in said) == 5       # begin, the conversation, the kind of request, history and save
 
 
 async def test_a_session_goes_on_in_its_project_and_an_archived_one_does_not(running):

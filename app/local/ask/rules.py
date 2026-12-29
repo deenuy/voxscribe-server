@@ -55,6 +55,12 @@ def lists(text: str) -> Lists | None:
     return Lists(Call(tool=tool, query=query, why="read the list"), _whole(said))
 
 
+def leans(text: str) -> bool:
+    """Whether it points back to what was said before: "what about ...", "and ...", "is it ..."."""
+    said = " ".join(text.split())
+    return _LEANS.match(said) is not None or len(said.split()) <= 12 and _POINTS.search(_ANYBODY.sub("", said)) is not None
+
+
 def records(text: str) -> Lists | None:
     """A question that the library's own records answer, or that is about what one book says."""
     from app.local.ask import shelf  # lazy: it uses the parts of a question from here

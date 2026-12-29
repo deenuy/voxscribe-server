@@ -157,8 +157,8 @@ async def test_reply_after_interruption_repeats_no_clause():
     for question, heard, interjection in LIVE_CASES:
         history = [{"role": "user", "content": question},
                    {"role": "assistant", "content": heard}]
-        src = reply_chain.reply_sentences(app, "live", interjection, history=history,
-                                          system_note=interruption_note(heard))
+        src = reply_chain.talker_sentences(app, "live", interjection, history=history,
+                                           system_note=interruption_note(heard))
         async def collect(sentences):
             return " ".join([s async for s in sentences])
 

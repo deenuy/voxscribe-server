@@ -55,6 +55,7 @@ from app.local.observability.tracer import tracer
 from app.local.occasions import answers as occasion_answers
 from app.local.tools import audit
 from app.local.tools import runtime as tool_runtime
+from app.local.tools.network import product_mode
 from app.local.tools.runtime import CallContext
 from app.local.turns import heard as hearing
 from app.local.turns.drafts import Drafts
@@ -135,7 +136,7 @@ class RunningTurn:
     """One turn, running in a task of its own so that it can be stopped whoever is reading it."""
 
     def __init__(self, session_id: str, turn_id: str, *, screen: bool = False, show: bool = False,
-                 answers: str | None = None, about: str | None = None) -> None:
+                 answers: str | None = None, about: str | None = None, drafted: tuple[str, int] | None = None) -> None:
         self.session_id = session_id
         self.turn_id = turn_id
         self.screen = screen             # the answer is read on a screen: it comes with cards
@@ -146,6 +147,7 @@ class RunningTurn:
         self.first_ms: int | None = None # from the request to the first sentence
         self._began = time.monotonic()
         self.about = about               # the tool whose page they were typed on
+        self.drafted = drafted           # the last draft of these words
         self.cards: tuple[Card, ...] = ()
         self.task: asyncio.Task | None = None
         self.route = ""
@@ -297,7 +299,7 @@ class ClientSessions:
     async def start(self, text: str, *, session_id: str | None = None, turn_id: str | None = None,
                     tenant: str | None = None, identity=None, screen: bool = False, show: bool = False,
                     answers: str | None = None, about: str | None = None,
-                    heard: tuple[str, hearing.Report] | None = None) -> RunningTurn:
+                    heard: tuple[str, hearing.Report] | None = None, drafted: tuple[str, int] | None = None) -> RunningTurn:
         """Start the turn whose words are `text`. A session id that is unknown, has ended or is
         another tenant's starts a new session, and the caller cannot tell which it was.
 
@@ -307,7 +309,10 @@ class ClientSessions:
         `screen`: the answer is read and not heard, so it has cards, and a preview waits longer for its yes.
         `show`: it is heard, and what it looks like goes with it. `answers` is the turn whose preview the person answered on the screen. A yes to any other, or one that
         comes too late, does nothing and says so. `heard` is a report on an earlier turn that has not reached
-        the engine by itself yet: it counts before these words are answered."""
+        the engine by itself yet: it counts before these words are answered. `drafted` is the last draft of these words
+        that the client sent, as (utterance, revision): any other is an old one."""
+        if drafted is not None:
+            self._drafts.close(tenant, drafted[0])
         if heard is not None:
             await self.heard(*heard, tenant=tenant)
         again = self._sent_before(tenant, turn_id)
@@ -331,7 +336,7 @@ class ClientSessions:
                         continue
                 if session.idle is not None:
                     session.idle.cancel()
-                turn = session.turn = RunningTurn(session.id, turn_id or str(uuid.uuid4()), screen=screen, show=show, answers=answers, about=about)
+                turn = session.turn = RunningTurn(session.id, turn_id or str(uuid.uuid4()), screen=screen, show=show, answers=answers, about=about, drafted=drafted)
                 previous = session_id if session.id != session_id else None
                 turn.task = asyncio.create_task(self._run(session, turn, text, previous),
                                                 name="client-turn")
@@ -359,7 +364,6 @@ class ClientSessions:
                 turn.emit(Sentence(self._gate.fail_closed_phrase, "replace",
                                    ENDED_CATEGORY["failed"]))
         finally:
-            self._drafts.drop(s.context.tenant)         # not taken by now: a rule answered
             now = self._now()
             said = " ".join(x.text for x in turn.sentences)
             s.used_at, s.quiet_at = now, now + CLIENT_DELAY_S + speaking_s(said)
@@ -462,8 +466,11 @@ class ClientSessions:
                     ctx.history.append(entry)
                     s.last_reply = [x.text for x in reply.sent]
             ctx.played_text = reply.text if ctx.barge_in else ""
+            early = self._drafts.outcome(ctx.tenant) if not turn.screen else None     # not taken by now: a rule answered
             if (trace := traces.current()) is not None:
                 trace.route = turn.route
+                if early is not None:
+                    trace.add("draft", status=early.what, duration_ms=early.lead_ms, tries=early.started)
             if not turn.screen:
                 self._await_report(turn.turn_id, hearing.Spoken(s, record, [x.text for x in reply.sent], entry, began_at))
             await self._keep(s, record, reply, text, started, started_ms, ended)
@@ -493,8 +500,9 @@ class ClientSessions:
         prefix = prompt_prefix(s.memory, s.control, text, s.turn_n)
         note = interruption_note(ctx.played_text) if interrupted else None
         # A draft was asked with the plain instructions. What this turn adds to them, it does not know.
-        early = self._drafts.take(ctx.tenant, s.id if s.turn_n > 1 else None, text,
-                                  usable=not (note or prefix or s.turn is not None and (s.turn.screen or s.turn.about)))
+        turn = s.turn
+        early = self._drafts.take(ctx.tenant, s.id if s.turn_n > 1 else None, text, revision=turn.drafted,
+                                  usable=not (note or prefix or turn.about)) if turn is not None and not turn.screen else None
         return await s.delegate.reply(text, s.id, turn_id=record.turn_id, speculation=early,
                                       history=ctx.history or None, system_note=note,
                                       system_prefix=prefix, screen=s.turn is not None and s.turn.screen,
@@ -593,7 +601,7 @@ class ClientSessions:
         with self._scope.bound(s.context.binding):
             for step in hearing.steps(report, spoken):
                 more = step.pop("attributes", {})
-                tracer(self._app).emit(trace=spans.trace_id(turn_id), attributes={"turn": turn_id, "session": s.id, **more}, **step)
+                tracer(self._app).emit(trace=spans.trace_id(turn_id), attributes={"turn": turn_id, "session": s.id, "sound": report.sound, **more}, **step)
             if report.cut and report.clauses < hearing.total(spoken.sentences):
                 await self._store.heard_only(spoken.record, played=text, full=" ".join(spoken.sentences))
         if report.cut and spoken.entry is not None:
@@ -611,10 +619,13 @@ class ClientSessions:
 
     # ------------------------------------------------------------------ a head start
 
-    async def draft(self, text: str, *, session_id: str | None, tenant: str | None, identity=None) -> bool:
-        """Start the reply model on words that may still change. False when a rule will answer them, or when this
-        conversation needs more than the plain instructions now. The turn that follows takes it when it holds the
-        same words; otherwise it is thrown away unread."""
+    async def draft(self, text: str, *, session_id: str | None, tenant: str | None, identity=None,
+                    utterance: str | None = None, revision: int = 0) -> bool:
+        """Start the reply model on words that may still change. False when a rule will answer them, when this conversation
+        needs more than the plain instructions now, outside the personal product, and with VOXSCRIBE_HEAD_START=off here."""
+        if (product_mode(self._app) != "personal" or getattr(getattr(self._app.state, "settings", None), "head_start", None) is False
+                or not self._drafts.may_begin(tenant, utterance, revision)):
+            return False
         s = self._open.get(session_id or "")
         if s is not None:
             if (s.context.tenant != tenant or s.context.barge_in or s.delegate.awaiting_answer(s.id)
@@ -630,10 +641,16 @@ class ClientSessions:
         if (is_closing(text, self.config.wake_phrase, context.settings.end_phrases)
                 or detect_control(text) is not ControlIntent.NONE or not delegate.is_for_model(text)):
             return False
+        if not self._drafts.may_begin(tenant, utterance, revision):      # the turn, or a later draft, came meanwhile
+            return False
         with self._scope.bound(context.binding), session_in_scope(context):
             started = delegate.speculate(text, context.history or None)
-        self._drafts.keep(tenant, s.id if s is not None else None, text, started)
+        self._drafts.keep(tenant, s.id if s is not None else None, text, started, utterance, revision)
         return True
+
+    def withdraw(self, utterance: str, revision: int, *, tenant: str | None) -> bool:
+        """The person went on speaking: stop what was started on their words."""
+        return self._drafts.withdraw(tenant, utterance, revision)
 
     # ------------------------------------------------------------------ sessions
 

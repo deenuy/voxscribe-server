@@ -15,6 +15,9 @@ Routing, in order, all before the reply model is called (T14/T16):
            dialog, unless that one waits for an answer
   occasion an answer to "you have an interview in one hour. Are you prepared?", within two minutes of it
            (occasions/answers.py): yes, no, help me prepare, remind me in twenty minutes, not today
+  watch    "watch the news for ..." is read back and starts on the next turn's yes; "stop watching ..."; and "what
+           are you watching for me?", "what have you been doing?", told from stored rows (responsibilities/).
+           The reply model is never asked what Vox does by itself
   approval "what's waiting for me?" reads out the change a run proposes, and the next turn's yes or no
            decides it (agents/approval_dialog.py)
   rerun    a yes to last turn's stale-result offer submits the same request again
@@ -71,6 +74,8 @@ from app.local.agents.library import recent
 from app.local.memory_store import recall
 from app.local.observability import trace as traces
 from app.local.occasions.answers import OccasionDialog
+from app.local.responsibilities.dialog import ROUTE as WATCH
+from app.local.responsibilities.dialog import WatchDialog
 from app.local.tool_graphs import added as added_graph
 from app.local.tool_graphs.desk import Found, ToolDesk
 from app.local.tools.builtin import APPLE_EVENTS, MEMORY_RECALL, WEB_SEARCH
@@ -79,9 +84,10 @@ from app.local.tools.runtime import CallContext
 from app.local.turns import about as page_of
 from app.local.turns import background, local_tools
 from app.local.voice import delegate_lane as dl
-from app.local.voice import expression, remind_me, spare
+from app.local.voice import expression, opening, remind_me, spare
 from app.local.voice import reminder_store as rs
 from app.local.voice.adapters.events_app import publish as publish_event
+from app.local.voice.adapters.gate_policy import session_policy
 from app.local.voice.adapters.store_postgres import PostgresDelegateTaskStore
 from app.local.voice.apple_dialog import ROUTE as CALENDAR
 from app.local.voice.apple_dialog import AppleDialog, reminded_of
@@ -178,6 +184,7 @@ class TurnRouter:
         self.things = ThingsDialog(app, clock=clock, gate=reminder_gate)
         self.approvals = ApprovalDialog(app, clock=clock)
         self.occasion = OccasionDialog(app)
+        self.watch = WatchDialog.of(app)
         self.recall = recall.RecallDialog(app)
         self.tools = ToolDesk(app)
 
@@ -208,7 +215,7 @@ class TurnRouter:
             return ReplyStream(sentences=_each(rest), source=CALENDAR, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
         text = self.rest.whole(session_id, text)
 
-        if not any(d.has_pending(session_id) for d in self._asking):
+        if not any(d.has_pending(session_id) for d in (*self._asking, self.watch)):
             said = await self.occasion.handle(text, session_id=session_id, turn_id=turn_id)
             if said is not None:
                 if (cancel := getattr(speculation, "cancel", None)) is not None:
@@ -216,6 +223,17 @@ class TurnRouter:
                 if trace is not None:
                     trace.routed(said.route, since_ms=started)
                 return ReplyStream(sentences=_each(said.sentences), source=said.route, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
+
+        # A watch is taken here, before a search or a reminder can have its words, and what Vox does by itself is told
+        # from rows and never by the reply model, which made it up (VOX-WCH-001, 007).
+        if about in (None, "news_watch") and not any(d.has_pending(session_id) for d in (*self._asking, self.occasion)):
+            busy = [task.request for task in self.lane.active()]
+            if (told := await self.watch.handle(text, session_id=session_id, turn_id=turn_id, busy_with=busy)) is not None:
+                if speculation is not None:
+                    speculation.cancel()
+                if trace is not None:
+                    trace.routed(WATCH, since_ms=started)
+                return ReplyStream(sentences=_each(told) if isinstance(told, list) else told, source=WATCH, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
 
         # "Remind me what's on tomorrow" wants to be told; "add a reminder" is a task (voice/remind_me.py).
         # The person's own assistant only: elsewhere "remind me about my pills" keeps asking for the time.
@@ -270,6 +288,7 @@ class TurnRouter:
         submit = self._submitter(text, session_id, turn_id, hist)
 
         offered, self._offered = self._offered, None
+        begins: asyncio.Future[str] | None = None       # the first clause, for whoever says the answer (voice/opening.py)
         fixed, source, deliver = await self._route(
             text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id), screen=screen)
         if fixed is None:
@@ -278,12 +297,16 @@ class TurnRouter:
                 speculation.cancel()
                 speculation = None
 
+            if not screen and not prefix and getattr(self._settings, "early_clause", False) and opening.allowed(session_policy(self._app), text):
+                begins = asyncio.get_running_loop().create_future()
+
             def ask(*, helper: bool) -> reply_chain.ReplySource:
                 return reply_chain.talker_sentences(
                     self._app, session_id, text, history=hist,
                     pre_stream=speculation if helper else None, system_note=system_note,
                     system_prefix=system_prefix, persona=session_persona(),
-                    expressiveness=session_register(), helper=helper, remembered=remembered)
+                    expressiveness=session_register(), helper=helper, remembered=remembered,
+                    opening=begins if helper else None)
 
             first = ask(helper=True)
             own, source = self._talk(text, first, lambda: ask(helper=False), submit), first.source
@@ -300,6 +323,7 @@ class TurnRouter:
                              source=source,
                              cue=_cue(text),
                              fallback=reply_chain.FALLBACK_PHRASE)
+        stream.opening = begins
         return stream
 
     async def _or_down(self, sentences: AsyncIterator[str], stream: Callable[[], ReplyStream]) -> AsyncIterator[str]:
@@ -580,6 +604,7 @@ class TurnRouter:
         self.things.forget()
         self.approvals.forget()
         self.occasion.forget()
+        self.watch.forget()
         self.recall.forget()
         self.tools.forget()
         with contextlib.suppress(RuntimeError):         # no running loop: nothing runs either
@@ -599,7 +624,7 @@ class TurnRouter:
     def awaiting_answer(self, session_id: str) -> bool:
         """True while a read-back, a question of a dialog or an offer waits for this session's next turn, so
         the host lets a one-word "yes" or "no" through its speech guard."""
-        return any(d.has_pending(session_id) for d in (*self._asking, self.occasion))
+        return any(d.has_pending(session_id) for d in (*self._asking, self.occasion, self.watch))
 
     @property
     def _asking(self) -> tuple:

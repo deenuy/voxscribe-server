@@ -1,8 +1,9 @@
 """A voice turn for a client elsewhere (VOX-RPL-013, VOX-WAK-013, VOX-SAF; IDS-DSK-011).
 
-    POST /v1/voice/turns                   {text, sessionId?, turnId?, screen?, answers?, about?, heard?}
-    POST /v1/voice/turns/{turnId}/heard    {clauses, cut?, pauseMs?, writtenMs?, soundMs?}
-    POST /v1/voice/drafts                  {text, sessionId?}
+    POST /v1/voice/turns                   {text, sessionId?, turnId?, screen?, answers?, about?, heard?, draft?}
+    POST /v1/voice/turns/{turnId}/heard    {clauses, cut?, pauseMs?, writtenMs?, soundMs?, networkMs?, voiceMs?, stopMs?, sound?, hint?}
+    POST /v1/voice/drafts                  {text, sessionId?, utteranceId?, revision?}
+    DELETE /v1/voice/drafts/{utteranceId}?revision=
 
 A voice client on another machine sends the words it heard and speaks back only the sentences this
 route returns, in order. The turn is a turn of a voice session (app/local/turns/client_sessions.py):
@@ -45,7 +46,9 @@ has no answer yet: it is counted once.
 
 `drafts`: while the client still waits to see whether the person is finished, it may send the words so far. The reply model
 starts on them and nothing else does: no rule, no tool, no record. The turn that follows is what counts; it takes the draft
-when it holds the same words.
+when it holds the same words. The client numbers the drafts of one utterance, says with the turn (`draft`) which one was
+the last, and withdraws them when the person goes on speaking, so that an old one is never taken for a new one. Personal
+product only.
 
 Nothing the person said or the model wrote is logged here: the log records counts and outcomes only.
 """
@@ -55,7 +58,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import AsyncIterator
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -81,6 +84,17 @@ MAX_WAIT_MS = 600_000
 Ms = Annotated[int, Field(ge=0, le=MAX_WAIT_MS)]
 
 
+class HintCounts(BaseModel):
+    """What the audio model on the client said of the pauses of this turn, against what the person did (voice/turn_hint.py)."""
+
+    pauses: int = Field(0, ge=0, le=1000)
+    wentOn: int = Field(0, ge=0, le=1000)
+    early: int = Field(0, ge=0, le=1000)
+    wrong: int = Field(0, ge=0, le=1000)
+    held: int = Field(0, ge=0, le=1000)
+    savedMs: Ms = 0
+
+
 class HeardReply(BaseModel):
     clauses: int = Field(ge=0, le=1000)     # of the reply, played to their end
     cut: bool = False                       # the person spoke over it or ended the conversation
@@ -88,10 +102,19 @@ class HeardReply(BaseModel):
     writtenMs: Ms | None = None             # from then until the words were written down
     soundMs: Ms | None = None               # from then until the first sound of the reply
 
+    networkMs: Ms | None = None             # the words to the engine and its first sentence back, without the engine's own time
+    voiceMs: Ms | None = None               # from the first sentence there until its first sound
+    stopMs: Ms | None = None                # from the first sound of an interruption until the reply was told to stop
+    sound: Literal["microphone", "replay", "synthetic"] | None = None        # where the sound came from
+    hint: HintCounts | None = None
     unfounded: bool = False                 # said later of a cut: nobody had spoken, it was a noise or the reply itself
 
     def report(self) -> hearing.Report:
-        return hearing.Report(self.clauses, self.cut, self.pauseMs, self.writtenMs, self.soundMs, self.unfounded)
+        h = self.hint
+        return hearing.Report(
+            self.clauses, self.cut, self.pauseMs, self.writtenMs, self.soundMs, self.networkMs, self.voiceMs, self.stopMs, self.sound,
+            None if h is None else {"pauses": h.pauses, "went_on": h.wentOn, "sooner": h.early, "wrong": h.wrong, "held": h.held,
+                                    "saved_ms": h.savedMs}, self.unfounded)
 
 
 class HeardBefore(HeardReply):
@@ -102,9 +125,23 @@ class HeardCounted(BaseModel):
     counted: bool       # false: it was counted before, or the turn is not known any more
 
 
+Revision = Annotated[int, Field(ge=0, le=10_000)]
+
+
 class DraftRequest(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
     sessionId: Annotated[str, Field(max_length=64)] | None = None
+    utteranceId: UUID | None = None     # the client's own, one for each time the person speaks
+    revision: Revision = 0              # higher each time the words of an utterance are sent
+
+
+class DraftSent(BaseModel):
+    utteranceId: UUID
+    revision: Revision
+
+
+class DraftWithdrawn(BaseModel):
+    stopped: bool       # false: nothing of it was running
 
 
 class DraftStarted(BaseModel):
@@ -120,6 +157,7 @@ class VoiceTurnRequest(BaseModel):
     answers: UUID | None = None
     about: Annotated[str, Field(max_length=80)] | None = None       # the id of the tool that these words are about
     heard: HeardBefore | None = None        # what was heard of an earlier reply, when that is not acknowledged yet
+    draft: DraftSent | None = None          # the last draft of these words; any other is an old one
 
 
 class SpokenSentence(BaseModel):
@@ -191,6 +229,7 @@ async def voice_turn(request: Request, body: VoiceTurnRequest):
     turn = await client_sessions(request.app).start(
         heard, about=body.about, screen=body.screen, show=body.show, answers=str(body.answers) if body.answers else None, session_id=body.sessionId, turn_id=str(body.turnId) if body.turnId else None,
         heard=(str(body.heard.turnId), body.heard.report()) if body.heard else None,
+        drafted=(str(body.draft.utteranceId), body.draft.revision) if body.draft else None,
         tenant=getattr(request.state, "tenant", None),
         identity=getattr(request.state, "identity", None))
 
@@ -216,6 +255,13 @@ async def voice_heard(request: Request, turn_id: UUID, body: HeardReply):
 async def voice_draft(request: Request, body: DraftRequest):
     """Start the reply model on words that may still change. Nothing is answered or kept here."""
     started = await client_sessions(request.app).draft(
-        body.text.strip(), session_id=body.sessionId, tenant=getattr(request.state, "tenant", None),
+        body.text.strip(), session_id=body.sessionId, tenant=getattr(request.state, "tenant", None), revision=body.revision,
+        utterance=str(body.utteranceId) if body.utteranceId else None,
         identity=getattr(request.state, "identity", None)) if body.text.strip() else False
     return DraftStarted(started=started)
+
+
+@router.delete("/drafts/{utterance_id}", response_model=DraftWithdrawn)
+async def voice_draft_withdrawn(request: Request, utterance_id: UUID, revision: Revision):
+    """The person went on speaking: what was started on these words, up to this revision, is stopped and not started again."""
+    return DraftWithdrawn(stopped=client_sessions(request.app).withdraw(str(utterance_id), revision, tenant=getattr(request.state, "tenant", None)))

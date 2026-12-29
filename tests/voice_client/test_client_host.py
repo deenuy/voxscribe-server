@@ -196,7 +196,7 @@ async def test_the_engine_is_told_what_was_heard_as_a_count_and_never_in_words()
     cut, whole = engine.heard
     assert (cut["cut"], cut["clauses"], cut["turnId"]) == (True, 0, engine.asked[0]["turnId"])      # both were sent, none was over
     assert (whole["cut"], whole["clauses"]) == (False, 1) and whole["soundMs"] >= 0
-    assert set(cut) | set(whole) <= {"turnId", "clauses", "cut", "pauseMs", "writtenMs", "soundMs"}
+    assert set(cut) | set(whole) <= {"turnId", "clauses", "cut", "pauseMs", "writtenMs", "soundMs", "networkMs", "voiceMs", "stopMs", "sound"}
 
 
 async def test_louder_is_done_here_and_said_with_a_sound():

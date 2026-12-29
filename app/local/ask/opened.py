@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from app.local.ask import library, marks, own
+from app.local.ask import library, marks, own, web
+from app.local.ask.store import AskStore
 from app.local.ask.survey import survey
 from app.local.ask.tools import (
     ask_library,
@@ -36,6 +37,11 @@ async def opened(app, run: dict, n: int) -> dict | None:
         except (Unavailable, IndexError) as exc:
             known = next((s for s in (await survey(app)).sources if s.id == source["source"]), None)
             problem = known.notice(getattr(exc, "code", None)).text if known else _GONE
+    elif source["kind"] == web.KIND:
+        text = web.best(await web.read(source["ref"]["url"]), run["question"], 3)
+        text, problem = "\n\n".join(text), None if text else "This page could not be read again here. Open it in your browser."
+    elif source["kind"] == web.TOLD:
+        text = web.said_in(await AskStore(app.state.store.pool).thread(run["threadId"]))
     else:
         text = await _own(look, source)
         problem = None if text else _GONE if source["kind"] not in _LISTS else "This could not be read again now."

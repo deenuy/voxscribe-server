@@ -47,7 +47,7 @@ FALLBACK_PHRASE    = _FALLBACK_PHRASE   # recorded when the reply model yields n
 _SENTENCE_RE       = re.compile(r'[.!?]["\')\]]*\s+')
 
 
-async def _sentence_stream(
+def _sentence_stream(
     user_text: str,
     model: str,
     timeout_s: float,
@@ -55,6 +55,7 @@ async def _sentence_stream(
     system_prompt: str | None = None,
     recency_note: str | None = None,
     spare_model: str | None = None,
+    opening: asyncio.Future[str] | None = None,
 ) -> AsyncIterator[str]:
     """Stream LLM tokens and yield complete sentences at punctuation boundaries. Raises
     spare.ModelDown when neither `model` nor `spare_model` answers (voice/spare.py)."""
@@ -64,45 +65,35 @@ async def _sentence_stream(
     def ask(name: str) -> AsyncIterator[str]:
         return stream_reply(user_text, model=name, history=history, system_prompt=system_prompt, recency_note=recency_note)
 
-    buf = ""
-    try:
-        async with asyncio.timeout(timeout_s):
-            async for token in spare.words(ask, model, spare_model):
-                buf += token
-                while True:
-                    m = _SENTENCE_RE.search(buf)
-                    if not m:
-                        break
-                    sentence = buf[: m.end()].strip()
-                    buf = buf[m.end():]
-                    if sentence:
-                        yield sentence
-    except TimeoutError:
-        log.warning("reply_chain: LLM stream timed out")
-    if buf.strip():
-        yield buf.strip()
+    return _sentence_stream_from_tokens(spare.words(ask, model, spare_model), timeout_s, opening)
 
 
 async def _sentence_stream_from_tokens(
     token_source: AsyncIterator[str],
     timeout_s: float,
+    opening: asyncio.Future[str] | None = None,
 ) -> AsyncIterator[str]:
-    """Yield sentences from a pre-started token stream (speculative generation)."""
-    buf = ""
+    """Yield sentences from a stream of the model's words. `opening` is given the first clause while its sentence is
+    still being written, when it may be said by itself (voice/opening.py)."""
+    from app.local.voice.opening import first_clause
+
+    buf, began = "", False
     try:
         async with asyncio.timeout(timeout_s):
             async for token in token_source:
                 buf += token
+                if opening is not None and not began and not opening.done() and (clause := first_clause(buf)) is not None:
+                    opening.set_result(clause)
                 while True:
                     m = _SENTENCE_RE.search(buf)
                     if not m:
                         break
                     sentence = buf[: m.end()].strip()
-                    buf = buf[m.end():]
+                    buf, began = buf[m.end():], True        # only the first sentence has an opening
                     if sentence:
                         yield sentence
     except TimeoutError:
-        log.warning("reply_chain: pre-stream timed out")
+        log.warning("reply_chain: the reply model's words timed out")
     if buf.strip():
         yield buf.strip()
 
@@ -360,6 +351,7 @@ def talker_sentences(
     expressiveness: str = "plain",
     helper: bool = True,
     remembered: str | None = None,
+    opening: asyncio.Future[str] | None = None,
 ) -> ReplySource:
     """The talker's reply to one turn, as sentences. No tools, nothing is spoken here.
 
@@ -370,6 +362,7 @@ def talker_sentences(
     persona  the session's assistant settings (name, persona label, system prompt).
     expressiveness  plain (the engine's prompt) or natural (the spoken register, PL66).
     helper  False on a second try: the model is not told that it can hand the question on.
+    opening  is given the first clause, when it may be said before its sentence is whole.
     remembered  what lasting memory holds for this turn (memory_store/recall.py). It changes with
                 each turn, so in natural it goes just before the person's words and the model
                 server's reading of everything in front of it is kept (PL75).
@@ -385,7 +378,7 @@ def talker_sentences(
     if pre_stream is not None:
         if trace is not None:                   # it was asked before the turn began
             trace.model_call(model, early=True)
-        return ReplySource(_sentence_stream_from_tokens(pre_stream, _OLLAMA_TIMEOUT_S),
+        return ReplySource(_sentence_stream_from_tokens(pre_stream, _OLLAMA_TIMEOUT_S, opening),
                            source="pre_stream")
     prompt = talker_system_prompt(settings, persona, expressiveness, helper=helper)
     if system_prefix:
@@ -401,7 +394,7 @@ def talker_sentences(
         prompt = prompt if late is not None else f"{prompt}\n\n{remembered}"
     return ReplySource(_sentence_stream(user_text, model, _OLLAMA_TIMEOUT_S, history=history,
                                         system_prompt=prompt, recency_note=late,
-                                        spare_model=getattr(settings, "voice_spare_model", None)),
+                                        spare_model=getattr(settings, "voice_spare_model", None), opening=opening),
                        source="llm")
 
 

@@ -1,0 +1,209 @@
+"""What is done with a routine, and the work of one time (VOX-GOL-005).
+
+The row is the truth and the timing is a copy (responsibilities/timing.py): each step writes the row first, and `Keeper` puts back at a
+start what a stop between the two left out. The next time is stored before the work of this one begins, so a failure ends no rhythm.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import uuid
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
+from functools import partial
+
+from app.local import events, tenancy
+from app.local.ask.routines import store as s
+from app.local.ask.store import AskStore
+from app.local.context import device_zone
+from app.local.errors import NotFoundError
+from app.local.outbox import store as o
+from app.local.responsibilities.timing import LeasedTiming, Next
+from app.local.tools.network import network_decision, product_mode
+
+log = logging.getLogger("app.local.ask.routines.service")
+
+LEASE = timedelta(seconds=300)          # an answer of Ask has 180 seconds and a wait for the voice
+AGAIN_S, TRIES_FOR = 15 * 60, timedelta(hours=2)     # one that failed is tried again, for so long
+LATE = timedelta(hours=6)               # one that was missed by more is not made up for (VOX-AGT-012 item 4)
+SHOWN_FOR = timedelta(days=2)
+CHANGED = "routine.changed"
+FULL = "full"
+
+
+def now_of(app) -> datetime:
+    return getattr(app.state, "routine_clock", None) or datetime.now(UTC)
+
+
+def timing(app) -> LeasedTiming:
+    found = getattr(app.state, "routine_timing", None)
+    if found is None:
+        found = app.state.routine_timing = LeasedTiming(app, partial(work, app), table="routine_alarms", lease=LEASE, at_once=1)
+    return found
+
+
+def _tell(routine: str, state: str) -> None:
+    events.publish(CHANGED, {"routineId": routine, "state": state})
+
+
+async def _set_time(app, r: s.Routine) -> None:
+    if r.state == s.ACTIVE and r.next_at is not None:
+        await timing(app).wake(r.id, max(0, int((r.next_at - now_of(app)).total_seconds())), r.next_number)
+    else:
+        await timing(app).drop(r.id)
+
+
+async def begin(app, plan: dict, thread: str) -> tuple[s.Routine | None, str]:
+    """(the routine, "new" or "already"), or (None, why not). Called with the plan of a card that the person said yes to, and by nothing else."""
+    store, now = s.Store.for_app(app), now_of(app)
+    if (same := await store.named(plan["title"])) is not None:
+        return same, "already"
+    if await store.active() >= s.MOST:
+        return None, FULL
+    r = s.Routine(id=str(uuid.uuid4()), title=plan["title"], task=plan["task"], searches=tuple(plan["searches"]), about=plan.get("about", ""),
+                  days=tuple(plan["days"]), at_minute=plan["at_minute"], zone=device_zone(app.state.settings), thread_id=thread, state=s.ACTIVE,
+                  next_number=1, next_at=None, created_at=now)
+    r = s.Routine(**{**r.__dict__, "next_at": r.after(now)})
+    if not await store.add(r, now):
+        return await store.named(plan["title"]), "already"
+    await _set_time(app, r)
+    _tell(r.id, r.state)
+    log.info("routine: begun id=%s days=%d", r.id, len(r.days))
+    return r, "new"
+
+
+async def change(app, routine: str, *, active: bool | None = None, **values) -> s.Routine | None | str:
+    """`values`: title, task, searches, about, days, at_minute. FULL when one more cannot be active."""
+    store, now = s.Store.for_app(app), now_of(app)
+    r = await store.get(routine)
+    if r is None:
+        return None
+    if active and r.state == s.PAUSED and await store.active() >= s.MOST:
+        return FULL
+    if active is not None:
+        values["state"] = s.ACTIVE if active else s.PAUSED
+    after = s.Routine(**{**r.__dict__, **values})
+    values["next_at"] = after.after(now) if after.state == s.ACTIVE else None
+    changed = await store.set(routine, now, **values)
+    if changed is not None:
+        await _set_time(app, changed)
+        _tell(changed.id, changed.state)
+    return changed
+
+
+async def remove(app, routine: str) -> bool:
+    """Gone with its history and what it has seen. What it put into conversations stays, as answers of theirs."""
+    await timing(app).drop(routine)
+    gone = await s.Store.for_app(app).remove(routine)
+    if gone:
+        _tell(routine, "deleted")
+    return gone
+
+
+# ── one time ─────────────────────────────────────────────────────────────────
+
+
+async def work(app, routine: str, number: int) -> Next | None:
+    """The work of the time `number`, and when the next one is. Called twice for one number it is done once."""
+    store, now = s.Store.for_app(app), now_of(app)
+    r = await store.get(routine)
+    if r is None or r.state != s.ACTIVE or product_mode(app) != "personal":
+        return None
+    if number < r.next_number:                  # done; only its next time was not written into the alarm
+        return Next(max(0, int(((r.next_at or now) - now).total_seconds())), r.next_number)
+    due, after = r.next_at or now, r.after(max(now, r.next_at or now))
+    await store.set(r.id, now, next_number=number + 1, next_at=after)
+    if now - due > LATE:
+        log.info("routine: missed id=%s number=%d", r.id, number)
+        await store.begin(r.id, number, due, now)
+        await store.end(r.id, number, now, s.FAILED)
+    elif await store.begin(r.id, number, due, now) and not await _do(app, r, number, again=now - due < TRIES_FOR):
+        await store.set(r.id, now_of(app), next_number=number, next_at=due)      # the same time once more
+        return Next(AGAIN_S, number)
+    return Next(max(0, int((after - now_of(app)).total_seconds())), number + 1)
+
+
+async def run_now(app, routine: str, emit: Callable[[dict], None], question) -> dict | None:
+    """Because the person asked for it. It takes a number of its own and changes no time."""
+    store, now = s.Store.for_app(app), now_of(app)
+    r = await store.get(routine)
+    if r is None:
+        raise NotFoundError("this routine is not there any more")
+    await store.set(r.id, now, next_number=r.next_number + 1)
+    if r.state == s.ACTIVE and r.next_at is not None:
+        await timing(app).wake(r.id, max(0, int((r.next_at - now).total_seconds())), r.next_number + 1)
+    await store.begin(r.id, r.next_number, now, now)
+    return await _do(app, r, r.next_number, emit=emit, question=question)
+
+
+async def _do(app, r: s.Routine, number: int, *, emit: Callable[[dict], None] | None = None, question=None, again: bool = False) -> dict | None:
+    """What it found, or None when it did not work. `again`: it is tried once more, so this try is not the end of this time."""
+    from app.local.ask import graph  # lazy: Ask begins routines, and a routine is a question of Ask
+
+    store = s.Store.for_app(app)
+    if question is None and not (await network_decision(app)).allowed:
+        await store.end(r.id, number, now_of(app), s.NETWORK_OFF)
+        return {"outcome": s.NETWORK_OFF}      # told in its history, and not tried again before its next time
+    seen = await store.seen(r.id)
+    asked = graph.Question(r.title, r.thread_id, routine=r, seen=seen, **({"id": question.id} if question else {}))
+    try:
+        result = await graph.ask(app, asked, emit or (lambda _: None))
+    except asyncio.CancelledError:
+        await store.end(r.id, number, now_of(app), s.FAILED)
+        raise
+    except Exception as exc:  # noqa: BLE001 - its rhythm goes on; the history says that this one failed
+        log.warning("routine: a time failed id=%s number=%d error=%s", r.id, number, type(exc).__name__)
+        if not again:
+            await store.end(r.id, number, now_of(app), s.FAILED)
+        if question is not None:
+            raise                               # the person waits for it, and is told
+        return None
+    pages = [x for x in result["sources"] if x["kind"] == "web"]
+    shown = [x for x in pages if x["cited"]]
+    failed = bool(result["notices"]) and not pages
+    if failed and again:
+        await AskStore(app.state.store.pool).drop(result["id"])     # an answer that only says "not this time" is not left in the conversation
+        return None
+    outcome = s.FAILED if failed else s.NEW if shown else s.NOTHING_NEW
+    await store.saw(r.id, [x["ref"]["seen"] for x in pages], now_of(app))      # looked at and left out is not looked at again
+    await store.end(r.id, number, now_of(app), outcome, found=len({x["ref"]["seen"] for x in pages}), shown=len({x["ref"]["seen"] for x in shown}), run=result["id"])
+    if result["threadId"] != r.thread_id:       # the conversation was deleted, and this is a new one
+        await store.set(r.id, now_of(app), thread_id=result["threadId"])
+    if question is None:
+        await _notify(app, r, number, len({x["ref"]["seen"] for x in shown}), failed)
+    _tell(r.id, r.state)
+    log.info("routine: done id=%s number=%d outcome=%s", r.id, number, outcome)
+    return result
+
+
+async def _notify(app, r: s.Routine, number: int, shown: int, failed: bool) -> None:
+    if failed:
+        return                                  # the history has it, and nobody is called for nothing
+    now, box = now_of(app), o.Outbox.for_app(app)
+    text = f"{r.title}. {f'{shown} new.' if shown else 'Nothing new today.'}"
+    notice, new = await box.put(key=f"routine:{r.id}:{number}", kind=o.ROUTINE, ref=r.id, now=now, about_at=now, until_at=now + SHOWN_FOR, text=text)
+    if new and notice is not None and shown:    # with nothing new it is only in the list
+        await box.ask_banner(notice, now)
+
+
+class Keeper:
+    """Once for each tenant after a start: every active routine has its time (AlsoDue)."""
+
+    def __init__(self, app) -> None:
+        self._app, self._done = app, set()
+
+    async def next_at(self) -> datetime | None:
+        return None
+
+    async def due(self) -> Callable[[], Awaitable[None]] | None:
+        if (tenant := tenancy.current_tenant()) in self._done or product_mode(self._app) != "personal":
+            return None
+        self._done.add(tenant)
+        return self._put_back
+
+    async def _put_back(self) -> None:
+        known = await timing(self._app).known()
+        for r in await s.Store.for_app(self._app).all():
+            if r.state == s.ACTIVE and r.id not in known:
+                await _set_time(self._app, r)
+                log.info("routine: its time was put back id=%s", r.id)

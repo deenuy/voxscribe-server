@@ -1,7 +1,8 @@
 """The one definition of the database the test suite uses, and the check that it is not anyone's live data.
 
-Tests run against VOXSCRIBE_TEST_DATABASE_URL, by default a dedicated local database (`ideascribe_test`). Create it
-once with `make test-db`. Inside it every test still works in a throwaway schema, so tests do not see each other.
+Tests run against VOXSCRIBE_TEST_DATABASE_URL, by default the development database
+(`voxscribe_dev`), which a development engine shares in a schema of its own (`dev`). Create it once with `make test-db`. Inside it
+every test still works in a throwaway schema, so tests do not see each other. The live database is `voxscribe`: never that one.
 
 The guard (`unsafe_reason`) runs once per pytest session from conftest. It refuses the run when the test database is
 the database the engine itself would use (the default `Config` database, or VOXSCRIBE_DATABASE_URL in a `.env` at the
@@ -12,13 +13,15 @@ writes there. Messages name a database by its name, host and port only, never by
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
 
 ENV_VAR = "VOXSCRIBE_TEST_DATABASE_URL"
-DEFAULT_TEST_DATABASE_URL = "postgresql://localhost:5432/ideascribe_test"
+DEFAULT_TEST_DATABASE_URL = "postgresql://localhost:5432/voxscribe_dev"
+LIVE = "voxscribe"
 TEST_DATABASE_URL = os.environ.get(ENV_VAR, "").strip() or DEFAULT_TEST_DATABASE_URL
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -44,11 +47,13 @@ def _parts(url: str) -> dict:
         "dbname": str(raw.get("dbname") or raw.get("user") or os.environ.get("USER", "")),
         "host": "" if host in _LOCAL_HOSTS or host.startswith("/") else host,
         "port": str(raw.get("port") or "5432"),
+        "schema": path[1].strip() if (path := re.search(r"search_path=([^,\s]+)", str(raw.get("options") or ""))) else "public",
     }
 
 
 def same_database(a: str, b: str) -> bool:
-    """True when two URLs name one database on one server (localhost, loopback and a local socket count as one)."""
+    """True when two URLs name one database on one server (localhost, loopback and a local socket count as one),
+    and the same schema in it: a development engine and the tests share a database and never a schema."""
     pa, pb = _parts(a), _parts(b)
     return pa == pb
 
@@ -89,6 +94,8 @@ def public_tables_with_rows(conn) -> list[str]:
 def unsafe_reason(test_url: str = TEST_DATABASE_URL, repo_root: Path = REPO_ROOT, connect=psycopg.connect) -> str | None:
     """Why the suite must not run against `test_url`, or None when it may. A database that cannot be reached is not
     refused here: the tests that need it fail on their own, and the tests that do not still run."""
+    if _parts(test_url)["dbname"] == LIVE:
+        return f"{describe(test_url)} is the live database. Tests never go there. Point {ENV_VAR} at voxscribe_dev."
     for source, url in engine_database_urls(repo_root):
         if same_database(test_url, url):
             return (
@@ -123,6 +130,8 @@ def _maintenance_url(url: str) -> str:
 def create(test_url: str = TEST_DATABASE_URL) -> str:
     """Create the test database if it is missing and install, in its public schema, the extensions the migrations
     need. Safe to run again. Refuses a URL that names the engine's own database."""
+    if _parts(test_url)["dbname"] == LIVE:
+        raise SystemExit(f"refusing: {describe(test_url)} is the live database")
     for source, url in engine_database_urls():
         if same_database(test_url, url):
             raise SystemExit(f"refusing: {describe(test_url)} is the engine's own database ({source})")
@@ -135,11 +144,14 @@ def create(test_url: str = TEST_DATABASE_URL) -> str:
         # 001_init.sql creates this with IF NOT EXISTS; installed here first, it lives in public and is shared by
         # every throwaway schema instead of being created in (and dropped with) the first one.
         conn.execute("CREATE EXTENSION IF NOT EXISTS vector SCHEMA public")
+        conn.execute("CREATE SCHEMA IF NOT EXISTS dev")          # of a development engine (Config.database_url)
     return f"{'created' if not exists else 'kept'} {describe(test_url)}, extension vector in public"
 
 
 def drop(test_url: str = TEST_DATABASE_URL) -> str:
     """Drop the test database. Refuses a URL that names the engine's own database."""
+    if _parts(test_url)["dbname"] == LIVE:
+        raise SystemExit(f"refusing: {describe(test_url)} is the live database")
     for source, url in engine_database_urls():
         if same_database(test_url, url):
             raise SystemExit(f"refusing: {describe(test_url)} is the engine's own database ({source})")

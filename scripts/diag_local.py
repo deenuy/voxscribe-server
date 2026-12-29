@@ -2,7 +2,7 @@ import asyncio, json, os, signal, subprocess, sys, time, uuid
 import httpx, psycopg, websockets
 sys.path.insert(0, os.getcwd())
 from app.local.migrations import run_migrations
-BASE = "postgresql://localhost:5432/ideascribe_dev"; TOKEN = "diag"; MODE = sys.argv[1] if len(sys.argv) > 1 else "local"
+BASE = "postgresql://localhost:5432/voxscribe_dev?options=-c%20search_path%3Ddev,public"; TOKEN = "diag"; MODE = sys.argv[1] if len(sys.argv) > 1 else "local"
 subprocess.run(["say", "-v", "Samantha", "-o", "/tmp/_clip.aiff", "The market analysis shows strong growth potential. What is the pricing tier for enterprise customers?"], check=True)
 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", "/tmp/_clip.aiff", "-ar", "16000", "-ac", "1", "-f", "s16le", "/tmp/_clip.raw"], check=True)
 raw = open("/tmp/_clip.raw", "rb").read()

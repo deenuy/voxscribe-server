@@ -793,6 +793,16 @@
             "title": "Files",
             "type": "array"
           },
+          "picked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Picked"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "projectId": {
             "anyOf": [
               {
@@ -840,6 +850,17 @@
       },
       "AskRun": {
         "properties": {
+          "ack": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ack"
+          },
           "answer": {
             "anyOf": [
               {
@@ -857,6 +878,16 @@
             },
             "title": "Askedof",
             "type": "array"
+          },
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Card"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "checks": {
             "$ref": "#/components/schemas/Checks"
@@ -886,6 +917,17 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "intent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intent"
           },
           "ms": {
             "anyOf": [
@@ -919,6 +961,17 @@
           "question": {
             "title": "Question",
             "type": "string"
+          },
+          "routineId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Routineid"
           },
           "sources": {
             "items": {
@@ -1388,7 +1441,9 @@
               "timer",
               "brief",
               "interview",
-              "appointment"
+              "appointment",
+              "watch",
+              "routine"
             ],
             "title": "Kind",
             "type": "string"
@@ -1983,6 +2038,90 @@
         "title": "Calls",
         "type": "object"
       },
+      "Card": {
+        "description": "A question back, with options to press. The person may also answer in their own words.",
+        "properties": {
+          "chosen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen"
+          },
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "dismissed": {
+            "default": false,
+            "title": "Dismissed",
+            "type": "boolean"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/CardOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "options"
+        ],
+        "title": "Card",
+        "type": "object"
+      },
+      "CardChange": {
+        "properties": {
+          "key": {
+            "anyOf": [
+              {
+                "pattern": "^[A-F]$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key"
+          }
+        },
+        "title": "CardChange",
+        "type": "object"
+      },
+      "CardOption": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "no": {
+            "default": false,
+            "title": "No",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "text"
+        ],
+        "title": "CardOption",
+        "type": "object"
+      },
       "Change": {
         "description": "In percent, against the period before; null when there is nothing to compare with.",
         "properties": {
@@ -2277,6 +2416,11 @@
             "default": true,
             "title": "Gapschecked",
             "type": "boolean"
+          },
+          "leftOut": {
+            "default": 0,
+            "title": "Leftout",
+            "type": "integer"
           },
           "rest": {
             "anyOf": [
@@ -3585,6 +3729,13 @@
       },
       "DraftRequest": {
         "properties": {
+          "revision": {
+            "default": 0,
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
           "sessionId": {
             "anyOf": [
               {
@@ -3602,12 +3753,45 @@
             "minLength": 1,
             "title": "Text",
             "type": "string"
+          },
+          "utteranceId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utteranceid"
           }
         },
         "required": [
           "text"
         ],
         "title": "DraftRequest",
+        "type": "object"
+      },
+      "DraftSent": {
+        "properties": {
+          "revision": {
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "utteranceId": {
+            "format": "uuid",
+            "title": "Utteranceid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "utteranceId",
+          "revision"
+        ],
+        "title": "DraftSent",
         "type": "object"
       },
       "DraftStarted": {
@@ -3621,6 +3805,19 @@
           "started"
         ],
         "title": "DraftStarted",
+        "type": "object"
+      },
+      "DraftWithdrawn": {
+        "properties": {
+          "stopped": {
+            "title": "Stopped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stopped"
+        ],
+        "title": "DraftWithdrawn",
         "type": "object"
       },
       "EditEnhancedRequest": {
@@ -4272,6 +4469,29 @@
             "title": "Cut",
             "type": "boolean"
           },
+          "hint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HintCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "networkMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Networkms"
+          },
           "pauseMs": {
             "anyOf": [
               {
@@ -4284,6 +4504,22 @@
               }
             ],
             "title": "Pausems"
+          },
+          "sound": {
+            "anyOf": [
+              {
+                "enum": [
+                  "microphone",
+                  "replay",
+                  "synthetic"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound"
           },
           "soundMs": {
             "anyOf": [
@@ -4298,6 +4534,19 @@
             ],
             "title": "Soundms"
           },
+          "stopMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopms"
+          },
           "turnId": {
             "format": "uuid",
             "title": "Turnid",
@@ -4307,6 +4556,19 @@
             "default": false,
             "title": "Unfounded",
             "type": "boolean"
+          },
+          "voiceMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voicems"
           },
           "writtenMs": {
             "anyOf": [
@@ -4355,6 +4617,29 @@
             "title": "Cut",
             "type": "boolean"
           },
+          "hint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HintCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "networkMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Networkms"
+          },
           "pauseMs": {
             "anyOf": [
               {
@@ -4367,6 +4652,22 @@
               }
             ],
             "title": "Pausems"
+          },
+          "sound": {
+            "anyOf": [
+              {
+                "enum": [
+                  "microphone",
+                  "replay",
+                  "synthetic"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound"
           },
           "soundMs": {
             "anyOf": [
@@ -4381,10 +4682,36 @@
             ],
             "title": "Soundms"
           },
+          "stopMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopms"
+          },
           "unfounded": {
             "default": false,
             "title": "Unfounded",
             "type": "boolean"
+          },
+          "voiceMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voicems"
           },
           "writtenMs": {
             "anyOf": [
@@ -4404,6 +4731,55 @@
           "clauses"
         ],
         "title": "HeardReply",
+        "type": "object"
+      },
+      "HintCounts": {
+        "description": "What the audio model on the client said of the pauses of this turn, against what the person did (voice/turn_hint.py).",
+        "properties": {
+          "early": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Early",
+            "type": "integer"
+          },
+          "held": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Held",
+            "type": "integer"
+          },
+          "pauses": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Pauses",
+            "type": "integer"
+          },
+          "savedMs": {
+            "default": 0,
+            "maximum": 600000.0,
+            "minimum": 0.0,
+            "title": "Savedms",
+            "type": "integer"
+          },
+          "wentOn": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Wenton",
+            "type": "integer"
+          },
+          "wrong": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Wrong",
+            "type": "integer"
+          }
+        },
+        "title": "HintCounts",
         "type": "object"
       },
       "History": {
@@ -6990,7 +7366,9 @@
               "timer",
               "brief",
               "interview",
-              "appointment"
+              "appointment",
+              "watch",
+              "routine"
             ],
             "title": "Kind",
             "type": "string"
@@ -7673,6 +8051,26 @@
           "items"
         ],
         "title": "Passages",
+        "type": "object"
+      },
+      "Picked": {
+        "properties": {
+          "key": {
+            "pattern": "^[A-F]$",
+            "title": "Key",
+            "type": "string"
+          },
+          "run": {
+            "format": "uuid",
+            "title": "Run",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run",
+          "key"
+        ],
+        "title": "Picked",
         "type": "object"
       },
       "Pin": {
@@ -8817,6 +9215,432 @@
         "title": "ReminderList",
         "type": "object"
       },
+      "Responsibility": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endedat"
+          },
+          "endedBy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "event",
+                  "date",
+                  "person"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endedby"
+          },
+          "everySeconds": {
+            "title": "Everyseconds",
+            "type": "integer"
+          },
+          "feed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "watching",
+            "default": "watching",
+            "title": "Kind",
+            "type": "string"
+          },
+          "lastLookAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastlookat"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WatchFinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "looks": {
+            "title": "Looks",
+            "type": "integer"
+          },
+          "mayWake": {
+            "title": "Maywake",
+            "type": "boolean"
+          },
+          "nextLookAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextlookat"
+          },
+          "signs": {
+            "title": "Signs",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/WatchSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "paused",
+              "failing",
+              "done",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "subject",
+          "state",
+          "everySeconds",
+          "until",
+          "mayWake",
+          "feed",
+          "createdAt",
+          "looks",
+          "lastLookAt",
+          "nextLookAt",
+          "endedAt",
+          "endedBy",
+          "signs",
+          "latest",
+          "sources"
+        ],
+        "title": "Responsibility",
+        "type": "object"
+      },
+      "ResponsibilityChange": {
+        "properties": {
+          "everySeconds": {
+            "anyOf": [
+              {
+                "maximum": 604800.0,
+                "minimum": 300.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Everyseconds"
+          },
+          "feed": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed"
+          },
+          "mayWake": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maywake"
+          }
+        },
+        "title": "ResponsibilityChange",
+        "type": "object"
+      },
+      "ResponsibilityDetail": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/StateChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endedat"
+          },
+          "endedBy": {
+            "anyOf": [
+              {
+                "enum": [
+                  "event",
+                  "date",
+                  "person"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endedby"
+          },
+          "everySeconds": {
+            "title": "Everyseconds",
+            "type": "integer"
+          },
+          "failedLooks": {
+            "title": "Failedlooks",
+            "type": "integer"
+          },
+          "feed": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/WatchFinding"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "watching",
+            "default": "watching",
+            "title": "Kind",
+            "type": "string"
+          },
+          "lastLookAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastlookat"
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WatchFinding"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "looks": {
+            "title": "Looks",
+            "type": "integer"
+          },
+          "mayWake": {
+            "title": "Maywake",
+            "type": "boolean"
+          },
+          "nextLookAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextlookat"
+          },
+          "signs": {
+            "title": "Signs",
+            "type": "integer"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/WatchSource"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "paused",
+              "failing",
+              "done",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "told": {
+            "items": {
+              "$ref": "#/components/schemas/ToldItem"
+            },
+            "title": "Told",
+            "type": "array"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          },
+          "words": {
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "subject",
+          "state",
+          "everySeconds",
+          "until",
+          "mayWake",
+          "feed",
+          "createdAt",
+          "looks",
+          "lastLookAt",
+          "nextLookAt",
+          "endedAt",
+          "endedBy",
+          "signs",
+          "latest",
+          "sources",
+          "words",
+          "failedLooks",
+          "findings",
+          "told",
+          "changes"
+        ],
+        "title": "ResponsibilityDetail",
+        "type": "object"
+      },
+      "ResponsibilityList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Responsibility"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ResponsibilityList",
+        "type": "object"
+      },
       "Rest": {
         "description": "The answer shows a part of what its first source has: GET .../sources/1 gives all of it.",
         "properties": {
@@ -8861,6 +9685,460 @@
           "category"
         ],
         "title": "ResultSentence",
+        "type": "object"
+      },
+      "Routine": {
+        "properties": {
+          "about": {
+            "title": "About",
+            "type": "string"
+          },
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lastAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastat"
+          },
+          "lastOutcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "new",
+                  "nothing_new",
+                  "failed",
+                  "network_off"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastoutcome"
+          },
+          "nextAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextat"
+          },
+          "searches": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Searches",
+            "type": "array"
+          },
+          "sentTo": {
+            "title": "Sentto",
+            "type": "string"
+          },
+          "task": {
+            "title": "Task",
+            "type": "string"
+          },
+          "threadId": {
+            "title": "Threadid",
+            "type": "string"
+          },
+          "time": {
+            "title": "Time",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "when": {
+            "title": "When",
+            "type": "string"
+          },
+          "zone": {
+            "title": "Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "task",
+          "searches",
+          "sentTo",
+          "about",
+          "days",
+          "time",
+          "when",
+          "zone",
+          "active",
+          "nextAt",
+          "threadId",
+          "createdAt"
+        ],
+        "title": "Routine",
+        "type": "object"
+      },
+      "RoutineChange": {
+        "properties": {
+          "about": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "About"
+          },
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 7.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "maxItems": 7,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
+          "searches": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 120,
+                  "minLength": 2,
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Searches"
+          },
+          "task": {
+            "anyOf": [
+              {
+                "maxLength": 400,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Task"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          }
+        },
+        "title": "RoutineChange",
+        "type": "object"
+      },
+      "RoutineDetail": {
+        "properties": {
+          "about": {
+            "title": "About",
+            "type": "string"
+          },
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lastAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastat"
+          },
+          "lastOutcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "new",
+                  "nothing_new",
+                  "failed",
+                  "network_off"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastoutcome"
+          },
+          "nextAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextat"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/RoutineRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "searches": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Searches",
+            "type": "array"
+          },
+          "sentTo": {
+            "title": "Sentto",
+            "type": "string"
+          },
+          "task": {
+            "title": "Task",
+            "type": "string"
+          },
+          "threadId": {
+            "title": "Threadid",
+            "type": "string"
+          },
+          "time": {
+            "title": "Time",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "when": {
+            "title": "When",
+            "type": "string"
+          },
+          "zone": {
+            "title": "Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "task",
+          "searches",
+          "sentTo",
+          "about",
+          "days",
+          "time",
+          "when",
+          "zone",
+          "active",
+          "nextAt",
+          "threadId",
+          "createdAt",
+          "runs"
+        ],
+        "title": "RoutineDetail",
+        "type": "object"
+      },
+      "RoutineList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Routine"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "most": {
+            "default": 3,
+            "title": "Most",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "RoutineList",
+        "type": "object"
+      },
+      "RoutineRun": {
+        "properties": {
+          "dueAt": {
+            "format": "date-time",
+            "title": "Dueat",
+            "type": "string"
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endedat"
+          },
+          "found": {
+            "title": "Found",
+            "type": "integer"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "outcome": {
+            "anyOf": [
+              {
+                "enum": [
+                  "new",
+                  "nothing_new",
+                  "failed",
+                  "network_off"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outcome"
+          },
+          "runId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runid"
+          },
+          "shown": {
+            "title": "Shown",
+            "type": "integer"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "title": "Startedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "dueAt",
+          "startedAt",
+          "endedAt",
+          "outcome",
+          "found",
+          "shown",
+          "runId"
+        ],
+        "title": "RoutineRun",
         "type": "object"
       },
       "Run": {
@@ -9526,6 +10804,53 @@
         "title": "StartMeetingResponse",
         "type": "object"
       },
+      "StateChange": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by": {
+            "enum": [
+              "person",
+              "engine"
+            ],
+            "title": "By",
+            "type": "string"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "paused",
+              "failing",
+              "done",
+              "cancelled"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "by",
+          "reasonCode",
+          "at"
+        ],
+        "title": "StateChange",
+        "type": "object"
+      },
       "Step": {
         "properties": {
           "attributes": {
@@ -9764,6 +11089,86 @@
           "expiresInSeconds"
         ],
         "title": "TicketResponse",
+        "type": "object"
+      },
+      "ToldItem": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "tries": {
+            "items": {
+              "$ref": "#/components/schemas/ToldTry"
+            },
+            "title": "Tries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stage",
+          "title",
+          "text",
+          "at",
+          "state",
+          "tries"
+        ],
+        "title": "ToldItem",
+        "type": "object"
+      },
+      "ToldTry": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "channel": {
+            "title": "Channel",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "state",
+          "at"
+        ],
+        "title": "ToldTry",
         "type": "object"
       },
       "ToolAbility": {
@@ -11738,6 +13143,16 @@
             ],
             "title": "Answers"
           },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftSent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "heard": {
             "anyOf": [
               {
@@ -12200,6 +13615,176 @@
         "title": "WakeTriggerResponse",
         "type": "object"
       },
+      "WatchFinding": {
+        "properties": {
+          "foundAt": {
+            "format": "date-time",
+            "title": "Foundat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "happened",
+              "announced",
+              "rumour",
+              "denied",
+              "opinion",
+              "old",
+              "other",
+              "unchecked"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publishedat"
+          },
+          "publisher": {
+            "title": "Publisher",
+            "type": "string"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "before",
+                  "repeats",
+                  "ended",
+                  "opinion",
+                  "old",
+                  "other",
+                  "denied"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "record": {
+            "title": "Record",
+            "type": "boolean"
+          },
+          "restsOn": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restson"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "told": {
+            "title": "Told",
+            "type": "boolean"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "publisher",
+          "title",
+          "url",
+          "publishedAt",
+          "foundAt",
+          "kind",
+          "record",
+          "restsOn",
+          "told",
+          "reasonCode"
+        ],
+        "title": "WatchFinding",
+        "type": "object"
+      },
+      "WatchSource": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lastGoodAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastgoodat"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "record": {
+            "title": "Record",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "ok",
+              "failing"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "record",
+          "state",
+          "lastGoodAt",
+          "reasonCode"
+        ],
+        "title": "WatchSource",
+        "type": "object"
+      },
       "Weather": {
         "properties": {
           "days": {
@@ -12510,7 +14095,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.12.0"
+    "version": "0.13.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -13338,6 +14923,52 @@
           }
         },
         "summary": "Pin",
+        "tags": [
+          "ask"
+        ]
+      }
+    },
+    "/v1/ask/runs/{run}/card": {
+      "put": {
+        "operationId": "answer_card_v1_ask_runs__run__card_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Answer Card",
         "tags": [
           "ask"
         ]
@@ -19253,6 +20884,325 @@
         ]
       }
     },
+    "/v1/responsibilities": {
+      "get": {
+        "operationId": "list_responsibilities_v1_responsibilities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsibilityList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Responsibilities",
+        "tags": [
+          "responsibilities"
+        ]
+      }
+    },
+    "/v1/responsibilities/{watch_id}": {
+      "get": {
+        "operationId": "one_responsibility_v1_responsibilities__watch_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "watch_id",
+            "required": true,
+            "schema": {
+              "title": "Watch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsibilityDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Responsibility",
+        "tags": [
+          "responsibilities"
+        ]
+      },
+      "patch": {
+        "operationId": "change_v1_responsibilities__watch_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "watch_id",
+            "required": true,
+            "schema": {
+              "title": "Watch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResponsibilityChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Responsibility"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change",
+        "tags": [
+          "responsibilities"
+        ]
+      }
+    },
+    "/v1/responsibilities/{watch_id}/{act}": {
+      "post": {
+        "operationId": "act_on_v1_responsibilities__watch_id___act__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "watch_id",
+            "required": true,
+            "schema": {
+              "title": "Watch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "act",
+            "required": true,
+            "schema": {
+              "enum": [
+                "stop",
+                "pause",
+                "resume"
+              ],
+              "title": "Act",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Responsibility"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Act On",
+        "tags": [
+          "responsibilities"
+        ]
+      }
+    },
+    "/v1/routines": {
+      "get": {
+        "operationId": "list_routines_v1_routines_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Routines",
+        "tags": [
+          "routines"
+        ]
+      }
+    },
+    "/v1/routines/{routine}": {
+      "delete": {
+        "description": "Idempotent.",
+        "operationId": "delete_routine_v1_routines__routine__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "routine",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Routine",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Routine",
+        "tags": [
+          "routines"
+        ]
+      },
+      "get": {
+        "operationId": "one_routine_v1_routines__routine__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "routine",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Routine",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Routine",
+        "tags": [
+          "routines"
+        ]
+      },
+      "patch": {
+        "operationId": "change_routine_v1_routines__routine__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "routine",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Routine",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutineChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Routine",
+        "tags": [
+          "routines"
+        ]
+      }
+    },
     "/v1/runs": {
       "get": {
         "description": "Newest first.",
@@ -21171,6 +23121,61 @@
           }
         },
         "summary": "Voice Draft",
+        "tags": [
+          "voice"
+        ]
+      }
+    },
+    "/v1/voice/drafts/{utterance_id}": {
+      "delete": {
+        "description": "The person went on speaking: what was started on these words, up to this revision, is stopped and not started again.",
+        "operationId": "voice_draft_withdrawn_v1_voice_drafts__utterance_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "utterance_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Utterance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "maximum": 10000,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftWithdrawn"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Voice Draft Withdrawn",
         "tags": [
           "voice"
         ]

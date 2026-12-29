@@ -83,7 +83,7 @@ uv run --extra dev pytest tests/chief_of_staff -q
 With the embedding model running, this also measures how often the right remembered fact is among the first five:
 
 ```bash
-uv run python -m evals.chief_of_staff.run --memory "${VOXSCRIBE_TEST_DATABASE_URL:-postgresql://localhost:5432/ideascribe_test}"
+uv run python -m evals.chief_of_staff.run --memory "${VOXSCRIBE_TEST_DATABASE_URL:-postgresql://localhost:5432/voxscribe_dev}"
 ```
 
 ## What goes wrong and how to tell

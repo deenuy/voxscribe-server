@@ -35,6 +35,7 @@ from app.local.ask.tools import (
     search_passages,
     search_project,
     search_recordings,
+    search_web,
 )
 from app.local.ask.tools.base import Call, Found, Look, Tool, Unavailable, failed_as
 
@@ -44,7 +45,7 @@ log = logging.getLogger("app.local.ask.tools")
 TOOLS: dict[str, Tool] = {m.TOOL.name: m.TOOL for m in (
     search_files, search_project, recall_project_memory, search_own, search_recordings, search_documents, search_ideas, search_conversations,
     search_passages, ask_library, search_library, read_pages, get_outline,
-    read_calendar, read_apple_reminders, read_things, read_reminders, read_promises, recall_memory, recall_answers)}
+    read_calendar, read_apple_reminders, read_things, read_reminders, read_promises, recall_memory, recall_answers, search_web)}
 
 
 async def run(call: Call, look: Look, limit: int) -> Found:

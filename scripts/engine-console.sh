@@ -5,7 +5,7 @@ set -euo pipefail
 
 # ── config (overridden by env / Makefile) ─────────────────────────────────────
 PORT="${ENGINE_PORT:-65364}"
-DB="${ENGINE_DB:-postgresql://localhost:5432/ideascribe_dev}"
+DB="${ENGINE_DB:-postgresql://localhost:5432/voxscribe_dev?options=-c%20search_path%3Ddev,public}"
 LOG="${ENGINE_LOG:-/tmp/engine.log}"
 TIMEOUT="${ENGINE_READY_TIMEOUT:-30}"
 CMD="${1:-help}"

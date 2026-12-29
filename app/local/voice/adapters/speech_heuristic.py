@@ -9,6 +9,9 @@ from __future__ import annotations
 import numpy as np
 from voxscribe.session.ports import TurnDecision
 
+from app.local.end_of_turn import PATIENT_PAUSE_S
+from app.local.voice.unfinished import as_judged
+
 FRAME_SAMPLES = 512        # TurnDetector frame: 32 ms at 16 kHz
 INT16_SCALE = 32767
 
@@ -53,7 +56,7 @@ class HeuristicSpeech:
 
     def update_text(self, text: str) -> None:
         if self._td is not None:
-            self._td.update_text(text)
+            self._td.update_text(as_judged(text) if self._pause_s is not None and self._pause_s < PATIENT_PAUSE_S else text)
 
     @property
     def speaking(self) -> bool:

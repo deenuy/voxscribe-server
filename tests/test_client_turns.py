@@ -25,6 +25,7 @@ import pytest
 import uvicorn
 
 from app.local import events, finalize, gate, gate_records, llm_adapter
+from app.local.observability import latency, scorecard
 from app.local.tools import web_search
 from app.local.turns import client_sessions as cs
 from app.local.turns import due
@@ -578,6 +579,86 @@ async def test_what_was_not_heard_of_a_whole_reply_is_not_in_the_conversation(ru
     assert await rows(app, "SELECT duration_ms FROM trace_records WHERE kind = 'wait'") == [(1600,)]
 
 
+@pytest.mark.parametrize("on, first, then, route_says", [
+    (True, "Light bends inside a raindrop,", ["and each colour bends a little differently."], None),
+    (False, "Light bends inside a raindrop, and each colour bends a little differently.", [], None),
+    (True, "Light bends inside a raindrop,", [gate.ACTION_CLAIM_PHRASE], "so I have set a reminder for you."),       # the whole is judged
+])
+async def test_the_first_clause_can_be_said_while_the_rest_is_written_and_the_gate_judges_all_of_it(running, model, monkeypatch, on, first, then, route_says):
+    app, _ = running
+    app.state.settings = dataclasses.replace(app.state.settings, early_clause=on)
+    more = asyncio.Event()
+
+    async def stream(_text, **_kw):
+        for token in ("Light ", "bends ", "inside ", "a ", "raindrop, "):
+            yield token
+        if on:
+            await asyncio.wait_for(more.wait(), STEP_S)
+        yield route_says or "and each colour bends a little differently."
+
+    monkeypatch.setattr(llm_adapter, "stream_reply", stream)
+    async with served(app) as http:
+        async with http.stream("POST", "/v1/voice/turns", headers=STREAM, json={"text": "how does a rainbow form in the sky"}) as r:
+            events_ = frames(r)
+            heard = [await anext(events_)]
+            more.set()
+            heard += [e async for e in events_]
+    told = [d["text"] for e, d in heard if e == "sentence"]
+    assert told == [first, *then]
+    assert await rows(app, "SELECT text FROM replies") == [(" ".join(told),)]
+
+
+@pytest.mark.parametrize("how", ["breaks", "hangs, and the person speaks over it"])
+async def test_an_answer_that_ends_after_its_first_clause_ends_the_turn(running, monkeypatch, how):
+    app, _ = running
+    app.state.settings = dataclasses.replace(app.state.settings, early_clause=True)
+
+    async def stream(_text, **_kw):
+        yield "Light bends inside a raindrop, "
+        await asyncio.sleep(0.05 if how == "breaks" else 3600)
+        raise RuntimeError("the model's server went away")
+
+    monkeypatch.setattr(llm_adapter, "stream_reply", stream)
+    async with served(app) as http:
+        async with http.stream("POST", "/v1/voice/turns", headers=STREAM, json={"text": "how does a rainbow form in the sky"}) as r:
+            events_ = frames(r)
+            told = [(await anext(events_))[1]["text"]]
+            session = r.headers["x-voice-session"]
+            if how == "breaks":
+                told += [d["text"] async for e, d in events_ if e == "sentence"]
+        assert told[0] == "Light bends inside a raindrop," and len(told) == (2 if how == "breaks" else 1)
+        assert said(await say(http, "what time is it", session))         # nothing is left running that a turn would wait for
+
+
+async def test_the_scorecard_counts_what_was_measured_and_keeps_a_microphone_apart_from_a_test(running, model):
+    app, http = running
+    session = None
+    for sound, wait in (("microphone", 900), ("synthetic", 5000)):
+        began = str(uuid.uuid4())
+        await http.post("/v1/voice/drafts", json={"text": "how are you this evening", "utteranceId": began, "revision": 1,
+                                                  **({"sessionId": session} if session else {})})
+        answer = await say(http, "how are you this evening", session, draft={"utteranceId": began, "revision": 1})
+        session = answer["sessionId"]
+        report = {"clauses": 0, "cut": sound == "microphone", "pauseMs": 400, "writtenMs": 50, "soundMs": wait - 400, "networkMs": 20,
+                  "voiceMs": 180, "stopMs": 160, "sound": sound,
+                  "hint": {"pauses": 2, "wentOn": 1, "early": 2, "wrong": 1, "held": 0, "savedMs": 420}}
+        assert (await http.post(f"/v1/voice/turns/{answer['turnId']}/heard", json=report)).json() == {"counted": True}
+    await app.state.tracer.flush()
+    async with app.state.store.pool.connection() as conn:
+        rows_ = {r.name: r for r in await scorecard.look(conn, 100, "microphone")}
+        assert await scorecard.twice(conn, 100) == (0, 0)
+        assert {k: v for k, v in (await latency.measure(conn, 100)).items() if k in ("network, there and back", "interruption to the order to stop")} \
+            == {"network, there and back": [20.0, 20.0], "interruption to the order to stop": [160.0, 160.0]}
+        assert dict(await latency.sources(conn, 100)) == {"microphone": 1, "synthetic": 1}
+    waited = rows_["last word to first sound, median"]
+    assert (waited.value, waited.n, waited.note) == ("900 ms", 1, "too few to say")
+    used = rows_["a head start was used"]
+    assert (used.value, used.n, used.note) == ("100.0 %", 1, "1 begun, 0 thrown away")
+    assert rows_["spoken over before the first clause was over"].value == "100.0 %"
+    assert (rows_["  and would have cut the person off"].value, rows_["  would have ended the turn sooner"].note) == ("50.0 %", "by 420 ms on average")
+    assert "microphone" in scorecard.lines("microphone", list(rows_.values()))[0]
+
+
 async def test_a_draft_starts_the_model_and_the_same_words_take_it(running, model):
     app, http = running
     draft = await http.post("/v1/voice/drafts", json={"text": "how are you this evening"})
@@ -587,6 +668,59 @@ async def test_a_draft_starts_the_model_and_the_same_words_take_it(running, mode
     for text in (REMIND, "what time is it", SEARCH):                                # a rule's: nothing starts
         assert (await http.post("/v1/voice/drafts", json={"text": text})).json() == {"started": False}
     assert await rows(app, "SELECT count(*) FROM reminders") == [(0,)]
+
+
+async def test_what_was_begun_on_words_that_went_on_leaves_nothing_behind(running, model, caplog):
+    """Email Daniel that I accept the offer ... actually, don't send anything."""
+    app, http = running
+    caplog.set_level(logging.DEBUG)
+    held = ("tool_calls", "turns", "replies", "memory_items", "proposals", "agent_runs", "run_states", "reminders", "voice_sessions", "delegate_tasks")
+    exist = {t for (t,) in await rows(app, "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()")}
+    kept = {t: await rows(app, f"SELECT count(*) FROM {t}") for t in held if t in exist}
+    assert {"tool_calls", "turns", "memory_items", "run_states"} <= set(kept)
+    began, words = str(uuid.uuid4()), "I would like to tell Daniel that I accept the offer"
+    model.reply, model.hold = ["One.", "Two."], asyncio.Event()
+
+    async def draft(revision: int, text: str = words, **more) -> bool:
+        body = {"text": text, "utteranceId": began, "revision": revision, **more}
+        return (await http.post("/v1/voice/drafts", json=body)).json()["started"]
+
+    async def withdraw(revision: int) -> bool:
+        return (await http.delete(f"/v1/voice/drafts/{began}", params={"revision": revision})).json()["stopped"]
+
+    assert await draft(1)
+    await until(lambda: _now([a for a in model.asked if a["text"] == words]))
+    assert await withdraw(1) and not await withdraw(1)
+    await asyncio.sleep(0)
+    assert model.stopped == 1                                   # now, and not when something else comes
+    assert not await draft(1)                                   # it was slow on the way: too late
+    assert await withdraw(2) is False and not await draft(2)    # taken back before it arrived
+    for revision in (3, 4, 5, 6):
+        assert await draft(revision) is (revision < 6)          # at most four for one utterance
+    assert {t: await rows(app, f"SELECT count(*) FROM {t}") for t in kept} == kept
+    model.hold, model.reply = None, ["Fine, I won't."]
+    answer = await say(http, f"{words}, actually don't", draft={"utteranceId": began, "revision": 5})
+    assert said(answer) == "Fine, I won't." and not await draft(9)      # its turn has come: nothing starts any more
+    assert await rows(app, "SELECT count(*) FROM tool_calls") == [(0,)]
+    assert "Daniel" not in caplog.text
+    await app.state.tracer.flush()
+    assert await rows(app, "SELECT status, attributes->>'tries' FROM trace_records WHERE kind = 'draft'") == [("words_changed", "4")]
+
+
+async def _now(value):
+    return value
+
+
+@pytest.mark.parametrize("why", ["engine switch", "classroom"])
+async def test_no_draft_starts_where_it_is_not_allowed(running, model, why, monkeypatch):
+    app, http = running
+    if why == "classroom":
+        monkeypatch.setattr(cs, "product_mode", lambda _app: "classroom")
+    else:
+        app.state.settings = dataclasses.replace(app.state.settings, head_start=False)
+    asked = len(model.asked)
+    assert (await http.post("/v1/voice/drafts", json={"text": "how are you this evening"})).json() == {"started": False}
+    assert len(model.asked) == asked
 
 
 async def test_stop_over_an_interrupted_reply_keeps_the_session(running, model):

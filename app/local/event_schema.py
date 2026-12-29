@@ -213,6 +213,20 @@ class OccasionChanged(_Payload):
     state: Literal["found", "asked", "due", "told", "closed", "withdrawn", "missed"]
 
 
+class ResponsibilityChanged(_Payload):
+    """Something that Vox goes on with by itself was started, looked after, changed or ended. GET /v1/responsibilities has it."""
+
+    responsibilityId: str
+    state: Literal["active", "paused", "failing", "done", "cancelled", "looked"]
+
+
+class RoutineChanged(_Payload):
+    """A routine was begun, changed, did its work or was deleted. GET /v1/routines has it."""
+
+    routineId: str
+    state: Literal["active", "paused", "deleted"]
+
+
 class AgentStateChanged(_Payload):
     """The owner paused, resumed or stopped an agent. Like the five below: identifiers and states only."""
 
@@ -302,6 +316,8 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "notification.changed": NotificationChanged,
     "notification.line": NotificationLine,
     "occasion.changed": OccasionChanged,
+    "responsibility.changed": ResponsibilityChanged,
+    "routine.changed": RoutineChanged,
     "agent.state": AgentStateChanged,
     "run.state": RunStateChanged,
     "run.result": RunResultReady,

@@ -37,7 +37,11 @@ class SSRFGuard:
             for addr_info in addresses:
                 ip_str = addr_info[4][0]
                 try:
-                    ip = ipaddress.ip_address(ip_str)
+                    ip = ipaddress.ip_address(ip_str.split("%")[0])
+                    # Whatever is not on the open internet: a private network of a VPN (100.64.0.0/10) and an IPv4
+                    # address written as an IPv6 one are in none of the ranges above.
+                    if not ip.is_global:
+                        return True
                     for blocked_range in SSRFGuard.BLOCKED_RANGES:
                         if ip in blocked_range:
                             return True

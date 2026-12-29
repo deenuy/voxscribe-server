@@ -23,7 +23,7 @@ from tests.voice.unit.apple_fakes import FakeHelper, event, reminder  # noqa: E4
 APPLE = "/v1/tools/apple-calendar-and-reminders"
 ROUTES = {"calculator": "calculator", "weather": "weather", "web_search": "delegate", "reminders": "reminder", "timers": "reminder",
           "memory": "remember recall", "commitments": "commitment", "morning_brief": "brief", "book_library": "delegate",
-          "apple-calendar-and-reminders": "apple", "things": "things"}
+          "apple-calendar-and-reminders": "apple", "things": "things", "news_watch": "watch"}
 
 
 @pytest.fixture

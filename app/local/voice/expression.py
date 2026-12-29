@@ -449,6 +449,13 @@ async def shape_reply(sentences: AsyncIterator[str], *, previous_opener: str | N
         yield held                       # the reply must say something
 
 
+def keeps_opening(clause: str) -> bool:
+    """Whether a sentence that begins with this clause keeps it as it stands: no interjection, no acknowledgement, no
+    stock phrase and no stage direction that the rules above would take out or change."""
+    return (_tidy(clause) == clause and not split_interjections(clause).names and _ACK.match(f"{clause} x") is None
+            and _is(STOCK_LEADING, clause) is None and _is(STOCK_OFFERS, clause) is None)
+
+
 # ── Turns that need no thinking line ────────────────────────────────────────
 
 BRIEF_ANSWERS = frozenset({"yes", "yeah", "yep", "yup", "sure", "okay", "ok", "correct",

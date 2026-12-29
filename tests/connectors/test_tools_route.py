@@ -20,7 +20,7 @@ from tests.voice.unit.tool_fakes import ToolPool, load_profile, settings  # noqa
 
 APPLE = "apple-calendar-and-reminders"
 IDS = ["web_search", "reminders", "timers", "memory", "commitments", "morning_brief", "calculator", "weather",
-       "book_library", APPLE, "things"]
+       "book_library", APPLE, "things", "news_watch"]
 
 
 @pytest.fixture
@@ -68,7 +68,8 @@ async def test_one_entry_per_tool_with_every_action_of_the_registry(tools):
         ("reminder.cancel", "write", "ask")]
     assert {i: (r["kind"], r["network"], r["group"], r["connectorId"], r["needsSecret"])
             for i, r in rows.items()} == {
-        "web_search": ("builtin", "remote", "web", None, False),
+        "web_search": ("mcp", "remote", "web", None, False),
+        "news_watch": ("builtin", "remote", "web", None, False),
         "reminders": ("builtin", "none", "everyday", None, False),
         "timers": ("builtin", "none", "everyday", None, False),
         "memory": ("builtin", "none", "everyday", None, False),
@@ -84,7 +85,8 @@ async def test_one_entry_per_tool_with_every_action_of_the_registry(tools):
 async def test_what_leaves_the_machine_is_said_in_plain_words(tools):
     assert {i: r["sends"] for i, r in (await tools()).items() if r["sends"] is not None} == {
         "weather": "The place you ask about, to Open-Meteo",
-        "web_search": "The words you ask to look up, to web search engines"}
+        "web_search": "The words you ask to look up, to public search engines",
+        "news_watch": "The company or person and the event you asked for, to the news sources it named"}
 
 
 async def test_the_states_of_a_new_engine(tools):
@@ -93,7 +95,7 @@ async def test_the_states_of_a_new_engine(tools):
         "memory": ("ready", None), "commitments": ("ready", None), "morning_brief": ("ready", None),
         "calculator": ("ready", None), "weather": ("not_available", "not_configured"),
         "book_library": ("needs_setup", "no_secret"), APPLE: ("needs_setup", "helper_absent"),
-        "things": ("degraded", "device_away")}
+        "things": ("degraded", "device_away"), "news_watch": ("ready", None)}
 
 
 async def test_offline_turns_off_what_leaves_the_device_and_nothing_else(tools):

@@ -22,22 +22,28 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from app.local import graph_library
-from app.local.ask import files, nodes, person, remember, rules
+from app.local.ask import aims, cards, files, helper, nodes, person, remember, rules, web
 from app.local.ask import project as projects
 from app.local.ask.claims import split_claims
 from app.local.ask.models import Models
 from app.local.ask.nodes import MAX_SECONDS, Desk, sources_of
+from app.local.ask.reasons import Notice
+from app.local.ask.routines import propose, service
 from app.local.ask.state import State
 from app.local.ask.store import AskStore
-from app.local.ask.survey import Source, Survey, survey
+from app.local.ask.survey import Source, Survey, named_own, survey
 from app.local.ask.tools import TOOLS
 from app.local.ask.tools.base import Look
 from app.local.context import device_zone, zone
 from app.local.graph_library import STOP
 from app.local.memory_store import uses
 from app.local.observability import trace as traces
+from app.local.responsibilities.dialog import WatchDialog
 from app.local.tools import builtin, listing
+from app.local.voice.adapters.gate_policy import passes
 
+REFUSED = "I can't help with that."
+_DOING = {aims.GOAL: "Thinking about how to help", aims.DRAFT: "Writing a first version", aims.ROUTINE: "Working out what to look for", aims.RESEARCH: "Choosing what to search for"}
 MAX_ROUNDS = 2      # extra research rounds after the first
 MAX_REVISIONS = 1
 MAX_STEPS = 20
@@ -63,13 +69,13 @@ def after_reflect(s: State) -> str:
     return "act" if s["calls"] and s["rounds"] <= MAX_ROUNDS and not _late(s) else "write"
 
 
-def after_verify(s: State, *, offline: bool) -> str:
+def after_verify(s: State, *, offline: bool, alone: bool = False) -> str:
     """Asked twice for each check, by the graph and by the step that saves, so it reads the time of the check and never the clock."""
     c, late = s["checks"], s["checked"] - s["started"] > MAX_SECONDS - REVISE_S
     if c["unsupported"] and s["revisions"] <= MAX_REVISIONS and not offline and not late and not s.get("cut"):
         return "write"
     # Late or not, the answer is on the screen by now, so the suggestions keep nobody waiting.
-    return "suggest" if c["answered"] and not offline and not s.get("rule") else STOP
+    return "suggest" if c["answered"] and not offline and not s.get("rule") and not alone else STOP
 
 
 def build(desk: Desk, save: Callable):
@@ -81,7 +87,7 @@ def build(desk: Desk, save: Callable):
         if at is None:
             return "plan"
         return {"plan": lambda _: "act", "act": after_act, "reflect": after_reflect, "write": lambda _: "verify",
-                "verify": lambda s: after_verify(s, offline=offline), "suggest": lambda _: STOP}[at](s)
+                "verify": lambda s: after_verify(s, offline=offline, alone=desk.look.routine is not None), "suggest": lambda _: STOP}[at](s)
 
     def bound(name: str):
         step = nodes.traced(name, nodes.STEPS[name])
@@ -103,6 +109,9 @@ class Question:
     sources: tuple[str, ...] = ()       # what the person narrowed to; empty: everything that is connected
     project: str | None = None          # the project it is asked in
     files: tuple[str, ...] = ()         # sources that were added to it: looked in first (files.py)
+    act: dict | None = None             # what the option does that was pressed (cards.py), read from its row
+    routine: object | None = None       # the routine it is for (app/local/ask/routines/)
+    seen: frozenset[str] = frozenset()  # pages it showed before
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
 
@@ -121,16 +130,21 @@ def only_a_list(question: Question) -> Survey | None:
 
 async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: None, *, models: Models | None = None) -> dict:
     """Runs the graph, streams progress through `emit`, stores the run and returns it."""
+    if question.act is not None and question.act.get("kind") == propose.NOW:
+        return await service.run_now(app, question.act["id"], emit, question)
     store, start, steps, result = AskStore(app.state.store.pool), time.monotonic(), [], {}
     rid = question.id
-    thread, inside = await store.begin(rid, question.text, question.thread, (*question.sources, *(files.MARK + f for f in question.files)), question.project)
+    thread, inside = await store.begin(rid, question.text, question.thread, (*question.sources, *(files.MARK + f for f in question.files)), question.project,
+                                       routine=question.routine.id if question.routine else None)
     project = await projects.find(app.state.store.pool, inside) if inside else None
     emit({"type": "started", "id": rid, "threadId": thread})
     async with traces.job(app, "ask", of=rid):
         now = datetime.now(UTC).astimezone(zone(device_zone(app.state.settings)))
         # What the person asks to have remembered or forgotten is done first, by rule. The rest is the question.
-        asks, kept = await remember.first(app, project, thread, question.text)
-        look = Look(app, asks or question.text, thread, now, only=frozenset(question.sources), project=project, files=question.files)
+        by_itself = question.act is not None or question.routine is not None       # words of ours, not a message of theirs
+        asks, kept = (question.text, []) if by_itself else await remember.first(app, project, thread, question.text)
+        look = Look(app, asks or question.text, thread, now, only=frozenset(question.sources), project=project, files=question.files, routine=question.routine, seen=question.seen,
+                    names=await web.names_of(app))
         waiting: list[dict] = []        # steps that come after the answer was stored
 
         def say(event: dict) -> None:
@@ -141,17 +155,40 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
 
         for done in kept:
             say({"type": "step", "name": "remember", "text": done.line})
+        # What Vox does by itself is told from rows, by rule (VOX-WCH-007): no model and no search.
+        told = await WatchDialog.of(app).handle(asks, session_id=f"ask:{thread}", turn_id=rid) if asks and not by_itself else None
+        if told is not None:
+            told = [line for line in (told if isinstance(told, list) else [line async for line in told]) if passes(app, line)]
+            asks = ""
+        models, talk, way = models or Models(app), helper.Talk(), helper.Way(aims.RESEARCH)
+        if asks and question.routine is None:
+            talk = helper.talk_of([r for r in await store.thread(thread) if r["id"] != rid])
+            way = helper.decide(app, asks, question.act, talk, names_own=bool(named_own(asks)), narrowed=question.sources, inside=project is not None or bool(question.files))
+        to_web, web_only = way.intent == aims.RESEARCH, None
+        if asks and to_web:
+            web_only = await survey(app, helper.ONLY_WEB)
+            if web.TOOL not in web_only.usable():
+                way.ack = ""                # nobody says "I'm looking this up" and then does not
         if asks:
-            emit({"type": "doing", "text": "Looking at what is connected"})
-        known = Survey(()) if not asks else only_a_list(replace(question, text=asks)) or await survey(app, question.sources, in_project=project is not None, with_files=bool(question.files))
-        desk = Desk(models or Models(app), look, known, say)
+            await store.way(rid, way.intent, way.ack)
+            if way.ack:
+                emit({"type": "ack", "text": way.ack, "intent": way.intent})
+            emit({"type": "doing", "text": _DOING.get(way.intent, "Looking at what is connected")})
+        known = (Survey(()) if not asks else web_only if web_only is not None else only_a_list(replace(question, text=asks))
+                 or await survey(app, question.sources, in_project=project is not None, with_files=bool(question.files)))
+        if to_web:
+            look = helper.looks_for(way, look, talk, asks)
+            if question.routine is not None:
+                look = replace(look, said=question.routine.about)
+        desk = Desk(models, look, known, say)
 
         async def save(state: State) -> None:
             ms, answer = int((time.monotonic() - start) * 1000), state["answer"]
             cited = {r for c in split_claims(answer) for r in c["refs"]}
             sources = [x | {"cited": x["n"] in cited} for x in sources_of(state["evidence"])]
             result.update(id=rid, threadId=thread, question=question.text, answer=answer, sources=sources, steps=list(steps),
-                          projectId=project.id if project else None, checks=state["checks"], gaps=state.get("gaps", []) if state["checks"]["answered"] else [], notices=[n.as_dict() for n in desk.notices.values()], ms=ms)
+                          projectId=project.id if project else None, checks=state["checks"], gaps=state.get("gaps", []) if state["checks"]["answered"] and not to_web else [], notices=[n.as_dict() for n in desk.notices.values()], ms=ms,
+                          intent=way.intent, ack=way.ack or None, card=None, routineId=question.routine.id if question.routine else None)
             await store.save(rid, result, desk.models.writer)
             remembered = [x for x in sources if x["kind"] in ("memory", "project_memory")]
             used = tuple(x["ref"]["itemId"] for x in remembered if x["cited"])
@@ -162,13 +199,30 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             emit({"type": "done", **result})
 
         if not asks:                    # there is nothing to look up: what happened is the answer
-            await save({"answer": " ".join(dict.fromkeys(done.line for done in kept)), "evidence": [], "checks": {"answered": False, "claims": 0, "unsupported": []}})
+            await save({"answer": " ".join(dict.fromkeys([*(done.line for done in kept), *(told or ())])), "evidence": [],
+                        "checks": {"answered": told is not None, "claims": 0, "unsupported": [], "byCode": told is not None}})
             return result
-        first = {"question": asks, "history": await store.history(thread, before=rid), "started": start}
+        async def ask_back(card: dict | None) -> None:
+            if card is not None:
+                await store.put_card(rid, card)
+                result["card"] = cards.shown(card)
+                emit({"type": "card", "card": result["card"]})
+
+        if (made := await helper.answer(app, way, look, known, models, talk, asks, say=say, fine=lambda line: passes(app, line))) is not None:
+            text = made.answer if made.by_code or passes(app, made.answer) else REFUSED
+            await save({"answer": text, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": made.by_code}})
+            await ask_back(made.card if text is made.answer else None)
+            return result
+        first = {"question": look.question if to_web else asks, "history": [] if to_web else await store.history(thread, before=rid), "started": start}
         try:
             await graph_library.walk(build(desk, save), first, max_steps=MAX_STEPS)
         finally:
             nodes.end_early(desk)
+        if to_web and result["checks"]["answered"] and web.needs_care(look.question) and question.routine is None:
+            emit({"type": "notice", "notice": (care := Notice("general", web.GENERAL)).as_dict()})
+            await store.add_notice(rid, care.as_dict())
+        if question.routine is None:
+            await ask_back(await helper.next_card(app, way, talk, known, models, look, question=asks, answered=result["checks"]["answered"], looked=not result["notices"] or bool(result["sources"])))
         if waiting:
             await store.add_steps(rid, waiting)
     return result
