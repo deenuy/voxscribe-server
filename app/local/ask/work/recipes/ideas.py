@@ -68,17 +68,17 @@ async def generate(d) -> None:
     ask = (f"The builder: {f['who']}\nStrong at: {', '.join(f['strengths'])}\nLimits: {', '.join(f['limits']) or 'none said'}\nThey ask for: {d.made['request']}\nJobs they know from the inside:\n{jobs}\n\n"
            "Give six ideas for a first product, one for each job, in the order of the jobs. Each does the painful part of its job for a team that has this job and a budget. None is for consumers, and none leaves the job for another field. A source shows what people struggle with or pay for, and never what to build. "
            "For each: the number of its job; a name of one unusual word made of two parts, that no company you know has; one sentence that says what it does, whose first word is a verb such as \"Compares\" or \"Moves\" and never \"It\" or the name, and that says what goes in and what comes out; who pays, as a role in a kind of company; the problem in one or two sentences; "
-           "the sources that show the need; one plain sentence of at most 25 words that begins with \"You\" and says why this builder, with nothing about them that they did not say; the kind of software it is as analysts name it, two to four words, such as \"data observability\"; "
+           "the sources that show the need; the kind of software it is as analysts name it, two to four words, such as \"data observability\"; "
            "three firms that sell something for the same job, by name; and words to search for numbers on the problem, three to seven.")
     made = await d.fill("generate", "You find product ideas inside the work that one builder has done for years. Prefer a narrow tool that proves something over a platform, and over a wrapper around a chat model.", ask,
-                        form(ideas=many(form(job=number(1, 6, whole=True), name=text(24), line=text(200), buyer=text(100), problem=text(320), refs=refs(len(d.sources)), why_you=text(240), market=text(50), rivals=many(text(40), 3, 3), numbers=text(90)), 6, 6)),
+                        form(ideas=many(form(job=number(1, 6, whole=True), name=text(24), line=text(200), buyer=text(100), problem=text(320), refs=refs(len(d.sources)), market=text(50), rivals=many(text(40), 3, 3), numbers=text(90)), 6, 6)),
                         sources=d.passages(others, chars=560), most=3_000)
     names, ideas, read_ = set(), [], " ".join(s["text"] for s in d.sources).casefold()
     for i in made["ideas"]:
         name = re.sub(r"[^\w-]", "", i["name"].split()[0] if i["name"].split() else "")
         if name and name.casefold() not in names and i["line"]:
             names.add(name.casefold())
-            ideas.append(i | {"name": name, "line": _upper(re.sub(rf"^(?:{re.escape(i['name'])}|{re.escape(name)}|It)\s+(?=\w)", "", i["line"])), "job": f["jobs"][i["job"] - 1], "taken": name.casefold() in read_})
+            ideas.append(i | {"name": name, "line": _upper(re.sub(rf"^(?:{re.escape(i['name'])}|{re.escape(name)}|It)\s+(?=\w)", "", i["line"])), "job": (job := f["jobs"][i["job"] - 1]), "why_you": f"People with your background know this job from the inside: {_lower_first(job)}.", "taken": name.casefold() in read_})
     d.made["ideas"] = ideas
 
 
@@ -120,6 +120,11 @@ async def _said_by_an_investor(d) -> None:
         d.made.setdefault("claims", {})[c.id] = c.model_dump()
 
 
+def _lower_first(words: str) -> str:
+    words = words.strip().rstrip(".")
+    return words if words[:2].isupper() else words[:1].lower() + words[1:]
+
+
 def _upper(line: str) -> str:
     return line[:1].upper() + line[1:]
 
@@ -158,7 +163,7 @@ async def size(d) -> None:
         mine = [c for c in d.made.get("claims", {}).values() if c["subject"] == i["name"]]
         of = {t: [c for c in mine if c["type"] == t] for t in e.TYPES}
         firms: dict[str, dict] = {}
-        for c in [*of["funded_firm"], *of["competitor"]]:
+        for c in [*sorted(of["funded_firm"], key=lambda c: (c.get("dated", True), c["as_of"]), reverse=True), *of["competitor"]]:        # the last round of each
             row = firms.setdefault(re.sub(r"\W", "", c["name"].casefold()), {"name": c["name"], "does": "", "money": "", "when": "", "refs": []})
             row["refs"] = list(dict.fromkeys([*row["refs"], *c["refs"]]))
             if c["type"] == "funded_firm":
@@ -209,7 +214,7 @@ async def rank(d) -> None:
     d.made["ideas"] = ideas = sorted(d.made["ideas"], key=lambda i: -(i["points"] + 0.1 * min(len(i["demand"]), 4) + (0.1 if i["size"] else 0) + 0.3 * (looks[i["name"]]["mean"] - 3)))
     told = "\n".join(f"{n}. {i['name']}: {i['line']} Buyer: {i['buyer']}. Why them: {i['why_you']}" for n, i in enumerate(ideas, 1))
     d.made["words"] = await d.fill("rank", "You write the opening of a report for the person who asked for it. Speak to them as \"you\".",
-                                   f"The person: {d.made['frame']['who']}\nThe ideas in their order:\n{told}\n\nGive a title of four to nine words that names the field and says how many ideas, a summary of at most 60 words without numbers that says what the ideas have in common and for whom they are, and one sentence that begins with the words \"It fits you best because\" and gives the reason that the first one comes first.",
+                                   f"The person: {d.made['frame']['who']}\nThe ideas in their order:\n{told}\n\nGive a title of four to nine words that names the field and says how many ideas, a summary of at most 60 words without numbers that says what the ideas have in common and for whom they are, and one sentence that begins with the words \"It comes first because\" and gives the reason, from what is written above and with nothing about the person that is not.",
                                    form(title=text(90), summary=text(480), first=text(240)))
 
 
