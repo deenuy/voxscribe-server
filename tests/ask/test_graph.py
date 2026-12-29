@@ -44,7 +44,8 @@ async def test_plan_act_reflect_write_verify_then_saved_then_suggest(running, li
     kinds = [e["type"] for e in events]
     assert steps(result) == ["plan", "act", "act", "reflect", "write", "verify"]        # the second look is code's: what the person keeps
     assert kinds[0] == "started" and kinds.index("sources") < kinds.index("reset") < kinds.index("token") < kinds.index("done")
-    assert kinds[-1] == "step" and events[-1]["name"] == "suggest" and events[-1]["questions"] == ["Which bell rang twice at noon?"]
+    assert kinds[-2:] == ["step", "follow_ups"] and events[-2]["name"] == "suggest" and events[-2]["questions"] == ["Which bell rang twice at noon?"]
+    assert events[-1]["followUps"] == [{"label": "Which bell rang twice at noon?", "query": "Which bell rang twice at noon?"}]
     assert result["checks"] == {"answered": True, "claims": 1, "supported": 1, "unsupported": [], "unsure": [], "complete": True, "unchecked": 0, "gapsChecked": True}
     [(answer, sources, kept)] = await fetch(app, "SELECT answer, sources, steps FROM ask_runs WHERE id = %s", result["id"])
     assert answer == "The bell rang twice at noon [1]." and kept[-1]["name"] == "suggest"
@@ -283,7 +284,7 @@ async def test_a_plan_can_name_only_what_reads(running, library):
     assert [s.get("tool") for s in result["steps"] if s["name"] == "act"] == ["search_own", SEARCH]
 
 
-@pytest.mark.parametrize("text", ["Add a meeting with Sam tomorrow at three", "please remind me to call Ana", "Delete my reminder for Friday", "can you send an email to Bo"])
+@pytest.mark.parametrize("text", ["Move my meeting with Sam to tomorrow at three", "Delete my reminder for Friday", "can you send an email to Bo"])
 async def test_a_request_for_a_change_gets_one_sentence_and_no_model(running, text):
     models = Script(None)
     result, _ = await asked(running[0], text, models)

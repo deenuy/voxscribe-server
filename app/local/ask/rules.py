@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import timedelta
 
 from app.local.ask.offline import terms
 from app.local.ask.tools.base import Call
@@ -32,10 +33,10 @@ class Lists:
 _SAID = frozenset((
     "what what's whats which when who how is are am was do does did have has had got get give show read tell list check find see look say know want need would like can could may let "
     "me my mine i i'd we us our you your please vox hey ok okay so and the a an any some all of on in for to at from with it's there anything something nothing much many more else up "
-    "come coming going upcoming next this that rest open left still set scheduled planned booked happening lined free busy available today tonight tomorrow day days week weekend month "
+    "come coming going upcoming next this that following couple days weeks months two three four five six eight nine ten fourteen rest open left still set scheduled planned booked happening lined free busy available today tonight tomorrow day days week weekend month "
     "morning afternoon evening night few seven coming monday tuesday wednesday thursday friday saturday sunday now soon ahead calendar schedule agenda appointment meeting event booking plans plan "
     "apple reminder reminders app things thing to-do todo to-dos todos do task list lists inbox someday anytime deadline deadlines due repeating "
-    "promise promised promises commitment owe owes owed waiting made").split())
+    "promise promised promises commitment owe owes owed waiting made then both").split())
 _MOST_WORDS = 16
 
 
@@ -52,7 +53,31 @@ def lists(text: str) -> Lists | None:
     if found is None:
         return None
     tool, query = found
-    return Lists(Call(tool=tool, query=query, why="read the list"), _whole(said))
+    return Lists(Call(tool=tool, query=query, why="read the list"), _whole(said) or find(said) is not None or tool == "read_calendar" and one_time(said) or _FREE.search(said) is not None and tool == "read_calendar" and query == said[:300] and _TIME.search(said) is not None)
+
+
+_DAY = re.compile(
+    r"^(?:(?:hey|hi|ok|okay|so|and|good morning|vox|voxscribe|please)[,.! ]+)*(?:"
+    r"(?:what|how)(?:'s|s| is| does| will| would)? (?:my|the) (?:whole |entire )?(?P<a>day|today|tomorrow)(?: (?P<a2>today|tomorrow))?(?: (?:look|looks|looking|shaping|going|be|like|up|out|to|so far))*(?: (?P<a3>today|tomorrow))?"
+    r"|(?:can you |could you )?(?:give me |show me )?(?:an? |the |my )?(?:quick |short )?(?:overview|rundown|summary|brief|briefing|picture) (?:of|on|for) (?:my |the )?(?P<b>day|today|tomorrow)(?: (?P<b2>today|tomorrow))?"
+    r"|(?:brief me on|walk me through|run me through|take me through) (?:my |the )?(?P<c>day|today|tomorrow)(?: (?P<c2>today|tomorrow))?)\W*$", _I)
+
+
+_KINDS_OF_LIST = tuple(re.compile(p, _I) for p in (r"\b(?:events?|meetings?|appointments?|calendar|schedule|agenda)\b", r"\breminders?\b|\bdue\b", r"\bto-?dos?\b|\btasks?\b", r"\bpromises?\b|\bpromised\b"))
+
+
+def _several(text: str) -> str | None:
+    """"Do I have reminders and events tomorrow?" asks for two lists of one day: that is the day. A model that writes this from two lists has said that one is empty when it was not."""
+    said, days = plain(text).lower(), {d for d in ("today", "tomorrow") if re.search(rf"\b{d}\b", text, _I)}
+    return days.pop() if len(days) == 1 and sum(p.search(said) is not None for p in _KINDS_OF_LIST) >= 2 and _whole(said) and len(said.split()) <= _MOST_WORDS else None
+
+
+def day(text: str) -> str | None:
+    """"today" or "tomorrow" when the whole day is asked for, or more than one list of it."""
+    found = _DAY.match(" ".join(text.replace("’", "'").split()))
+    if found is None:
+        return _several(text)
+    return None if found is None else "tomorrow" if "tomorrow" in (str(x).lower() for x in found.groups()) else "today"
 
 
 def leans(text: str) -> bool:
@@ -73,7 +98,59 @@ def personal(text: str) -> bool:
     return _OWN.search(_ANYBODY.sub("", re.sub(r"\bmy\s+(?:own\s+)?(?:books?|library)\b", "", text, flags=_I))) is not None
 
 
+# "When is my dentist appointment?": one entry of the calendar by its name. Only for what stands in a calendar; "when is my book due" is another question.
+_FIND = re.compile(r"^(?:(?:hey|ok|okay|so|and|vox|please)[\s,]+)*(?:when(?:'s| is| are)|what (?:time|day) (?:is|are)|which day (?:is|are)|when do i have|do i have)\s+(?:my|the|our|an?|any)\s+(?:next\s+)?(?P<what>(?:[\w'-]+\s+){0,4}?"
+                   r"(?:appointments?|meetings?|calls?|interviews?|events?|sessions?|dentist|doctor|flight|party|birthday|lessons?|class|standup|stand-up|review|visit|exam|demo|dinner|lunch|1:1|one to one|fair|festival|concert|conference|wedding|match|show|trip|workshop|webinar|training|course|deadline|ceremony|club|rehearsal|practice|holiday|vacation))(?:\s+(?:with|at|for|about)\s+(?P<who>[a-z][\w' -]{1,40}))?\W*$", _I)
+_NO_NAME = frozenset("appointment appointments meeting meetings call calls event events session sessions next my the an any with and for".split())
+
+
+def find(text: str) -> list[str] | None:
+    """The words of the name of an entry, when one is looked for."""
+    m = _FIND.match(plain(" ".join(text.replace("’", "'").split())))
+    if m is None:
+        return None
+    words = [w for w in re.findall(r"[\w:']+", f"{m['what']} {m['who'] or ''}".lower()) if w not in _NO_NAME]
+    return words or None
+
+
+# "Could I fit in a lunch at noon tomorrow?": whether one time is free. Worked out by code, because a model gets it wrong.
+_ONE_TIME = re.compile(r"\b(?:fit|squeeze)\b[^?]*\bin\b|\b(?:am i|are we|will i be|would i be)\s+(?:still\s+)?(?:free|busy|available|open)\b[^?]*\b(?:at|from|between|for)\b|\b(?:do|would|will)\s+i\s+have\s+(?:any\s+)?(?:time|room|something|anything)\b[^?]*\bat\b"
+                       r"|\bis\s+(?:noon|midday|\d{1,2}(?::\d\d)?\s*(?:am|pm)?)\b[^?]*\b(?:free|open|available|taken)\b|\b(?:can|could)\s+i\s+(?:meet|take|have|do|make|join)\b[^?]*\b(?:at|noon)\b", _I)
+_CLOCK = re.compile(r"\bnoon\b|\bmidday\b|\b\d{1,2}:\d\d\b|\b\d{1,2}\s*(?:am|pm)\b|\b(?:at|from|between)\s+(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b", _I)
+
+
+def one_time(text: str) -> bool:
+    return _ONE_TIME.search(text) is not None and _CLOCK.search(text) is not None and _TIME.search(text) is not None
+
+
+_THAT_DAY = re.compile(r"\b(?:on|for)?\s*(?:that|the same)\s+day\b", _I)
+_DAY_AFTER = re.compile(r"\b(?:on\s+)?(?:the\s+(?:day\s+after(?:\s+that)?|next\s+day|following\s+day)|the\s+day\s+after)\b(?!\s+(?:tomorrow|today|the|my|we|i)\b)", _I)
+
+
+def meant(text: str, before: str, now) -> str:
+    """"The day after" and "that day" with the day that the question before spoke of. Without one it stays as it was said."""
+    after = _DAY_AFTER.search(text)
+    if after is None and _THAT_DAY.search(text) is None or not before:
+        return text
+    found = apple_dialog.question_range(before, now=now, tz=now.tzinfo)
+    if found is None or found.words == "today" and "today" not in before.lower() or (found.end - found.start).days > 1:
+        return text
+    on = found.start.date() + timedelta(days=after is not None)
+    ahead = (on - now.date()).days
+    words = {0: "today", 1: "tomorrow"}.get(ahead, f"on {on:%A}" if 1 < ahead < 7 else f"on {on:%B} {on.day}")
+    return (_DAY_AFTER if after else _THAT_DAY).sub(f" {words}", text).replace("  ", " ").strip()
+
+
+_FREE = re.compile(r"\b(?:free|available|availability|open slots?|gaps?)\b", _I)
+_FREE_SAID = frozenset("slot slots time times gap gaps hour hours half between availability room find next".split())
+
+
 def _asked(said: str) -> tuple[str, str] | None:
+    if find(said) or one_time(said):
+        return "read_calendar", said[:300]
+    # When there is time is worked out from the calendar by code (answer/build.py): a model gets it wrong.
+    if _FREE.search(said) and _TIME.search(said) and all(w in _FREE_SAID or _whole(w) for w in re.findall(r"[a-z][a-z'-]*|\d+", said.lower())):
+        return "read_calendar", said[:300]
     if (wanted := things_dialog.match(said)) is not None:
         if wanted.tool == builtin.THINGS_LIST and "list" in wanted.args and not wanted.cost:
             return "read_things", wanted.args["list"]

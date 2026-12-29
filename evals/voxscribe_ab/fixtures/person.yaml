@@ -1,0 +1,22 @@
+# An invented person, Mara Quist, who keeps bees and runs a small data team in Toronto. Times are relative to the day of the run: `day` counts from today, `at` is local,
+# `in_minutes` counts from now. Nobody and nothing here exists.
+time_zone: America/Toronto
+calendar:
+  - {id: soon, title: Call with Theo Brandt, in_minutes: 50, minutes: 30, calendar: Work}
+  - {id: standup, title: Team standup, day: 1, at: "09:30", minutes: 15, calendar: Work}
+  - {id: design, title: Pipeline design review, day: 1, at: "10:00", minutes: 60, calendar: Work}
+  - {id: clash, title: Vendor demo Hivewatch, day: 1, at: "10:30", minutes: 60, calendar: Work}      # overlaps with the review
+  - {id: afternoon, title: One to one with Ines Falk, day: 1, at: "15:00", minutes: 45, calendar: Work}
+  - {id: fair, title: Honey fair, day: 2, all_day: true, calendar: Club}
+  - {id: lisbon, title: Call with the Lisbon club, day: 3, at: "16:00", zone: Europe/Lisbon, minutes: 60, calendar: Club}   # said in another time zone
+  - {id: dentist, title: Dentist, day: 4, at: "08:30", minutes: 40, calendar: Private}
+  - {id: board, title: Board of the bee club, day: 6, at: "19:00", minutes: 90, calendar: Club}
+  - {id: interview, title: Interview at Fernway, day: 8, at: "13:00", minutes: 60, calendar: Private}
+  - {id: harvest, title: Harvest planning, day: 10, at: "11:00", minutes: 60, calendar: Club}
+reminders:
+  - {id: sugar, text: Order sugar for the hives, day: 0, at: "23:30"}
+  - {id: tax, text: Send the tax papers, day: 1, at: "18:00"}
+  - {id: frames, text: Repair the frames, day: 5, at: "09:00"}
+promises:
+  - {id: notes, direction: i_owe, what: Send the review notes, person: Ines, day: 1}
+  - {id: quote, direction: owed_to_me, what: The quote for new hives, person: Theo, day: 3}

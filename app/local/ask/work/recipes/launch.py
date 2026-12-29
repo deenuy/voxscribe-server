@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import uuid
 
+from app.local.ask.lists import counted
 from app.local.ask.work import blocks as b
 from app.local.ask.work import evidence as e
 from app.local.ask.work.desk import cited
+from app.local.ask.work.facts import same_firm
 from app.local.ask.work.forms import form, many, text
 from app.local.ask.work.schema import WorkState
 from app.local.graph_library import StateGraph
@@ -29,23 +31,34 @@ async def frame(d) -> None:
 
 async def readme(d) -> None:
     d.made["readme"] = await d.fill("readme", _TOLD, f"{_about(d)}\n\nWrite the readme in Markdown, 220 to 350 words: the name and one line, the problem in three points, what it does, a quick start with commands that are clearly placeholders, how it works, what it does not do yet, the licence as [your choice]. "
-                                    "Then the script of a demo of sixty seconds in five parts.", form(readme=text(3_200), demo=many(form(when=text(16), title=text(50), shown=text(220)), 5, 5)), most=1_700)
+                                    "Then the script of a demo of sixty seconds in five parts of equal length.", form(readme=text(3_200), demo=many(form(title=text(50), shown=text(220)), 5, 5)), most=1_700)
+    d.made["readme"]["demo"] = [x | {"when": f"{n * 12} to {n * 12 + 12} seconds"} for n, x in enumerate(d.made["readme"]["demo"])]
 
 
 async def posts(d) -> None:
-    d.made["posts"] = await d.fill("posts", _TOLD, f"{_about(d)}\n\nWrite three texts: a post for LinkedIn of 90 to 150 words in the first person, a post for X of at most 270 characters, and a title of at most 75 characters with a first comment of 60 to 110 words for Hacker News. Then six things to do on the day, in order.",
-                                   form(linkedin=text(1_300), x=text(275), hn_title=text(80), hn_text=text(900), day=many(text(140), 6, 6)), most=1_500)
+    d.made["posts"] = await d.fill("posts", _TOLD, f"{_about(d)}\n\nWrite three texts: a post for LinkedIn of 90 to 150 words in the first person, a post for X of at most 270 characters, and a title of at most 75 characters with a first comment of 60 to 110 words for Hacker News.",
+                                   form(linkedin=text(1_300), x=text(275), hn_title=text(80), hn_text=text(900)), most=1_300)
 
 
 async def circles(d) -> None:
     f = d.made["frame"]
     d.made["rigor"] = e.AUDIENCE
-    d.made["subjects"] = [{"key": f["name"], "about": f"who should see {f['name']}: {f['line']} Its field: {f['field']}", "search": f["investors"], "other": f["builders"]}]
+    about = f"who should see {f['name']}: {f['line']} Its field: {f['field']}. Wanted are"
+    d.made["subjects"] = [{"key": "Communities", "about": f"{about} communities, newsletters, events and programmes of people who do this work.", "search": f["builders"], "other": f"{f['field']} community newsletter meetup"},
+                          {"key": "Investors", "about": f"{about} investors who say that they put money into young firms in this field.", "search": f["investors"], "other": f"seed investors {f['field']} startups"}]
 
 
 async def who(d) -> None:
     made = await d.fill("who", _TOLD, f"{_about(d)}\n\nThree kinds of people whom the builder should find themselves and show it to, each with where.", form(kinds=many(text(180), 3, 3)), most=300)
-    d.made["who"] = {"found": [c for c in d.made.get("claims", {}).values() if c["type"] == "audience"][:8], "kinds": made["kinds"]}
+    idea = d.made.get("idea") or {}
+    rivals = [*(idea.get("rivals") or []), *(r["name"] for r in idea.get("rivals_found") or [])]
+    found = {c["name"].casefold(): c for c in d.made.get("claims", {}).values() if c["type"] == "audience" and not any(same_firm(c["name"], r) for r in rivals)}        # nobody shows it to a rival first
+    d.made["who"] = {"found": list(found.values())[:8], "kinds": made["kinds"]}
+
+
+# By code, because it is the same for every launch of one builder, and a model fills it with what it was told before.
+_DAY = ("Install it on a machine that has never seen it, with nothing but the readme.", "Put what is still in square brackets right, and read all three posts aloud once.", "Post on Hacker News in the morning of the west coast, and stay there for two hours to answer.",
+        "Post on LinkedIn and X after that, each with the demo.", "Write to five people from the list under \"Who should see it\", each with one sentence on why them.", "In the evening note who tried it, where they stopped and what they asked. That is the plan for tomorrow.")
 
 
 async def page(d) -> None:
@@ -55,7 +68,7 @@ async def page(d) -> None:
            b.section("A demo of sixty seconds"), b.plan([(x["when"], x["title"], x["shown"]) for x in r["demo"]]), b.section("Who should see it")]
     if w["found"]:
         out.append(b.table(["Who", "Why"], [[x["name"], cited(x["text"], x["refs"])] for x in w["found"]]))
-    out += [b.text("For you to find:", b.bullets(w["kinds"])), b.section("On the day"), b.text(b.numbered(p["day"]))]
+    out += [b.text("For you to find:", b.bullets(w["kinds"])), b.section("On the day"), b.text(b.numbered(list(_DAY)))]
     d.made["pages"] = [{"id": str(uuid.uuid4()), "kind": "launch", "title": f"{f['name']}: launch kit", "summary": f"The readme, three posts, a demo of sixty seconds and who should see it. Drafts for you to check.", "blocks": out, "sources": d.shown_sources(b.used_sources(out)),     # noqa: F541
                         "checks": d.checks(), "related": [x for x in [d.made.get("origin"), *(q["id"] for q in d.made.get("before", []))] if x and x != ""][:5]}]
     d.made["ending"] = ending(d)
@@ -63,7 +76,7 @@ async def page(d) -> None:
 
 def ending(d) -> dict:
     f, w = d.made["frame"], d.made["who"]
-    found = f", and {len(w['found'])} firms and communities that care about this, each with the page that says so" if w["found"] else ""
+    found = f", and {counted(len(w['found']), 'place', 'places')} to show it to, each with the page that says why" if w["found"] else ""
     return {"text": f"The launch kit for **{f['name']}** is ready: the readme, posts for LinkedIn, X and Hacker News, a demo of sixty seconds"
                   f"{found}. All of it is a draft. I have sent and posted nothing.", "card": None}
 

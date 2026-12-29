@@ -18,11 +18,17 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
+from pydantic import BaseModel
+
 from app.local.ask import aims, cards, draft, offer, person, rules, web
+from app.local.ask.answer import actions
 from app.local.ask.models import Models
+from app.local.ask.personal.store import Agent
 from app.local.ask.routines import propose, service
 from app.local.ask.routines import store as routines
 from app.local.ask.routines.words import DAY_NAMES, When, clock
+from app.local.ask.skills import find as skills
+from app.local.ask.skills.store import Skills
 from app.local.ask.survey import Survey
 from app.local.ask.tools.base import Look
 from app.local.ask.work import kinds, lane
@@ -45,6 +51,7 @@ class Way:
     ack: str = ""
     act: dict | None = None             # of the option that was pressed
     request: str = ""                   # what the person wants, when the option stands for other words than its own
+    skill: skills.Found | None = None   # what they want done as a skill says
 
 
 @dataclass
@@ -56,11 +63,15 @@ class Talk:
     before: list[str] = field(default_factory=list)     # requests that went to the web
     goal_card: dict | None = None
     last_intent: str = ""
+    begun: bool = False                 # somebody has said something in it before
+    open_skill: str = ""                # the skill they named, while it is asked what to work on
+    last: str = ""                      # what they asked before
+    open_action: str = ""               # what they asked to have done, while a question about it is open
 
 
 def talk_of(runs: list[dict]) -> Talk:
     """From the rows of the conversation. Only what the person typed counts as said: never an answer, a page or a routine's work."""
-    t = Talk(said=web.said_in(runs))
+    t = Talk(said=web.said_in(runs), begun=bool(runs))
     for r in runs:
         mine = r.get("routineId") is None
         if mine and r["intent"] == aims.RESEARCH:
@@ -68,11 +79,38 @@ def talk_of(runs: list[dict]) -> Talk:
         if r["intent"] == aims.GOAL and r.get("card"):
             t.goal_card = r["card"]
         t.last_intent = r["intent"] or aims.LOOKUP
+        t.open_skill = r["question"] if r["intent"] == aims.WORK and not r.get("workId") and (r["answer"] or "").rstrip().endswith("?") else ""
+        t.last = r["question"] if mine else t.last
+        t.open_action = r["question"] if r["intent"] == aims.ACTION and not r.get("blocks") and (r["answer"] or "").rstrip().endswith("?") else ""
     t.lines = "\n".join(f"They: {r['question'][:300]}\nYou: {(r['answer'] or '')[:400]}" for r in runs[-2:])
     return t
 
 
-def decide(app, text: str, act: dict | None, talk: Talk, *, names_own: bool, narrowed: tuple[str, ...], inside: bool) -> Way:
+async def skill_of(app, text: str, talk: Talk, agent: Agent | None = None) -> skills.Found | None:
+    """The skill that they ask for. In the chat of an agent its own skills answer to their words, and one that leads begins with the first of them; any other is still there by its title. "A shop for used bicycles" after "What is the idea?" goes with the skill that asked."""
+    if product_mode(app) != "personal":
+        return None
+    active = [k.skill for k in await Skills.for_app(app).all() if k.active]
+    if (found := skills.find(text, active)) is None and talk.open_skill and not text.rstrip().endswith("?"):
+        found = skills.find(f"{talk.open_skill} {text}", active)
+    if agent is None or found is not None and found.named:
+        return found
+    own = [s for name in agent.skills for s in active if s.name == name]
+    if (found := skills.find(text, own)) is None and agent.leads and own and not talk.begun and len(text.split()) >= 3 and not text.rstrip().endswith("?"):
+        found = skills.Found(own[0], text.strip(), True)
+    return found
+
+
+def held_to(agent: Agent, way: Way) -> tuple[Way, bool]:
+    """An agent with places of its own looks there and nowhere else. (the way, whether the look is held to them)"""
+    if way.intent == aims.LOOKUP and set(agent.places) == ONLY_WEB:
+        return Way(aims.RESEARCH, ACK_WEB), False
+    if way.intent == aims.RESEARCH and way.act is None and web.SOURCE not in agent.places:
+        return Way(aims.LOOKUP), True
+    return way, way.intent == aims.LOOKUP
+
+
+def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found | None = None, names_own: bool, narrowed: tuple[str, ...], inside: bool) -> Way:
     """`narrowed`: the places the person chose for this question. `inside`: it has a project or files, which come first."""
     if act is not None:
         kind = act.get("kind", "")
@@ -88,12 +126,22 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, names_own: bool, nar
         if kind == aims.WORK:
             return Way(aims.WORK, "", act, request)
         return Way(aims.LOOKUP)
-    if product_mode(app) != "personal" or inside:
+    if product_mode(app) != "personal":
+        return Way(aims.LOOKUP)
+    if skill is not None and skill.named:
+        return Way(aims.WORK, skill=skill)
+    if actions.wanted(text) is not None:
+        return Way(aims.ACTION, request=text)
+    if talk.open_action and len(text.split()) <= 12 and not text.rstrip().endswith("?"):       # "at four", after "What time should I set it for?"
+        return Way(aims.ACTION, request=f"{talk.open_action.rstrip(' .!')} {text}")
+    if inside:
         return Way(aims.LOOKUP)
     if narrowed:
         return Way(aims.RESEARCH, ACK_WEB) if set(narrowed) == ONLY_WEB else Way(aims.LOOKUP)
     if rules.lists(text) is not None:           # "what else is on my list?" has a list for its answer
         return Way(aims.LOOKUP)
+    if skill is not None and not names_own and not aims.AGAIN.search(text):
+        return Way(aims.WORK, skill=skill)
     kind = aims.of(text, names_own=names_own, thread_has_goal=bool(talk.said))
     if kind == aims.LOOKUP and talk.last_intent == aims.RESEARCH and not names_own and rules.leans(text):
         kind = aims.RESEARCH                    # "what about the other one?" goes on where the last answer came from
@@ -108,6 +156,7 @@ class Told:
     card: dict | None = None
     by_code: bool = False
     work: str | None = None             # the long work that was begun
+    block: BaseModel | None = None      # what the answer is, when it is more than its words
 
 
 async def _remembered(look: Look, survey: Survey, text: str, say: Callable[[dict], None]) -> str:
@@ -142,8 +191,11 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
             return Told(body, by_code=True)
         _token(say)(f"\n\n{draft.END}")
         return Told(f"{body}\n\n{draft.END}")
+    if way.intent == aims.ACTION:
+        said, card = await actions.prepare(app, way.request, run=run, thread=look.thread, now=look.now)
+        return Told(said, by_code=True, block=card)
     if way.intent == aims.WORK:
-        return await _work(app, way, look, survey, talk, text, run)
+        return await _work(app, way, look, survey, talk, text, run, getattr(models, "manner", ""))
     if way.intent != aims.ROUTINE:
         return None
     if way.act is not None and way.act["kind"] == propose.YES:
@@ -156,17 +208,40 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
     return Told("I can do that by myself, and bring you only what you have not seen. This is what I would do:", propose.card(plan), by_code=True)
 
 
-async def _work(app, way: Way, look: Look, survey: Survey, talk: Talk, text: str, run: str) -> Told:
+async def _work(app, way: Way, look: Look, survey: Survey, talk: Talk, text: str, run: str, manner: str = "") -> Told:
     """It is begun and goes on by itself. What the person said about themselves goes with it, and stays on this machine."""
+    if way.skill is not None:
+        return await _as_skill(app, way.skill, look, survey, talk, run, manner)
     request = way.request or text
     kind = (way.act or {}).get("recipe") or kinds.of(request) or kinds.REPORT
     if kind in kinds.NEEDS_WEB and (source := survey.of_web()) is not None and not source.usable:
         return Told("I can't do that now: it needs the web, and that is turned off or does not answer. You can see it under Tools.", by_code=True)
     made = await lane.begin(app, way.act, request, f"{talk.said}\n{text if way.act is None else ''}".strip()[-3_000:], look.thread, run)
+    if made is None and product_mode(app) == "personal":
+        return Told("Nothing in this conversation waits for a change. Open the conversation that the page came from, and tell me there.", by_code=True)
     if made is None:
         return Told("That kind of work is not part of this product.", by_code=True)
     said, work = made
     return Told(said, by_code=True, work=work or None)
+
+
+async def _as_skill(app, found: skills.Found, look: Look, survey: Survey, talk: Talk, run: str, manner: str = "") -> Told:
+    """A skill that is named with nothing to work on asks for it in its own words, and the next message is taken for the answer."""
+    skill = found.skill
+    if len(found.on) < 3:
+        return Told(skill.asks if skill.asks.endswith("?") else f"{skill.asks.rstrip('.')}?", by_code=True)
+    web_off = (source := survey.of_web()) is not None and not source.usable
+    if web_off and skill.research != "none" and not skill.guide:
+        return Told(f"The skill {skill.title} needs the web, and that is turned off or does not answer. You can see it under Tools.", by_code=True)
+    if skill.research == "none" and not look.files and any(p.files for p in skill.parts):
+        return Told(skill.asks if skill.asks.endswith("?") else f"{skill.asks.rstrip('.')}?", by_code=True)
+    kept = await Skills.for_app(app).get(skill.name)
+    if kept is None:
+        return Told("That skill is not there any more. You can see yours under Skills.", by_code=True)
+    said, work = await lane.begin_skill(app, kept.skill, kept.text, found.on, talk.said[-3_000:], look.thread, run, look.files, (await Skills.for_app(app).version(skill.name) or {}).get("files", []) if kept.own else [], web=not web_off, manner=manner)
+    if any(p.files for p in kept.skill.parts) and not look.files:
+        said += "\n\nNo file came with this, so I cannot say what your code already has. To have it read, stop this, add up to ten files with the +, and ask again."
+    return Told(said, by_code=True, work=work)
 
 
 def _token(say: Callable[[dict], None]) -> Callable[[str], None]:

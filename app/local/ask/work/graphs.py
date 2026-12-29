@@ -69,14 +69,6 @@ def review(_state: dict) -> Command:
     return Command(update={"change": answer["change"], "advice": "", "pages": [], "critiques": {k: None for k in _state.get("critiques", {})}, "drawn": {k: None for k in _state.get("drawn", {})}}, goto="write_why")
 
 
-def _stories(d) -> str:
-    return f"The product: {d.made['idea']['line']}\n" + "\n".join(f"{s['id']} ({s['priority']}) {s['who']}: {s['story']} It works when: {s['acceptance']}" for s in d.made["stories"])
-
-
-def _plan(d) -> str:
-    return "Must be built: " + "; ".join(s["story"] for s in d.made["stories"] if s["priority"] == "must") + "\nThe plan:\n" + "\n".join(f"Day {n}: {x['title']}. {x['done']}" for n, x in enumerate(d.made["plan"], 1))
-
-
 def founder(desk, saver):
     L, P, S = LABELS["ideas"], LABELS["prd"], LABELS["screens"]
     g = StateGraph(WorkState)
@@ -102,12 +94,12 @@ def founder(desk, saver):
     chain(g, desk, [("write_stories", prd.stories, P[3])])
     g.add_conditional_edges("write_people", lambda s: "write_stories" if _only_screens(s) else "write_goals", ["write_stories", "write_goals"])
     g.add_edge("write_goals", "write_stories")
-    g.add_node("look_at_stories", node(desk, critic.second_look("the stories", critic.STORIES, _stories, again="write_stories", onward="onward"), P[4]), destinations=("write_stories", "onward"))
+    g.add_node("look_at_stories", node(desk, critic.second_look("the stories", critic.STORIES, prd.told_stories, again="write_stories", onward="onward"), P[4]), destinations=("write_stories", "onward"))
     g.add_edge("write_stories", "look_at_stories")
     g.add_node("onward", lambda _s: {})
     g.add_conditional_edges("onward", lambda s: "screen_map" if _only_screens(s) else "split_parts", ["screen_map", "split_parts"])
     chain(g, desk, [("split_parts", prd.parts, P[5]), ("design_build", prd.build, P[6]), ("plan_days", prd.plan, P[7])])
-    g.add_node("look_at_plan", node(desk, critic.second_look("the plan", critic.PLAN, _plan, again="plan_days", onward="plan_launch"), P[8]), destinations=("plan_days", "plan_launch"))
+    g.add_node("look_at_plan", node(desk, critic.second_look("the plan", critic.PLAN, prd.told_plan, again="plan_days", onward="plan_launch"), P[8]), destinations=("plan_days", "plan_launch"))
     g.add_edge("plan_days", "look_at_plan")
     chain(g, desk, [("plan_launch", prd.launch, P[9]), ("name_risks", prd.risks, P[10]), ("write_prd", prd.page, P[11]), ("screen_map", prd.screen_map, S[0])])
     # and to screens, drawn side by side

@@ -41,6 +41,7 @@ from app.local.ask import (
     web_steps,
 )
 from app.local.ask import project as projects
+from app.local.ask.answer import build, intents
 from app.local.ask.claims import FENCE, split_claims
 from app.local.ask.models import TASK, TIMED_OUT, Models
 from app.local.ask.reasons import Notice
@@ -67,8 +68,11 @@ NOTHING = "I found nothing about this in what I looked at."
 _BROKEN = (ModelFailed, ValueError)
 _CHANGE = re.compile(r"^(?:(?:please|vox|hey|ok|okay|can you|could you|would you|will you|i want you to)[\s,]+)*"
                      r"(?:remind me (?:to|at|on|in|every)\b|"
+                     r"(?:move|reschedule|shift|push|cancel|postpone|delay|bring|put)\s+my\s+(?:\d|noon|next\b|\w+\s+(?:to|until|by|back|forward|out)\b)|"
+                     r"(?:push|move|bring|put)\s+(?:back|forward|off)\s+my\s+\w+|delay\s+my\s+\w+|"
+                     r"(?:reply|respond|answer|write back|get back)\s+to\s+(?!(?:this|the|my)\s+question)|"
                      r"(?:add|create|set(?: up)?|schedule|book|delete|remove|cancel|send|move|reschedule|rename|mark|put|write)\b"
-                     r"(?=.*\b(?:events?|meetings?|appointments?|reminders?|timers?|alarms?|to-?dos?|tasks?|calendar|e-?mails?|messages?|lists?|promises?|notes?)\b))", re.I)
+                     r"(?=.*\b(?:events?|meetings?|appointments?|reminders?|timers?|alarms?|to-?dos?|tasks?|calendar|calls?|interviews?|e-?mails?|messages?|lists?|promises?|notes?)\b))", re.I)
 
 
 @dataclass
@@ -205,6 +209,9 @@ def _by_code(d: Desk, q: str) -> Plan | None:
     return Plan.model_construct(question=q, simple=False, parts=[p for p, _ in found], calls=calls, elsewhere=[], changes=False)
 
 
+_DAY_TOOLS = ("read_calendar", "read_reminders", "read_things", "read_promises")
+
+
 async def plan(d: Desk, s: State) -> State:
     q, survey = s["question"], d.survey
     empty = {"parts": [q], "simple": True, "calls": [], "evidence": [], "notes": [], "rounds": 0, "revisions": 0, "fixed": None, "aims": [], "dry": [], "judged": [],
@@ -215,6 +222,20 @@ async def plan(d: Desk, s: State) -> State:
         return _only_reads(d, empty)
     if d.look.files:
         return files.plan(d, q, empty)
+    if areas := intents.away(q, [x.id for x in survey.sources]):
+        # Nothing stands in for a source that is not there: an inbox of to-dos is no mail.
+        for name in areas:
+            d.tell(reasons.no_connector(name))
+        if intents.only_that(q):
+            d.counted = {"of": "code"}
+            d.step("plan", "That needs something that cannot be used now")
+            return {**empty, "fixed": ""}
+    if (day := rules.day(q)) and (calls := [Call(tool=t, query=day, why="read what the day has") for t in _DAY_TOOLS if t in survey.usable()]):
+        d.counted = {"of": "code"}
+        if (calendar := survey.of("read_calendar")) is not None and not calendar.usable:
+            d.tell(calendar.notice())
+        d.step("plan", "Looking at the whole day", parts=[q])
+        return {**empty, "calls": calls, "rule": True}
     if (wanted := rules.lists(q) or rules.records(q)) is not None and wanted.call.tool in survey.usable():
         d.counted = {"of": "code"}
         d.step("plan", "Your library can tell that" if wanted.call.tool == "ask_library" else "A list answers this" if wanted.whole else "Looking in one list for this", parts=[q])
@@ -487,6 +508,9 @@ async def write(d: Desk, s: State) -> State:
     if s.get("fixed") is not None:
         return {"answer": s["fixed"], "cut": False}
     critique = s.get("checks", {}).get("unsupported", [])
+    if s["rule"] and s["evidence"] and rules.day(s["question"]):
+        d.step("write", "Putting the day together")
+        return {"answer": build.day(s["evidence"], s["question"], d.look.now), "cut": False}
     if s["rule"] and len(s["evidence"]) == 1 and "answer" in s["evidence"][0]:
         d.step("write", "Reading out the list")
         return {"answer": s["evidence"][0]["answer"], "cut": False}
@@ -536,6 +560,7 @@ async def write(d: Desk, s: State) -> State:
     gaps += [s["parts"][n - 1] for n in numbers if 0 < n <= len(s["parts"])] if len(set(numbers)) < len(s["parts"]) else []
     answer, labels = claims.without_marker(claims.without_note(text, gaps), a_subject=subject)
     answer, unsaid = claims.without_passages(claims.without_promises(claims.citations_last(answer)))
+    answer = claims.no_marker(answer, a_subject=subject)
     labels += names + unsaid
     if not answer:
         return {"kept": True} if critique and not (numbers or names) else {"answer": NOT_FOUND, "cut": False, "gaps": []}

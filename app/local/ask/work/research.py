@@ -101,7 +101,7 @@ async def gap_check(d: Desk) -> None:
     if not tasks:
         others = [x for x in d.made.get("unresolved", []) if not x.startswith(tuple(f"{s['key']}: " for s in d.made["subjects"]))]
         d.made["unresolved"] = others + [_not_proven(key, [g for k, g in left if k == key]) for key in dict.fromkeys(k for k, _ in left)]
-        d.decided("Nothing is missing any more, so I stopped looking." if not left else f"{len(left)} things could not be found in {round_} rounds. They are named under \"What to know\".")
+        d.decided("Nothing is missing any more, so I stopped looking." if not left else f"{'One thing' if len(left) == 1 else f'{len(left)} things'} could not be found in {round_} rounds. {'It is' if len(left) == 1 else 'They are'} named under \"What to know\".")
     elif round_:
         first, more = tasks[0], len({(t["need"], t["subject"]) for t in tasks}) - 1
         what = next(n.what for n in needed if n.id == first["need"]).split(",")[0]
@@ -179,11 +179,11 @@ _FIRMS, _MARKET = ("funded_firm", "competitor"), "market_size"
 async def _on_the_subject(d: Desk, subject: dict, needs: list[e.Requirement], rows: list[dict]) -> list[dict]:
     """A statement can be true and still say nothing about this idea. Each is held against what makes one of its kind belong here, each firm against what
     it sells (a sentence on where a firm sits says nothing on whether it is a rival), and each market by its name. A firm that the idea named itself is one."""
-    if d.offline or not subject.get("market"):
+    if d.offline:
         return rows
     rules = {n.claim: n.belongs for n in needs if n.belongs}
     named = [r.casefold() for r in subject.get("rivals") or ()]
-    known = {f["name"] for f in rows if f["type"] in _FIRMS and any(_same_firm(f["name"], r) for r in named)}
+    known = {f["name"] for f in rows if f["type"] in _FIRMS and any(facts.same_firm(f["name"], r) for r in named)}
     asked, sizes = [f for f in rows if f["type"] in rules], [f for f in rows if f["type"] == _MARKET]
     firms = [n for n in dict.fromkeys(f["name"] for f in rows if f["type"] in _FIRMS) if n not in known]
     parts, shape = [], {}
@@ -192,7 +192,7 @@ async def _on_the_subject(d: Desk, subject: dict, needs: list[e.Requirement], ro
                      + "\nFor each statement: its number; in at most ten words what it is about, whoever says it; and whether that is \"this\", \"part of this\" (a cause, a cost or a larger problem that has this one in it) or \"something else\" (another industry, another kind of project, technology in general).")
         shape["statements"] = many(form(n=number(1, len(asked), whole=True), about=text(100), belongs=one_of("this", "part of this", "something else")), len(asked), len(asked))
     if sizes:
-        parts.append("The markets:\n" + "\n".join(f"{n}. {f['text']}" for n, f in enumerate(sizes, 1)) + f"\nFor each market: its number; its name in a few words; and what it is for a product that is sold as \"{subject['market']}\": \"its market\" when analysts would list the product in it, also under another name; "
+        parts.append("The markets:\n" + "\n".join(f"{n}. {f['text']}" for n, f in enumerate(sizes, 1)) + f"\nFor each market: its number; its name in a few words; and what it is for a product that is sold as \"{subject.get('market', '')}\": \"its market\" when analysts would list the product in it, also under another name; "
                      "\"too wide\" when it is software, cloud, data or AI as a whole, or a whole industry; \"another\" when the product is not sold in it, or when it is about takeovers or investments.")
         shape["markets"] = many(form(n=number(1, len(sizes), whole=True), name=text(60), kind=one_of("its market", "too wide", "another")), len(sizes), len(sizes))
     if firms:
@@ -202,20 +202,14 @@ async def _on_the_subject(d: Desk, subject: dict, needs: list[e.Requirement], ro
     if not parts:
         return rows
     said = await d.fill("belongs", "You check the evidence of a colleague before an investor reads it. You are strict: most weak reports fail because true statements are about something else.",
-                        f"The product: {subject['about']}\n\n" + "\n\n".join(parts), form(**shape), most=70 * len(asked) + 45 * len(sizes) + 60 * len(firms) + 80)
+                        f"{'The product' if subject.get('market') else 'What is asked for'}: {subject['about']}\n\n" + "\n\n".join(parts), form(**shape), most=70 * len(asked) + 45 * len(sizes) + 60 * len(firms) + 80)
     # Named by number and by name, because a list that is only counted slips by one. What is not named does not belong.
     good = {id(asked[r["n"] - 1]) for r in said.get("statements", ()) if r["belongs"] != "something else"} | {id(sizes[r["n"] - 1]) for r in said.get("markets", ()) if r["kind"] == "its market"}
     rivals = known | {r["firm"] for r in said.get("firms", ()) if r["same_job"] == "yes" and "unknown" not in r["sells"].casefold()}
-    out = [f for f in rows if (f["name"] in rivals if f["type"] in _FIRMS else id(f) in good or f["type"] not in {*rules, _MARKET})]
+    out = [f for f in rows if (f["type"] not in _FIRMS or f["name"] in rivals) and (id(f) in good or f["type"] not in {*rules, _MARKET})]
     counted = d.made.setdefault("counted", {})
     counted["beside"] = counted.get("beside", 0) + len(rows) - len(out)
     return out
-
-
-def _same_firm(a: str, b: str) -> bool:
-    """"Fivetran" is "Fivetran Reliability Monitor", and "Shift5" is not "SHIFT": the words of the shorter name begin the longer one."""
-    x, y = sorted((re.findall(r"\w+", a.casefold()), re.findall(r"\w+", b.casefold())), key=len)
-    return bool(x) and y[: len(x)] == x
 
 
 _LIST = re.compile(r"\b(?:include|includes|including|such as|like|are|against|versus|vs\.?)\s+((?:[^,.;]{2,40},\s*)+(?:(?:and|or)\s+)?[^,.;]{2,40})", re.I)
@@ -241,7 +235,8 @@ def _markets(d: Desk, numbers: list[int]) -> list[dict]:
 def _fits(f: dict, d: Desk) -> bool:
     """What code can tell of a kind: money that was raised is no price, a market has a size in dollars, and what an investor asks for stands on that investor's page."""
     if f["type"] == "funded_firm":
-        return bool(f["name"]) and is_money(f["amount"])
+        worth = re.search(rf"\bvalu(?:e|es|ed|ing|ation)\b[^.$€£]{{0,30}}{re.escape(f['amount'])}", f["text"], re.I)       # what a firm is worth is not what it raised
+        return bool(f["name"]) and is_money(f["amount"]) and worth is None
     if f["type"] == "market_size":
         if any(int(y) > d.now.year for y in re.findall(r"\b20[0-9]\d\b", f["when"])) or re.search(r"\bby 20\d\d\b", f["text"]):
             return False                # a forecast is no size of today
@@ -249,6 +244,8 @@ def _fits(f: dict, d: Desk) -> bool:
         return bool(said) and said[0] >= 1e6 and any(abs(x - said[0]) <= 0.01 * said[0] for x in facts.sizes(pages))
     if f["type"] == "investor_request":
         return any(s["site"].endswith(_YC) for s in d.sources if s["n"] in f["refs"])
+    if f["type"] == "pricing":          # a price has a number or is none at all, and is no money that was raised
+        return bool(f["name"]) and re.search(r"[$€£]\s?\d|\d\s?(?:usd|eur|dollars)\b|\bfree\b|\bopen[- ]source\b", f["amount"], re.I) is not None and not re.search(r"\b(?:million|billion)\b", f["amount"], re.I)
     return f["type"] not in ("competitor", "audience") or bool(f["name"])
 
 

@@ -80,3 +80,9 @@ def market_told(title: str, page: str, year: int) -> dict | None:
         return None
     when, amount = max(found, key=lambda x: x[0])
     return {"name": " ".join(name["name"].split()), "amount": amount, "when": str(when)}
+
+
+def same_firm(a: str, b: str) -> bool:
+    """"Fivetran" is "Fivetran Reliability Monitor", and "Shift5" is not "SHIFT": the words of the shorter name begin the longer one."""
+    x, y = sorted((re.findall(r"\w+", a.casefold()), re.findall(r"\w+", b.casefold())), key=len)
+    return bool(x) and y[: len(x)] == x

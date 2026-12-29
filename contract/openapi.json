@@ -1,34 +1,240 @@
 {
   "components": {
     "schemas": {
-      "Activity": {
+      "Abstain": {
+        "additionalProperties": false,
+        "description": "What could not be looked at, and what would make it possible. Never a guess in its place.",
         "properties": {
-          "reply": {
+          "missing": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/AnswerView"
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          },
+          "type": {
+            "const": "abstain",
+            "default": "abstain",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "Abstain",
+        "type": "object"
+      },
+      "ActionCard": {
+        "additionalProperties": false,
+        "description": "Nothing has been done yet. A yes is sent with `actionId` (POST /v1/ask/actions/{id}); what will be done is kept by the engine.",
+        "properties": {
+          "actionId": {
+            "title": "Actionid",
+            "type": "string"
+          },
+          "actionType": {
+            "enum": [
+              "create_event",
+              "set_reminder",
+              "add_reminder"
+            ],
+            "title": "Actiontype",
+            "type": "string"
+          },
+          "approve": {
+            "title": "Approve",
+            "type": "string"
+          },
+          "fields": {
+            "$ref": "#/components/schemas/ActionFields"
+          },
+          "preview": {
+            "items": {
+              "$ref": "#/components/schemas/Row"
+            },
+            "title": "Preview",
+            "type": "array"
+          },
+          "risk": {
+            "default": "low",
+            "enum": [
+              "low",
+              "high"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
+          "timeZone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "action_card",
+            "default": "action_card",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actionId",
+          "actionType",
+          "title",
+          "approve",
+          "preview",
+          "fields",
+          "timeZone"
+        ],
+        "title": "ActionCard",
+        "type": "object"
+      },
+      "ActionChanges": {
+        "additionalProperties": false,
+        "description": "What the person changed on the card. Times are of the card's own zone, without an offset.",
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "title": {
+            "maxLength": 300,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "ActionChanges",
+        "type": "object"
+      },
+      "ActionDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActionChanges"
               },
               {
                 "type": "null"
               }
             ]
           },
-          "test": {
+          "decision": {
+            "enum": [
+              "approve",
+              "cancel"
+            ],
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "ActionDecision",
+        "type": "object"
+      },
+      "ActionFields": {
+        "additionalProperties": false,
+        "description": "What the person may change before the yes. Times are of the block's own zone, without an offset, as a field for a date and a time has them.",
+        "properties": {
+          "end": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/TestView"
+                "type": "string"
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "title": "End"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
           }
         },
         "required": [
-          "reply",
-          "test"
+          "title"
         ],
-        "title": "Activity",
+        "title": "ActionFields",
+        "type": "object"
+      },
+      "Activities": {
+        "properties": {
+          "agents": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/app__local__routers__personal_agents__Activity"
+            },
+            "title": "Agents",
+            "type": "object"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "agents"
+        ],
+        "title": "Activities",
         "type": "object"
       },
       "AddContext": {
@@ -158,38 +364,6 @@
           "connectors"
         ],
         "title": "AddedList",
-        "type": "object"
-      },
-      "Agenda": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/AgendaItem"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "kind": {
-            "const": "agenda",
-            "default": "agenda",
-            "title": "Kind",
-            "type": "string"
-          },
-          "more": {
-            "title": "More",
-            "type": "boolean"
-          },
-          "timeZone": {
-            "title": "Timezone",
-            "type": "string"
-          }
-        },
-        "required": [
-          "timeZone",
-          "items",
-          "more"
-        ],
-        "title": "Agenda",
         "type": "object"
       },
       "AgendaItem": {
@@ -450,6 +624,102 @@
           "agents"
         ],
         "title": "AgentRoster",
+        "type": "object"
+      },
+      "AgentText": {
+        "properties": {
+          "colour": {
+            "default": "blue",
+            "enum": [
+              "blue",
+              "teal",
+              "green",
+              "yellow",
+              "orange",
+              "red",
+              "pink",
+              "violet",
+              "brown",
+              "grey"
+            ],
+            "title": "Colour",
+            "type": "string"
+          },
+          "leads": {
+            "default": false,
+            "title": "Leads",
+            "type": "boolean"
+          },
+          "manner": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Manner",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "places": {
+            "default": [],
+            "items": {
+              "maxLength": 80,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Places",
+            "type": "array"
+          },
+          "purpose": {
+            "maxLength": 200,
+            "minLength": 5,
+            "title": "Purpose",
+            "type": "string"
+          },
+          "shape": {
+            "default": "circle",
+            "enum": [
+              "circle",
+              "pebble",
+              "leaf",
+              "drop",
+              "cloud",
+              "hexagon",
+              "tile",
+              "shield"
+            ],
+            "title": "Shape",
+            "type": "string"
+          },
+          "skills": {
+            "default": [],
+            "items": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Skills",
+            "type": "array"
+          },
+          "starters": {
+            "default": [],
+            "items": {
+              "maxLength": 160,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Starters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "purpose"
+        ],
+        "title": "AgentText",
         "type": "object"
       },
       "AgentTool": {
@@ -784,6 +1054,18 @@
       },
       "AskRequest": {
         "properties": {
+          "agentId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
+          },
           "files": {
             "default": [],
             "items": {
@@ -861,6 +1143,17 @@
             ],
             "title": "Ack"
           },
+          "agentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
+          },
           "answer": {
             "anyOf": [
               {
@@ -879,6 +1172,64 @@
             "title": "Askedof",
             "type": "array"
           },
+          "blocks": {
+            "default": [],
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "abstain": "#/components/schemas/Abstain",
+                  "action_card": "#/components/schemas/ActionCard",
+                  "agenda": "#/components/schemas/app__local__answer_blocks__Agenda",
+                  "event_card": "#/components/schemas/EventCard",
+                  "free_slots": "#/components/schemas/FreeSlots",
+                  "list": "#/components/schemas/ListBlock",
+                  "markdown": "#/components/schemas/Markdown",
+                  "result_card": "#/components/schemas/ResultCard",
+                  "steps": "#/components/schemas/Steps",
+                  "summary": "#/components/schemas/Summary",
+                  "table": "#/components/schemas/Table"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Summary"
+                },
+                {
+                  "$ref": "#/components/schemas/Markdown"
+                },
+                {
+                  "$ref": "#/components/schemas/ListBlock"
+                },
+                {
+                  "$ref": "#/components/schemas/Steps"
+                },
+                {
+                  "$ref": "#/components/schemas/Table"
+                },
+                {
+                  "$ref": "#/components/schemas/Abstain"
+                },
+                {
+                  "$ref": "#/components/schemas/app__local__answer_blocks__Agenda"
+                },
+                {
+                  "$ref": "#/components/schemas/EventCard"
+                },
+                {
+                  "$ref": "#/components/schemas/FreeSlots"
+                },
+                {
+                  "$ref": "#/components/schemas/ActionCard"
+                },
+                {
+                  "$ref": "#/components/schemas/ResultCard"
+                }
+              ]
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
           "card": {
             "anyOf": [
               {
@@ -895,6 +1246,14 @@
           "createdAt": {
             "title": "Createdat",
             "type": "string"
+          },
+          "followUps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FollowUp"
+            },
+            "title": "Followups",
+            "type": "array"
           },
           "gaps": {
             "items": {
@@ -3910,6 +4269,187 @@
         "title": "EnhanceRequest",
         "type": "object"
       },
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "allDay": {
+            "default": false,
+            "title": "Allday",
+            "type": "boolean"
+          },
+          "attendees": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Attendees",
+            "type": "array"
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar"
+          },
+          "conflict": {
+            "default": false,
+            "title": "Conflict",
+            "type": "boolean"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "join": {
+            "anyOf": [
+              {
+                "pattern": "^https?://",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Join"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "soon": {
+            "default": false,
+            "title": "Soon",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/app__local__answer_blocks__Source"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "start",
+          "end",
+          "source"
+        ],
+        "title": "Event",
+        "type": "object"
+      },
+      "EventCard": {
+        "additionalProperties": false,
+        "properties": {
+          "allDay": {
+            "default": false,
+            "title": "Allday",
+            "type": "boolean"
+          },
+          "attendees": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Attendees",
+            "type": "array"
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar"
+          },
+          "conflict": {
+            "default": false,
+            "title": "Conflict",
+            "type": "boolean"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "join": {
+            "anyOf": [
+              {
+                "pattern": "^https?://",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Join"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "soon": {
+            "default": false,
+            "title": "Soon",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/app__local__answer_blocks__Source"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "timeZone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "event_card",
+            "default": "event_card",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "start",
+          "end",
+          "source",
+          "timeZone"
+        ],
+        "title": "EventCard",
+        "type": "object"
+      },
       "ExtractIdeasRequest": {
         "properties": {
           "projectId": {
@@ -4199,6 +4739,29 @@
         "title": "Finding",
         "type": "object"
       },
+      "FollowUp": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "query": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "query"
+        ],
+        "title": "FollowUp",
+        "type": "object"
+      },
       "Forgotten": {
         "properties": {
           "versions": {
@@ -4210,6 +4773,55 @@
           "versions"
         ],
         "title": "Forgotten",
+        "type": "object"
+      },
+      "FreeSlots": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Slot"
+            },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__local__answer_blocks__Source"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timeZone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "free_slots",
+            "default": "free_slots",
+            "title": "Type",
+            "type": "string"
+          },
+          "within": {
+            "title": "Within",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "timeZone",
+          "within",
+          "items"
+        ],
+        "title": "FreeSlots",
         "type": "object"
       },
       "FromAsk": {
@@ -5018,7 +5630,7 @@
             "type": "boolean"
           },
           "source": {
-            "$ref": "#/components/schemas/Source"
+            "$ref": "#/components/schemas/app__local__models__Source"
           }
         },
         "required": [
@@ -5823,6 +6435,106 @@
         "title": "Links",
         "type": "object"
       },
+      "ListBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ListItem"
+            },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          },
+          "more": {
+            "default": false,
+            "title": "More",
+            "type": "boolean"
+          },
+          "of": {
+            "default": "things",
+            "title": "Of",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__local__answer_blocks__Source"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "list",
+            "default": "list",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "items"
+        ],
+        "title": "ListBlock",
+        "type": "object"
+      },
+      "ListItem": {
+        "additionalProperties": false,
+        "properties": {
+          "due": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "overdue": {
+            "default": false,
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__local__answer_blocks__Source"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "ListItem",
+        "type": "object"
+      },
       "Location": {
         "properties": {
           "country": {
@@ -5963,6 +6675,26 @@
           "end"
         ],
         "title": "Mark",
+        "type": "object"
+      },
+      "Markdown": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "const": "markdown",
+            "default": "markdown",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Markdown",
         "type": "object"
       },
       "Me": {
@@ -8357,6 +9089,135 @@
         "title": "Passages",
         "type": "object"
       },
+      "PersonalAgent": {
+        "properties": {
+          "colour": {
+            "default": "blue",
+            "enum": [
+              "blue",
+              "teal",
+              "green",
+              "yellow",
+              "orange",
+              "red",
+              "pink",
+              "violet",
+              "brown",
+              "grey"
+            ],
+            "title": "Colour",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "leads": {
+            "default": false,
+            "title": "Leads",
+            "type": "boolean"
+          },
+          "manner": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Manner",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "places": {
+            "default": [],
+            "items": {
+              "maxLength": 80,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Places",
+            "type": "array"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "purpose": {
+            "maxLength": 200,
+            "minLength": 5,
+            "title": "Purpose",
+            "type": "string"
+          },
+          "shape": {
+            "default": "circle",
+            "enum": [
+              "circle",
+              "pebble",
+              "leaf",
+              "drop",
+              "cloud",
+              "hexagon",
+              "tile",
+              "shield"
+            ],
+            "title": "Shape",
+            "type": "string"
+          },
+          "skills": {
+            "default": [],
+            "items": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Skills",
+            "type": "array"
+          },
+          "starters": {
+            "default": [],
+            "items": {
+              "maxLength": 160,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Starters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "purpose",
+          "id",
+          "preset"
+        ],
+        "title": "PersonalAgent",
+        "type": "object"
+      },
+      "PersonalAgents": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PersonalAgent"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PersonalAgents",
+        "type": "object"
+      },
       "Picked": {
         "properties": {
           "key": {
@@ -8569,6 +9430,123 @@
           "missing"
         ],
         "title": "PreparationView",
+        "type": "object"
+      },
+      "Preset": {
+        "properties": {
+          "colour": {
+            "default": "blue",
+            "enum": [
+              "blue",
+              "teal",
+              "green",
+              "yellow",
+              "orange",
+              "red",
+              "pink",
+              "violet",
+              "brown",
+              "grey"
+            ],
+            "title": "Colour",
+            "type": "string"
+          },
+          "leads": {
+            "default": false,
+            "title": "Leads",
+            "type": "boolean"
+          },
+          "manner": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Manner",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "places": {
+            "default": [],
+            "items": {
+              "maxLength": 80,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Places",
+            "type": "array"
+          },
+          "preset": {
+            "title": "Preset",
+            "type": "string"
+          },
+          "purpose": {
+            "maxLength": 200,
+            "minLength": 5,
+            "title": "Purpose",
+            "type": "string"
+          },
+          "shape": {
+            "default": "circle",
+            "enum": [
+              "circle",
+              "pebble",
+              "leaf",
+              "drop",
+              "cloud",
+              "hexagon",
+              "tile",
+              "shield"
+            ],
+            "title": "Shape",
+            "type": "string"
+          },
+          "skills": {
+            "default": [],
+            "items": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Skills",
+            "type": "array"
+          },
+          "starters": {
+            "default": [],
+            "items": {
+              "maxLength": 160,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Starters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "purpose",
+          "preset"
+        ],
+        "title": "Preset",
+        "type": "object"
+      },
+      "Presets": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Presets",
         "type": "object"
       },
       "Preview": {
@@ -9347,6 +10325,17 @@
       },
       "RecentItem": {
         "properties": {
+          "agentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
+          },
           "at": {
             "title": "At",
             "type": "string"
@@ -9964,6 +10953,48 @@
         "title": "Rest",
         "type": "object"
       },
+      "ResultCard": {
+        "additionalProperties": false,
+        "properties": {
+          "actionId": {
+            "title": "Actionid",
+            "type": "string"
+          },
+          "line": {
+            "title": "Line",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "done",
+              "failed",
+              "unsure",
+              "cancelled",
+              "expired"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "result_card",
+            "default": "result_card",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actionId",
+          "state",
+          "title",
+          "line"
+        ],
+        "title": "ResultCard",
+        "type": "object"
+      },
       "ResultSentence": {
         "properties": {
           "category": {
@@ -10443,6 +11474,25 @@
           "runId"
         ],
         "title": "RoutineRun",
+        "type": "object"
+      },
+      "Row": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "Row",
         "type": "object"
       },
       "Run": {
@@ -10950,73 +12000,128 @@
         "title": "SetupDone",
         "type": "object"
       },
-      "Source": {
+      "SkillActive": {
         "properties": {
-          "chunkCount": {
-            "default": 0,
-            "title": "Chunkcount",
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active"
+        ],
+        "title": "SkillActive",
+        "type": "object"
+      },
+      "SkillCard": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "asks": {
+            "title": "Asks",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "guide": {
+            "title": "Guide",
+            "type": "boolean"
+          },
+          "minutes": {
+            "title": "Minutes",
             "type": "integer"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "importedAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Importedat"
-          },
-          "kind": {
-            "enum": [
-              "file",
-              "folder",
-              "url",
-              "drive"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "labels": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/Label"
-            },
-            "title": "Labels",
-            "type": "array"
-          },
-          "mime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mime"
           },
           "name": {
             "title": "Name",
             "type": "string"
           },
-          "parentId": {
+          "origin": {
+            "enum": [
+              "written",
+              "imported"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "own": {
+            "title": "Own",
+            "type": "boolean"
+          },
+          "prototype": {
+            "title": "Prototype",
+            "type": "boolean"
+          },
+          "research": {
+            "enum": [
+              "product",
+              "company",
+              "topic",
+              "none"
+            ],
+            "title": "Research",
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "when": {
+            "items": {
+              "type": "string"
+            },
+            "title": "When",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "description",
+          "when",
+          "asks",
+          "research",
+          "prototype",
+          "minutes",
+          "sections",
+          "own",
+          "active",
+          "origin",
+          "guide",
+          "version"
+        ],
+        "title": "SkillCard",
+        "type": "object"
+      },
+      "SkillDetail": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "boolean"
+          },
+          "asks": {
+            "title": "Asks",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "file": {
             "anyOf": [
               {
                 "type": "string"
@@ -11025,31 +12130,237 @@
                 "type": "null"
               }
             ],
-            "title": "Parentid"
+            "title": "File"
           },
-          "status": {
-            "enum": [
-              "queued",
-              "indexing",
-              "ready",
-              "error"
-            ],
-            "title": "Status",
+          "guide": {
+            "title": "Guide",
+            "type": "boolean"
+          },
+          "minutes": {
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
             "type": "string"
           },
-          "uri": {
-            "title": "Uri",
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "origin": {
+            "enum": [
+              "written",
+              "imported"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "own": {
+            "title": "Own",
+            "type": "boolean"
+          },
+          "prototype": {
+            "title": "Prototype",
+            "type": "boolean"
+          },
+          "research": {
+            "enum": [
+              "product",
+              "company",
+              "topic",
+              "none"
+            ],
+            "title": "Research",
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sections",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "when": {
+            "items": {
+              "type": "string"
+            },
+            "title": "When",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "title",
+          "description",
+          "when",
+          "asks",
+          "research",
+          "prototype",
+          "minutes",
+          "sections",
+          "own",
+          "active",
+          "origin",
+          "guide",
+          "version",
+          "text",
+          "file",
+          "notes"
+        ],
+        "title": "SkillDetail",
+        "type": "object"
+      },
+      "SkillFile": {
+        "properties": {
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
             "type": "string"
           }
         },
         "required": [
-          "id",
-          "kind",
-          "uri",
-          "name",
-          "status"
+          "path",
+          "text"
         ],
-        "title": "Source",
+        "title": "SkillFile",
+        "type": "object"
+      },
+      "SkillList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SkillCard"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SkillList",
+        "type": "object"
+      },
+      "SkillText": {
+        "properties": {
+          "text": {
+            "maxLength": 40000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SkillText",
+        "type": "object"
+      },
+      "SkillVersion": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "createdAt",
+          "files"
+        ],
+        "title": "SkillVersion",
+        "type": "object"
+      },
+      "SkillVersionDetail": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/SkillFile"
+            },
+            "title": "Files",
+            "type": "array"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "number",
+          "text",
+          "files"
+        ],
+        "title": "SkillVersionDetail",
+        "type": "object"
+      },
+      "SkillVersions": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SkillVersion"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "SkillVersions",
+        "type": "object"
+      },
+      "Slot": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "Slot",
         "type": "object"
       },
       "SpokenSentence": {
@@ -11195,6 +12506,35 @@
         "title": "Step",
         "type": "object"
       },
+      "Steps": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "steps",
+            "default": "steps",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Steps",
+        "type": "object"
+      },
       "Stopped": {
         "properties": {
           "ok": {
@@ -11299,6 +12639,28 @@
         "title": "StoppedAgent",
         "type": "object"
       },
+      "Summary": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "const": "summary",
+            "default": "summary",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Summary",
+        "type": "object"
+      },
       "SummaryJobResponse": {
         "description": "POST /summary/regenerate: the run writing the summary (a new one, or the one already in progress).",
         "properties": {
@@ -11324,6 +12686,41 @@
           "on"
         ],
         "title": "Switch",
+        "type": "object"
+      },
+      "Table": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "maxItems": 50,
+            "title": "Rows",
+            "type": "array"
+          },
+          "type": {
+            "const": "table",
+            "default": "table",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "columns",
+          "rows"
+        ],
+        "title": "Table",
         "type": "object"
       },
       "TestView": {
@@ -12212,7 +13609,7 @@
               {
                 "discriminator": {
                   "mapping": {
-                    "agenda": "#/components/schemas/Agenda",
+                    "agenda": "#/components/schemas/app__local__cards__Agenda",
                     "books": "#/components/schemas/Books",
                     "checklist": "#/components/schemas/Checklist",
                     "links": "#/components/schemas/Links",
@@ -12228,7 +13625,7 @@
                 },
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/Agenda"
+                    "$ref": "#/components/schemas/app__local__cards__Agenda"
                   },
                   {
                     "$ref": "#/components/schemas/Checklist"
@@ -13522,7 +14919,7 @@
                 "items": {
                   "discriminator": {
                     "mapping": {
-                      "agenda": "#/components/schemas/Agenda",
+                      "agenda": "#/components/schemas/app__local__cards__Agenda",
                       "books": "#/components/schemas/Books",
                       "checklist": "#/components/schemas/Checklist",
                       "links": "#/components/schemas/Links",
@@ -13538,7 +14935,7 @@
                   },
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/Agenda"
+                      "$ref": "#/components/schemas/app__local__cards__Agenda"
                     },
                     {
                       "$ref": "#/components/schemas/Checklist"
@@ -14248,7 +15645,8 @@
               "prd",
               "prototype",
               "spec",
-              "launch"
+              "launch",
+              "skill"
             ],
             "title": "Kind",
             "type": "string"
@@ -14410,6 +15808,231 @@
         "title": "WorkStep",
         "type": "object"
       },
+      "app__local__answer_blocks__Agenda": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          },
+          "more": {
+            "default": false,
+            "title": "More",
+            "type": "boolean"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__local__answer_blocks__Source"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timeZone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "agenda",
+            "default": "agenda",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "timeZone",
+          "items"
+        ],
+        "title": "Agenda",
+        "type": "object"
+      },
+      "app__local__answer_blocks__Source": {
+        "additionalProperties": false,
+        "properties": {
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "itemId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Itemid"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "pattern": "^https?://",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "domain",
+          "tool"
+        ],
+        "title": "Source",
+        "type": "object"
+      },
+      "app__local__cards__Agenda": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AgendaItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "agenda",
+            "default": "agenda",
+            "title": "Kind",
+            "type": "string"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "timeZone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timeZone",
+          "items",
+          "more"
+        ],
+        "title": "Agenda",
+        "type": "object"
+      },
+      "app__local__models__Source": {
+        "properties": {
+          "chunkCount": {
+            "default": 0,
+            "title": "Chunkcount",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "importedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importedat"
+          },
+          "kind": {
+            "enum": [
+              "file",
+              "folder",
+              "url",
+              "drive"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "labels": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "mime": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mime"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentid"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "indexing",
+              "ready",
+              "error"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "uri": {
+            "title": "Uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "uri",
+          "name",
+          "status"
+        ],
+        "title": "Source",
+        "type": "object"
+      },
       "app__local__routers__added_connectors__Look": {
         "properties": {
           "address": {
@@ -14472,6 +16095,89 @@
         "title": "RunResult",
         "type": "object"
       },
+      "app__local__routers__personal_agents__Activity": {
+        "properties": {
+          "answers": {
+            "title": "Answers",
+            "type": "integer"
+          },
+          "bad": {
+            "title": "Bad",
+            "type": "integer"
+          },
+          "chats": {
+            "title": "Chats",
+            "type": "integer"
+          },
+          "good": {
+            "title": "Good",
+            "type": "integer"
+          },
+          "lastAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastat"
+          },
+          "medianMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Medianms"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "routines": {
+            "title": "Routines",
+            "type": "integer"
+          },
+          "unanswered": {
+            "title": "Unanswered",
+            "type": "integer"
+          },
+          "workDone": {
+            "title": "Workdone",
+            "type": "integer"
+          },
+          "workFailed": {
+            "title": "Workfailed",
+            "type": "integer"
+          },
+          "working": {
+            "title": "Working",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "chats",
+          "answers",
+          "unanswered",
+          "good",
+          "bad",
+          "medianMs",
+          "lastAt",
+          "pages",
+          "working",
+          "workDone",
+          "workFailed",
+          "routines"
+        ],
+        "title": "Activity",
+        "type": "object"
+      },
       "app__local__routers__runs__RunResult": {
         "properties": {
           "alreadyDelivered": {
@@ -14482,7 +16188,7 @@
             "items": {
               "discriminator": {
                 "mapping": {
-                  "agenda": "#/components/schemas/Agenda",
+                  "agenda": "#/components/schemas/app__local__cards__Agenda",
                   "books": "#/components/schemas/Books",
                   "checklist": "#/components/schemas/Checklist",
                   "links": "#/components/schemas/Links",
@@ -14498,7 +16204,7 @@
               },
               "oneOf": [
                 {
-                  "$ref": "#/components/schemas/Agenda"
+                  "$ref": "#/components/schemas/app__local__cards__Agenda"
                 },
                 {
                   "$ref": "#/components/schemas/Checklist"
@@ -14556,6 +16262,36 @@
         "title": "RunResult",
         "type": "object"
       },
+      "app__local__routers__runtime__Activity": {
+        "properties": {
+          "reply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "reply",
+          "test"
+        ],
+        "title": "Activity",
+        "type": "object"
+      },
       "app__local__routers__tools__Look": {
         "properties": {
           "action": {
@@ -14593,7 +16329,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.14.0"
+    "version": "0.16.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -15293,6 +17029,60 @@
           }
         },
         "summary": "Ask",
+        "tags": [
+          "ask"
+        ]
+      }
+    },
+    "/v1/ask/actions/{action}": {
+      "post": {
+        "description": "A yes or a no to an action card. What is done is what the engine kept, or what the person changed on the card. The same yes again does nothing and gets the same outcome.",
+        "operationId": "decide_action_v1_ask_actions__action__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Action",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultCard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Action",
         "tags": [
           "ask"
         ]
@@ -20584,6 +22374,260 @@
         ]
       }
     },
+    "/v1/personal-agents": {
+      "get": {
+        "operationId": "all_agents_v1_personal_agents_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAgents"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "All Agents",
+        "tags": [
+          "personal-agents"
+        ]
+      },
+      "post": {
+        "operationId": "new_agent_v1_personal_agents_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAgent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "New Agent",
+        "tags": [
+          "personal-agents"
+        ]
+      }
+    },
+    "/v1/personal-agents/activity": {
+      "get": {
+        "operationId": "activity_v1_personal_agents_activity_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activities"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activity",
+        "tags": [
+          "personal-agents"
+        ]
+      }
+    },
+    "/v1/personal-agents/presets": {
+      "get": {
+        "operationId": "presets_v1_personal_agents_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Presets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Presets",
+        "tags": [
+          "personal-agents"
+        ]
+      }
+    },
+    "/v1/personal-agents/{agent}": {
+      "delete": {
+        "operationId": "remove_agent_v1_personal_agents__agent__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Agent",
+        "tags": [
+          "personal-agents"
+        ]
+      },
+      "get": {
+        "operationId": "one_agent_v1_personal_agents__agent__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAgent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Agent",
+        "tags": [
+          "personal-agents"
+        ]
+      },
+      "put": {
+        "operationId": "change_agent_v1_personal_agents__agent__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAgent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Agent",
+        "tags": [
+          "personal-agents"
+        ]
+      }
+    },
     "/v1/projects": {
       "get": {
         "operationId": "list_projects_v1_projects_get",
@@ -22239,7 +24283,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Activity"
+                  "$ref": "#/components/schemas/app__local__routers__runtime__Activity"
                 }
               }
             },
@@ -22260,7 +24304,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Activity"
+                  "$ref": "#/components/schemas/app__local__routers__runtime__Activity"
                 }
               }
             },
@@ -22358,6 +24402,438 @@
         "summary": "Put Settings",
         "tags": [
           "settings"
+        ]
+      }
+    },
+    "/v1/skills": {
+      "get": {
+        "operationId": "list_skills_v1_skills_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Skills",
+        "tags": [
+          "skills"
+        ]
+      },
+      "post": {
+        "operationId": "new_skill_v1_skills_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "New Skill",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/v1/skills/import": {
+      "post": {
+        "operationId": "import_skill_v1_skills_import_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-file-name",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 2000,
+              "title": "X-File-Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Skill",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/v1/skills/{name}": {
+      "delete": {
+        "operationId": "remove_skill_v1_skills__name__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Skill",
+        "tags": [
+          "skills"
+        ]
+      },
+      "get": {
+        "operationId": "one_skill_v1_skills__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Skill",
+        "tags": [
+          "skills"
+        ]
+      },
+      "put": {
+        "operationId": "change_skill_v1_skills__name__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Skill",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/v1/skills/{name}/active": {
+      "put": {
+        "operationId": "turn_skill_v1_skills__name__active_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SkillActive"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Turn Skill",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/v1/skills/{name}/versions": {
+      "get": {
+        "operationId": "versions_v1_skills__name__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillVersions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Versions",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/v1/skills/{name}/versions/{number}": {
+      "get": {
+        "operationId": "one_version_v1_skills__name__versions__number__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillVersionDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Version",
+        "tags": [
+          "skills"
+        ]
+      }
+    },
+    "/v1/skills/{name}/versions/{number}/restore": {
+      "post": {
+        "operationId": "restore_v1_skills__name__versions__number__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SkillDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore",
+        "tags": [
+          "skills"
         ]
       }
     },

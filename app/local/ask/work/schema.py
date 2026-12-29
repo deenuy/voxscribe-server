@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-ClaimType = Literal["problem_stat", "funded_firm", "investor_request", "market_size", "competitor", "risk_signal", "statement", "audience"]
+ClaimType = Literal["problem_stat", "funded_firm", "investor_request", "market_size", "competitor", "risk_signal", "statement", "audience", "pricing", "shift"]
 
 
 class _Record(BaseModel):
@@ -120,7 +120,7 @@ def count(left: dict, right: dict) -> dict:
     return {k: (left or {}).get(k, 0) + (right or {}).get(k, 0) for k in {**(left or {}), **(right or {})}}
 
 
-REDUCED = {"sources": join_sources, "claims": join, "read": join, "assessed": join, "critiques": join, "drawn": join, "log": add, "looked": add, "caveats": add, "searched": add, "counted": count}
+REDUCED = {"sources": join_sources, "claims": join, "read": join, "assessed": join, "critiques": join, "drawn": join, "written": join, "log": add, "looked": add, "caveats": add, "searched": add, "counted": count}
 
 
 class WorkState(TypedDict, total=False):
@@ -184,10 +184,15 @@ class WorkState(TypedDict, total=False):
     show: dict
     # report and launch kit
     outline: dict
+    leads: dict                         # section -> its answer in a few sentences
     short: dict
     readme: dict
     posts: dict
     who: dict
+    # work as a skill says
+    written: Annotated[dict[str, dict], join]   # the number of a part -> its blocks, and the same in short for later parts
+    decisions: list[dict]
+    todo: list[dict]
     # what comes out
     pages: list[dict]
     ending: dict                        # {text, card}

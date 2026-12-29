@@ -1,5 +1,54 @@
 # Changelog
 
+## What's New in VoxScribe 0.16.0
+
+### New Features
+- Added personal agents with a name, a face, a manner, skills and the places they look in, and seven ready-made ones for everyday work.
+- Added chats that belong to an agent and begin with its skill by themselves where that is its job.
+- Added a code review skill that names a fault only beside a line that stands in the files you added.
+- Added skills: a way of working is written down once, and Vox finds it by what you ask and follows it step by step.
+- Added a skill that turns a one-line idea into requirements with a sourced market, prices of rivals, an architecture, tests, fourteen days and a launch plan, and a clickable prototype of the first version, making it possible to start building at once.
+- Added a skill that researches a company with the page behind each statement, and ends with a short list of tasks for you.
+- Added a skill that writes a specification of an agentic system in fifteen sections, with evaluation, tracing, rollout and code patterns that were run, and that calls a part of yours existing only when a file you added shows it.
+- Added importing skills in the open format of Claude, ChatGPT, Codex and Perplexity, from a Markdown file or a zip, which stay off until you have read them and turned them on.
+- Added versions of your skills, so that an earlier text can be used again.
+- Added skills of your own as plain text, with a clear sentence on what to change when Vox could not follow one.
+
+### UX Improvements
+- Improved what is not known: a price or number that no page says is called unknown, and proposals of Vox are marked as assumed.
+- Improved research on a new idea, which first finds out what such tools are called and who makes them, instead of trusting names that the model remembers.
+- Improved open decisions in requirements, which now come with a recommended choice and say which ones you need before you begin.
+
+### Bug Fixes
+- Fixed the value of a company being told as money that it raised.
+
+
+## What's New in VoxScribe 0.15.0
+
+### New Features
+- Added answers in blocks: your calendar, reminders, to-dos and promises come as what they are and not as a paragraph, in about a second.
+- Added an overview of your day, which puts what begins soon and what is late first.
+- Added free time worked out from your calendar, so you can answer "when am I free?" at a glance.
+- Added action cards in Ask: an event or a reminder is shown first, can be changed, and is done once, after your yes.
+- Added what to ask next under answers from your own lists, making it one press to go on.
+
+### UX Improvements
+- Improved questions about email, health, bank or job data: Vox says at once what is not connected, and reads no other list in its place.
+- Improved reports on any subject, which answer each question in a few sentences and then show the facts behind them.
+- Improved launch kits with communities and investors to show it to, and a launch day you can follow step by step.
+
+### Bug Fixes
+- Fixed times such as "7 to 9 in the evening", which were read as seven minutes to nine. Two times are a beginning and an end now, in Ask and by voice, and Vox asks when both readings are possible.
+- Fixed whether one time is free, such as "could I fit in a lunch at noon tomorrow?", which is worked out from your calendar and no longer guessed.
+- Fixed answers that said there were no reminders above a list that showed one.
+- Fixed "the day after" and "that day", which now follow the day you asked about before.
+- Improved finding one entry of your calendar by its name, such as "which day is the festival?", in about a second.
+- Improved what Vox says at once that it cannot do, also when you ask in other words, such as "push my interview back" or "has she replied?".
+- Prevented a mark of the program from standing under an answer.
+- Fixed answers on free time, which left out the hours before the first event.
+- Prevented entries that were not read for your question from ever being shown.
+
+
 ## What's New in VoxScribe 0.14.0
 
 ### New Features

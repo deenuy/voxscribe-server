@@ -9,9 +9,10 @@
     GET    /v1/ask/threads/{id}             a conversation; `answer` is null while one is made, or when it was cut off
     GET    /v1/ask/recent                   the newest questions and searches; PUT pins one, DELETE removes it for good
     POST   /v1/ask/search                   the same places without a model
+    POST   /v1/ask/actions/{id}             a yes or a no to an action card, or a yes to changed values
     PUT    /v1/ask/runs/{id}/card           put the question back away, or say no to it. A yes is a question of its own: POST with `picked`
 
-The events: `started` {id, threadId, ms}, `ack` {text, intent}: said at once, `card` {card}: a question back, after `done`, `doing` {text}, `step`, `sources`, `notice`, `reset` (a draft begins), `token`, `done` (the
+The events: `started` {id, threadId, ms}, `ack` {text, intent}: said at once, `card` {card}: a question back, after `done`, `blocks` {blocks}: the answer in parts, just before `done`, `follow_ups` {followUps}: what may be asked next, `doing` {text}, `step`, `sources`, `notice`, `reset` (a draft begins), `token`, `done` (the
 whole run), `error` {code, text}. A step with the name `suggest` comes after `done`.
 """
 from __future__ import annotations
@@ -22,12 +23,14 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.local.agents.models import ModelFailed
+from app.local.answer_blocks import Block, FollowUp, ResultCard
 from app.local.ask import cards, files, graph, opened, search
 from app.local.ask import project as projects
 from app.local.ask import start as first_page
+from app.local.ask.answer import actions
 from app.local.ask.live import Answers, Live
 from app.local.ask.store import AskStore
 from app.local.ask.work.store import Store as Pages
@@ -80,6 +83,8 @@ class AskRequest(BaseModel):
     projectId: str | None = Field(None, max_length=200)
     # Sources that the person added to this question, each `ready`. They are looked in first; `askedOf` has them as "file:<id>".
     files: list[str] = Field(default=[], max_length=files.MOST)
+    # A new chat with this personal agent (/v1/personal-agents). One that goes on keeps the agent it was begun with.
+    agentId: uuid.UUID | None = None
     # The option of a card that was pressed. What it does is read from the card's row, and `question` is what it says.
     picked: Picked | None = None
 
@@ -173,6 +178,7 @@ class AskRun(BaseModel):
     notices: list[Notice]
     ms: int | None
     projectId: str | None = None
+    agentId: str | None = None      # the personal agent whose chat this is
     intent: str | None = None       # goal, research, draft, routine or lookup; null: asked before these were told apart
     ack: str | None = None
     card: Card | None = None
@@ -181,6 +187,23 @@ class AskRun(BaseModel):
     pages: list[PageCard] = []      # pages that this answer brings
     good: bool | None
     createdAt: str
+    blocks: list[Block] = []                # what the answer is made of when it is more than text (app/local/answer_blocks.py); empty: show `answer`
+    followUps: list[FollowUp] = []
+
+
+class ActionChanges(BaseModel):
+    """What the person changed on the card. Times are of the card's own zone, without an offset."""
+
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(max_length=300)
+    start: str | None = Field(None, max_length=20)
+    end: str | None = Field(None, max_length=20)
+
+
+class ActionDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decision: Literal["approve", "cancel"]
+    changes: ActionChanges | None = None
 
 
 class AskThread(BaseModel):
@@ -195,6 +218,7 @@ class RecentItem(BaseModel):
     at: str
     projectId: str | None = None    # the project a conversation was held in
     projectName: str | None = None
+    agentId: str | None = None
 
 
 class RecentList(BaseModel):
@@ -281,7 +305,7 @@ async def ask(request: Request, body: AskRequest) -> StreamingResponse:
         if chosen is None:
             raise ConflictError("this was answered already")
         body.question, act = chosen[0], chosen[1]
-    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId, added, act=act)
+    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId, added, act=act, agent=str(body.agentId) if body.agentId else None)
 
     async def work(live: Live) -> None:
         try:
@@ -313,6 +337,12 @@ async def read_along(request: Request, run: uuid.UUID) -> StreamingResponse:
 @router.post("/runs/{run}/stop", response_model=Stopped, dependencies=_CHANGES)
 async def stop(request: Request, run: uuid.UUID) -> Stopped:
     return Stopped(ok=await Answers.of(request.app).stop(str(run)))
+
+
+@router.post("/actions/{action}", response_model=ResultCard, dependencies=_CHANGES)
+async def decide_action(request: Request, action: uuid.UUID, body: ActionDecision) -> Any:
+    """A yes or a no to an action card. What is done is what the engine kept, or what the person changed on the card. The same yes again does nothing and gets the same outcome."""
+    return await actions.decide(request.app, str(action), body.decision == "approve", body.changes.model_dump() if body.changes else None)
 
 
 @router.put("/runs/{run}/card", status_code=204, dependencies=_CHANGES)

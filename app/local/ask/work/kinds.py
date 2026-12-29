@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 
 IDEAS, REPORT, PRD, PROTOTYPE, SPEC, LAUNCH = "ideas", "report", "prd", "prototype", "spec", "launch"
+SKILL = "skill"             # done as a skill says (app/local/ask/skills/). No rule here tells it: find.py does
 KINDS = (IDEAS, REPORT, PRD, PROTOTYPE, SPEC, LAUNCH)
 NEEDS_WEB = (IDEAS, REPORT, LAUNCH)
 
@@ -28,7 +29,12 @@ def of(text: str) -> str | None:
     return None
 
 
-_CHANGES = re.compile(r"^(?:(?:please|vox|ok|now|and|also|can you|could you)[\s,]+)*(?:change|revise|update|rework|adjust|redo|add|remove|replace|drop)\b.*\b(?:requirements?|prd|stories|story|plan|prototype|screens?|mock-?ups?|goals?)\b", _I)
+def asks_for_something(text: str) -> bool:
+    """Whether it asks for something to be made or found, and is no question about it."""
+    return any(_ASKED_FOR.search(x) for x in re.split(r"(?<=[.!?])\s+", " ".join(text.replace("’", "'").split())))
+
+
+_CHANGES = re.compile(r"^(?:(?:please|vox|ok|now|and|also|can you|could you)[\s,]+)*(?:change|revise|update|rework|adjust|redo|add|remove|replace|drop)\b.*\b(?:requirements?|prd|spec(?:ification)?|stories|story|plan|prototype|screens?|mock-?ups?|goals?)\b", _I)
 
 
 def changes(text: str) -> bool:
@@ -38,6 +44,14 @@ def changes(text: str) -> bool:
 
 _TITLES = {IDEAS: "Researching product ideas", REPORT: "Researching and writing a report", PRD: "Writing the requirements and the prototype", PROTOTYPE: "Making the clickable prototype", SPEC: "Writing the build plan", LAUNCH: "Preparing the launch kit"}
 _MINUTES = {IDEAS: "ten", REPORT: "eight", PRD: "twelve", PROTOTYPE: "six", SPEC: "ten", LAUNCH: "six"}
+
+
+def begins_skill(title: str, *, web: bool, parts: int, prototype: bool, minutes: int, waits: bool) -> str:
+    first = "I read the web first and hold every statement against its page. Then I write" if web else "I write"
+    screens = ", and draw screens that you can click through" if prototype else ""
+    when = "It begins when the work before it is done, and takes" if waits else "It takes"
+    return (f"I'm on it, with the skill **{title}**. {first} the page{f' in {parts} parts' if parts else ''}{screens}. What no page says I call unknown.\n\n"
+            f"{when} about {minutes} minutes. You can go on asking me things, or close this. The result comes here and stays under Pages.")
 
 
 def title(kind: str, name: str = "") -> str:

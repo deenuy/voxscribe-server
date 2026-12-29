@@ -89,7 +89,7 @@ def used_sources(blocks: list[dict]) -> set[int]:
 def estimates(blocks: list[dict]) -> int:
     """The numbers of ours on a page: marked tiles, bars of a chart of estimates, and targets of a table that says that they are assumed."""
     return (sum(i.get("estimate", False) for x in blocks if x["type"] == "tiles" for i in x["items"]) + sum(len(s["values"]) for x in blocks if x["type"] == "chart" for s in x["series"] if "estimate" in s["name"])
-            + sum(len(x["rows"]) for x in blocks if x["type"] == "table" and any("assumed" in c for c in x["columns"])))
+            + sum(len(x["rows"]) for x in blocks if x["type"] == "table" and any(re.search(r"\((?:assumed|target|est\.)\)", c) for c in x["columns"])))
 
 
 # ── as Markdown ──────────────────────────────────────────────────────────────

@@ -49,6 +49,7 @@ from app.local.tools import runtime as tool_runtime
 from app.local.tools.runtime import CallContext, ToolOutcome
 from app.local.voice import reminder_store as rs
 from app.local.voice import spoken_time as st
+from app.local.voice import two_times
 from app.local.voice.calendar_words import STRETCH, WEEKDAY, plain
 from app.local.voice.reminder_dialog import (
     _LEAD,
@@ -241,11 +242,6 @@ _ALL_DAY = re.compile(r"\s*\b(?:for\s+)?(?:the\s+)?(?:an?\s+)?(?:all|whole|full)
 _OTHER_STRETCH = re.compile(
     r"\b(?:yesterday|last|past|previous|ago|months?|years?|january|february|march|april|may|june|july"
     r"|august|september|october|november|december|\d+(?:st|nd|rd|th)|quarter|weeks|days|following\s+week|week\s+after)\b", _I)
-_HOUR = r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2}(?:[:.]\d{2})?)"
-_MERIDIEM = r"(?:\s*(?:[ap]\.?\s?m\b\.?|o'?\s?clock))"
-_CLOCK = (rf"(?:noon|midday|midnight|(?:half|quarter)\s+past\s+{_HOUR}|quarter\s+to\s+{_HOUR}"
-          rf"|{_HOUR}(?:[\s-](?:thirty|fifteen|forty[\s-]five))?){_MERIDIEM}?")
-_FROM_TO = re.compile(rf"\bfrom\s+(?P<start>{_CLOCK})\s+(?:to|until|till)\s+(?P<end>{_CLOCK})(?!\w)", _I)
 _SAYS_WHICH_HALF = re.compile(r"[ap]\.?\s?m\b|noon|midday|midnight", _I)
 
 
@@ -332,10 +328,15 @@ def parse_event(text: str, *, now: datetime, tz: tzinfo) -> Parsed:
             return Parsed(replace(draft, title=title_of(rest)), "day", QUESTION_DAY, "time:no_day")
         named = rest[:found.span[0]] + rest[found.span[1]:]
         return _titled(replace(draft, title=title_of(named), days=_whole_days(found, tz)))
-    span = _FROM_TO.search(rest)
-    if span:
-        draft = replace(draft, until=span["end"])
-        rest = f"{rest[:span.start()]}at {span['start']}{rest[span.end():]}"
+    two = two_times.of(rest, now, tz)
+    if isinstance(two, str):
+        m = two_times.BARE.search(rest)
+        left = f"{rest[:m.start()]} {rest[m.end():]}"
+        day = st.parse_day_range(left, now=now, tz=tz)
+        return Parsed(replace(draft, title=title_of(st.parse_when(left, now=now, tz=tz).remainder), day_words=left[slice(*day.span)] if day else ""), "time", two, "time:range_or_minutes")
+    if two:
+        start, end, left = two
+        draft, rest = replace(draft, until=end), two_times.with_start(left, start)
     else:
         length = st.parse_duration(rest, now=now, tz=tz)
         if length.ok and not rest[slice(*length.span)].lower().startswith("in "):
@@ -724,6 +725,9 @@ class AppleDialog(ReminderDialog):
         elif need == "day" or (_ALL_DAY.search(text) and draft.tool == ADD_EVENT):
             found = st.parse_day_range(_plain_days(f"{text} {draft.day_words}"), now=now, tz=tz)
             parsed = _titled(replace(draft, days=_whole_days(found, tz))) if found is not None else None
+        elif draft.tool == ADD_EVENT and isinstance(two := two_times.of(text, now, tz), tuple):
+            heard = st.parse_when(_plain_days(f"{two_times.with_start(two[2], two[0])} {draft.day_words}"), now=now, tz=tz)
+            parsed = _with_time(replace(draft, until=two[1]), heard) if heard.ok else None
         elif len(_norm(text).split()) <= 8:
             for words in (f"{text} {draft.day_words}", f"at {text} {draft.day_words}", text, f"at {text}"):
                 heard = st.parse_when(_plain_days(words), now=now, tz=tz)

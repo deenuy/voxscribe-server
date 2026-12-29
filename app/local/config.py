@@ -125,6 +125,8 @@ class Config:
     # Ask VoxScribe: empty is the main model. The one that checks an answer may be another than the one that wrote it
     ask_model: str = ""
     ask_check_model: str = ""
+    # How an answer of Ask is given: in blocks where code can make them, or as text only (VOX-ANS). For the comparison of both
+    answer_mode: Literal["blocks", "prose"] = "blocks"
 
     # Live LLM (for live voice and live assistance)
     live_model: str = "gemma4:e4b"
@@ -605,7 +607,7 @@ class Config:
         for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
-        for env_name, field, choices in (("VOXSCRIBE_TURN_HINT", "turn_hint", ("off", "watch", "on")),
+        for env_name, field, choices in (("VOXSCRIBE_TURN_HINT", "turn_hint", ("off", "watch", "on")), ("VOXSCRIBE_ANSWER_MODE", "answer_mode", ("blocks", "prose")),
                                          ("VOXSCRIBE_SOUND_SOURCE", "sound_source", ("microphone", "replay", "synthetic"))):
             if given := env_vars.get(env_name, "").strip().lower():
                 if given not in choices:

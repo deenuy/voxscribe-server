@@ -5,6 +5,7 @@
     draft       a text to be written for them to check: draft.py
     work        long work that ends in a page: a report, requirements, a prototype, a build plan (app/local/ask/work/)
     research    facts from the web: web.py
+    action      something to be done after a yes: an event, a reminder (answer/actions.py)
     lookup      everything else, as before: a question about what they keep
 
 Looking through books and recordings for "how can you help me?" found nothing and took 19 seconds. A source is looked at only
@@ -16,8 +17,8 @@ import re
 
 from app.local.ask.work import kinds
 
-GOAL, ROUTINE, DRAFT, WORK, RESEARCH, LOOKUP = "goal", "routine", "draft", "work", "research", "lookup"
-KINDS = (GOAL, ROUTINE, DRAFT, WORK, RESEARCH, LOOKUP)
+GOAL, ROUTINE, DRAFT, WORK, RESEARCH, ACTION, LOOKUP = "goal", "routine", "draft", "work", "research", "action", "lookup"
+KINDS = (GOAL, ROUTINE, DRAFT, WORK, RESEARCH, ACTION, LOOKUP)
 
 _I = re.IGNORECASE
 _PLEASE = r"^(?:(?:please|vox|voxscribe|hey|ok|okay|yes|so|now|then|can you|could you|would you|will you|i want you to|i'd like you to|i need you to|let's|help me(?: to)?)[\s,]+)*"

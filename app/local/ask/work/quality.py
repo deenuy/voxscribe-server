@@ -91,7 +91,7 @@ def structure(pages: list[dict]) -> tuple[float, list[str]]:
     for p in pages:
         titles = [x["title"] for x in p["blocks"] if x["type"] == "section"]
         empty = {x["title"] for x, y in zip(p["blocks"], [*p["blocks"][1:], {"type": "section"}], strict=True) if x["type"] == "section" and y["type"] == "section"}
-        for need in _NEEDS[p["kind"]]:
+        for need in p["data"].get("sections") or _NEEDS[p["kind"]]:           # one that was made as a skill says has the sections of the skill
             if need in titles and need not in empty:
                 good += 1
             else:
@@ -139,7 +139,7 @@ def stories_whole(pages: list[dict]) -> tuple[float, list[str]]:
     return _share(good, good + len(bad)), bad
 
 
-_LEAKS = re.compile(r"\b(?:the prompt|as an ai|language model|numbered sources?|passages? \d|the task|lorem ipsum|sample text|main_use|skip:|wrong_if|two_weeks)\b|—|–", re.I)
+_LEAKS = re.compile(r"\b(?:the prompt|as an ai|language model|numbered sources?|passages? \d|the task|lorem ipsum|sample text|the (?:facts|rules) (?:say|state|mention|describe|do not|found|given|above|below)|(?:in|from|on) the facts|main_use|skip:|wrong_if|two_weeks)\b|—|–", re.I)
 
 
 def says_nothing_of_the_making(pages: list[dict]) -> tuple[float, list[str]]:
