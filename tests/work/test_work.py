@@ -48,7 +48,8 @@ async def finished(http, thread: str) -> dict:
 @pytest.mark.parametrize(("said", "kind"), [
     (IDEAS, kinds.IDEAS), ("Write the PRD for Hivemind", kinds.PRD), ("Please make clickable mockups of the key screens", kinds.PROTOTYPE), ("I want to develop the LangGraph agent to show to hiring managers", kinds.SPEC),
     ("Prepare the launch kit", kinds.LAUNCH), ("Write a detailed report on moving bees between countries", kinds.REPORT), ("What is a PRD?", None), ("What did the report on bees say?", None), ("Draft a letter to the club", None),
-    ("Research the rules for keeping bees in a city", None)])
+    ("I also want to develop an agent for the hives, to show to the club. Write me the technical build plan.", kinds.SPEC), ("I keep bees. Write the PRD for a hive scale.", kinds.PRD),
+    ("I want to know how the launch plan went", None), ("Research the rules for keeping bees in a city", None)])
 def test_rules_tell_which_work_is_asked_for(said, kind):
     assert kinds.of(said) == kind
     assert (aims.of(said) == aims.WORK) is (kind is not None)

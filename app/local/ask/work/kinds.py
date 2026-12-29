@@ -9,7 +9,7 @@ NEEDS_WEB = (IDEAS, REPORT, LAUNCH)
 
 _I = re.IGNORECASE
 _ASKED_FOR = re.compile(r"^(?:(?:please|vox|voxscribe|hey|ok|okay|yes|so|now|then|great|can you|could you|would you|will you|let's|and|also|next)[\s,]+)*"
-                        r"(?:i(?:'d| would) like|i want|i need|we need|write|make|create|draft|prepare|build|research|validate|find|design|develop|give|turn|start|do|sketch|draw|rank|come up|help me|put together|generate|produce|work out|go deep|plan|show me|get me|investigate|analy[sz]e|compare)\b", _I)
+                        r"(?:i(?:'d| would) (?:also )?like|i (?:also )?(?:want|need)(?! to (?:know|see|understand|hear|ask))|we need|write|make|create|draft|prepare|build|research|validate|find|design|develop|give|turn|start|do|sketch|draw|rank|come up|help me|put together|generate|produce|work out|go deep|plan|show me|get me|investigate|analy[sz]e|compare)\b", _I)
 _IDEAS = re.compile(r"\b(?:startup|product|business|company|saas|side[- ]project|project|app|venture)(?:'s)? (?:ideas?|wedges?|opportunit\w+)\b|\b(?:top|best) (?:two|three|four|five|\d) (?:\w+ ){0,4}ideas\b|\bideas (?:for|to) (?:build|start|launch|a (?:startup|product|company|business))\b", _I)
 _PRD = re.compile(r"\bPRDs?\b|\b(?:product|software) (?:requirements?|spec(?:ification)?s?)\b|\brequirements document\b", _I)
 _PROTOTYPE = re.compile(r"\b(?:mock-?ups?|prototypes?|wireframes?|clickable (?:screens?|demo))\b", _I)
@@ -20,9 +20,8 @@ _REPORT = re.compile(r"\b(?:full|deep|detailed|in-depth|thorough|complete|long|p
 
 def of(text: str) -> str | None:
     """The kind of work, or None: it is something else, such as a question about such a page."""
-    said = " ".join(text.replace("’", "'").split())
-    if not _ASKED_FOR.search(said):
-        return None
+    # The sentences that ask for something: people often say first what it is about, and ask in the second one.
+    said = " ".join(x for x in re.split(r"(?<=[.!?])\s+", " ".join(text.replace("’", "'").split())) if _ASKED_FOR.search(x))
     for kind, words in ((PRD, _PRD), (PROTOTYPE, _PROTOTYPE), (LAUNCH, _LAUNCH), (SPEC, _SPEC), (IDEAS, _IDEAS), (REPORT, _REPORT)):
         if words.search(said):
             return kind
