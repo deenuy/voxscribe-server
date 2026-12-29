@@ -33,20 +33,21 @@ class AskStore:
 
     # ── a run ────────────────────────────────────────────────────────────────
 
-    async def begin(self, run: str, question: str, thread: str | None, sources: Sequence[str], project: str | None = None, *, routine: str | None = None) -> tuple[str, str | None]:
+    async def begin(self, run: str, question: str, thread: str | None, sources: Sequence[str], project: str | None = None, *, routine: str | None = None, agent: str | None = None) -> tuple[str, str | None]:
         """The question is kept from the start, without an answer, so that leaving the page or a restart never loses it.
         (the thread, its project). The thread is the one it goes on with, if there is such a one in the project that is
         named, else a new one named after this run. A question that goes on with a session stays in the session's project,
         whether or not the caller says so. All in the one statement, so that a question outside a project asks nothing more.
         Raises ConflictError when the project is archived, and keeps nothing."""
         row = await self._all(
-            "INSERT INTO ask_runs (id, thread_id, question, asked_of, project_id, routine_id)"
-            " SELECT %(run)s::uuid, coalesce(t.thread_id, %(run)s::uuid), %(question)s, %(sources)s, coalesce(%(project)s::text, t.project_id), %(routine)s::uuid"
-            " FROM (SELECT 1) one LEFT JOIN LATERAL (SELECT r.thread_id, r.project_id FROM ask_runs r WHERE r.thread_id = %(thread)s::uuid"
+            "INSERT INTO ask_runs (id, thread_id, question, asked_of, project_id, routine_id, agent_id)"
+            " SELECT %(run)s::uuid, coalesce(t.thread_id, %(run)s::uuid), %(question)s, %(sources)s, coalesce(%(project)s::text, t.project_id), %(routine)s::uuid,"
+            "  CASE WHEN t.thread_id IS NULL THEN (SELECT id FROM personal_agents WHERE id = %(agent)s::uuid) ELSE t.agent_id END"
+            " FROM (SELECT 1) one LEFT JOIN LATERAL (SELECT r.thread_id, r.project_id, r.agent_id FROM ask_runs r WHERE r.thread_id = %(thread)s::uuid"
             "  AND (%(project)s::text IS NULL OR r.project_id = %(project)s) LIMIT 1) t ON true"
             " WHERE NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = coalesce(%(project)s::text, t.project_id) AND p.archived_at IS NOT NULL)"
             " RETURNING thread_id::text, project_id",
-            {"run": run, "thread": thread, "project": project, "question": question, "sources": list(sources), "routine": routine})
+            {"run": run, "thread": thread, "project": project, "question": question, "sources": list(sources), "routine": routine, "agent": agent})
         if not row:
             raise ConflictError(ARCHIVED)
         return row[0]["thread_id"], row[0]["project_id"]
@@ -124,8 +125,8 @@ class AskStore:
         rows = await self._all(
             "SELECT * FROM (SELECT 'ask' AS kind, r.id::text, r.question AS text, r.pinned,"
             "  (SELECT max(created_at) FROM ask_runs x WHERE x.thread_id = r.thread_id) AS at,"
-            "  r.project_id AS \"projectId\", p.name AS \"projectName\" FROM ask_runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.id = r.thread_id"
-            " UNION ALL SELECT 'search', id::text, query, pinned, created_at, NULL, NULL FROM ask_searches) items ORDER BY pinned DESC, at DESC LIMIT %s", (RECENT,))
+            "  r.project_id AS \"projectId\", p.name AS \"projectName\", r.agent_id::text AS \"agentId\" FROM ask_runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.id = r.thread_id"
+            " UNION ALL SELECT 'search', id::text, query, pinned, created_at, NULL, NULL, NULL FROM ask_searches) items ORDER BY pinned DESC, at DESC LIMIT %s", (RECENT,))
         return [{**r, "at": iso_z(r["at"])} for r in rows]
 
     async def pin(self, kind: str, item: str, pinned: bool) -> bool:
@@ -156,4 +157,4 @@ def _text(value: str) -> str:
 def _run(r: dict) -> dict:
     return {"id": str(r["id"]), "threadId": str(r["thread_id"]), "question": r["question"], "answer": r["answer"], "askedOf": r["asked_of"],
             "sources": r["sources"], "steps": r["steps"], "checks": r["checks"], "gaps": r["gaps"], "notices": r["notices"], "ms": r["latency_ms"],
-            "projectId": r["project_id"], "intent": r["intent"], "ack": r["ack"], "card": r["card"], "routineId": str(r["routine_id"]) if r["routine_id"] else None, "workId": str(r["work_id"]) if r["work_id"] else None, "pages": [str(p) for p in r["page_ids"]], "blocks": r["blocks"], "followUps": r["follow_ups"], "good": r["good"], "createdAt": iso_z(r["created_at"])}
+            "projectId": r["project_id"], "agentId": str(r["agent_id"]) if r["agent_id"] else None, "intent": r["intent"], "ack": r["ack"], "card": r["card"], "routineId": str(r["routine_id"]) if r["routine_id"] else None, "workId": str(r["work_id"]) if r["work_id"] else None, "pages": [str(p) for p in r["page_ids"]], "blocks": r["blocks"], "followUps": r["follow_ups"], "good": r["good"], "createdAt": iso_z(r["created_at"])}

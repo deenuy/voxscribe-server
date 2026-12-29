@@ -28,6 +28,7 @@ from app.local.ask.answer import build as shape
 from app.local.ask.claims import split_claims
 from app.local.ask.models import Models
 from app.local.ask.nodes import MAX_SECONDS, Desk, sources_of
+from app.local.ask.personal.store import Agents
 from app.local.ask.reasons import Notice
 from app.local.ask.routines import propose, service
 from app.local.ask.state import State
@@ -114,6 +115,7 @@ class Question:
     act: dict | None = None             # what the option does that was pressed (cards.py), read from its row
     routine: object | None = None       # the routine it is for (app/local/ask/routines/)
     seen: frozenset[str] = frozenset()  # pages it showed before
+    agent: str | None = None            # the personal agent that a new chat is begun with. One that goes on keeps its own
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
 
@@ -154,7 +156,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
     store, start, steps, result = AskStore(app.state.store.pool), time.monotonic(), [], {}
     rid = question.id
     thread, inside = await store.begin(rid, question.text, question.thread, (*question.sources, *(files.MARK + f for f in question.files)), question.project,
-                                       routine=question.routine.id if question.routine else None)
+                                       routine=question.routine.id if question.routine else None, agent=question.agent)
+    agent = await Agents.for_app(app).of_run(rid)
     project = await projects.find(app.state.store.pool, inside) if inside else None
     emit({"type": "started", "id": rid, "threadId": thread})
     async with traces.job(app, "ask", of=rid):
@@ -180,10 +183,17 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             told = [line for line in (told if isinstance(told, list) else [line async for line in told]) if passes(app, line)]
             asks = ""
         models, talk, way = models or Models(app), helper.Talk(), helper.Way(aims.RESEARCH)
+        if agent is not None:
+            models.manner = agent.told
         if asks and question.routine is None:
             talk = helper.talk_of([r for r in await store.thread(thread) if r["id"] != rid])
-            asked_skill = None if question.act is not None else await helper.skill_of(app, asks, talk)
+            asked_skill = None if question.act is not None else await helper.skill_of(app, asks, talk, agent)
             way = helper.decide(app, asks, question.act, talk, skill=asked_skill, names_own=bool(named_own(asks)), narrowed=question.sources, inside=project is not None or bool(question.files))
+            if agent is not None and agent.places and not question.sources and not question.files and project is None:
+                way, held = helper.held_to(agent, way)
+                if held:
+                    question = replace(question, sources=agent.places)
+                    look = replace(look, only=frozenset(agent.places))
         to_web, web_only = way.intent == aims.RESEARCH, None
         if asks and to_web:
             web_only = await survey(app, helper.ONLY_WEB)
@@ -208,7 +218,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             sources = [x | {"cited": x["n"] in cited} for x in sources_of(state["evidence"])]
             shown = _shown(app, question, state, desk, to_web, look.now)
             result.update({"workId": None, "pages": []} | shown | more, id=rid, threadId=thread, question=question.text, answer=answer, sources=sources, steps=list(steps),
-                          projectId=project.id if project else None, checks=state["checks"], gaps=state.get("gaps", []) if state["checks"]["answered"] and not to_web else [], notices=[n.as_dict() for n in desk.notices.values()], ms=ms,
+                          projectId=project.id if project else None, agentId=agent.id if agent else None, checks=state["checks"], gaps=state.get("gaps", []) if state["checks"]["answered"] and not to_web else [], notices=[n.as_dict() for n in desk.notices.values()], ms=ms,
                           intent=way.intent, ack=way.ack or None, card=None, routineId=question.routine.id if question.routine else None)
             await store.save(rid, result | {"blocks": shape.kept(result["blocks"], state["checks"])}, desk.models.writer)
             remembered = [x for x in sources if x["kind"] in ("memory", "project_memory")]

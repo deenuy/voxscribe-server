@@ -83,6 +83,8 @@ class AskRequest(BaseModel):
     projectId: str | None = Field(None, max_length=200)
     # Sources that the person added to this question, each `ready`. They are looked in first; `askedOf` has them as "file:<id>".
     files: list[str] = Field(default=[], max_length=files.MOST)
+    # A new chat with this personal agent (/v1/personal-agents). One that goes on keeps the agent it was begun with.
+    agentId: uuid.UUID | None = None
     # The option of a card that was pressed. What it does is read from the card's row, and `question` is what it says.
     picked: Picked | None = None
 
@@ -176,6 +178,7 @@ class AskRun(BaseModel):
     notices: list[Notice]
     ms: int | None
     projectId: str | None = None
+    agentId: str | None = None      # the personal agent whose chat this is
     intent: str | None = None       # goal, research, draft, routine or lookup; null: asked before these were told apart
     ack: str | None = None
     card: Card | None = None
@@ -215,6 +218,7 @@ class RecentItem(BaseModel):
     at: str
     projectId: str | None = None    # the project a conversation was held in
     projectName: str | None = None
+    agentId: str | None = None
 
 
 class RecentList(BaseModel):
@@ -301,7 +305,7 @@ async def ask(request: Request, body: AskRequest) -> StreamingResponse:
         if chosen is None:
             raise ConflictError("this was answered already")
         body.question, act = chosen[0], chosen[1]
-    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId, added, act=act)
+    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId, added, act=act, agent=str(body.agentId) if body.agentId else None)
 
     async def work(live: Live) -> None:
         try:

@@ -126,7 +126,7 @@ async def test_skills_of_the_person_are_kept_changed_turned_off_and_deleted(beek
     assert not (await http.put(f"/v1/skills/{COMPANY}/active", json={"active": False})).json()["active"]
     assert not (await asked(http, "/Company research Combly"))["workId"]
     assert (await http.delete("/v1/skills/letter-to-the-club")).status_code == 204
-    assert [(k["name"], k["active"]) for k in (await http.get("/v1/skills")).json()["items"]] == [(SPEC, True), (COMPANY, False), (PRD, True)]
+    assert [(k["name"], k["active"]) for k in (await http.get("/v1/skills")).json()["items"]] == [(SPEC, True), ("code-review", True), (COMPANY, False), (PRD, True)]
 
 
 class _Desk(Desk):
@@ -287,3 +287,13 @@ def test_what_a_firm_is_worth_is_not_what_it_raised():
     fact = {"type": "funded_firm", "name": "Combly", "when": "2026", "refs": [1]}
     assert not research._fits(fact | {"amount": "$188 billion", "text": "Combly announced a round that values the company at $188 billion."}, None)
     assert research._fits(fact | {"amount": "$222M", "text": "Combly raised $222M at a valuation of $4.2B."}, None)
+
+
+async def test_a_finding_on_code_that_stands_in_no_file_is_dropped(monkeypatch):
+    part = next(p for p in library()["code-review"][0].parts if p.section == "Findings")
+    row = {"c0": "high", "c1": "return a / b", "c2": "b can be 0", "c3": "Check b first"}
+    async def files(_d, _p):
+        return "calc.py:\ndef f(a, b):\n    return a / b"
+    monkeypatch.setattr(recipe, "_in_files", files)
+    made, _ = await recipe._table(_Desk({"request": "x", "about": "", "frame": {"name": "", "what": "x"}}, {"rows": [row, row | {"c1": "eval(user_input)"}]}), part)
+    assert [r[1] for r in made[0]["rows"]] == ["`return a / b`"]

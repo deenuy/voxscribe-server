@@ -216,34 +216,25 @@
         "title": "ActionFields",
         "type": "object"
       },
-      "Activity": {
+      "Activities": {
         "properties": {
-          "reply": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AnswerView"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "agents": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/app__local__routers__personal_agents__Activity"
+            },
+            "title": "Agents",
+            "type": "object"
           },
-          "test": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/TestView"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "days": {
+            "title": "Days",
+            "type": "integer"
           }
         },
         "required": [
-          "reply",
-          "test"
+          "days",
+          "agents"
         ],
-        "title": "Activity",
+        "title": "Activities",
         "type": "object"
       },
       "AddContext": {
@@ -635,6 +626,102 @@
         "title": "AgentRoster",
         "type": "object"
       },
+      "AgentText": {
+        "properties": {
+          "colour": {
+            "default": "blue",
+            "enum": [
+              "blue",
+              "teal",
+              "green",
+              "yellow",
+              "orange",
+              "red",
+              "pink",
+              "violet",
+              "brown",
+              "grey"
+            ],
+            "title": "Colour",
+            "type": "string"
+          },
+          "leads": {
+            "default": false,
+            "title": "Leads",
+            "type": "boolean"
+          },
+          "manner": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Manner",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "places": {
+            "default": [],
+            "items": {
+              "maxLength": 80,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Places",
+            "type": "array"
+          },
+          "purpose": {
+            "maxLength": 200,
+            "minLength": 5,
+            "title": "Purpose",
+            "type": "string"
+          },
+          "shape": {
+            "default": "circle",
+            "enum": [
+              "circle",
+              "pebble",
+              "leaf",
+              "drop",
+              "cloud",
+              "hexagon",
+              "tile",
+              "shield"
+            ],
+            "title": "Shape",
+            "type": "string"
+          },
+          "skills": {
+            "default": [],
+            "items": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Skills",
+            "type": "array"
+          },
+          "starters": {
+            "default": [],
+            "items": {
+              "maxLength": 160,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Starters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "purpose"
+        ],
+        "title": "AgentText",
+        "type": "object"
+      },
       "AgentTool": {
         "properties": {
           "blocked": {
@@ -967,6 +1054,18 @@
       },
       "AskRequest": {
         "properties": {
+          "agentId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
+          },
           "files": {
             "default": [],
             "items": {
@@ -1043,6 +1142,17 @@
               }
             ],
             "title": "Ack"
+          },
+          "agentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
           },
           "answer": {
             "anyOf": [
@@ -8979,6 +9089,135 @@
         "title": "Passages",
         "type": "object"
       },
+      "PersonalAgent": {
+        "properties": {
+          "colour": {
+            "default": "blue",
+            "enum": [
+              "blue",
+              "teal",
+              "green",
+              "yellow",
+              "orange",
+              "red",
+              "pink",
+              "violet",
+              "brown",
+              "grey"
+            ],
+            "title": "Colour",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "leads": {
+            "default": false,
+            "title": "Leads",
+            "type": "boolean"
+          },
+          "manner": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Manner",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "places": {
+            "default": [],
+            "items": {
+              "maxLength": 80,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Places",
+            "type": "array"
+          },
+          "preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Preset"
+          },
+          "purpose": {
+            "maxLength": 200,
+            "minLength": 5,
+            "title": "Purpose",
+            "type": "string"
+          },
+          "shape": {
+            "default": "circle",
+            "enum": [
+              "circle",
+              "pebble",
+              "leaf",
+              "drop",
+              "cloud",
+              "hexagon",
+              "tile",
+              "shield"
+            ],
+            "title": "Shape",
+            "type": "string"
+          },
+          "skills": {
+            "default": [],
+            "items": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Skills",
+            "type": "array"
+          },
+          "starters": {
+            "default": [],
+            "items": {
+              "maxLength": 160,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Starters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "purpose",
+          "id",
+          "preset"
+        ],
+        "title": "PersonalAgent",
+        "type": "object"
+      },
+      "PersonalAgents": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PersonalAgent"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PersonalAgents",
+        "type": "object"
+      },
       "Picked": {
         "properties": {
           "key": {
@@ -9191,6 +9430,123 @@
           "missing"
         ],
         "title": "PreparationView",
+        "type": "object"
+      },
+      "Preset": {
+        "properties": {
+          "colour": {
+            "default": "blue",
+            "enum": [
+              "blue",
+              "teal",
+              "green",
+              "yellow",
+              "orange",
+              "red",
+              "pink",
+              "violet",
+              "brown",
+              "grey"
+            ],
+            "title": "Colour",
+            "type": "string"
+          },
+          "leads": {
+            "default": false,
+            "title": "Leads",
+            "type": "boolean"
+          },
+          "manner": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Manner",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 40,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "places": {
+            "default": [],
+            "items": {
+              "maxLength": 80,
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Places",
+            "type": "array"
+          },
+          "preset": {
+            "title": "Preset",
+            "type": "string"
+          },
+          "purpose": {
+            "maxLength": 200,
+            "minLength": 5,
+            "title": "Purpose",
+            "type": "string"
+          },
+          "shape": {
+            "default": "circle",
+            "enum": [
+              "circle",
+              "pebble",
+              "leaf",
+              "drop",
+              "cloud",
+              "hexagon",
+              "tile",
+              "shield"
+            ],
+            "title": "Shape",
+            "type": "string"
+          },
+          "skills": {
+            "default": [],
+            "items": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "title": "Skills",
+            "type": "array"
+          },
+          "starters": {
+            "default": [],
+            "items": {
+              "maxLength": 160,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 6,
+            "title": "Starters",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "purpose",
+          "preset"
+        ],
+        "title": "Preset",
+        "type": "object"
+      },
+      "Presets": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Preset"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Presets",
         "type": "object"
       },
       "Preview": {
@@ -9969,6 +10325,17 @@
       },
       "RecentItem": {
         "properties": {
+          "agentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
+          },
           "at": {
             "title": "At",
             "type": "string"
@@ -15728,6 +16095,89 @@
         "title": "RunResult",
         "type": "object"
       },
+      "app__local__routers__personal_agents__Activity": {
+        "properties": {
+          "answers": {
+            "title": "Answers",
+            "type": "integer"
+          },
+          "bad": {
+            "title": "Bad",
+            "type": "integer"
+          },
+          "chats": {
+            "title": "Chats",
+            "type": "integer"
+          },
+          "good": {
+            "title": "Good",
+            "type": "integer"
+          },
+          "lastAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastat"
+          },
+          "medianMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Medianms"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          },
+          "routines": {
+            "title": "Routines",
+            "type": "integer"
+          },
+          "unanswered": {
+            "title": "Unanswered",
+            "type": "integer"
+          },
+          "workDone": {
+            "title": "Workdone",
+            "type": "integer"
+          },
+          "workFailed": {
+            "title": "Workfailed",
+            "type": "integer"
+          },
+          "working": {
+            "title": "Working",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "chats",
+          "answers",
+          "unanswered",
+          "good",
+          "bad",
+          "medianMs",
+          "lastAt",
+          "pages",
+          "working",
+          "workDone",
+          "workFailed",
+          "routines"
+        ],
+        "title": "Activity",
+        "type": "object"
+      },
       "app__local__routers__runs__RunResult": {
         "properties": {
           "alreadyDelivered": {
@@ -15810,6 +16260,36 @@
           "cards"
         ],
         "title": "RunResult",
+        "type": "object"
+      },
+      "app__local__routers__runtime__Activity": {
+        "properties": {
+          "reply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnswerView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TestView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "reply",
+          "test"
+        ],
+        "title": "Activity",
         "type": "object"
       },
       "app__local__routers__tools__Look": {
@@ -21894,6 +22374,260 @@
         ]
       }
     },
+    "/v1/personal-agents": {
+      "get": {
+        "operationId": "all_agents_v1_personal_agents_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAgents"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "All Agents",
+        "tags": [
+          "personal-agents"
+        ]
+      },
+      "post": {
+        "operationId": "new_agent_v1_personal_agents_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAgent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "New Agent",
+        "tags": [
+          "personal-agents"
+        ]
+      }
+    },
+    "/v1/personal-agents/activity": {
+      "get": {
+        "operationId": "activity_v1_personal_agents_activity_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activities"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activity",
+        "tags": [
+          "personal-agents"
+        ]
+      }
+    },
+    "/v1/personal-agents/presets": {
+      "get": {
+        "operationId": "presets_v1_personal_agents_presets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Presets"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Presets",
+        "tags": [
+          "personal-agents"
+        ]
+      }
+    },
+    "/v1/personal-agents/{agent}": {
+      "delete": {
+        "operationId": "remove_agent_v1_personal_agents__agent__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Agent",
+        "tags": [
+          "personal-agents"
+        ]
+      },
+      "get": {
+        "operationId": "one_agent_v1_personal_agents__agent__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAgent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Agent",
+        "tags": [
+          "personal-agents"
+        ]
+      },
+      "put": {
+        "operationId": "change_agent_v1_personal_agents__agent__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Agent",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentText"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalAgent"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Agent",
+        "tags": [
+          "personal-agents"
+        ]
+      }
+    },
     "/v1/projects": {
       "get": {
         "operationId": "list_projects_v1_projects_get",
@@ -23549,7 +24283,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Activity"
+                  "$ref": "#/components/schemas/app__local__routers__runtime__Activity"
                 }
               }
             },
@@ -23570,7 +24304,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Activity"
+                  "$ref": "#/components/schemas/app__local__routers__runtime__Activity"
                 }
               }
             },

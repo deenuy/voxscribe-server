@@ -44,6 +44,8 @@ WITH_PASSAGES = "You work with numbered passages quoted from what one person kee
 
 
 class Models:
+    manner = ""             # of the personal agent whose chat this is: for what is written to the person, and for no other step
+
     def __init__(self, app, *, feature: str = "ask") -> None:
         settings = app.state.settings
         self._app, self._settings, self._feature = app, settings, feature
@@ -88,7 +90,7 @@ class Models:
         if same_model(model, self._settings.voice_reply_model):
             raise ModelFailed(RESERVED)
         await self._give_way(until)
-        messages = _messages(purpose, task, passages)
+        messages = _messages(purpose, task, passages, self.manner)
         body = {"model": model, "stream": True, "think": False, "keep_alive": self._settings.llm_keep_alive,
                 "messages": messages,
                 "options": {"temperature": 0.1, "num_ctx": self._settings.llm_num_ctx, "num_predict": ANSWER_TOKENS}}
@@ -137,9 +139,10 @@ class Models:
         return await replying.quiet(self._app, for_s=QUIET_S, at_most_s=min(GIVE_WAY_S, _left(until) / 2) if patient else 0)
 
 
-def _messages(purpose: str, task: str, passages: str) -> list[dict]:
+def _messages(purpose: str, task: str, passages: str, manner: str = "") -> list[dict]:
     """What is the same in every call stands first: the instructions of a step without passages, else the passages."""
     told, _, asked = task.partition(TASK)
+    told += manner
     if not passages:
         return [{"role": "system", "content": told}, {"role": "user", "content": asked}]
     return [{"role": "system", "content": WITH_PASSAGES}, {"role": "user", "content": f"Passages:\n{passages}\n\nTask:\n{told}\n\n{asked}"}]
