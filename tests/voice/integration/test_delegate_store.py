@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 
+import httpx
 import pytest
 
 from app.local import llm_adapter
@@ -32,7 +33,10 @@ STEP_TIMEOUT_S = 20
 
 async def test_a_delegated_search_writes_its_task_row_and_a_tool_row_with_the_task_id(
         throwaway_schema, monkeypatch):
+    answered = asyncio.Event()
+
     async def search(_query: str) -> str:
+        await answered.wait()                       # the turn is over first, as with a real search
         return "[SEARCH RESULTS]\n1. Desk: a desk (http://example.test)\n[END SEARCH RESULTS]"
 
     async def stream_reply(_user_text, **_kw):
@@ -46,6 +50,8 @@ async def test_a_delegated_search_writes_its_task_row_and_a_tool_row_with_the_ta
     lifespan = app.router.lifespan_context(app)
     await lifespan.__aenter__()
     try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as http:
+            assert (await http.put("/v1/settings", json={"privacyMode": "connectors"})).status_code == 200     # offline is the default
         delegate = OllamaDelegate(app)
         ports = fake_ports(store=PostgresSessionStore(app), gate=CorePolicyGate(), delegate=delegate)
         host = VoiceHost(VoiceConfig(), ports=ports)
@@ -53,6 +59,7 @@ async def test_a_delegated_search_writes_its_task_row_and_a_tool_row_with_the_ta
 
         first = await host.reply_turn(session_id, 1, REQUEST, turn_end_ms=0)
         task = delegate.lane.latest_open()
+        answered.set()
         await asyncio.wait_for(delegate.lane.wait(task.task_id), STEP_TIMEOUT_S)
         second = await host.reply_turn(session_id, 2, "What did you find?", turn_end_ms=0)
         await asyncio.wait_for(delegate.drain(), STEP_TIMEOUT_S)
@@ -76,7 +83,7 @@ async def test_a_delegated_search_writes_its_task_row_and_a_tool_row_with_the_ta
     assert task.status is TaskStatus.DELIVERED
     assert tasks == [(task.task_id, task.task_id, session_id, REQUEST, "delivered", FOUND,
                       True, True)]
-    assert tools == [(task.task_id, "web_search", session_id, 1)]
+    assert tools == [(task.task_id, "web.search", session_id, 1)]
     assert orphans == [(0,)]                         # every tool row has its delegate task
     assert second == f"{dl.DELIVERY_LEAD.format(topic='standing desks')} {FOUND}"
     assert replies == [(1, first), (2, second)]
