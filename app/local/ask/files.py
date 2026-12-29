@@ -42,7 +42,9 @@ async def ready(pool, ids: Sequence[str]) -> tuple[str, ...]:
 
 def plan(d, question: str, empty: dict) -> dict:
     """The plan of a question with files. `empty` is a plan with nothing in it (nodes.plan)."""
-    from app.local.ask import rules         # here: the tool that looks in the files is one of those that rules.py names
+    from app.local.ask import (
+        rules,  # here: the tool that looks in the files is one of those that rules.py names
+    )
     from app.local.ask.tools import TOOLS
     from app.local.ask.tools.base import Call
 
