@@ -20,6 +20,7 @@ from app.local.context import device_zone, zone
 from app.local.errors import InvalidRequestError
 from app.local.memory_store import known, records, service, voice
 from app.local.memory_store.noticed import AT_MOST_A_DAY, Noticed
+from app.local.memory_store.uses import Uses
 from app.local.routers._control import may_change, personal_only
 from app.local.routers.memory import MemoryItem, _views
 from app.local.store_projects import ProjectStore
@@ -38,6 +39,7 @@ class FromAsk(BaseModel):
 class KnownItem(MemoryItem):
     heading: Heading
     confirmed: bool                 # the person wrote it, said it or said yes to it
+    usedThisMonth: int              # answers in this calendar month that used it, by voice and in Ask
     asks: str | None                # a proposal as the question to the person; nothing uses it before their yes
     askedIn: FromAsk | None         # the conversation with Ask that it came from; null when there was none or it is gone
 
@@ -78,8 +80,10 @@ class NewKnown(BaseModel):
 
 
 async def _shown(request: Request, store: known.Known, items: list[records.Item]) -> list[KnownItem]:
+    midnight = datetime.now(zone(device_zone(request.app.state.settings))).replace(hour=0, minute=0, second=0, microsecond=0)
+    used = await Uses.for_app(request.app).counts(midnight.replace(day=1))
     titles = await ProjectStore(request.app.state.store.pool).session_titles([i.source_ref for i in items if i.source_ref])
-    return [KnownItem(**view.model_dump(), heading=known.group_of(item), confirmed=known.confirmed(item), asks=known.asks(item),
+    return [KnownItem(**view.model_dump(), heading=known.group_of(item), confirmed=known.confirmed(item), usedThisMonth=used.get(item.root_id, 0), asks=known.asks(item),
                       askedIn={"id": item.source_ref, "title": titles[item.source_ref]} if item.source_ref in titles else None)
             for view, item in zip(await _views(store, items), items, strict=True)]
 

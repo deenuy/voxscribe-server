@@ -19,6 +19,7 @@ from app.local.errors import (
 )
 from app.local.export import export_meeting_markdown
 from app.local.http_utils import json_object, parse_model
+from app.local.memory_store.uses import Uses
 from app.local.models import (
     ConversationTurnsResponse,
     CreateMeetingRequest,
@@ -152,10 +153,11 @@ async def commit_edits(request: Request, meeting_id: str, idempotency_key: str |
 
 @router.delete("/{meeting_id}", status_code=204)
 async def delete_meeting(request: Request, meeting_id: str):
-    """Delete a meeting."""
+    """Delete a meeting. Of a conversation, what its answers used of memory goes too."""
     from fastapi import Response
     store = MeetingStore(request.app.state.store.pool)
     await store.delete_meeting(meeting_id)
+    await Uses.for_app(request.app).forget_session(meeting_id)
     return Response(status_code=204)
 
 

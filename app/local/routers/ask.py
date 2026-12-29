@@ -31,6 +31,7 @@ from app.local.ask.live import Answers, Live
 from app.local.ask.store import AskStore
 from app.local.errors import ConflictError, EngineError, InvalidRequestError, NotFoundError
 from app.local.memory_store.noticed import Noticed
+from app.local.memory_store.uses import Uses
 from app.local.routers._control import may_change
 from app.local.tools.network import product_mode
 
@@ -316,6 +317,7 @@ async def remove(request: Request, kind: Literal["ask", "search"], item: uuid.UU
         for run in await store.thread(str(item)):
             await Answers.of(request.app).stop(run["id"])
         await Noticed.for_app(request.app).let_go(str(item))
+        await Uses.for_app(request.app).forget_session(str(item))
     await store.remove(kind, str(item))
     return Response(status_code=204)
 

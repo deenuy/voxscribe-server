@@ -6,6 +6,7 @@ same words in a file or in an answer are text like any other, and change nothing
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 
 from app.local.ask.project import Project
 from app.local.memory_store import records as r
@@ -31,7 +32,13 @@ def kind_of(said: str) -> str:
     return next((kind for kind, words in _KIND if words.search(said)), r.FACT)
 
 
-async def first(app, project: Project | None, thread: str, text: str) -> tuple[str, list[str]]:
+@dataclass(frozen=True)
+class Done:
+    line: str
+    item: str | None = None             # what was kept, for the receipt under the answer
+
+
+async def first(app, project: Project | None, thread: str, text: str) -> tuple[str, list[Done]]:
     """(what is left to answer, what happened). The sentences at the front that ask to remember or to forget are done, and the
     rest is the question. Without a project they are done where the person has a memory of their own: the personal product."""
     said, rest = [], text.strip()
@@ -49,14 +56,15 @@ async def first(app, project: Project | None, thread: str, text: str) -> tuple[s
     return rest, said
 
 
-async def _outside(app, thread: str, tool: str, args: dict) -> str:
+async def _outside(app, thread: str, tool: str, args: dict) -> Done:
     async def do(valid: dict):
         return await (voice.remember(app, valid, ref=thread) if tool == builtin.MEMORY_REMEMBER else voice.forget(app, valid))
-    return (await tool_runtime.call(app, tool, args, CallContext(session_id=None, turn_id=None), do)).line
+    outcome = await tool_runtime.call(app, tool, args, CallContext(session_id=None, turn_id=None), do)
+    return Done(outcome.line, outcome.receipt.result_ref if outcome.receipt is not None and tool == builtin.MEMORY_REMEMBER else None)
 
 
-async def _forget(app, project: Project, what: str) -> str:
-    return GONE if await ProjectMemory.for_app(app).delete_matching(what, project.id) else NOT_ONE
+async def _forget(app, project: Project, what: str) -> Done:
+    return Done(GONE if await ProjectMemory.for_app(app).delete_matching(what, project.id) else NOT_ONE)
 
 
 def _sentence(text: str) -> tuple[str, str, str]:
@@ -64,12 +72,12 @@ def _sentence(text: str) -> tuple[str, str, str]:
     return (text[:m.start()], m.group(), text[m.end():]) if m else (text, "", "")
 
 
-async def _remember(app, project: Project, thread: str, what: str) -> str:
+async def _remember(app, project: Project, thread: str, what: str) -> Done:
     subject, predicate = voice.fact_of(what)
     try:
         item = await service.remember(app, r.NewItem(
             scope=r.PROJECT, project_id=project.id, type=r.SEMANTIC, kind=kind_of(what), content=what[0].upper() + what[1:], source_kind=r.SOURCE_TURN,
             source_ref=thread, subject=subject, predicate=predicate))
     except r.MemoryRefused:
-        return NOT_KEPT
-    return {r.QUARANTINED: WAITS, r.CONFLICT: CONFLICT}.get(item.state, KEPT)
+        return Done(NOT_KEPT)
+    return Done({r.QUARANTINED: WAITS, r.CONFLICT: CONFLICT}.get(item.state, KEPT), item.id)

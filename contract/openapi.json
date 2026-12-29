@@ -480,6 +480,40 @@
         "title": "AgentTool",
         "type": "object"
       },
+      "AnswerReceipt": {
+        "properties": {
+          "answerId": {
+            "title": "Answerid",
+            "type": "string"
+          },
+          "forgotten": {
+            "title": "Forgotten",
+            "type": "integer"
+          },
+          "kept": {
+            "items": {
+              "$ref": "#/components/schemas/UsedItem"
+            },
+            "title": "Kept",
+            "type": "array"
+          },
+          "used": {
+            "items": {
+              "$ref": "#/components/schemas/UsedItem"
+            },
+            "title": "Used",
+            "type": "array"
+          }
+        },
+        "required": [
+          "answerId",
+          "used",
+          "kept",
+          "forgotten"
+        ],
+        "title": "AnswerReceipt",
+        "type": "object"
+      },
       "AnswerView": {
         "description": "How one answer was written. What was not measured is null.",
         "properties": {
@@ -2934,6 +2968,10 @@
             "title": "Heard",
             "type": "string"
           },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
           "reply": {
             "title": "Reply",
             "type": "string"
@@ -2944,6 +2982,7 @@
           }
         },
         "required": [
+          "id",
           "turn",
           "heard",
           "reply",
@@ -4642,6 +4681,10 @@
             "title": "Type",
             "type": "string"
           },
+          "usedThisMonth": {
+            "title": "Usedthismonth",
+            "type": "integer"
+          },
           "validFrom": {
             "format": "date-time",
             "title": "Validfrom",
@@ -4687,6 +4730,7 @@
           "kind",
           "heading",
           "confirmed",
+          "usedThisMonth",
           "asks",
           "askedIn"
         ],
@@ -8396,6 +8440,22 @@
         "title": "Receipt",
         "type": "object"
       },
+      "Receipts": {
+        "properties": {
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/AnswerReceipt"
+            },
+            "title": "Answers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "answers"
+        ],
+        "title": "Receipts",
+        "type": "object"
+      },
       "RecentItem": {
         "properties": {
           "at": {
@@ -11172,6 +11232,190 @@
           "dropped"
         ],
         "title": "Usage",
+        "type": "object"
+      },
+      "UsedItem": {
+        "properties": {
+          "agent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent"
+          },
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "conflictsWith": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Contradicted"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "fact",
+                  "decision",
+                  "preference",
+                  "question"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projectid"
+          },
+          "scope": {
+            "enum": [
+              "person",
+              "tenant",
+              "agent",
+              "shared",
+              "session",
+              "project"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "sourceKind": {
+            "title": "Sourcekind",
+            "type": "string"
+          },
+          "sourceRef": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sourceref"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "quarantined",
+              "conflict",
+              "superseded"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "supersedesId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedesid"
+          },
+          "trust": {
+            "enum": [
+              "owner_asserted",
+              "user_stated",
+              "agent_inferred",
+              "external_untrusted"
+            ],
+            "title": "Trust",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "episodic",
+              "semantic",
+              "procedural",
+              "pinned_profile"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date-time",
+            "title": "Validfrom",
+            "type": "string"
+          },
+          "validTo": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Validto"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryVersion"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "content",
+          "trust",
+          "agent",
+          "createdAt",
+          "validFrom",
+          "validTo",
+          "scope",
+          "type",
+          "sourceKind",
+          "sourceRef",
+          "supersedesId",
+          "state",
+          "versions",
+          "conflictsWith",
+          "projectId",
+          "kind",
+          "confirmed"
+        ],
+        "title": "UsedItem",
         "type": "object"
       },
       "ValidationError": {
@@ -15575,7 +15819,7 @@
     },
     "/v1/meetings/{meeting_id}": {
       "delete": {
-        "description": "Delete a meeting.",
+        "description": "Delete a meeting. Of a conversation, what its answers used of memory goes too.",
         "operationId": "delete_meeting_v1_meetings__meeting_id__delete",
         "parameters": [
           {
@@ -16966,7 +17210,7 @@
     },
     "/v1/memory/export": {
       "get": {
-        "description": "A JSON download of the items with every version, the grants and the memory events; with\n`person`, that person's items and events.",
+        "description": "A JSON download of the items with every version, the grants, the memory events and which answers used an item; with\n`person`, that person's items and the rows that name them.",
         "operationId": "export_memory_v1_memory_export_get",
         "parameters": [
           {
@@ -17150,6 +17394,50 @@
           }
         },
         "summary": "Switch Learning",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/v1/memory/uses": {
+      "get": {
+        "operationId": "receipts_v1_memory_uses_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "sessionId",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Sessionid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Receipts",
         "tags": [
           "memory"
         ]

@@ -273,7 +273,7 @@ class TurnRouter:
         fixed, source, deliver = await self._route(
             text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id), screen=screen)
         if fixed is None:
-            remembered = await recall.for_reply(self._app, text)
+            remembered = await recall.for_reply(self._app, text, turn_id)
             if remembered and speculation is not None:      # it was asked without what is remembered
                 speculation.cancel()
                 speculation = None

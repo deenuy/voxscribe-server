@@ -3,12 +3,12 @@ from __future__ import annotations
 
 import logging
 
-from app.local.memory_store import recall
+from app.local.memory_store import recall, uses
 from app.local.memory_store import records as r
 from app.local.memory_store.store import MemoryStore
 from app.local.projects import noticing
 from app.local.projects.learning import Note
-from tests.ask.conftest import do
+from tests.ask.conftest import do, fetch
 from tests.ask.conftest import keys as keys
 from tests.ask.conftest import running as running
 from tests.projects.conftest import note, project
@@ -70,3 +70,16 @@ async def test_the_switch_is_off_and_nothing_older_is_ever_read(running):
         assert await noticing.round_for_tenant(app, LATER, models) == 0 and models.sees == []
         if not on:
             await _asked(app, "I prefer morning meetings. What is the tide?")
+
+
+async def test_a_receipt_has_no_words_and_counts_only_what_can_be_shown(running, caplog):
+    caplog.set_level(logging.DEBUG)
+    app, http = running
+    told = (await http.post("/v1/memory", json={"content": "I am allergic to zebrawood"})).json()["id"]
+    [item] = await MemoryStore.for_app(app).stated([], everything=True)
+    for turn, reply in (("t1", "Take oak, because zebrawood is not for you."), ("t2", "Oak is a good choice.")):
+        uses.given(turn, [item], "Which wood shall I take?", recall.COMMON)
+        await uses.write_down(app.state.store.pool, session_id="s", turn_id=turn, reply=reply, passed=True)
+    answers = (await http.get("/v1/memory/uses", params={"sessionId": "s"})).json()["answers"]
+    assert [(a["answerId"], [i["id"] for i in a["used"]]) for a in answers] == [("t1", [told])]
+    assert "zebra" not in caplog.text and "zebra" not in str(await fetch(app, "SELECT row_to_json(u)::text FROM memory_uses u"))

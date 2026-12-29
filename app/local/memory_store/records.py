@@ -345,6 +345,7 @@ def digest_of(content: str) -> str:
 EPISODE_DAYS = 90
 UNTRUSTED_DAYS = 30
 SESSION_DAYS = 7
+USE_DAYS = 90                   # which answer used which item (uses.py)
 PROPOSAL_DAYS = 30              # what Vox noticed and nobody answered
 # A proposal to the person, in the words of the database (noticed.py).
 PROPOSED = "deleted_at IS NULL AND scope = 'person' AND source_kind = 'session' AND state = 'quarantined'"

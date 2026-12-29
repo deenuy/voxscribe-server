@@ -449,8 +449,8 @@ class MemoryStore:
         return True
 
     async def export(self, person: str | None = None) -> dict[str, list[dict[str, Any]]]:
-        """The tenant's items (every version), grants and memory events as plain rows; with `person`,
-        that person's items and the events that name them."""
+        """The tenant's items (every version), grants, memory events and which answers used an item, as plain rows;
+        with `person`, that person's items and the rows that name them."""
         now = self._clock()
         async with self._pool.connection() as conn, conn.transaction():
             where, params = "deleted_at IS NULL", {"limit": None}
@@ -463,10 +463,14 @@ class MemoryStore:
             rows = await (await conn.execute(
                 f"SELECT {', '.join(names)} FROM memory_events WHERE %s OR item_ids && %s::uuid[] ORDER BY seq",
                 (person is None, ids))).fetchall()
+            used = ("session_id", "turn_id", "run_id", "agent", "rule", "found", "item_ids", "kept_ids", "at")
+            uses = await _rows(conn, f"SELECT {', '.join(used)} FROM memory_uses WHERE %s OR item_ids && %s::uuid[] OR kept_ids && %s::uuid[] ORDER BY at, id",
+                               (person is None, ids, ids))
             grants = [] if person is not None else await (await conn.execute(
                 f"SELECT {_GRANT} FROM memory_grants ORDER BY created_at, id")).fetchall()
         return {"items": [{f.name: getattr(i, f.name) for f in fields(i)} for i in items],
                 "grants": [{f.name: getattr(g, f.name) for f in fields(g)} for g in map(_grant, grants)],
+                "uses": [dict(zip(used, row, strict=True)) for row in uses],
                 "events": [dict(zip(names, row, strict=True)) for row in rows]}
 
     # ── what runs behind (service.py, upkeep.py) ─────────────────────────────
@@ -513,7 +517,7 @@ class MemoryStore:
 
     async def expire(self) -> int:
         """Empty what has passed its time: an untrusted item nobody confirmed, a conversation's items
-        after it ended, a proposal without an answer, and an episode that no fact cites."""
+        after it ended, a proposal without an answer, and an episode that no fact cites. Old receipts go too."""
         now = self._clock()
         async with self._pool.connection() as conn, conn.transaction():
             await self._lock(conn)
@@ -529,6 +533,7 @@ class MemoryStore:
                  "proposal": now - timedelta(days=r.PROPOSAL_DAYS),
                  "session": now - timedelta(days=r.SESSION_DAYS),
                  "episode": now - timedelta(days=r.EPISODE_DAYS)}, now)
+            await conn.execute("DELETE FROM memory_uses WHERE at < %s", (now - timedelta(days=r.USE_DAYS),))
         for item_id in ids:
             self._changed(item_id)
         return len(ids)

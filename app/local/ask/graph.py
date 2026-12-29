@@ -34,6 +34,7 @@ from app.local.ask.tools import TOOLS
 from app.local.ask.tools.base import Look
 from app.local.context import device_zone, zone
 from app.local.graph_library import STOP
+from app.local.memory_store import uses
 from app.local.observability import trace as traces
 from app.local.tools import builtin, listing
 
@@ -138,8 +139,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 (waiting if result else steps).append(event)
             emit(event)
 
-        for line in kept:
-            say({"type": "step", "name": "remember", "text": line})
+        for done in kept:
+            say({"type": "step", "name": "remember", "text": done.line})
         if asks:
             emit({"type": "doing", "text": "Looking at what is connected"})
         known = Survey(()) if not asks else only_a_list(replace(question, text=asks)) or await survey(app, question.sources, in_project=project is not None, with_files=bool(question.files))
@@ -152,12 +153,16 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             result.update(id=rid, threadId=thread, question=question.text, answer=answer, sources=sources, steps=list(steps),
                           projectId=project.id if project else None, checks=state["checks"], gaps=state.get("gaps", []) if state["checks"]["answered"] else [], notices=[n.as_dict() for n in desk.notices.values()], ms=ms)
             await store.save(rid, result, desk.models.writer)
+            remembered = [x for x in sources if x["kind"] in ("memory", "project_memory")]
+            used = tuple(x["ref"]["itemId"] for x in remembered if x["cited"])
+            await uses.note(app.state.store.pool, uses.Use(uses.CITED if used else uses.KEPT, thread, run_id=rid, found=len(remembered), item_ids=used,
+                                                           kept_ids=tuple(done.item for done in kept if done.item)))
             log.info("ask: finished run=%s ms=%d steps=%d places=%d outcome=%s", rid, ms, len(steps), len(sources),
                      "answered" if state["checks"]["answered"] else "declined")
             emit({"type": "done", **result})
 
         if not asks:                    # there is nothing to look up: what happened is the answer
-            await save({"answer": " ".join(dict.fromkeys(kept)), "evidence": [], "checks": {"answered": False, "claims": 0, "unsupported": []}})
+            await save({"answer": " ".join(dict.fromkeys(done.line for done in kept)), "evidence": [], "checks": {"answered": False, "claims": 0, "unsupported": []}})
             return result
         first = {"question": asks, "history": await store.history(thread, before=rid), "started": start}
         try:

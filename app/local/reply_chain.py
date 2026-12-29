@@ -33,6 +33,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from app.local.memory_store import uses
 from app.local.observability import trace as traces
 from app.local.usage.features import doing
 
@@ -568,6 +569,8 @@ async def finish_reply(
             await conn.commit()
     except Exception:
         log.exception("reply_chain: failed to write ledger meeting_id=%s", meeting_id)
+
+    await uses.write_down(pool, session_id=meeting_id, turn_id=rec.turn_id, reply=reply_text, passed=decision == "pass")
 
     try:
         await meeting_bus.publish(meeting_id, "reply", {

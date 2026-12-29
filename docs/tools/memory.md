@@ -63,6 +63,19 @@ code keeps a proposal only when it rests on their own words, speaks of the same 
 | Limits | three a day; then sessions wait for the next day. Gone after 30 days, or with the conversation |
 | Never read | spoken conversations, recordings, files, web pages, answers, sessions of projects (they have their own) |
 
+**The receipt.** `memory_uses` (migration 046) has one row for each answer that used an item or kept one: identifiers, a code
+and a count. `GET /v1/memory/uses?sessionId=` gives the items as they are now, for the line under an answer.
+
+| Rule | An item counts as used when |
+|---|---|
+| `cited` | an answer of Ask cites it |
+| `read_out` | a rule read it to the person |
+| `in_words` | the reply model was given it, and a telling word of it that was not in the question is in the reply |
+
+The last one is a plain comparison of words. It misses an item that shaped the reply without a word of it, and then says
+nothing. An item given to an agent in a background run is not recorded yet. A spoken answer's row is written with its other
+records, after the last sentence. Rows are kept for 90 days and go with their conversation.
+
 What a project remembers is in the same store and is not read here (`docs/projects.md`). "What do we know about <project>?" with
 its exact name is answered from it.
 
@@ -84,6 +97,7 @@ item is found by its words, and the embedding is made within the hour after the 
 - `app/local/memory_store/upkeep.py`: expiry, missing embeddings and the nightly consolidation
 - `app/local/memory_store/known.py`, `app/local/routers/known.py`: the page, its text file, and adding to it
 - `app/local/memory_store/noticed.py`, `app/local/projects/noticing.py`: proposals, the switch and what was refused (migration 045)
+- `app/local/memory_store/uses.py`, `app/local/routers/memory_uses.py`: the receipt (migration 046)
 - `app/local/routers/memory.py`: the owner's controls
 - `app/local/tools/builtin.py`: the two records
 

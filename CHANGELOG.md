@@ -5,6 +5,11 @@
 Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`. Migration 028 adds the table `connector_secrets`. Migrations 029 to 033 and the one for `run_states` add the tables for agents, runs, the run journal, proposals, shared memory, traces and evaluation results, and let a tool call be recorded without a voice session.
 
 ### New Features
+- The receipt under an answer (VOX-AGT-023, `app/local/memory_store/uses.py`): `GET /v1/memory/uses?sessionId=` says for each answer of a
+  thread of Ask or of a conversation by voice which remembered items it used and what was kept in it. Used means cited, read out, or seen in
+  the reply's words; an item that the reply model was only given does not count. The record holds identifiers and codes, is written after the
+  answer, is kept for 90 days, goes with its conversation, and is in the export and an erase. `GET /v1/memory/known` says in how many answers
+  of this month an item was used. A turn of `GET /v1/meetings/{id}/turns` has its `id`. Migration 046 adds `memory_uses`.
 - "Vox noticed ...": when a session with Ask outside projects is over, the local model may propose what to keep of what the person stated
   about themselves: "You said you prefer morning meetings. Keep it?" (`app/local/projects/noticing.py`). Nothing uses a proposal before the
   yes. It is off until `PUT /v1/memory/learning` turns it on, and no question from before that is read. At most three a day, never aloud,
