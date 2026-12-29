@@ -138,6 +138,8 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
         about = await _remembered(look, survey, f"{text} about me", say)
         say({"type": "step", "name": "write", "text": "Writing a first version"})
         body = await draft.write(models, way.request or text, talk.lines, f"{talk.said}\n{about}".strip(), _token(say))
+        if body == draft.NOTHING:
+            return Told(body, by_code=True)
         _token(say)(f"\n\n{draft.END}")
         return Told(f"{body}\n\n{draft.END}")
     if way.intent == aims.WORK:
