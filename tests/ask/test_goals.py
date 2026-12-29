@@ -183,6 +183,16 @@ async def test_a_general_question_goes_straight_to_the_web_unless_it_names_a_pla
     assert not the_web.sent and result["checks"]["answered"]
 
 
+async def test_a_greeting_stays_when_the_question_goes_on_to_the_web(running, the_web, monkeypatch):
+    from app.local.personal_style.store import Styles
+    from app.local.personal_style.words import Style
+    app, _ = running
+    monkeypatch.setattr(app.state.settings, "warmth", True)
+    await Styles.for_app(app).save(Style(greetings="warm", preferred_name="Mara"))
+    _, events = await asked(app, "How do violinists care for a bow?", Script(plan(call("search_own", "bow")), writes=["It is haired again now and then [1]."]))
+    assert the_web.sent and {e["text"] for e in events if e["type"] == "ack"} == {"Sure, Mara. Let me check that."}
+
+
 async def test_the_first_look_is_enough_before_it_goes_on(running, the_web):
     """No second search and no "not found" written, when nothing here has any part of it. When something has, it goes on as before."""
     app, _ = running
