@@ -37,6 +37,13 @@ def test_the_spoken_conversation_has_it_after_the_engines_own_instructions():
     assert with_it == f"{plain}\n\n{said}"
 
 
+def test_an_answer_from_sources_is_told_how_to_answer_and_nothing_about_the_person():
+    said = words.for_sources(Style(about="I keep bees.", manner="Short answers, please.", warmth=2, directness=2))
+    assert "Short answers, please." in said and "Say plainly" in said
+    assert "bees" not in said and "Their name" not in said and "Be warm" not in said and "something hard" not in said
+    assert words.for_sources(Style()) == ""
+
+
 async def test_it_is_kept_changed_and_gone(running):
     app, http = running
     assert (await http.get("/v1/personal-style")).json()["style"] == "" and await store.told(app) == ""
@@ -63,7 +70,8 @@ async def test_the_step_that_writes_has_it_and_the_ones_that_search_and_check_do
                 yield word
     Spy.manner = ""
     await asked(app, "How long does a violin bow last?", Spy(plan(call("search_own", "bow")), writes=["Decades [1]."]))
-    assert "I keep bees" in seen["web_write"] and all("bees" not in text for step, text in seen.items() if step != "web_write") and not any("bees" in w for w in the_web.sent)
+    assert "Ask me before you give advice" in seen["web_write"] and all("Ask me before" not in text for step, text in seen.items() if step != "web_write")
+    assert not any("bees" in text for text in [*seen.values(), *the_web.sent])           # what they wrote about themselves is no source
 
 
 @pytest.mark.parametrize(("text", "told"), [

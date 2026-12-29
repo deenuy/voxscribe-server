@@ -6,7 +6,7 @@ Vox is as it was. These words come after the engine's own instructions and are f
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 
 MOST_CHARS = 1_500                  # of each of the two texts
 VOICE_CHARS = 850                   # of each, in a spoken conversation: what the model reads there is read before the first word is heard
@@ -89,6 +89,12 @@ def _block(s: Style, name: str, *, most: int, extra: tuple[str, ...]) -> str:
 def for_text(s: Style, name: str = "") -> str:
     """For an answer on a screen; empty when nothing was chosen."""
     return _block(s, name, most=MOST_CHARS, extra=(_SOURCES,)) if s.chosen else ""
+
+
+def for_sources(s: Style) -> str:
+    """For an answer that is written from passages: how it is said, and nothing about the person. A small model took what they wrote about themselves, and
+    their name, for something the passages say, and made up statements with a source behind them."""
+    return _block(replace(s, about="", warmth=min(s.warmth, 1), listen_first=False), "", most=MOST_CHARS, extra=(_SOURCES,)) if s.chosen else ""
 
 
 def for_voice(s: Style, name: str = "") -> str:

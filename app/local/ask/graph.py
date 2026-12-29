@@ -222,6 +222,9 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 if held:
                     question = replace(question, sources=agent.places)
                     look = replace(look, only=frozenset(agent.places))
+        if asks and question.routine is None and way.intent in (aims.LOOKUP, aims.RESEARCH):       # written from sources: how it is said, and nothing about the person
+            style = await personal_style.told(app, sources=True)
+            models.manner = (f"\n\n{style}" if style else "") + getattr(models, "of_agent", "")
         to_web, web_only, no_web = way.intent == aims.RESEARCH, None, False
         if asks and to_web:
             web_only = await survey(app, helper.ONLY_WEB)

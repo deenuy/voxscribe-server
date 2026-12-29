@@ -59,12 +59,14 @@ async def name_of(app) -> str:
     return ((p.given_name or "").strip() or (p.display_name or "").strip().split(" ")[0]) if p else ""
 
 
-async def told(app, *, voice: bool = False, draft: Style | None = None) -> str:
+async def told(app, *, voice: bool = False, sources: bool = False, draft: Style | None = None) -> str:
     """The words for a step that writes to the person. Empty when nothing was chosen, in another product, and when it cannot be read: how something is said is no reason not to say it."""
     try:
         if product_mode(app) != "personal":
             return ""
         s = draft if draft is not None else await Styles.for_app(app).read()
+        if sources:
+            return words.for_sources(s)
         name = "" if greets(app, s) else await name_of(app)
         return (words.for_voice if voice else words.for_text)(s, name) if s.chosen else ""
     except Exception as exc:  # noqa: BLE001 - see above
