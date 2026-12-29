@@ -25,6 +25,8 @@
     files: yes                                         what the files say that were added to the request goes in
     What to write, in sentences.
 
+A table can have its rows written out under its settings, as lines "| First | Known | ? |". What is known stands on the page as it is, and only a ? is filled in by the model.
+
 The shape "as is" puts the words of the skill on the page as they stand: text, code between lines of ```, and a picture between ```flow and ```, with a line
 "name (kind): what it does" for each box and "name -> other: label" for each arrow. {system} becomes the name of what the work is about. A column that is called Status
 holds one of STATUS, and "Exists" stands there only when a file that was added has the word that shows it.
@@ -77,6 +79,7 @@ class Part(_Strict):
     search: tuple[str, ...] = ()        # words to look for it, for a skill that researches a company
     ours: bool = False                  # its numbers are proposals of ours, and are called so
     each: tuple[str, ...] = ()
+    given: tuple[tuple[str, ...], ...] = ()     # rows that are written out; "?" is for the model
     ids: str = ""
     filter: str = ""
     files: bool = False
@@ -227,6 +230,13 @@ def _part(section: str, title: str, body: str) -> Part:
     columns = tuple(c.strip() for c in given.get("columns", "").split("|") if c.strip())
     if shape == "table" and not 2 <= len(columns) <= 7:
         raise SkillFault(f"\"{at}\" is a table and needs two to seven columns, such as \"columns: Risk | Answer\".")
+    written = tuple(tuple(c.strip() for c in x.strip().strip("|").split("|")) for x in lines if x.lstrip().startswith("|")) if shape == "table" else ()
+    if written:
+        lines = [x for x in lines if not x.lstrip().startswith("|")]
+        if wrong := next((r for r in written if len(r) != len(columns)), None):
+            raise SkillFault(f"\"{at}\": the row \"{wrong[0][:40]}\" has {len(wrong)} cells, and the table has {len(columns)} columns.")
+        if len(written) > 24:
+            raise SkillFault(f"\"{at}\" has more than 24 rows written out.")
     each = tuple(x.strip() for x in given.get("each", "").split("|") if x.strip())
     if each and (shape not in ("table", "diagram") or len(each) > 16):
         raise SkillFault(f"\"{at}\": each names up to sixteen rows of a table or boxes of a diagram.")
@@ -238,11 +248,11 @@ def _part(section: str, title: str, body: str) -> Part:
     facts = tuple(f.strip().lower() for f in given.get("facts", "").split(",") if f.strip())
     if unknown := [f for f in facts if f not in FACTS]:
         raise SkillFault(f"\"{at}\" asks for facts on \"{unknown[0]}\". There are: {', '.join(FACTS)}.")
-    says = "\n".join(lines).strip()
+    says = "\n".join(x for x in lines if not (shape == "table" and x.lstrip().startswith("|"))).strip()
     if not says and shape not in ("table", "people", "stories", "days", "market", "rivals"):
         raise SkillFault(f"\"{at}\" does not say what to write.")
     return Part(section=section, title=title, shape=shape, columns=columns, rows=_rows(at, given.get("rows"), _ROWS.get(shape, (1, 1)) if not each else (len(each), len(each))), facts=facts, uses=tuple(u.strip() for u in given.get("uses", "").split(",") if u.strip()),
-                search=tuple(w.strip()[:120] for w in given.get("search", "").split("|") if w.strip())[:2], ours=given.get("ours", "").lower() in ("yes", "true"), each=each, ids=given.get("ids", "")[:6], filter=wanted, files=given.get("files", "").lower() in ("yes", "true"),
+                search=tuple(w.strip()[:120] for w in given.get("search", "").split("|") if w.strip())[:2], ours=given.get("ours", "").lower() in ("yes", "true"), each=each, given=written, ids=given.get("ids", "")[:6], filter=wanted, files=given.get("files", "").lower() in ("yes", "true"),
                 says=says[:12_000 if shape == "as is" else 2_500])
 
 

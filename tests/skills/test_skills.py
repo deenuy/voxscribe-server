@@ -64,6 +64,7 @@ def test_a_request_finds_its_skill_by_rule(said, name, on):
     (("shape: text", "facts: risks"), "looks nothing up"), (("shape: text", "shape: stories"), "research: product"), (("shape: text", "uses: To do"), "not written before"),
     (("when: [club letter]", "tools: [mail]"), "tools"), (("## The letter\nshape: text\nWrite what is new in the club.", ""), None), (("## To do", "## The letter"), "same heading"),
     (("shape: text\nWrite", "shape: as is\n```flow\na: x\na -> b\n```\nWrite"), "no such box"), (("shape: text", "shape: table\ncolumns: A | B\nfilter: C"), "none of its columns"),
+    (("shape: text", "shape: table\ncolumns: A | B\n| one | two | three |"), "3 cells"),
     (("when: [club letter]", "prototype: yes"), "stories"), (("when: [club letter]", "research: company"), "what to look up"), (("shape: text", "rows: 90"), "rows")])
 def test_a_skill_that_cannot_be_done_is_refused_with_what_to_change(change, told):
     assert change[0] in OWN
@@ -251,7 +252,8 @@ async def test_a_specification_has_its_sections_its_picture_and_is_changed_on_th
     assert page["kind"] == "spec" and len(page["contents"]) == 15 and page["contents"][-1] == "Rollout plan, risks and interview talk track"
     cases = next(x for x in page["blocks"] if x["type"] == "table" and x["columns"][0] == "No.")
     assert [r[0] for r in cases["rows"]] == [f"EC-{n:02d}" for n in range(1, 17)] and cases["columns"][cases["filter"]] == "Domain"
-    assert {r[cases["columns"].index("Status")] for r in cases["rows"]} <= {"Check repo", "New"}
+    assert {r[cases["columns"].index("Status")] for r in cases["rows"]} <= {"Check repo", "New"} and all("?" not in r for r in cases["rows"])
+    assert cases["rows"][15][4].startswith("retry, then keyword results only")
     assert len(next(x for x in page["blocks"] if x["type"] == "diagram")["nodes"]) == 12
     changed = await asked(http, "Change the spec: leave out fine-tuning", threadId=began["threadId"])
     assert changed["workId"] == began["workId"] and (await finished(http, began["threadId"]))["pages"][0]["id"] == page["id"]
@@ -306,3 +308,12 @@ async def test_another_product_with_the_same_name_is_no_rival():
     d = _Desk({}, {"statements": [{"n": 1, "about": "hives", "belongs": "this"}, {"n": 2, "about": "hair", "belongs": "something else"}], "firms": [{"firm": "Combly", "sells": "hive scales", "same_job": "yes"}]})
     d.offline = False
     assert [r["text"] for r in await research._on_the_subject(d, {"about": "Hum weighs hives.", "market": "hive scales"}, needs, rows)] == ["Combly weighs hives."]
+
+
+async def test_what_the_skill_knows_no_model_writes_again_and_a_repeated_heading_is_no_answer():
+    part = next(p for p in library()[SPEC][0].parts if p.section == "Edge cases catalogue")
+    assert len(part.given) == 16 and part.given[0][3].startswith("resolved by the fuzzy tier")
+    says = {f"r{n}": {"c2": "Trigger" if n == 1 else f"Question {n}", "c4": "New", "seen": ""} for n in range(16)}
+    made, _ = await recipe._table(_Desk({"request": "x", "about": "", "frame": {"name": "", "what": "x"}}, says), part)
+    rows = made[0]["rows"]
+    assert rows[0][:5] == ["EC-01", "Misspelled entity", "entity", "Question 0", part.given[0][3]] and rows[1][3] == "to be decided" and made[0]["filter"] == 2

@@ -258,7 +258,9 @@ async def _table(d, p: Part) -> tuple[list[dict], str]:
     if (p.facts or p.search) and not found:
         return [b.note("Unknown", _NOTHING, "warn")], _NOTHING
     files, rows = await _in_files(d, p), []
-    for named in [p.each[k:k + 8] for k in range(0, len(p.each), 8)] or [()]:       # a long table is asked for in parts: what stands last in one form is written worst
+    if p.given:
+        rows = await _written_rows(d, p, files)
+    for named in () if p.given else [p.each[k:k + 8] for k in range(0, len(p.each), 8)] or [()]:       # a long table is asked for in parts: what stands last in one form is written worst
         rows += await _table_rows(d, p, found, files, named)
     if not rows:
         return [b.note("Unknown", _NOTHING, "warn")], _NOTHING
@@ -312,6 +314,23 @@ async def _table_rows(d, p: Part, found: list[dict], files: str, named: tuple[st
         if row[0] and row[0] != "unknown":
             rows.append(row)
     return rows
+
+
+async def _written_rows(d, p: Part, files: str) -> list[list[str]]:
+    """Rows of the skill, with what it left open filled in for the system at hand. What it knows, no model writes again."""
+    status, out = next((k for k, c in enumerate(p.columns) if c.casefold() == "status"), None), [list(r) for r in p.given]
+    open_ = [(n, [k for k, c in enumerate(r) if c == "?"]) for n, r in enumerate(p.given) if "?" in r]
+    for some in [open_[k:k + 6] for k in range(0, len(open_), 6)]:
+        fields = {f"r{n}": form(**({f"c{k}": one_of(*STATUS) if k == status else text(200) for k in cells} | ({"seen": text(60)} if status in cells else {}))) for n, cells in some}
+        ask = ("These rows of a table have cells that are open. Its columns: " + "; ".join(f"c{k} is \"{c}\"" for k, c in enumerate(p.columns)) + ".\n" + "\n".join(f"r{n}: {' | '.join(p.given[n])}" for n, _ in some)
+               + "\n\nFill in only the open cells, for this system and as concrete as somebody says it at work. Never repeat the name of the column or of the row."
+               + (" Status: Exists or Partly exists only when the added files show it, and then seen is the one name in them that shows it, letter by letter. Otherwise New for what has to be built, or Check repo, and seen is empty." if any(status in cells for _, cells in some) else ""))
+        made = await _fill(d, p, ask, form(**fields), files=files, most=min(3_200, 130 * sum(len(c) for _, c in some) + 300))
+        for n, cells in some:
+            for k in cells:
+                said = made[f"r{n}"][f"c{k}"]
+                out[n][k] = _status(said, made[f"r{n}"]["seen"], files) if k == status else said if said.strip().casefold() not in ("", p.columns[k].casefold(), p.given[n][0].casefold()) else "to be decided"
+    return out
 
 
 def _status(said: str, seen: str, files: str) -> str:
