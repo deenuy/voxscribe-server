@@ -3729,6 +3729,13 @@
       },
       "DraftRequest": {
         "properties": {
+          "revision": {
+            "default": 0,
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
           "sessionId": {
             "anyOf": [
               {
@@ -3746,12 +3753,45 @@
             "minLength": 1,
             "title": "Text",
             "type": "string"
+          },
+          "utteranceId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Utteranceid"
           }
         },
         "required": [
           "text"
         ],
         "title": "DraftRequest",
+        "type": "object"
+      },
+      "DraftSent": {
+        "properties": {
+          "revision": {
+            "maximum": 10000.0,
+            "minimum": 0.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "utteranceId": {
+            "format": "uuid",
+            "title": "Utteranceid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "utteranceId",
+          "revision"
+        ],
+        "title": "DraftSent",
         "type": "object"
       },
       "DraftStarted": {
@@ -3765,6 +3805,19 @@
           "started"
         ],
         "title": "DraftStarted",
+        "type": "object"
+      },
+      "DraftWithdrawn": {
+        "properties": {
+          "stopped": {
+            "title": "Stopped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stopped"
+        ],
+        "title": "DraftWithdrawn",
         "type": "object"
       },
       "EditEnhancedRequest": {
@@ -12910,6 +12963,16 @@
               }
             ],
             "title": "Answers"
+          },
+          "draft": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DraftSent"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "heard": {
             "anyOf": [
@@ -22879,6 +22942,61 @@
           }
         },
         "summary": "Voice Draft",
+        "tags": [
+          "voice"
+        ]
+      }
+    },
+    "/v1/voice/drafts/{utterance_id}": {
+      "delete": {
+        "description": "The person went on speaking: what was started on these words, up to this revision, is stopped and not started again.",
+        "operationId": "voice_draft_withdrawn_v1_voice_drafts__utterance_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "utterance_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Utterance Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "revision",
+            "required": true,
+            "schema": {
+              "maximum": 10000,
+              "minimum": 0,
+              "title": "Revision",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftWithdrawn"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Voice Draft Withdrawn",
         "tags": [
           "voice"
         ]

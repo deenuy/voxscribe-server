@@ -85,7 +85,6 @@ from voxscribe.session.ports import (
     WakeDetector,
 )
 from voxscribe.session.stages.reply import speak_reply
-from voxscribe.silence_policy import assess_completeness
 from voxscribe.wake.gate import ASR_CONFIRM_PHRASE, FRAME_SAMPLES, GateConfig, WakeGate
 
 from app.local.voice.barge_in import (
@@ -105,6 +104,7 @@ from app.local.voice.initiated import Initiated, InitiatedResult, chime_and_say,
 from app.local.voice.partials import (  # noqa: F401 - known by these names here
     DRIFT_GATE_THRESHOLD,
     FUNCTION_WORDS,
+    HeadStart,
     StablePartial,
     _words,
     partial_drift,
@@ -1711,16 +1711,12 @@ class VoiceHost:
         session.pre_roll = None
         session.speech_onset_mono = session.reply_ended_mono = session.turn_silence_ms = None
 
-        def pausing() -> None:
-            """A finished thought and a pause: a delegate that can may get its answer ready (VOX-RPL-001)."""
-            prepare = getattr(p.delegate, "prepare", None)
-            said = " ".join([*texts, partial.text]).strip()
-            if (prepare is not None and not session.barge_in and len(said.split()) >= SPEC_MIN_WORDS
-                    and assess_completeness(said).complete
-                    and not is_closing(said, self.config.wake_phrase, session.settings.end_phrases)):
-                prepare(said)
+        def may_start(said: str) -> bool:
+            return (not session.barge_in and len(said.split()) >= SPEC_MIN_WORDS
+                    and not is_closing(said, self.config.wake_phrase, session.settings.end_phrases))
 
-        if await self._listen(p, listen_q, ring, turn_n, use_turns, session, hearing, pausing):
+        early = HeadStart(p.delegate, lambda: " ".join([*texts, partial.text]).strip(), may_start)
+        if await self._listen(p, listen_q, ring, turn_n, use_turns, session, hearing, early):
             heard = bool(texts) or bool(partial.text)
             if session.stop_requested:
                 log.info("[Vox Stopped] ended from the app (turn=%d)", turn_n)
@@ -1758,9 +1754,7 @@ class VoiceHost:
         # interruption note.
         prefetch = " ".join(texts).strip()
         speculation = None
-        if (not session.barge_in and len(prefetch.split()) >= SPEC_MIN_WORDS
-                and not is_closing(prefetch, self.config.wake_phrase,
-                                   session.settings.end_phrases)):
+        if may_start(prefetch):
             speculation = p.delegate.speculate(prefetch, history or None)
             log.info("voice host: speculative reply started words=%d", len(prefetch.split()))
 
@@ -2071,7 +2065,7 @@ class VoiceHost:
     async def _listen(self, p: VoicePorts, audio_q, ring: _TurnRing, turn_n: int,
                       use_turns: bool, session: SessionContext | None = None,
                       hearing: TurnHearing | None = None,
-                      pausing: Callable[[], None] = lambda: None) -> bool:
+                      early: HeadStart | None = None) -> bool:
         """Stage turn: feed capture to the recognizer and the turn policy until the turn ends.
 
         Returns True when the turn timed out (no audio, or idle past the deadline) or the session
@@ -2197,8 +2191,8 @@ class VoiceHost:
                         if session is not None:
                             session.turn_silence_ms = d.silence_ms
                         return ended("closed")
-                    if d is not None and "SilenceAction" in d.action:
-                        pausing()
+                    if early is not None:
+                        early.on(d, p.speech)
                 else:
                     silence_run = silence_run + 1 if rms < RMS_FLOOR else 0
                     if silence_run >= silence_needed:

@@ -1,8 +1,12 @@
 """What a recognizer has written so far against what it writes next: whether a reply that was begun early still fits, and
-whether a partial is steady enough to stand in for the final text. Pure."""
+whether a partial is steady enough to stand in for the final text. HeadStart says when a delegate may begin early, and
+when it has to stop."""
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
+
+from voxscribe.silence_policy import assess_completeness
 
 # Words a final flush may add without changing the meaning; any other added word cancels the
 # speculative reply (owner-decided 2026-10-17).
@@ -61,3 +65,26 @@ class StablePartial:
     def clear(self) -> None:
         """A stable segment ended the utterance: its text is in the turn's stable texts now."""
         self._previous = self.text = ""
+
+
+class HeadStart:
+    """A finished thought and a pause: a delegate that can may get its answer ready (`prepare`). When the person goes on
+    speaking it is told at once (`withdraw`), and not only when the turn turns out to hold other words (VOX-RPL-001)."""
+
+    def __init__(self, delegate, said: Callable[[], str], allowed: Callable[[str], bool]) -> None:
+        self._prepare, self._withdraw = getattr(delegate, "prepare", None), getattr(delegate, "withdraw", None)
+        self._said, self._allowed = said, allowed
+        self._begun = False
+
+    def on(self, decision, speech) -> None:
+        """After each chunk: what the turn policy decided about it, or None, and the detector itself."""
+        if self._prepare is None:
+            return
+        if decision is not None and "SilenceAction" in decision.action:
+            said = self._said()
+            if assess_completeness(said).complete and self._allowed(said):
+                self._begun = True
+                self._prepare(said)
+        elif self._begun and self._withdraw is not None and getattr(speech, "speaking", False):
+            self._begun = False
+            self._withdraw()

@@ -252,7 +252,10 @@ class ClientHost(VoiceHost):
     # ------------------------------------------------------------------ the engine's word
 
     async def _turn(self, *args, **kw) -> bool:
-        goes_on = await super()._turn(*args, **kw)
+        try:
+            goes_on = await super()._turn(*args, **kw)
+        finally:
+            self.ports.delegate.turn_over()         # nothing that was begun early outlives its turn
         control, self.ports.delegate.control = self.ports.delegate.control, ""
         if control and goes_on:
             done = self.ports.talker.apply(control)

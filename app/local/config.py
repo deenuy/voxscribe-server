@@ -194,7 +194,9 @@ class Config:
     voice_reply_model: str = "llama3.2"  # 3B-4B class for spoken replies
     voice_spare_model: str | None = None  # answers when that one does not (VOXSCRIBE_VOICE_SPARE_MODEL); has to be installed
     turn_hint: str = "off"              # an audio model's opinion on whether the person is finished (VOXSCRIBE_TURN_HINT): off, watch or on
-    head_start: bool = False            # a voice client sends the words so far in the last pause (VOXSCRIBE_HEAD_START)
+    # A voice client sends the words so far in the last pause (VOXSCRIBE_HEAD_START). Unset: this machine's client sends none,
+    # and an engine takes them from a client that does. off on the engine: it takes none, whatever a client has set.
+    head_start: bool | None = None
     answer_alone: bool = False          # a voice client tells the time and does sums while its engine is away (VOXSCRIBE_ANSWER_ALONE)
     turn_hint_model: str = ""           # its file (VOXSCRIBE_TURN_HINT_MODEL). Empty: ~/.voxscribe/turn/ (voice/turn_hint.py)
     voice_lookup_wait_s: float = 8.0  # how long a turn waits for the web search it asked for; 0: never

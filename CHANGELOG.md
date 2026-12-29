@@ -20,11 +20,17 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
   the wait from the last word to the first sound, the 99th percentile, and the interruptions where nobody had spoken.
 - A head start for the reply model (`app/local/turns/drafts.py`), off: with `VOXSCRIBE_HEAD_START=on` the voice client sends the words so far to
   `POST /v1/voice/drafts` in the last pause of a finished thought. Only the model starts: no rule, no tool, no record. The turn takes it when it holds the same words.
+  The drafts of one utterance have numbers. When the person goes on speaking the client takes them back
+  (`DELETE /v1/voice/drafts/{utteranceId}`) and the engine stops at once; a draft that arrives late is refused; the turn says which was the
+  last (`draft`). At most four for one utterance, ten seconds each, personal product only. `VOXSCRIBE_HEAD_START=off` on the engine refuses
+  them whatever a client has set. A trace has a step `draft`: how many were begun, whether one was used, and how long its lead was.
 - When the reply model does not answer (`app/local/voice/spare.py`): after two failures it is left alone for 30 seconds in place of being waited
   for with each question. `VOXSCRIBE_VOICE_SPARE_MODEL` names a second model; without one Vox says what still works (personal product).
 - An audio model's opinion on whether the person is finished (`app/local/voice/turn_hint.py`), off: `VOXSCRIBE_TURN_HINT=off|watch|on`. A hint to
   the rules, which goes on deciding. The file is not included.
 - A voice client can tell the time and do sums while its engine is away (`app/local/voice_client/alone.py`), off: `VOXSCRIBE_ANSWER_ALONE=on`.
+  "Louder" and "quieter" work too. When the connection broke after the words had left, it says that it does not know whether a reminder was
+  set, and no longer that nothing was. Each turn asks the engine first; nothing is kept to be done later.
 - Ask outside a project always looks at what the person told VoxScribe about themselves, beside its other searches (`app/local/ask/person.py`):
   at most three things that fit the question closely, cited and counted like every source. No model is asked for it and nobody waits for it.
 - The receipt under an answer (VOX-AGT-023, `app/local/memory_store/uses.py`): `GET /v1/memory/uses?sessionId=` says for each answer of a

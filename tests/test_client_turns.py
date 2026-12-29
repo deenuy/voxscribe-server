@@ -589,6 +589,59 @@ async def test_a_draft_starts_the_model_and_the_same_words_take_it(running, mode
     assert await rows(app, "SELECT count(*) FROM reminders") == [(0,)]
 
 
+async def test_what_was_begun_on_words_that_went_on_leaves_nothing_behind(running, model, caplog):
+    """Email Daniel that I accept the offer ... actually, don't send anything."""
+    app, http = running
+    caplog.set_level(logging.DEBUG)
+    held = ("tool_calls", "turns", "replies", "memory_items", "proposals", "agent_runs", "run_states", "reminders", "voice_sessions", "delegate_tasks")
+    exist = {t for (t,) in await rows(app, "SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema()")}
+    kept = {t: await rows(app, f"SELECT count(*) FROM {t}") for t in held if t in exist}
+    assert {"tool_calls", "turns", "memory_items", "run_states"} <= set(kept)
+    began, words = str(uuid.uuid4()), "I would like to tell Daniel that I accept the offer"
+    model.reply, model.hold = ["One.", "Two."], asyncio.Event()
+
+    async def draft(revision: int, text: str = words, **more) -> bool:
+        body = {"text": text, "utteranceId": began, "revision": revision, **more}
+        return (await http.post("/v1/voice/drafts", json=body)).json()["started"]
+
+    async def withdraw(revision: int) -> bool:
+        return (await http.delete(f"/v1/voice/drafts/{began}", params={"revision": revision})).json()["stopped"]
+
+    assert await draft(1)
+    await until(lambda: _now([a for a in model.asked if a["text"] == words]))
+    assert await withdraw(1) and not await withdraw(1)
+    await asyncio.sleep(0)
+    assert model.stopped == 1                                   # now, and not when something else comes
+    assert not await draft(1)                                   # it was slow on the way: too late
+    assert await withdraw(2) is False and not await draft(2)    # taken back before it arrived
+    for revision in (3, 4, 5, 6):
+        assert await draft(revision) is (revision < 6)          # at most four for one utterance
+    assert {t: await rows(app, f"SELECT count(*) FROM {t}") for t in kept} == kept
+    model.hold, model.reply = None, ["Fine, I won't."]
+    answer = await say(http, f"{words}, actually don't", draft={"utteranceId": began, "revision": 5})
+    assert said(answer) == "Fine, I won't." and not await draft(9)      # its turn has come: nothing starts any more
+    assert await rows(app, "SELECT count(*) FROM tool_calls") == [(0,)]
+    assert "Daniel" not in caplog.text
+    await app.state.tracer.flush()
+    assert await rows(app, "SELECT status, attributes->>'tries' FROM trace_records WHERE kind = 'draft'") == [("words_changed", "4")]
+
+
+async def _now(value):
+    return value
+
+
+@pytest.mark.parametrize("why", ["engine switch", "classroom"])
+async def test_no_draft_starts_where_it_is_not_allowed(running, model, why, monkeypatch):
+    app, http = running
+    if why == "classroom":
+        monkeypatch.setattr(cs, "product_mode", lambda _app: "classroom")
+    else:
+        app.state.settings = dataclasses.replace(app.state.settings, head_start=False)
+    asked = len(model.asked)
+    assert (await http.post("/v1/voice/drafts", json={"text": "how are you this evening"})).json() == {"started": False}
+    assert len(model.asked) == asked
+
+
 async def test_stop_over_an_interrupted_reply_keeps_the_session(running, model):
     app, _ = running
     model.reply, model.hold = ["The first.", "The second."], asyncio.Event()
