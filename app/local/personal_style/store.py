@@ -7,7 +7,7 @@ from dataclasses import asdict, fields
 from psycopg.rows import dict_row
 
 from app.local.people import People
-from app.local.personal_style import words
+from app.local.personal_style import warmth, words
 from app.local.personal_style.words import Style
 from app.local.tools.network import product_mode
 
@@ -72,3 +72,18 @@ async def told(app, *, voice: bool = False, sources: bool = False, draft: Style 
     except Exception as exc:  # noqa: BLE001 - see above
         log.warning("personal style: it could not be read error=%s", type(exc).__name__)
         return ""
+
+
+async def spoken_closing(app) -> str | None:
+    """For the close of a spoken answer (VOX-PSN-008): None when none is said, else the name to say ("" for none). Only with the engine's switch on, in the
+    personal product, and with the greeting Warm."""
+    try:
+        if not switched_on(app):
+            return None
+        s = await Styles.for_app(app).read()
+        if s.greetings != "warm":
+            return None
+        return (warmth.clean_name(s.preferred_name) or warmth.clean_name(await name_of(app))) if s.use_name else ""
+    except Exception as exc:  # noqa: BLE001 - an answer stands without its close
+        log.warning("personal style: the close could not be read error=%s", type(exc).__name__)
+        return None
