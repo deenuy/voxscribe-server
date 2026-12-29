@@ -110,8 +110,10 @@ def _overdue(due: str | None, now: datetime) -> bool:
 
 def a_list(place: dict, now: datetime, until: date | None = None) -> ListBlock:
     """`until`: only what is due by then. What has no day is left out, because it belongs to no day."""
-    items = [i for i in place["items"] if until is None or i["due"] and _day(i["due"]) <= until]
-    items = sorted(items, key=lambda i: i["due"] or "9999") if until else items
+    anyway = place["kind"] == "todos"           # what a to-do app calls today is today, also without a date
+    items = [i for i in place["items"] if until is None or anyway or i["due"] and _day(i["due"]) <= until]
+    if until:                       # for a day: what is late first, then by its time, and what has no name last
+        items = sorted(items, key=lambda i: (not _overdue(i["due"], now), i.get("unnamed", False), i["due"] or "9999"))
     return ListBlock(title=_LISTS[place["kind"]], of=place["kind"], more=place["more"] and until is None, source=_source(place),
                      items=[ListItem(title=flat(i["title"]), due=i["due"], overdue=_overdue(i["due"], now), note=i.get("note") or None, source=_source(place, i)) for i in items])
 
@@ -125,8 +127,7 @@ def _parts_of_day(evidence: Sequence[dict], day_: date, now: datetime) -> Iterat
         if place["kind"] == CALENDAR:
             yield n, place, agenda(place, now)
         elif place["kind"] in _LISTS:
-            # What a to-do app calls today is today, also without a date.
-            yield n, place, a_list(place, now, None if place["kind"] == "todos" else day_)
+            yield n, place, a_list(place, now, day_)
 
 
 def day(evidence: Sequence[dict], question: str, now: datetime) -> str:
@@ -138,9 +139,7 @@ def day(evidence: Sequence[dict], question: str, now: datetime) -> str:
         if isinstance(block, Agenda):
             out.append(_calendar_in_words(block, words, now) + f" [{n}]")
         elif block.items:
-            late = sum(i.overdue for i in block.items)
-            first = block.items[0]
-            out.append(f"{_first_up(counted(len(block.items), *_ONE[block.of]))}{_late_in_words(late, len(block.items))}, first \"{first.title}\" [{n}]")
+            out.append(f"{_list_in_words(block)} [{n}]")
     return " ".join(f"{_REFS.sub('', x)}{''.join(_REFS.findall(x))}." for x in out) or f"Nothing is planned {words}."
 
 
@@ -158,8 +157,17 @@ def _calendar_in_words(block: Agenda, words: str, now: datetime) -> str:
     return said
 
 
-def _late_in_words(late: int, of: int) -> str:
-    return "" if not late else ", which is late" if of == 1 else f", {counted(late, 'of them is late', 'of them are late')}"
+def _list_in_words(block: ListBlock) -> str:
+    """How many there are and how many are late. Their names stand in the list under it."""
+    n, late = len(block.items), sum(i.overdue for i in block.items)
+    said = _first_up(counted(n, *_ONE[block.of]))
+    if late == n:
+        return f"{said} {'is' if n == 1 else 'are'} late"
+    return f"{said}{f', {_number(late)} late' if late else ''}"
+
+
+def _number(n: int) -> str:
+    return counted(n, "", "").strip()
 
 
 def _first_up(words: str) -> str:

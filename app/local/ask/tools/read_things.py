@@ -24,7 +24,7 @@ async def _read(look: Look, args: dict) -> dict:
     return listed("todos", TOOL.source, title, lines, ("to-do", "to-dos"),
                   some=f"You have {{count}} in Things {_NAMED[args['list']]}." if "list" in args else f"You have {{count}} in Things with {args['query']}.",
                   none=f"You have no to-dos in Things {_NAMED[args['list']]}." if "list" in args else f"You have no to-do in Things with {args['query']}.", more=outcome.result["more"], toolId=TOOL.source, args=args,
-                  items=[{"id": None, "title": t.title or "a to-do without a title", "due": iso(t.deadline or t.when, tz), "note": t.project} for t in outcome.items])
+                  items=[{"id": None, "title": t.title or "a to-do without a title", "due": iso(t.deadline or t.when, tz), "note": t.project, "unnamed": not t.title} for t in outcome.items])
 
 
 async def run(c: Call, look: Look) -> Found:

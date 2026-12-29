@@ -69,7 +69,7 @@ def test_a_day_puts_the_most_urgent_first():
     far = calendar(event("e4", "Club evening", 19, 21))
     summary, first, second = made("What's my day look like?", far, late)
     assert (first.type, first.items[0].title, first.items[0].overdue, len(first.items)) == ("list", "Feed the bees", True, 1) and second.type == "agenda"
-    assert summary.text == 'You have one event today, next "Club evening" at 19:00. One reminder, which is late, first "Feed the bees".'
+    assert summary.text == 'You have one event today, next "Club evening" at 19:00. One reminder is late.'
     assert [b.type for b in made("What's my day look like?", calendar(*DAY), late)] == ["summary", "agenda", "list"]       # an event within two hours goes before what is late
 
 
@@ -113,3 +113,9 @@ def test_no_more_of_the_calendar_is_stored_than_the_answer_says():
     stored = build.kept(rows, BY_CODE)
     assert len(rows[1]["items"]) == 12 and len(stored[1]["items"]) == 10 and stored[1]["more"]
     assert build.kept(rows, {"answered": True}) == []         # under a model's answer stand entries that it did not name
+
+
+def test_a_day_says_how_much_is_late_and_puts_it_first():
+    place = reminders(("r1", "Call Mara", NOW.replace(hour=17).isoformat()), ("r2", "Feed the bees", NOW.replace(hour=8).isoformat()), ("r3", "Order frames", "2026-05-03"))
+    summary, block = made("What's my day look like?", place)
+    assert summary.text == "Three reminders, two late." and [i.title for i in block.items] == ["Order frames", "Feed the bees", "Call Mara"]
