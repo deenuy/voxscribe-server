@@ -3,6 +3,9 @@
 ## What's New in VoxScribe 0.16.0
 
 ### New Features
+- Added personal agents with a name, a face, a manner, skills and the places they look in, and seven ready-made ones for everyday work.
+- Added chats that belong to an agent and begin with its skill by themselves where that is its job.
+- Added a code review skill that names a fault only beside a line that stands in the files you added.
 - Added skills: a way of working is written down once, and Vox finds it by what you ask and follows it step by step.
 - Added a skill that turns a one-line idea into requirements with a sourced market, prices of rivals, an architecture, tests, fourteen days and a launch plan, and a clickable prototype of the first version, making it possible to start building at once.
 - Added a skill that researches a company with the page behind each statement, and ends with a short list of tasks for you.
