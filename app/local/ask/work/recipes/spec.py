@@ -66,9 +66,19 @@ async def design(d) -> None:
     d.note(f"The design has {len(made['nodes'])} steps, and {_stops(sum(n['kind'] == 'person' for n in made['nodes']))} for a person. Next come tools, tests and the plan for two weeks.")
 
 
+_NO_CONDITION = ("always", "next", "then", "done", "continue", "none", "success", "after")
+
+
+def _short(text_: str) -> str:
+    """The first sentence, for a box of a picture: whole words only."""
+    first = text_.split(". ")[0].rstrip(".")
+    return first if len(first) <= 70 else first[:70].rsplit(" ", 1)[0].rstrip(" ,;")
+
+
 def whole(nodes: list[dict], arrows: list[dict]) -> list[dict]:
     """Only arrows between steps that there are, each once, and no step without a way on: it leads to the next, or, when it runs beside others, to where they meet."""
     order = [n["name"] for n in nodes]
+    arrows = [a | {"label": "" if a["label"].strip().casefold() in _NO_CONDITION else a["label"]} for a in arrows]
     out = list({(a["from"], a["to"]): a for a in arrows if a["from"] in order and a["to"] in order and a["from"] != a["to"]}.values())
     for at, name in enumerate(order[:-1]):
         if not any(a["from"] == name for a in out):
@@ -126,7 +136,7 @@ async def page(d) -> None:
            b.fact_rows(("Takes in", f["takes"]), ("Gives", f["gives"])), b.table(["What it proves", "Where that is seen"], [[x["what"], x["seen"]] for x in f["proves"]]),
            b.section("What it has to do"), b.lists(("Goals", "plus", n["goals"]), ("Not in it", "minus", n["not_goals"])), b.table(["Measure", "Target (assumed)", "How it is measured"], [[x["what"], x["target"], x["how"]] for x in n["measures"]]),
            b.sub("What has to be proven before it gives a result"), b.table(["What", "How much", "How fresh"], [[x["what"], x["least"], x["fresh"]] for x in n["proofs"]]),
-           b.section("Its steps"), b.text(g["why"]), b.diagram([{"id": ids[x["name"]], "title": x["name"], "text": x["does"].split(". ")[0][:70], "kind": x["kind"]} for x in g["nodes"]], [{"from": ids[a["from"]], "to": ids[a["to"]], "label": a["label"]} for a in g["arrows"]]),
+           b.section("Its steps"), b.text(g["why"]), b.diagram([{"id": ids[x["name"]], "title": x["name"], "text": _short(x["does"]), "kind": x["kind"]} for x in g["nodes"]], [{"from": ids[a["from"]], "to": ids[a["to"]], "label": a["label"]} for a in g["arrows"]]),
            b.table(["Step", "What it does", "Model", "Tools"], [[x["name"], x["does"], kinds[x["model"]], x["tools"] or "none"] for x in g["nodes"]]),
            b.section("What it remembers"), b.code(f"{_records(st['records'])}\n\nclass {_class(f['name'])}State(TypedDict, total=False):\n{fields}", "python"), b.fact_rows(("Joined", st["joined"]), ("Going on later", st["resume"]), ("How long", st["kept"])),
            b.sub("The graph in code"), b.code(_wiring(f["name"], g), "python"), b.text("The names are those of the table above. Nodes that wait for a person run again from their start when they go on, so what stands before the stop must be safe to do twice."),
