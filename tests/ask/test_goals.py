@@ -7,15 +7,14 @@ import pytest
 
 from app.local.agents.models import ModelFailed
 from app.local.ask import aims, survey, web
-from app.local.ask.models import TASK
-from app.local.people import People
 from app.local.ask.routines import service, words
 from app.local.ask.routines import store as routines
+from app.local.people import People
 from app.local.tools import web_search
 from app.local.tools.runtime import ToolFailed
 from app.local.url_fetcher import SSRFGuard
-from tests.ask.conftest import asked, call, frames, plan
 from tests.ask.conftest import Script as Plain
+from tests.ask.conftest import asked, call, frames, plan
 
 GOAL = ("I am Mara Quill, a violin teacher in Paris with 14 years at one school. My mail is mara@example.org. I am looking to find a new post and move to Lyon "
         "with my two sons next summer. How can you help me here?")
