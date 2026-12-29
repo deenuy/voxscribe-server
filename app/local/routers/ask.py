@@ -24,7 +24,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app.local.agents.models import ModelFailed
-from app.local.ask import graph, opened, search
+from app.local.ask import files, graph, opened, search
 from app.local.ask import project as projects
 from app.local.ask import start as first_page
 from app.local.ask.live import Answers, Live
@@ -68,6 +68,8 @@ class AskRequest(BaseModel):
     sources: list[str] = Field(default=[], max_length=40)       # ids of GET /v1/ask; empty: everything that is connected
     # A session of this project: it is looked in first. With "project" in `sources` nothing else is.
     projectId: str | None = Field(None, max_length=200)
+    # Sources that the person added to this question, each `ready`. They are looked in first; `askedOf` has them as "file:<id>".
+    files: list[str] = Field(default=[], max_length=files.MOST)
 
     @field_validator("question")
     @classmethod
@@ -189,6 +191,7 @@ class Opened(PlaceCited):
 class SearchRequest(BaseModel):
     query: str = Field(min_length=1, max_length=300)
     sources: list[str] = Field(default=[], max_length=40)
+    files: list[str] = Field(default=[], max_length=files.MOST)
 
 
 class SearchHit(BaseModel):
@@ -232,7 +235,8 @@ async def ask(request: Request, body: AskRequest) -> StreamingResponse:
     app = request.app
     if body.projectId is not None:
         await projects.find(app.state.store.pool, body.projectId)       # a 404 or a 409 before the stream begins
-    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId)
+    added = await files.ready(app.state.store.pool, body.files)             # a 404 or a 409 as well
+    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId, added)
 
     async def work(live: Live) -> None:
         try:
@@ -318,7 +322,7 @@ async def search_places(request: Request, body: SearchRequest) -> SearchResult:
     query = " ".join(body.query.replace("\x00", "").split())
     if not query:
         raise InvalidRequestError("words to search for are needed")
-    found = await search.search(request.app, query, body.sources)
+    found = await search.search(request.app, query, body.sources, await files.ready(request.app.state.store.pool, body.files))
     kept = await _store(request).searched(query, sum(len(g["hits"]) or 1 for g in found["groups"]))
     return SearchResult.model_validate({"id": kept, **found})
 

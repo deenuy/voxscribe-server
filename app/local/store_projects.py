@@ -37,15 +37,15 @@ _COUNTS = """
 # A recording that is still being made or read is not searched yet.
 _CONTEXT = """
     SELECT * FROM (
-        SELECT 'file' AS kind, s.id, s.name, s.kind AS "sourceKind", s.uri, s.status AS state, s.error, s.chunk_count AS passages, f.added_at AS at
+        SELECT 'file' AS kind, s.id, s.name, s.kind AS "sourceKind", s.uri, s.status AS state, s.error, s.chunk_count AS passages, s.bytes, f.added_at AS at
         FROM project_sources f JOIN sources s ON s.id = f.source_id WHERE f.project_id = %(p)s
         UNION ALL
         SELECT 'recording', m.id, m.title, NULL, NULL,
                CASE WHEN m.status = 'done' THEN 'ready' WHEN m.status IN ('recording', 'processing') THEN 'indexing' ELSE 'error' END,
-               NULL, NULL, coalesce(m.started_at::timestamptz, m.created_at::timestamptz)
+               NULL, NULL, NULL, coalesce(m.started_at::timestamptz, m.created_at::timestamptz)
         FROM meetings m WHERE m.project_id = %(p)s AND m.origin <> 'wake'
         UNION ALL
-        SELECT 'idea', i.id, i.title, NULL, NULL, 'ready', NULL, NULL, i.created_at FROM ideas i WHERE i.project_id = %(p)s
+        SELECT 'idea', i.id, i.title, NULL, NULL, 'ready', NULL, NULL, NULL, i.created_at FROM ideas i WHERE i.project_id = %(p)s
     ) c ORDER BY at DESC NULLS LAST, id LIMIT %(limit)s"""
 
 
@@ -132,9 +132,9 @@ class ProjectStore:
     # ── its context ──────────────────────────────────────────────────────────
 
     async def context(self, project_id: str, limit: int = 200) -> list[dict]:
-        """Newest first. `bytes` is the size of a file the engine can see on its own disk."""
+        """Newest first. `bytes` is the size of a file the engine keeps, or can see on its own disk."""
         rows = await self._all(_CONTEXT, {"p": project_id, "limit": limit})
-        sizes = await asyncio.to_thread(lambda: [_size(r["uri"]) if r["sourceKind"] == "file" else None for r in rows])
+        sizes = await asyncio.to_thread(lambda: [r["bytes"] or (_size(r["uri"]) if r["sourceKind"] == "file" else None) for r in rows])
         return [{**{k: v for k, v in r.items() if k not in ("at", "uri")}, "addedAt": iso_z(r["at"]), "bytes": size} for r, size in zip(rows, sizes, strict=True)]
 
     async def source_at(self, kind: str, uri: str) -> str | None:

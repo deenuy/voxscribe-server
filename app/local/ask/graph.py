@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from app.local import graph_library
-from app.local.ask import nodes, remember, rules
+from app.local.ask import files, nodes, remember, rules
 from app.local.ask import project as projects
 from app.local.ask.claims import split_claims
 from app.local.ask.models import Models
@@ -101,13 +101,14 @@ class Question:
     thread: str | None = None           # a conversation it goes on with
     sources: tuple[str, ...] = ()       # what the person narrowed to; empty: everything that is connected
     project: str | None = None          # the project it is asked in
+    files: tuple[str, ...] = ()         # sources that were added to it: looked in first (files.py)
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
 
 def only_a_list(question: Question) -> Survey | None:
     """For a question that one list answers whole, only that tool matters. Its own call says whether it can be used, and
     nothing else is asked how it does. Held to its project a question looks at no list of the person's."""
-    if projects.ONLY in question.sources:
+    if projects.ONLY in question.sources or question.files:
         return None
     wanted = rules.lists(question.text) or rules.records(question.text)
     if wanted is None or not wanted.whole:
@@ -121,14 +122,14 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
     """Runs the graph, streams progress through `emit`, stores the run and returns it."""
     store, start, steps, result = AskStore(app.state.store.pool), time.monotonic(), [], {}
     rid = question.id
-    thread, inside = await store.begin(rid, question.text, question.thread, question.sources, question.project)
+    thread, inside = await store.begin(rid, question.text, question.thread, (*question.sources, *(files.MARK + f for f in question.files)), question.project)
     project = await projects.find(app.state.store.pool, inside) if inside else None
     emit({"type": "started", "id": rid, "threadId": thread})
     async with traces.job(app, "ask", of=rid):
         now = datetime.now(UTC).astimezone(zone(device_zone(app.state.settings)))
         # What the person asks to have remembered or forgotten is done first, by rule. The rest is the question.
         asks, kept = (question.text, []) if project is None else await remember.first(app, project, thread, question.text)
-        look = Look(app, asks or question.text, thread, now, only=frozenset(question.sources), project=project)
+        look = Look(app, asks or question.text, thread, now, only=frozenset(question.sources), project=project, files=question.files)
         waiting: list[dict] = []        # steps that come after the answer was stored
 
         def say(event: dict) -> None:
@@ -141,7 +142,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             say({"type": "step", "name": "remember", "text": line})
         if asks:
             emit({"type": "doing", "text": "Looking at what is connected"})
-        known = Survey(()) if not asks else only_a_list(replace(question, text=asks)) or await survey(app, question.sources, in_project=project is not None)
+        known = Survey(()) if not asks else only_a_list(replace(question, text=asks)) or await survey(app, question.sources, in_project=project is not None, with_files=bool(question.files))
         desk = Desk(models or Models(app), look, known, say)
 
         async def save(state: State) -> None:

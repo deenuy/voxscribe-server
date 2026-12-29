@@ -28,6 +28,7 @@ from app.local.ask.tools import (
     recall_project_memory,
     search_conversations,
     search_documents,
+    search_files,
     search_ideas,
     search_library,
     search_own,
@@ -41,7 +42,7 @@ log = logging.getLogger("app.local.ask.tools")
 
 # In the order the planner reads them.
 TOOLS: dict[str, Tool] = {m.TOOL.name: m.TOOL for m in (
-    search_project, recall_project_memory, search_own, search_recordings, search_documents, search_ideas, search_conversations,
+    search_files, search_project, recall_project_memory, search_own, search_recordings, search_documents, search_ideas, search_conversations,
     search_passages, ask_library, search_library, read_pages, get_outline,
     read_calendar, read_apple_reminders, read_things, read_reminders, read_promises, recall_memory, recall_answers)}
 
