@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.local import tenancy
 from app.local.ask.work.schema import ClaimType
 
-PLAN, INVESTOR, SECTIONS, AUDIENCE = "plan", "investor", "sections", "audience"
+PLAN, INVESTOR, SECTIONS, AUDIENCE, STARTUP = "plan", "investor", "sections", "audience", "startup"
 TYPES = get_args(ClaimType)
 _WORDS = ("market", "rivals", "rival", "numbers", "search", "other")
 EACH = 3                    # rivals that are looked up by name, each on its own

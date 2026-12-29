@@ -4,7 +4,7 @@
 # claim     the kind of statement that counts;  least: so many of them;  fields: what each has to name;  days: how old it may be
 # belongs   what makes a true statement one on this subject. Without it every backed statement counts. A firm is judged by what it sells, and a market by its name (research.py)
 # searches  the words to look for it, the first ones first. {market}, {rivals}, {numbers} come from the idea, {rival} is one search for each of the first three, {search}, {other} from a section, {year} is now
-version: 2026-12-29.7
+version: 2026-12-29.8
 
 budget:
   rounds: 3             # of looking for what is missing
@@ -20,6 +20,11 @@ rigor:
     sums: false
   investor:
     needs: [problem, validation, market, competitors, risks]
+    bar: 4.0
+    sums: true
+
+  startup:              # requirements that somebody builds from and an investor reads: also what rivals charge, and why now
+    needs: [problem, validation, market, many_competitors, pricing, shift, risks]
     bar: 4.0
     sums: true
 
@@ -71,6 +76,31 @@ requirements:
       fields: [name]
       days: 900
       searches: ["{rivals} alternatives compared {year}", "best {market} tools {year}"]
+  many_competitors:
+    - id: competitors.many
+      claim: competitor
+      what: firms and open-source projects that do something alike today, each with what it does
+      least: 6
+      fields: [name]
+      days: 900
+      searches: ["{rivals} alternatives compared {year}", "best {market} tools {year}", "open source {market} github"]
+  pricing:
+    - id: pricing.asked
+      claim: pricing
+      what: what a firm that does something alike charges, with the price as the page writes it, or that it is free
+      belongs: it says what a product that does something alike costs its buyers. What a firm raised, earns or is worth is no price
+      least: 3
+      fields: [name, amount]
+      days: 500
+      searches: ["{rival} pricing per month", "{market} software pricing comparison {year}"]
+  shift:
+    - id: shift.now
+      claim: shift
+      what: something that changed in the last two years and makes this possible or urgent now, such as a new kind of model, a rule, a platform or a fall in cost, with when
+      belongs: it changed lately, and it matters to these buyers or to who builds for them. A general remark on technology does not
+      least: 2
+      days: 900
+      searches: ["{market} new regulation OR change {year}", "why {market} now trends {year}"]
   risks:
     - id: risks.signal
       claim: risk_signal

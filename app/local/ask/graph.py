@@ -182,7 +182,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         models, talk, way = models or Models(app), helper.Talk(), helper.Way(aims.RESEARCH)
         if asks and question.routine is None:
             talk = helper.talk_of([r for r in await store.thread(thread) if r["id"] != rid])
-            way = helper.decide(app, asks, question.act, talk, names_own=bool(named_own(asks)), narrowed=question.sources, inside=project is not None or bool(question.files))
+            asked_skill = None if question.act is not None else await helper.skill_of(app, asks, talk)
+            way = helper.decide(app, asks, question.act, talk, skill=asked_skill, names_own=bool(named_own(asks)), narrowed=question.sources, inside=project is not None or bool(question.files))
         to_web, web_only = way.intent == aims.RESEARCH, None
         if asks and to_web:
             web_only = await survey(app, helper.ONLY_WEB)

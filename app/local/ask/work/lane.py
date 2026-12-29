@@ -13,11 +13,13 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 from app.local import events, graph_library, tenancy
+from app.local.ask.skills.format import Skill, parse
 from app.local.ask.store import AskStore
 from app.local.ask.work import graphs, kinds, quality
 from app.local.ask.work import store as s
 from app.local.ask.work.desk import Desk, MadeWay, WorkFailed
 from app.local.ask.work.recipes import launch, report, spec
+from app.local.ask.work.recipes import skill as skills
 from app.local.observability import trace as traces
 from app.local.outbox import store as o
 from app.local.tools.network import product_mode
@@ -31,7 +33,7 @@ MOST_STEPS, AT_ONCE = 140, 6        # of a graph, and of its steps side by side
 SHOWN_FOR = timedelta(days=3)
 WAITS_FOR = timedelta(days=14)      # for a choice. After that the pages stay, and a choice begins the next work anew from them
 _WRONG = "Something went wrong on my side. What was done until then is kept, so I can go on from there."
-_GRAPHS = {kinds.IDEAS: graphs.founder, kinds.PRD: graphs.founder, kinds.PROTOTYPE: graphs.founder, kinds.REPORT: report.graph, kinds.SPEC: spec.graph, kinds.LAUNCH: launch.graph}
+_GRAPHS = {kinds.IDEAS: graphs.founder, kinds.PRD: graphs.founder, kinds.PROTOTYPE: graphs.founder, kinds.REPORT: report.graph, kinds.SPEC: spec.graph, kinds.LAUNCH: launch.graph, kinds.SKILL: skills.graph}
 
 
 def _labels(kind: str, *, known: bool) -> list[str]:
@@ -106,10 +108,10 @@ class Lane:
         self.wake()
         return True
 
-    async def answer(self, work: str, answer: dict, kind: str, title: str, run: str) -> bool:
+    async def answer(self, work: str, answer: dict, kind: str, title: str, run: str, labels: list[str] | None = None) -> bool:
         """A person's choice, for a work that waits for it. False: it does not wait any more."""
         store = s.Store.for_app(self._app)
-        if not await store.answered(work, answer, kind, title, run, _rows(_labels(kind, known=True))):
+        if not await store.answered(work, answer, kind, title, run, _rows(labels or _labels(kind, known=True))):
             return False
         _tell(await store.get(work), s.WAITING)
         self.wake()
@@ -244,6 +246,8 @@ class Lane:
 
 
 def _ended(w: s.Work) -> str:
+    if w.kind == kinds.SKILL:
+        return parse(w.source["body"]).title
     return {kinds.IDEAS: "Your ideas report", kinds.REPORT: "Your report", kinds.PRD: "Requirements and prototype", kinds.PROTOTYPE: "Your prototype", kinds.SPEC: "Your build plan", kinds.LAUNCH: "Your launch kit"}[w.kind]
 
 
@@ -274,7 +278,7 @@ async def begin(app, act: dict | None, request: str, about: str, thread: str, ru
         return None
     if act.get("resume"):
         return await _answer(app, act["resume"], act["answer"], run)
-    if not act and kinds.changes(request) and (w := await store.asks_in(thread)) is not None and w.kind == kinds.PRD:
+    if not act and kinds.changes(request) and (w := await store.asks_in(thread)) is not None and w.kind in (kinds.PRD, kinds.SKILL):
         return await _answer(app, w.id, {"change": request}, run)
     kind = act.get("recipe") or kinds.of(request) or (kinds.REPORT if act else None)
     if kind is None:
@@ -291,6 +295,15 @@ async def begin(app, act: dict | None, request: str, about: str, thread: str, ru
     return said, w.id
 
 
+async def begin_skill(app, skill: Skill, text: str, on: str, about: str, thread: str, run: str) -> tuple[str, str]:
+    """Work as this skill says. It goes with the work as it stands now."""
+    lane = Lane.of(app)
+    w = s.Work(id=str(uuid.uuid4()), thread_id=thread, kind=kinds.SKILL, title=skill.title, request=on, about=about, begun_by=run, source={"skill": skill.name, "body": text}, steps=_rows(skills.labels(skill)))
+    said = kinds.begins_skill(skill.title, web=skill.research != "none", parts=len(skill.parts), prototype=skill.prototype, minutes=skill.minutes, waits=lane.busy())
+    await lane.add(w)
+    return said, w.id
+
+
 async def _answer(app, work: str, answer: dict, run: str) -> tuple[str, str]:
     """The person's choice goes to the work that waits for it. One that does not wait any more is begun anew from the same page."""
     store = s.Store.for_app(app)
@@ -299,6 +312,10 @@ async def _answer(app, work: str, answer: dict, run: str) -> tuple[str, str]:
     if page is not None:
         found = page["data"].get("ideas") or [page["data"].get("idea") or {}]
         name = found[min(answer.get("pick", 0), len(found) - 1)].get("name", "")
+    if w is not None and w.kind == kinds.SKILL:
+        skill = parse(w.source["body"])
+        if await Lane.of(app).answer(work, answer, w.kind, w.title, run, skills.labels(skill, known=True)):
+            return f"I'm changing that{f' for {name}' if name else ''}. I write the parts and draw the screens again, so that they agree, and the same pages get the new version. What I found on the web I keep.", work
     if w is not None and await Lane.of(app).answer(work, answer, kinds.PRD, kinds.title(kinds.PRD, name), run):
         said = kinds.begins(kinds.PRD, name, waits=False) if "pick" in answer else f"I'm changing that in the requirements{f' for {name}' if name else ''}, and draw the screens again so that both agree. It takes about ten minutes, and the new version takes the place of the old one."
         return said, work

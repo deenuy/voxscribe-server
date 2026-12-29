@@ -243,6 +243,8 @@ def _fits(f: dict, d: Desk) -> bool:
         return bool(said) and said[0] >= 1e6 and any(abs(x - said[0]) <= 0.01 * said[0] for x in facts.sizes(pages))
     if f["type"] == "investor_request":
         return any(s["site"].endswith(_YC) for s in d.sources if s["n"] in f["refs"])
+    if f["type"] == "pricing":          # a price has a number or is none at all, and is no money that was raised
+        return bool(f["name"]) and re.search(r"[$€£]\s?\d|\d\s?(?:usd|eur|dollars)\b|\bfree\b|\bopen[- ]source\b", f["amount"], re.I) is not None and not re.search(r"\b(?:million|billion)\b", f["amount"], re.I)
     return f["type"] not in ("competitor", "audience") or bool(f["name"])
 
 

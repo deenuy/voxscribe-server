@@ -1,5 +1,18 @@
 # Changelog
 
+## What's New in VoxScribe 0.16.0
+
+### New Features
+- Added skills: a way of working is written down once, and Vox finds it by what you ask and follows it step by step.
+- Added a skill that turns a one-line idea into requirements with a sourced market, prices of rivals, an architecture, tests, fourteen days and a launch plan, and a clickable prototype of the first version, making it possible to start building at once.
+- Added a skill that researches a company with the page behind each statement, and ends with a short list of tasks for you.
+- Added skills of your own as plain text, with a clear sentence on what to change when Vox could not follow one.
+
+### UX Improvements
+- Improved what is not known: a price or number that no page says is called unknown, and proposals of Vox are marked as assumed.
+- Improved open decisions in requirements, which now come with a recommended choice and say which ones you need before you begin.
+
+
 ## What's New in VoxScribe 0.15.0
 
 ### New Features

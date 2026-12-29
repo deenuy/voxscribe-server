@@ -26,7 +26,7 @@ SCREENS = 6
 _TOLD = "You write product requirements that one person can build from in two weeks. Every sentence says something that can be checked. "
 
 
-def _about(d) -> str:
+def about(d) -> str:
     i = d.made["idea"]
     lines = [f"The product: {i['name']}. {i['line']}", f"Who pays: {i['buyer']}", f"The problem: {i['problem']}"]
     lines += [f"Known: {x['text']}" for x in i.get("demand", [])[:3]]
@@ -45,7 +45,7 @@ def _about(d) -> str:
 
 
 async def _fill(d, name: str, ask: str, shape: dict, *, told: str = "", most: int = 1_400) -> dict:
-    return await d.fill(name, _TOLD + told, f"{_about(d)}\n\n{ask}", shape, most=most)
+    return await d.fill(name, _TOLD + told, f"{about(d)}\n\n{ask}", shape, most=most)
 
 
 async def brief(d) -> None:
@@ -145,7 +145,7 @@ async def page(d) -> None:
             b.table(["Kind", "Measure", "Target (assumed)", "How it is measured"], [[x["kind"], x["what"], x["target"], x["how"]] for x in g["measures"]]),
             b.section("User stories"), b.table(["No.", "Who", "Story", "It works when", "Priority"], [[s["id"], s["who"], s["story"], s["acceptance"], words[s["priority"]]] for s in m["stories"]], tabs=4),
             b.section("What each part does"), b.table(["Part", "First version", "Later"], [[p["name"], p["first"], p["later"]] for p in m["parts"]]),
-            b.section("How it is built"), b.text(bd["shape"]), _picture(bd), b.sub("What is stored"), b.table(["Table", "Columns", "What for"], [[t["name"], t["columns"], t["why"]] for t in bd["tables"]]),
+            b.section("How it is built"), b.text(bd["shape"]), picture(bd), b.sub("What is stored"), b.table(["Table", "Columns", "What for"], [[t["name"], t["columns"], t["why"]] for t in bd["tables"]]),
             b.sub("The stack"), b.fact_rows(*((s["area"][:1].upper() + s["area"][1:], s["choice"]) for s in bd["stack"])), b.sub("The interface"), b.code("\n".join(f"{r['method']:<7}{r['path']:<38}# {r['what']}" for r in bd["routes"])),
             b.sub("Security and privacy"), b.text(b.bullets(bd["safety"])),
             b.section(f"The {DAYS} days"), b.plan([(f"Day {n}", "" if re.fullmatch(r"(?i)day \d+", x["title"]) else x["title"], x["done"]) for n, x in enumerate(m["plan"], 1)]),
@@ -168,11 +168,22 @@ def _without(words: str, head: str) -> str:
     return re.sub(rf"^{head}\s*[:,-]\s*", "", words, flags=re.I)
 
 
-def _picture(bd: dict) -> dict:
+def picture(bd: dict) -> dict:
     boxes = {x["id"]: x for x in bd["boxes"]}
     order, arrows = list(boxes), [a for a in bd["arrows"] if a["from"] in boxes and a["to"] in boxes and a["from"] != a["to"]]
     arrows += [{"from": before, "to": box, "label": ""} for before, box in pairwise(order) if not any(a["to"] == box for a in arrows)]        # nothing stands there without a way to it
     return b.diagram([{"id": k, "title": x["title"], "text": x["what"], "kind": x["kind"]} for k, x in boxes.items()], arrows)
+
+
+# ── for the second look ──────────────────────────────────────────────────────
+
+
+def told_stories(d) -> str:
+    return f"The product: {d.made['idea']['line']}\n" + "\n".join(f"{s['id']} ({s['priority']}) {s['who']}: {s['story']} It works when: {s['acceptance']}" for s in d.made["stories"])
+
+
+def told_plan(d) -> str:
+    return "Must be built: " + "; ".join(s["story"] for s in d.made["stories"] if s["priority"] == "must") + "\nThe plan:\n" + "\n".join(f"Day {n}: {x['title']}. {x['done']}" for n, x in enumerate(d.made["plan"], 1))
 
 
 # ── the prototype ────────────────────────────────────────────────────────────
@@ -228,6 +239,11 @@ def _parts(made: dict, here: str, ids: list[str]) -> list[dict]:
 
 
 async def prototype(d) -> None:
+    await prototype_page(d)
+    d.made["ending"] = ending(d)
+
+
+async def prototype_page(d) -> None:
     m = d.made
     m["prototype_id"] = m.get("prototype_id") or str(uuid.uuid4())
     name, company = m["idea"]["name"], m["map"]["company"]
@@ -237,7 +253,6 @@ async def prototype(d) -> None:
                         b.section("What each screen shows"), b.table(["Screen", "What happens on it", "Stories"], [[s["title"], s["purpose"], ", ".join(s["stories"])] for s in m["map"]["screens"]])],
              "related": [p for p in (m.get("prd_id"), m.get("origin")) if p], "sources": [], "data": {"idea": m["idea"]}, "checks": {"caveats": []}}
     m["pages"] = [p for p in m.get("pages", []) if p["kind"] != "prototype"] + [page_]
-    m["ending"] = ending(d)
 
 
 def _lower(words: str) -> str:

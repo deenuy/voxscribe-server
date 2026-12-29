@@ -31,6 +31,7 @@ from app.local.routers._control import may_change, personal_only
 router = APIRouter(prefix="/v1", tags=["work"], dependencies=[Depends(personal_only)])
 _CHANGES = [Depends(may_change)]
 Kind = Literal["ideas", "report", "prd", "prototype", "spec", "launch"]
+WorkKind = Literal[Kind, "skill"]           # a work that is done as a skill says ends in pages of the kinds above
 
 
 class PageCard(BaseModel):
@@ -84,7 +85,7 @@ class WorkStep(BaseModel):
 
 class Work(BaseModel):
     id: str
-    kind: Kind
+    kind: WorkKind
     title: str
     state: Literal["waiting", "running", "asking", "done", "failed", "stopped"]
     threadId: str
