@@ -99,3 +99,17 @@ async def test_a_preview_keeps_nothing(running, monkeypatch):
     r = await http.post("/v1/personal-style/preview", json={"style": MARA, "text": "Hey Vox, how are you?"})
     assert r.json() == {"answer": "Good to hear from you, Mara."} and "I keep bees" in said.manner
     assert (await http.get("/v1/personal-style")).json()["about"] == "" and len((await http.get("/v1/ask/recent")).json()["items"]) == before
+
+
+async def test_long_work_is_given_the_agents_manner_and_no_copy_of_the_persons_texts(monkeypatch):
+    from app.local.ask import helper
+    kept = []
+
+    async def work(*args):
+        kept.append(args[-1])
+        return helper.Told("Begun.")
+    monkeypatch.setattr(helper, "_work", work)
+    models = Script()
+    models.manner, models.of_agent = "I keep bees. You write as Hive helper.", "You write as Hive helper."
+    await helper.answer(None, helper.Way(aims.WORK), None, None, models, helper.Talk(), "Research hives", run="r", say=lambda _e: None, fine=lambda _t: True)
+    assert kept == ["You write as Hive helper."]

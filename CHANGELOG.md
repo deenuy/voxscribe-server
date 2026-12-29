@@ -1,5 +1,13 @@
 # Changelog
 
+## What's New in VoxScribe 0.18.3
+
+### UX Improvements
+- Improved general questions, which now go straight to the web and are answered about ten seconds sooner; a question that names something of yours still looks there first.
+
+### Bug Fixes
+- Prevented long tasks from keeping a copy of what you wrote under Personalize Vox, so that a text you delete is gone everywhere.
+
 ## What's New in VoxScribe 0.18.2
 
 ### UX Improvements

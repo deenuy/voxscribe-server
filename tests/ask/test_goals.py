@@ -169,6 +169,20 @@ async def test_what_nothing_here_answers_is_looked_up_at_once_with_the_words_of_
     assert [e["text"] for e in events if e["type"] == "ack"] == ["On it. I'm looking this up on the web."] and sum(e["type"] == "done" for e in events) == 1
 
 
+async def test_a_general_question_goes_straight_to_the_web_unless_it_names_a_place(running, the_web):
+    app, http = running
+    await recording(app, "Bows", "A violin bow is haired again once a year.")
+    models = Script(plan(call("search_own", "bow")), writes=["It is haired again now and then [1]."])
+    _, events = await asked(app, "How do violinists care for a bow?", models)
+    assert the_web.sent and not models.saw("plan") and not models.saw("reflect") and not any(e["type"] == "step" and e["name"] == "act" and "keep" in e["text"].lower() for e in events)
+    the_web.sent.clear()
+    await asked(app, "What do my notes say about the bow?", Script(plan(call("search_own", "bow")), writes=["Once a year [1]."]))
+    assert not the_web.sent
+    a = (await http.post("/v1/personal-agents", json={"name": "Bow guide", "purpose": "Answers from recordings.", "places": ["recordings"]})).json()
+    result, _ = await asked(app, "How do violinists care for a bow?", Script(plan(call("search_own", "bow")), writes=["Once a year [1]."]), agent=a["id"])
+    assert not the_web.sent and result["checks"]["answered"]
+
+
 async def test_the_first_look_is_enough_before_it_goes_on(running, the_web):
     """No second search and no "not found" written, when nothing here has any part of it. When something has, it goes on as before."""
     app, _ = running

@@ -121,6 +121,11 @@ def only_lists(agent: Agent | None) -> bool:
     return agent is not None and bool(agent.places) and set(agent.places) <= _LISTS
 
 
+def no_place_of_its_own(agent: Agent | None) -> bool:
+    """Whether a general question to this agent may go straight to the web. One that is for books or recordings looks there first."""
+    return agent is None or not agent.places or web.SOURCE in agent.places or only_lists(agent)
+
+
 def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found | None = None, names_own: bool, narrowed: tuple[str, ...], inside: bool) -> Way:
     """`narrowed`: the places the person chose for this question. `inside`: it has a project or files, which come first."""
     if act is not None:
@@ -213,7 +218,7 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
         said, card = await actions.prepare(app, way.request, run=run, thread=look.thread, now=look.now)
         return Told(said, by_code=True, block=card)
     if way.intent == aims.WORK:
-        return await _work(app, way, look, survey, talk, text, run, getattr(models, "manner", ""))
+        return await _work(app, way, look, survey, talk, text, run, getattr(models, "of_agent", ""))
     if way.intent != aims.ROUTINE:
         return None
     if way.act is not None and way.act["kind"] == propose.YES:
