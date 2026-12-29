@@ -317,3 +317,15 @@ async def test_what_the_skill_knows_no_model_writes_again_and_a_repeated_heading
     made, _ = await recipe._table(_Desk({"request": "x", "about": "", "frame": {"name": "", "what": "x"}}, says), part)
     rows = made[0]["rows"]
     assert rows[0][:5] == ["EC-01", "Misspelled entity", "entity", "Question 0", part.given[0][3]] and rows[1][3] == "to be decided" and made[0]["filter"] == 2
+
+
+async def test_a_cell_that_only_repeats_its_row_is_asked_for_once_more():
+    part = next(p for p in library()[SPEC][0].parts if p.section == "Edge cases catalogue")
+    d, asked_for = _Desk({"request": "x", "about": "", "frame": {"name": "", "what": "x"}}, {}), []
+    async def fill(_name, _told, _asked, shape, **_k):
+        asked_for.append(sorted(shape["properties"]))
+        copied = len(asked_for) <= 3                # the first time round every row repeats what is expected
+        return {r: {"c2": part.given[int(r[1:])][3] if copied else f"A question about roses {r}", "c4": "New", "seen": ""} for r in shape["properties"]}
+    d.fill = fill
+    made, _ = await recipe._table(d, part)
+    assert len(asked_for) == 6 and made[0]["rows"][0][3] == "A question about roses r0" and all(r[5] == "New" for r in made[0]["rows"])
