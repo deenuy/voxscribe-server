@@ -3583,6 +3583,46 @@
         "title": "DeviceRequests",
         "type": "object"
       },
+      "DraftRequest": {
+        "properties": {
+          "sessionId": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sessionid"
+          },
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "DraftRequest",
+        "type": "object"
+      },
+      "DraftStarted": {
+        "properties": {
+          "started": {
+            "title": "Started",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "started"
+        ],
+        "title": "DraftStarted",
+        "type": "object"
+      },
       "EditEnhancedRequest": {
         "properties": {
           "text": {
@@ -4217,6 +4257,153 @@
           "providers"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "HeardBefore": {
+        "properties": {
+          "clauses": {
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Clauses",
+            "type": "integer"
+          },
+          "cut": {
+            "default": false,
+            "title": "Cut",
+            "type": "boolean"
+          },
+          "pauseMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pausems"
+          },
+          "soundMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soundms"
+          },
+          "turnId": {
+            "format": "uuid",
+            "title": "Turnid",
+            "type": "string"
+          },
+          "unfounded": {
+            "default": false,
+            "title": "Unfounded",
+            "type": "boolean"
+          },
+          "writtenMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Writtenms"
+          }
+        },
+        "required": [
+          "clauses",
+          "turnId"
+        ],
+        "title": "HeardBefore",
+        "type": "object"
+      },
+      "HeardCounted": {
+        "properties": {
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "counted"
+        ],
+        "title": "HeardCounted",
+        "type": "object"
+      },
+      "HeardReply": {
+        "properties": {
+          "clauses": {
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Clauses",
+            "type": "integer"
+          },
+          "cut": {
+            "default": false,
+            "title": "Cut",
+            "type": "boolean"
+          },
+          "pauseMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pausems"
+          },
+          "soundMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soundms"
+          },
+          "unfounded": {
+            "default": false,
+            "title": "Unfounded",
+            "type": "boolean"
+          },
+          "writtenMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Writtenms"
+          }
+        },
+        "required": [
+          "clauses"
+        ],
+        "title": "HeardReply",
         "type": "object"
       },
       "History": {
@@ -11550,6 +11737,16 @@
               }
             ],
             "title": "Answers"
+          },
+          "heard": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HeardBefore"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "screen": {
             "default": false,
@@ -20937,6 +21134,48 @@
         ]
       }
     },
+    "/v1/voice/drafts": {
+      "post": {
+        "description": "Start the reply model on words that may still change. Nothing is answered or kept here.",
+        "operationId": "voice_draft_v1_voice_drafts_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Voice Draft",
+        "tags": [
+          "voice"
+        ]
+      }
+    },
     "/v1/voice/turns": {
       "post": {
         "description": "The reply to one heard turn, as gate-approved sentences ready to speak in order. With `show`, the event stream begins\nwith `look`: who answers, how many milliseconds the first sentence took, and the answer's cards, if it has any.",
@@ -20979,6 +21218,60 @@
           }
         },
         "summary": "Voice Turn",
+        "tags": [
+          "voice"
+        ]
+      }
+    },
+    "/v1/voice/turns/{turn_id}/heard": {
+      "post": {
+        "description": "What the person heard of the reply to a turn, and how long they waited for it.",
+        "operationId": "voice_heard_v1_voice_turns__turn_id__heard_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "turn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Turn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeardReply"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeardCounted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Voice Heard",
         "tags": [
           "voice"
         ]

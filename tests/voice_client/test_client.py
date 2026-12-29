@@ -277,7 +277,7 @@ FAKES = """
     class ProcessMic(Mic):
         engine = Engine()
 
-    def build(settings, link):
+    def build(settings, link, alone=None):
         print("a library that prints", flush=True)
         delegate = ports.EngineDelegate(link)
         return fake_ports(audio_in=ProcessMic(), talker=ports.Volume(Talker()), delegate=delegate,

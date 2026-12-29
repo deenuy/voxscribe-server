@@ -50,7 +50,7 @@ def client_host(engine: FakeEngine, heard, *, make=fake_ports, config=None, **ov
     link = EngineLink(engine.address)
     delegate = EngineDelegate(link)
     made = make(recognizer=FakeRecognizer(heard), delegate=delegate, gate=EngineGate(delegate),
-                store=SessionLedger(), **over)
+                store=SessionLedger(delegate, link), **over)
     ports, capture = made if isinstance(made, tuple) else (made, EndlessQueue())
     ports.talker = Volume(ports.talker)
     events: list = []
@@ -179,6 +179,24 @@ async def test_stop_said_over_the_voice_is_not_sent():
         await converse(host, capture)
     assert ports.audio_out.stops
     assert [a["text"] for a in engine.asked] == ["tell me a story", "are you there"]
+
+
+async def test_the_engine_is_told_what_was_heard_as_a_count_and_never_in_words():
+    long = "This is a long first sentence that keeps going for quite some time indeed."
+    async with FakeEngine(says(long, long), says("Sure.")) as engine:
+        engine.names_session = True
+        host, ports, capture, _ = client_host(
+            engine, ["tell me a story", "actually something else"],
+            make=lambda **kw: sim_ports([Burst(1500, 600, 0.2)], **kw))
+        await converse(host, capture)
+        for _ in range(100):
+            if len(engine.heard) >= 2:
+                break
+            await asyncio.sleep(0.01)
+    cut, whole = engine.heard
+    assert (cut["cut"], cut["clauses"], cut["turnId"]) == (True, 0, engine.asked[0]["turnId"])      # both were sent, none was over
+    assert (whole["cut"], whole["clauses"]) == (False, 1) and whole["soundMs"] >= 0
+    assert set(cut) | set(whole) <= {"turnId", "clauses", "cut", "pauseMs", "writtenMs", "soundMs"}
 
 
 async def test_louder_is_done_here_and_said_with_a_sound():

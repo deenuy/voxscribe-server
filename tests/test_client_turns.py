@@ -559,6 +559,36 @@ async def test_a_new_turn_stops_the_reply_and_knows_what_was_sent(running, model
     assert "The first." in asked["note"]               # the interruption note
 
 
+async def test_what_was_not_heard_of_a_whole_reply_is_not_in_the_conversation(running, model):
+    """The engine is done long before the voice is: only the client knows that it was spoken over."""
+    app, http = running
+    model.reply = ["The first.", "It is on Friday at four."]
+    first = await say(http, "tell me about it", turnId=str(uuid.uuid4()))
+    assert said(first) == "The first. It is on Friday at four."
+    report = {"clauses": 1, "cut": True, "pauseMs": 900, "writtenMs": 100, "soundMs": 700}
+    for counted in (True, False):                       # sent twice, counted once
+        r = await http.post(f"/v1/voice/turns/{first['turnId']}/heard", json=report)
+        assert r.json() == {"counted": counted}
+    assert await rows(app, "SELECT text, barge_in, full_text FROM replies") == [("The first.", True, "The first. It is on Friday at four.")]
+    await say(http, "actually make it Monday", first["sessionId"])
+    asked = model.asked[-1]
+    assert asked["history"][-1] == {"role": "assistant", "content": "The first."}
+    assert "Friday" not in json.dumps(asked) and "The first." in asked["note"]
+    await app.state.tracer.flush()
+    assert await rows(app, "SELECT duration_ms FROM trace_records WHERE kind = 'wait'") == [(1600,)]
+
+
+async def test_a_draft_starts_the_model_and_the_same_words_take_it(running, model):
+    app, http = running
+    draft = await http.post("/v1/voice/drafts", json={"text": "how are you this evening"})
+    assert draft.json() == {"started": True}
+    assert said(await say(http, "how are you this evening?")) == "I'm well."
+    assert [a["text"] for a in model.asked if a["text"] != "hi"] == ["how are you this evening"]      # asked once
+    for text in (REMIND, "what time is it", SEARCH):                                # a rule's: nothing starts
+        assert (await http.post("/v1/voice/drafts", json={"text": text})).json() == {"started": False}
+    assert await rows(app, "SELECT count(*) FROM reminders") == [(0,)]
+
+
 async def test_stop_over_an_interrupted_reply_keeps_the_session(running, model):
     app, _ = running
     model.reply, model.hold = ["The first.", "The second."], asyncio.Event()

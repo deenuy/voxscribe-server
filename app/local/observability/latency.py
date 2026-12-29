@@ -30,8 +30,13 @@ STEPS = {
     "reply model, first word": (600, "s.kind = 'model_call' AND s.attributes ? 'first_token_ms'"),
     "first sentence, by a rule": (400, f"s.kind = 'first_sentence' AND {_BY_RULE}"),
     "first sentence, by the reply model": (700, f"s.kind = 'first_sentence' AND {_BY_MODEL}"),
-    "first sound, by a rule": (None, f"s.kind = 'first_audio' AND {_BY_RULE}"),
-    "first sound, by the reply model": (None, f"s.kind = 'first_audio' AND {_BY_MODEL}"),
+    # what only the machine with the microphone knows, and tells afterwards (app/local/turns/heard.py)
+    "pause that ended the turn": (None, "s.kind = 'pause'"),
+    "last words written down": (None, "s.kind = 'written'"),
+    "turn over to first sound, by a rule": (None, f"s.kind = 'first_audio' AND {_BY_RULE}"),
+    "turn over to first sound, by the model": (None, f"s.kind = 'first_audio' AND {_BY_MODEL}"),
+    "LAST WORD TO FIRST SOUND, by a rule": (None, f"s.kind = 'wait' AND {_BY_RULE}"),
+    "LAST WORD TO FIRST SOUND, by the model": (None, f"s.kind = 'wait' AND {_BY_MODEL}"),
 }
 _VALUE = ("CASE s.kind WHEN 'model_call' THEN (s.attributes->>'first_token_ms')::float8"
           " WHEN 'gate' THEN (s.attributes->>'cost_us')::float8 / 1000 ELSE s.duration_ms::float8 END")
@@ -56,17 +61,26 @@ async def measure(conn, turns: int) -> dict[str, list[float]]:
 
 def report(times: dict[str, list[float]]) -> tuple[list[str], list[str]]:
     """(the lines to print, the steps over their budget)."""
-    lines, over = [f"{'step':<36}{'n':>6}{'median':>10}{'95th':>10}{'budget':>10}"], []
+    lines, over = [f"{'step':<40}{'n':>6}{'median':>10}{'95th':>10}{'99th':>10}{'budget':>10}"], []
     for step, values in times.items():
         budget = STEPS[step][0]
         if not values:
-            lines.append(f"{step:<36}{0:>6}")
+            lines.append(f"{step:<40}{0:>6}")
             continue
-        p50, p95 = percentile(values, 50), percentile(values, 95)
+        p50, p95, p99 = (percentile(values, share) for share in (50, 95, 99))
         missed = budget is not None and p95 > budget
         over += [step] * missed
-        lines.append(f"{step:<36}{len(values):>6}{p50:>10.1f}{p95:>10.1f}{budget or '':>10}{'  OVER' if missed else ''}")
+        lines.append(f"{step:<40}{len(values):>6}{p50:>10.1f}{p95:>10.1f}{p99:>10.1f}{budget or '':>10}{'  OVER' if missed else ''}")
     return lines, over
+
+
+async def interruptions(conn, turns: int) -> tuple[int, int]:
+    """(replies that were cut short, those of them where nobody had spoken) in the newest `turns` turns."""
+    row = await (await conn.execute(
+        "WITH t AS (SELECT trace_id FROM trace_records WHERE kind = 'turn' ORDER BY started_at DESC LIMIT %s)"
+        " SELECT count(*) FILTER (WHERE s.status = 'ok'), count(*) FILTER (WHERE s.status = 'unfounded')"
+        " FROM trace_records s JOIN t USING (trace_id) WHERE s.kind = 'interruption'", (turns,))).fetchone()
+    return row[0], row[1]
 
 
 async def main(argv: list[str] | None = None) -> int:
@@ -80,6 +94,7 @@ async def main(argv: list[str] | None = None) -> int:
         if args.tenant:
             await conn.execute(sql.SQL("SET search_path TO {}, public").format(sql.Identifier(args.tenant)))
         times = await measure(conn, args.turns)
+        cut, unfounded = await interruptions(conn, args.turns)
     probe = await probe_runtime(settings.ollama_host)
     loaded = ", ".join(sorted(m.get("name", "") for m in (probe or {}).get("loaded", []))) or "none"
     print(f"machine {platform.node()} ({platform.machine()}), models loaded now: {loaded}\n")
@@ -88,6 +103,7 @@ async def main(argv: list[str] | None = None) -> int:
         return 2
     lines, over = report(times)
     print("\n".join(lines))
+    print(f"\ninterruptions: {cut}, of them {unfounded} where nobody had spoken")
     print("\nMET" if not over else f"\nMISSED: {', '.join(over)}")
     return 1 if over else 0
 

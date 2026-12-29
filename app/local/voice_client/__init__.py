@@ -11,5 +11,9 @@ here; every reply comes from the engine (VOX-WAK-013, VOX-RPL-013, IDS-DSK-012).
   client.py   the client's state, the app's commands, start and stop
   main.py     the process: environment in, one JSON object a line on stdin and stdout
 
-What leaves this machine is the text of a turn a person said to the assistant. Audio never does.
+  alone.py    the time and sums while the engine is away, when that is turned on
+
+What leaves this machine is the text of a turn a person said to the assistant, and with
+VOXSCRIBE_HEAD_START=on also the words so far in its last pause, so that the answer can be got ready. After a reply, how many clauses of it were
+played and how long the person waited. Audio never does.
 """

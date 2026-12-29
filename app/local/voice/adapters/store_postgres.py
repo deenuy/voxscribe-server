@@ -202,6 +202,17 @@ class PostgresSessionStore:
                 if at is not None:
                     trace.add(kind, duration_ms=at - turn_end_ms)
 
+    async def heard_only(self, turn: TurnRecord, *, played: str, full: str) -> None:
+        """A client elsewhere says that the person heard only `played` of a reply that is on record as sent. The row
+        then reads as one that was cut short on this machine. This extends the SessionStore port in this server."""
+        try:
+            async with self._pool.connection() as conn:
+                await conn.execute("UPDATE replies SET text=%s, barge_in=true, played_text=%s, full_text=%s WHERE id=%s",
+                                   (played, played, full, turn.handle.reply_id))
+                await conn.commit()
+        except Exception as exc:  # noqa: BLE001 - the conversation itself is put right in memory
+            log.error("voice store: what was heard was not written error=%s", type(exc).__name__)
+
     async def discard_session(self, session_id: str) -> None:
         """Silent close: the session heard no genuine speech in turn 1, so it was never a real
         meeting. Its wake_events row is kept for audit with the link cleared; the meeting row

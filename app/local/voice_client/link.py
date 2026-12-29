@@ -39,6 +39,9 @@ TOKEN_ENV = "VOXSCRIBE_ENGINE_TOKEN"
 
 CHECK_PATH = "/v1/wake/profile"         # small, and it checks the token
 TURN_PATH = "/v1/voice/turns"
+HEARD_PATH = "/v1/voice/turns/{id}/heard"
+DRAFT_PATH = "/v1/voice/drafts"
+TURN_HEADER = "X-Voice-Turn"           # the turn's id on the engine
 SESSION_HEADER = "X-Voice-Session"      # the conversation's id, before the first sentence
 PROFILE_PATH = "/v1/assistant/profile"
 EVENTS_PATH = "/v1/events"
@@ -93,6 +96,7 @@ class Began:
     its conversation."""
 
     session_id: str
+    turn_id: str | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -296,6 +300,23 @@ class EngineLink:
                 return False
             await asyncio.sleep(REPORT_AGAIN_S)
 
+    async def heard(self, turn_id: str, report: dict) -> bool:
+        """What was heard of the reply to `turn_id`: a count and durations. True when the engine has it. Tried once:
+        the next turn carries it otherwise. An engine of before this says that it does not know the address."""
+        try:
+            res = await apart(self._http.post(HEARD_PATH.format(id=quote(turn_id, safe="")), headers=self._headers(), json=report))
+        except (httpx.HTTPError, RuntimeError):
+            return False
+        return self._answered(res.status_code) or res.status_code == 404
+
+    async def draft(self, text: str, session_id: str | None) -> None:
+        """Words that may still change, for the engine's reply model to start on. Nothing depends on it."""
+        body = {"text": text} | ({"sessionId": session_id} if session_id else {})
+        try:
+            await apart(self._http.post(DRAFT_PATH, headers=self._headers(), json=body))
+        except (httpx.HTTPError, RuntimeError):
+            pass
+
     async def events(self) -> AsyncIterator[tuple[str, dict]]:
         """The engine's events, for ever: a stream that ends is opened again where it stopped."""
         last = None
@@ -333,14 +354,16 @@ class EngineLink:
     # ---------------------------------------------------------------- one turn
 
     async def turn(self, text: str, *, turn_id: str | None = None,
-                   session_id: str | None = None) -> AsyncIterator[Began | Shown | Sentence | Done]:
-        """The engine's reply to one heard turn. Closing this closes the request, which is how
+                   session_id: str | None = None, heard: dict | None = None) -> AsyncIterator[Began | Shown | Sentence | Done]:
+        """The engine's reply to one heard turn. `heard` is a report that has no answer yet. Closing this closes the request, which is how
         the engine learns that the person interrupted."""
         body = {"text": text, "show": True}
         if turn_id:
             body["turnId"] = turn_id
         if session_id:
             body["sessionId"] = session_id
+        if heard:
+            body["heard"] = heard
         began, again = False, turn_id is not None
         while True:
             events = self._attempt(body)
@@ -366,7 +389,7 @@ class EngineLink:
                 raise EngineUnavailable(self.state if self.state == REFUSED
                                         else f"status_{res.status_code}")
             if res.headers.get(SESSION_HEADER):
-                yield Began(res.headers[SESSION_HEADER])
+                yield Began(res.headers[SESSION_HEADER], res.headers.get(TURN_HEADER))
             kind = res.headers.get("content-type", "").partition(";")[0].strip().lower()
             if kind == "text/event-stream":
                 async for event in self._stream(res):

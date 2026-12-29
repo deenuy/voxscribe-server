@@ -26,13 +26,14 @@ turn  weather            812 ms   complete
 | `GET /v1/traces?kind=turn&limit=50` | the newest turns, runs (`run`) or jobs (`job`) |
 | `GET /v1/traces/{id}` | every step of one. The id is that of the turn or the run |
 | `GET /v1/traces/status` | how much is kept, and how many were lost |
-| `uv run python -m app.local.observability.latency` | the steps of recent turns against their time budgets |
+| `uv run python -m app.local.observability.latency` | the steps of recent turns (median, 95th, 99th) against their time budgets, how long the person waited, and how many interruptions there were |
 
 ## What leaves a step
 
 | Kind | Written by |
 |---|---|
 | `heard`, `route`, `gate`, `first_sentence`, `first_audio` | the voice turn |
+| `pause`, `written`, `wait`, `interruption` | what only the machine with the microphone knows, told by the voice client after the reply (`app/local/turns/heard.py`). `wait` is from the person's last word to the first sound handed to the speaker. The client sends durations and a count, never a time of day or a word |
 | `step` | each step of a tool's graph (`app/local/tool_graphs/shape.py`) |
 | `tool_call` | the tool runtime, for every tool |
 | `connector` | a tool server, a service or a hosted server |

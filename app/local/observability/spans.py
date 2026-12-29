@@ -17,7 +17,7 @@ from typing import Any
 TURN, RUN, JOB, EVALUATION = "turn", "run", "job", "evaluation"
 STEP, CONNECTOR, MEMORY = "step", "connector", "memory"     # a tool graph's step, a tool server, a look into memory
 KINDS = frozenset({TURN, RUN, JOB, EVALUATION, STEP, CONNECTOR, MEMORY, "heard", "route", "model_call", "tool_call", "gate", "first_sentence",
-                   "first_audio", "handoff", "proposal", "review", "delivery"})
+                   "first_audio", "pause", "written", "wait", "interruption", "handoff", "proposal", "review", "delivery"})
 AGENTS = frozenset({"coordinator", "researcher", "bookhound", "writer", "reviewer", "unknown"})
 
 _CODE = re.compile(r"[a-z][a-z0-9_.]{0,63}")

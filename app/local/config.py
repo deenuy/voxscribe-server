@@ -192,6 +192,11 @@ class Config:
     voice_max_reply_seconds: int = 20
     voice_mode: str = "default"          # default | classroom | seniorcare
     voice_reply_model: str = "llama3.2"  # 3B-4B class for spoken replies
+    voice_spare_model: str | None = None  # answers when that one does not (VOXSCRIBE_VOICE_SPARE_MODEL); has to be installed
+    turn_hint: str = "off"              # an audio model's opinion on whether the person is finished (VOXSCRIBE_TURN_HINT): off, watch or on
+    head_start: bool = False            # a voice client sends the words so far in the last pause (VOXSCRIBE_HEAD_START)
+    answer_alone: bool = False          # a voice client tells the time and does sums while its engine is away (VOXSCRIBE_ANSWER_ALONE)
+    turn_hint_model: str = ""           # its file (VOXSCRIBE_TURN_HINT_MODEL). Empty: ~/.voxscribe/turn/ (voice/turn_hint.py)
     voice_lookup_wait_s: float = 8.0  # how long a turn waits for the web search it asked for; 0: never
     # How long a person may pause before the assistant takes its turn, in seconds
     # (VOXSCRIBE_END_OF_TURN_PAUSE_S). Unset: the product profile's value.
@@ -564,6 +569,17 @@ class Config:
         voice_reply_model = env_vars.get("VOXSCRIBE_VOICE_REPLY_MODEL", "").strip()
         if voice_reply_model:
             config_dict["voice_reply_model"] = voice_reply_model
+        if spare_model := env_vars.get("VOXSCRIBE_VOICE_SPARE_MODEL", "").strip():
+            config_dict["voice_spare_model"] = spare_model
+        for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone")):
+            if given := env_vars.get(env_name, "").strip().lower():
+                config_dict[field] = given in ("on", "true", "1", "yes")
+        if turn_hint := env_vars.get("VOXSCRIBE_TURN_HINT", "").strip().lower():
+            if turn_hint not in ("off", "watch", "on"):
+                _fail("VOXSCRIBE_TURN_HINT", f"must be off|watch|on, got {turn_hint!r}")
+            config_dict["turn_hint"] = turn_hint
+        if turn_hint_model := env_vars.get("VOXSCRIBE_TURN_HINT_MODEL", "").strip():
+            config_dict["turn_hint_model"] = turn_hint_model
         if config_dict.get("providers", cls.providers) != "fake":
             reply = config_dict.get("voice_reply_model", cls.voice_reply_model)
             for env_name, field in (("VOXSCRIBE_LLM_MODEL", "llm_model"), ("VOXSCRIBE_LIVE_MODEL", "live_model"),
