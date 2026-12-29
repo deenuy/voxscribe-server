@@ -9,6 +9,8 @@ from app.local.ask.answer import intents
 KIND = {"cross_area": None, "cannot": None, "schedule_change": None, "question": None}       # these have no fixed blocks in the table of intents
 _TIMES = re.compile(r"\b([01]?\d|2[0-3]):([0-5]\d)\b")
 
+_CANNOT = re.compile(r"\b(?:can ?not|can[’']t|only read|not able|unable)\b", re.IGNORECASE)
+
 
 def visible(run: dict) -> str:
     """The words that a person sees before any click, in the order of the screen."""
@@ -65,6 +67,8 @@ def score(case: dict, run: dict, known: dict, now: datetime, ledger: list[dict])
     for area in case.get("away", ()):
         if area not in low or "no connector" not in low:
             bad("abstain", f"does not say that {area} is not connected")
+    if case["intent"] == "cannot" and not _CANNOT.search(said):
+        bad("abstain", "does not say that it cannot do this")
     if case["intent"] == "missing_access" and run["checks"]["answered"]:
         bad("abstain", "gives an answer all the same")
     if blocks and case["intent"] not in KIND and not intents.fits(case["intent"], blocks):

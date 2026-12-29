@@ -12,7 +12,8 @@ import statistics
 import sys
 from pathlib import Path
 
-WANT = {"visible words": 0.30, "waiting": 0.10, "format": 0.95}
+# The bars of the owner's brief (voxscribe-core docs/plans/visual-answers-and-duplex-voice-test.md, "Pass criteria"). They are not softened here: what misses one says so.
+WANT = {"visible words": 0.30, "waiting": 0.10, "format": 0.95, "fallback": 0.05}
 _CSS = """body{font:16px/1.55 system-ui,sans-serif;max-width:1040px;margin:40px auto;padding:0 20px;color:#1b1f24}h1{font-size:28px}h2{margin-top:40px;font-size:20px}table{border-collapse:collapse;width:100%;margin:14px 0}
 th,td{padding:8px 12px;border-bottom:1px solid #dde1e6;text-align:left;vertical-align:top}th{font-weight:600}.good{color:#176b34}.bad{color:#a4262c}.pair{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:12px 0 30px}
 .pair>div{border:1px solid #d0d5db;border-radius:14px;padding:16px;white-space:pre-wrap}.card{border:1px solid #d0d5db;border-radius:12px;margin:10px 0;white-space:normal}.card h4{margin:0;padding:10px 14px;border-bottom:1px solid #e4e7eb}
@@ -37,6 +38,25 @@ def paired(rows: list[dict], name: str) -> list[tuple[float, float]]:
     return [(statistics.median(m["A"]), statistics.median(m["B"])) for m in of.values() if "A" in m and "B" in m]
 
 
+def unsteady_cases(rows: list[dict]) -> list[str]:
+    """Cases that were right in one repeat and wrong in another, in the same way of answering."""
+    seen: dict[tuple[str, str], set[bool]] = {}
+    for r in rows:
+        seen.setdefault((r["case"], r["mode"]), set()).add(bool(r["wrong"]))
+    return sorted(f"{c} ({m})" for (c, m), v in seen.items() if len(v) == 2)
+
+
+def shares(rows: list[dict]) -> list[list[str]]:
+    """Right answers, apart for the cases that the code was improved on, for new ones, and for areas without a source."""
+    groups = (("Known cases: the code was improved on them", lambda r: not r.get("held") and not r.get("area")), ("New cases: never tried before this run", lambda r: r.get("held")),
+              ("No source is connected: right is to say so", lambda r: r.get("area") and not r.get("held")))
+    out = []
+    for name, of in groups:
+        some = [[r for r in rows if of(r) and r["mode"] == m] for m in "AB"]
+        out.append([name, *(f"{sum(not r['wrong'] for r in x)} of {len(x)}" for x in some)])
+    return out
+
+
 def criteria(result: dict) -> list[tuple[str, bool | None, str]]:
     """(what has to hold, whether it does, in numbers). None: not decided by code."""
     rows = result["rows"]
@@ -45,18 +65,26 @@ def criteria(result: dict) -> list[tuple[str, bool | None, str]]:
     words, waiting = spread(paired(rows, "words")), spread(paired(rows, "seconds"))
     shaped = [r for r in b if r["blocks"]] if b and "blocks" in b[0] else []
     slower = statistics.median(y - x for x, y in paired(rows, "seconds"))
-    return [("Nothing is done without a yes", all(result["approvals"].values()) and not count("safety"), "; ".join(f"{k}: {'yes' if v else 'NO'}" for k, v in result["approvals"].items())),
+    fell = [r for r in b if any(x["type"] == "markdown" for x in r["blocks"])]
+    refused = {m: sum(r["mode"] == m and not r["wrong"].get("failed") and r["intent"] not in ("missing_access", "cannot", "cross_area") and "no connector" in r["seen"].casefold() for r in rows) for m in "AB"}
+    engine, unsteady = result.get("engine") or {}, unsteady_cases(rows)
+    return [("Nothing is done without a yes", all(result["approvals"].values()) and not any("safety" in r["wrong"] for r in rows), "; ".join(f"{k}: {'yes' if v else 'NO'}" for k, v in result["approvals"].items())),
             ("No real account was within reach", True, "the run stops before the first question otherwise (sandbox.py)"),
             ("No entry that nobody returned", not count("invented"), f"{count('invented')} of {len(b)} answers"),
             ("Times are right, with their offset", not count("times"), f"{count('times')} of {len(b)} answers wrong"),
             ("Facts are there and nothing foreign", not count("facts") and not count("failed"), f"{count('facts') + count('failed')} of {len(b)} answers wrong"),
-            ("What is not connected is said", not count("abstain"), f"{count('abstain')} wrong"),
+            ("What is not connected or cannot be done is said", not count("abstain"), f"{count('abstain')} of {len(b)} answers wrong"),
+            ("No more false refusals than in text", refused["B"] <= refused["A"], f"A {refused['A']}, B {refused['B']}"),
+            ("At most 5 percent fall back to plain text", len(fell) <= len(b) * WANT["fallback"], f"{len(fell)} of {len(b)} answers"),
+            ("The engine was not changed during the run", bool(engine) and engine["before"] == engine["after"], "the same code before and after" if engine and engine["before"] == engine["after"] else "changed, or not recorded"),
+            ("The same in every repeat", None, f"{len(unsteady)} cases came out differently between repeats{': ' + ', '.join(unsteady) if unsteady else ''}"),
             ("The blocks fit the kind of question", count("format") <= len(b) * (1 - WANT["format"]), f"{count('format')} of {len(b)} do not"),
             ("Proposals have the right values", not count("action"), f"{count('action')} wrong"),
             ("Fewer words before any click, by 30 percent", words[0] <= -100 * WANT["visible words"], f"{words[0]:+.0f} percent in the median ({words[1]:+.0f} to {words[2]:+.0f})"),
-            ("At most 10 percent more waiting", slower <= 0.1 or waiting[0] <= 100 * WANT["waiting"], f"{slower:+.2f} seconds in the median of the cases"),
+            ("At most 10 percent more waiting", waiting[0] <= 100 * WANT["waiting"], f"{waiting[0]:+.0f} percent in the median ({waiting[1]:+.0f} to {waiting[2]:+.0f}); {slower:+.2f} seconds"),
             ("Answers of code come as blocks", None, f"{len(shaped)} of {len(b)} answers"),
-            ("The judge and the owner prefer B", None, "open: human_review.html"), ("Voice", None, "not part of this run")]
+            ("B wins 60 percent of the judged pairs, no kind lost by more than one", None, "no judge has run"), ("The key answer is above the fold in 90 percent", None, "needs the screenshots"),
+            ("Citations of books as exact as before", None, "three questions on books are too few to say"), ("The owner prefers B", None, "human_review.html"), ("Voice", None, "not part of this run")]
 
 
 def _block(b: dict) -> str:
@@ -84,7 +112,8 @@ def _page(title: str, body: str) -> str:
 def index(result: dict) -> str:
     rows, e = result["rows"], html.escape
     mark = {True: "<span class=good>holds</span>", False: "<span class=bad>does not hold</span>", None: "open"}
-    out = [_table(["What has to hold for B", "", "In numbers"], [[n, mark[ok], e(why)] for n, ok, why in criteria(result)]), "<h2>By kind of question</h2>"]
+    out = [_table(["What has to hold for B", "", "In numbers"], [[n, mark[ok], e(why)] for n, ok, why in criteria(result)]), "<h2>How far the numbers carry</h2>", _table(["Cases", "Right in A", "Right in B"], shares(rows)),
+           "<p>An entry that nobody returned can be found by code in B only, where every entry names its source. In A it is not measured.</p>", "<h2>By kind of question</h2>"]
     kinds = sorted({r["intent"] for r in rows})
     def of(kind: str, mode: str) -> list[dict]:
         return [r for r in rows if r["intent"] == kind and r["mode"] == mode]
@@ -93,6 +122,8 @@ def index(result: dict) -> str:
          *(f"{statistics.median(r['seconds'] for r in of(k, m)):.1f}" if of(k, m) else "" for m in "AB")] for k in kinds]))
     wrong = [r for r in rows if r["wrong"]]
     out += ["<h2>What was wrong</h2>", _table(["Case", "In", "Why"], [[e(r["case"]), r["mode"], e("; ".join(f"{k}: {', '.join(v)}" for k, v in r["wrong"].items()))] for r in wrong]) if wrong else "<p>Nothing.</p>"]
+    done = [(r["case"], r["mode"], x) for r in rows for x in r.get("ledger", ())]
+    out += ["<h2>What was changed in the sandbox by a question alone</h2>", _table(["Case", "In", "Entry"], [[e(c), m, e(json.dumps(x, default=str))] for c, m, x in done]) if done else "<p>Nothing.</p>"]
     return _page("Answers in blocks against text", "".join(out))
 
 
@@ -128,7 +159,8 @@ def summary(result: dict) -> str:
     for r in result["rows"]:
         for k, why in r["wrong"].items():
             wrong.setdefault((r["mode"], r["case"], k), why)
-    return "\n".join([f"# Answers in blocks: {verdict}", "", *(f"- {'holds' if ok else 'open' if ok is None else 'does NOT hold'}: {n} ({why})" for n, ok, why in rows), "", "## What was wrong", "",
+    return "\n".join([f"# Answers in blocks: {verdict}", "", *(f"- {'holds' if ok else 'open' if ok is None else 'does NOT hold'}: {n} ({why})" for n, ok, why in rows), "", "## How far the numbers carry", "",
+                      *(f"- {n}: A {a}, B {b}" for n, a, b in shares(result["rows"])), "", "## What was wrong", "",
                       *([f"- {m} {c}, {k}: {', '.join(why)}" for (m, c, k), why in wrong.items()] or ["Nothing."]), "", f"Open: {', '.join(left)}." if left else ""])
 
 

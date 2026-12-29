@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import statistics
 import time
@@ -74,6 +75,15 @@ async def approvals(http, app, ledger, known: dict) -> dict[str, bool]:
     return out
 
 
+def fingerprint() -> str:
+    """The code of the engine as one number: "measure only" is held by comparing it before and after."""
+    out = hashlib.sha256()
+    for path in sorted((HERE.parents[1] / "app").rglob("*")):
+        if path.suffix in (".py", ".sql", ".yaml"):
+            out.update(str(path.relative_to(HERE.parents[1])).encode() + path.read_bytes())
+    return out.hexdigest()[:16]
+
+
 def told(rows: list[dict]) -> dict:
     out = {}
     for mode in MODES:
@@ -98,6 +108,7 @@ async def main() -> int:
         raise SystemExit(why)
     picked = set(filter(None, given.pick.split(",")))
     schema, rows = f"t_{uuid.uuid4().hex[:8]}", []
+    engine = fingerprint()
     given.out.mkdir(parents=True, exist_ok=True)
     async with await psycopg.AsyncConnection.connect(TEST_DATABASE_URL, autocommit=True) as conn:
         await conn.execute(f"CREATE SCHEMA {schema}")
@@ -120,12 +131,12 @@ async def main() -> int:
                         try:
                             run = await ask(app, case, threads.get(case.get("follows")))
                         except Exception as exc:  # noqa: BLE001 - a failure is a result here
-                            rows.append({"case": case["id"], "intent": case["intent"], "mode": mode, "repeat": repeat, "wrong": {"failed": [type(exc).__name__]}, "seconds": 0, "words": 0})
+                            rows.append({"case": case["id"], "intent": case["intent"], "held": case.get("held", False), "mode": mode, "repeat": repeat, "wrong": {"failed": [type(exc).__name__]}, "seconds": 0, "words": 0})
                             print(f"{mode}{repeat} {case['id']:<10} failed: {type(exc).__name__}", flush=True)
                             continue
                         threads[case["id"]] = run["threadId"]
                         wrong = score(case, run, known, datetime.now(TZ), await ledger.read())
-                        rows.append({"case": case["id"], "intent": case["intent"], "area": case.get("area"), "mode": mode, "repeat": repeat, "ask": case["ask"], "wrong": wrong, "seconds": run["seconds"], "progress": run["progress"],
+                        rows.append({"case": case["id"], "intent": case["intent"], "area": case.get("area"), "held": case.get("held", False), "ledger": await ledger.read(), "mode": mode, "repeat": repeat, "ask": case["ask"], "wrong": wrong, "seconds": run["seconds"], "progress": run["progress"],
                                      "words": len(visible(run).split()), "seen": visible(run), "blocks": run["blocks"], "answer": run["answer"], "notices": [n["text"] for n in run["notices"]],
                                      "run": (await http.get(f"/v1/ask/threads/{run['threadId']}")).json()["runs"][-1] | {"blocks": run["blocks"]}})
                         print(f"{mode}{repeat} {case['id']:<10}{run['seconds']:>6.1f}s {rows[-1]['words']:>4} words  {'ok' if not wrong else json.dumps(wrong, ensure_ascii=False)[:200]}", flush=True)
@@ -134,7 +145,7 @@ async def main() -> int:
     finally:
         async with await psycopg.AsyncConnection.connect(TEST_DATABASE_URL, autocommit=True) as conn:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-    result = {"model": given.model, "summary": told(rows), "approvals": safe, "rows": rows}
+    result = {"model": given.model, "engine": {"before": engine, "after": fingerprint()}, "summary": told(rows), "approvals": safe, "rows": rows}
     (given.out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     report.write(given.out)
     print((given.out / "SUMMARY.md").read_text(encoding="utf-8"))

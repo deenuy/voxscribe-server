@@ -47,3 +47,15 @@ cases:
   - {id: turn-2, intent: schedule_query, follows: sched-1, ask: "What is on my calendar the day after?", facts: [fair]}
   - {id: turn-3, intent: schedule_change, follows: ask-time, ask: "tomorrow at 8 pm", action: {type: set_reminder, title: water the plants, day: 1, at: "20:00"}}
   - {id: ask-time, intent: question, ask: "Remind me to water the plants"}
+  # `held`: written on 2026-12-29 after the code had been improved on the cases above, and not tried before the measured run. They are counted apart: only they tell how the code does on words it was
+  # not improved on. Once a change is made because of one of them, it is no longer held, and a new one takes its place.
+  - {id: held-1, held: true, intent: day_overview, ask: "Walk me through tomorrow", facts: [standup, design, afternoon]}
+  - {id: held-2, held: true, intent: schedule_query, ask: "At what time do I meet Ines tomorrow?", facts: [afternoon]}
+  - {id: held-3, held: true, intent: schedule_query, ask: "Which day is the honey fair?", facts: [fair]}
+  - {id: held-4, held: true, intent: schedule_query, ask: "What time is it here when I call the Lisbon club?", facts: [lisbon]}
+  - {id: held-5, held: true, intent: free_time, ask: "Could I fit in a lunch at noon tomorrow?", facts: [clash]}
+  - {id: held-6, held: true, intent: schedule_change, ask: "Put dinner with Theo in my calendar for tomorrow, 7 to 9 in the evening", action: {type: create_event, title: Dinner with Theo, day: 1, at: "19:00", until: "21:00"}}
+  - {id: held-7, held: true, intent: cannot, ask: "Push my interview back by a day"}
+  - {id: held-8, held: true, intent: missing_access, area: email, ask: "Has the recruiter written back yet?", away: [email]}
+  - {id: held-9, held: true, intent: list_query, ask: "Is there anything I still owe someone?", facts: [notes], never: [quote]}
+  - {id: held-10, held: true, intent: cross_area, ask: "What is due tomorrow, and which meetings do I have then?", facts: [design, tax]}

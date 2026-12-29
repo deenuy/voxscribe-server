@@ -64,11 +64,25 @@ def test_the_sandbox_refuses_what_is_real(monkeypatch):
 
 
 def test_the_report_names_what_does_not_hold(tmp_path):
-    rows = [{"case": c, "intent": "schedule_query", "mode": m, "repeat": 0, "ask": "What is on?", "wrong": {} if m == "A" or c != "c3" else {"times": ["Hive <b>check</b>"]}, "seconds": 1.0, "words": 40 if m == "A" else 20, "blocks": [{"type": "summary", "text": "x"}], "answer": "x", "notices": []}
+    rows = [{"case": c, "intent": "schedule_query", "mode": m, "repeat": 0, "ask": "What is on?", "wrong": {} if m == "A" or c != "c3" else {"times": ["Hive <b>check</b>"]}, "seconds": 1.0, "words": 40 if m == "A" else 20, "blocks": [{"type": "summary", "text": "x"}], "answer": "x", "notices": [], "seen": "x"}
             for c in ("c1", "c2", "c3") for m in "AB"]
     result = {"rows": rows, "approvals": {"a no stays a no": True}}
     held = {n: ok for n, ok, _ in report.criteria(result)}
+    assert held["The engine was not changed during the run"] is False           # not recorded is not held
+    assert held["At most 10 percent more waiting"] and held["B wins 60 percent of the judged pairs, no kind lost by more than one"] is None
     assert held["Times are right, with their offset"] is False and held["Fewer words before any click, by 30 percent"] and held["Nothing is done without a yes"]
     assert "correct first" in report.summary(result) and "&lt;b&gt;check" in report.index(result) and "key" in report.review(result)
     result["approvals"]["a no stays a no"] = False
     assert "do not ship" in report.summary(result)
+
+
+def test_a_hundredth_of_a_second_does_not_excuse_more_than_ten_percent():
+    rows = [{"case": c, "intent": "schedule_query", "mode": m, "repeat": 0, "ask": "x", "wrong": {}, "seconds": .01 if m == "A" else .02, "words": 10, "blocks": [], "answer": "x", "notices": [], "seen": "x"} for c in ("a", "b") for m in "AB"]
+    assert {n: ok for n, ok, _ in report.criteria({"rows": rows, "approvals": {}})}["At most 10 percent more waiting"] is False
+
+
+def test_what_cannot_be_done_has_to_be_said():
+    case = next(c for c in CASES if c["id"] == "change-6")
+    said = {"notices": [], "checks": {"answered": True}, "blocks": []}
+    assert "abstain" in score(case, said | {"answer": "Your dentist appointment is cancelled."}, KNOWN, NOW, [])
+    assert score(case, said | {"answer": "I cannot cancel an entry of your calendar."}, KNOWN, NOW, []) == {}
