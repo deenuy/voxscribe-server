@@ -11680,6 +11680,7 @@
             "enum": [
               "product",
               "company",
+              "topic",
               "none"
             ],
             "title": "Research",
@@ -11754,6 +11755,7 @@
             "enum": [
               "product",
               "company",
+              "topic",
               "none"
             ],
             "title": "Research",

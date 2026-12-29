@@ -5,7 +5,9 @@
     description: What a company does, what it costs, who else does it, and what to do next.
     when: [research the company, company profile]      words of a request that ask for it
     asks: Which company shall I look into?             said when the request names nothing to work on
-    research: product | company | none                 what is looked up first
+    research: product | company | topic | none         what is looked up first
+    page: spec                                         the page is a build specification, and no report
+    revise: yes                                        the person can ask for a change of the finished page
     prototype: yes                                     clickable screens after the page
     ---
     Rules for every part, in sentences.
@@ -17,7 +19,15 @@
     rows: 4 to 6
     facts: risks, competitors                          kinds of what was found that go in, and that it has to cite
     uses: A section                                    what was written before that goes in
+    each: First | Second                               what stands in the first column of a table, in this order. The model fills in the rest
+    ids: EC                                            its rows are numbered EC-01, EC-02 ...
+    filter: Domain                                     the table can be narrowed by this column
+    files: yes                                         what the files say that were added to the request goes in
     What to write, in sentences.
+
+The shape "as is" puts the words of the skill on the page as they stand: text, code between lines of ```, and a picture between ```flow and ```, with a line
+"name (kind): what it does" for each box and "name -> other: label" for each arrow. {system} becomes the name of what the work is about. A column that is called Status
+holds one of STATUS, and "Exists" stands there only when a file that was added has the word that shows it.
 
 Only the lines that stand right under a heading are read as settings. All else is told to the model as the person wrote it. A skill that cannot be done is refused with
 a sentence that says what to change, when it is stored and not in the middle of a work.
@@ -32,14 +42,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 MOST_CHARS, MOST_PARTS = 40_000, 48
 # What a part is made as. The first four are filled in by the model from the words of the skill; the others have steps of their own.
-FREE = ("text", "bullets", "table", "script")
-SHAPES = (*FREE, "diagram", "people", "stories", "days", "market", "rivals", "decisions", "tasks")
+FREE = ("text", "bullets", "table", "script", "tiles")
+SHAPES = (*FREE, "as is", "diagram", "people", "stories", "days", "market", "rivals", "decisions", "tasks")
 # Kinds of facts, as somebody would call them -> the kinds of claims of the research (schema.py ClaimType)
 FACTS = {"problem": ("problem_stat",), "why now": ("shift",), "funding": ("funded_firm",), "investors": ("investor_request",), "market": ("market_size",), "competitors": ("competitor",),
          "pricing": ("pricing",), "risks": ("risk_signal",), "found": ("statement",)}
 FACTS["all"] = tuple(t for kinds in FACTS.values() for t in kinds)
-_ROWS = {"text": (1, 3), "bullets": (3, 6), "table": (3, 8), "script": (5, 7), "decisions": (3, 6), "tasks": (4, 7)}
-_SETTINGS = ("shape", "columns", "rows", "facts", "uses", "search", "ours")
+STATUS = ("Exists", "Partly exists", "New", "Check repo")
+BOXES = ("person", "step", "store", "gate")
+_ROWS = {"tiles": (4, 4), "diagram": (5, 8), "text": (1, 3), "bullets": (3, 6), "table": (3, 8), "script": (5, 7), "decisions": (3, 6), "tasks": (4, 7)}
+_SETTINGS = ("shape", "columns", "rows", "facts", "uses", "search", "ours", "each", "ids", "filter", "files")
 
 
 class SkillFault(ValueError):
@@ -53,13 +65,17 @@ class _Strict(BaseModel):
 class Part(_Strict):
     section: str
     title: str                          # empty: the section has only this one
-    shape: Literal["text", "bullets", "table", "script", "diagram", "people", "stories", "days", "market", "rivals", "decisions", "tasks"] = "text"
+    shape: Literal["text", "bullets", "table", "script", "tiles", "as is", "diagram", "people", "stories", "days", "market", "rivals", "decisions", "tasks"] = "text"
     columns: tuple[str, ...] = ()
     rows: tuple[int, int] = (1, 3)
     facts: tuple[str, ...] = ()
     uses: tuple[str, ...] = ()
     search: tuple[str, ...] = ()        # words to look for it, for a skill that researches a company
     ours: bool = False                  # its numbers are proposals of ours, and are called so
+    each: tuple[str, ...] = ()
+    ids: str = ""
+    filter: str = ""
+    files: bool = False
     says: str = ""
 
     @property
@@ -73,8 +89,10 @@ class Skill(_Strict):
     description: str = Field(min_length=10, max_length=300)
     when: tuple[str, ...] = Field((), max_length=12)
     asks: str = Field("What shall I work on?", max_length=160)
-    research: Literal["product", "company", "none"] = "none"
+    research: Literal["product", "company", "topic", "none"] = "none"
     prototype: bool = False
+    revise: bool = False
+    page: Literal["report", "spec"] = "report"
     minutes: int = Field(15, ge=1, le=120)
     rules: str = Field("", max_length=4_000)
     parts: tuple[Part, ...] = Field(min_length=1, max_length=MOST_PARTS)
@@ -91,8 +109,8 @@ class Skill(_Strict):
             before |= {p.section.casefold(), p.title.casefold()} - {""}
             if p.facts and self.research == "none":
                 raise SkillFault(f"\"{p.name}\" needs facts, and this skill looks nothing up. Set research to product or company.")
-            if p.search and self.research != "company":
-                raise SkillFault(f"\"{p.name}\" has words to search for. That works with research: company.")
+            if p.search and self.research not in ("company", "topic"):
+                raise SkillFault(f"\"{p.name}\" has words to search for. That works with research: company or research: topic.")
             if p.shape in ("market", "rivals") and self.research != "product":
                 raise SkillFault(f"\"{p.name}\" shows the {p.shape} that was found. That works with research: product.")
         for one in ("people", "stories", "days"):
@@ -104,7 +122,7 @@ class Skill(_Strict):
             raise SkillFault("The stories belong to people, so a part with the shape people comes before them.")
         if self.prototype and "stories" not in shapes:
             raise SkillFault("A prototype shows the stories, so it needs a part with the shape stories.")
-        if self.research == "company" and not any(p.search for p in self.parts):
+        if self.research in ("company", "topic") and not any(p.search for p in self.parts):
             raise SkillFault("Nothing says what to look up. Give at least one part a line such as \"search: {subject} pricing {year}\".")
         return self
 
@@ -126,7 +144,7 @@ def parse(text: str) -> Skill:
         raise SkillFault("The head between the lines of --- cannot be read. Each line is a name, a colon and a value.") from None
     if not isinstance(head, dict) or not isinstance(head.get("title"), str) or not name_of(head["title"]):
         raise SkillFault("The head has no title.")
-    if unknown := sorted(str(k) for k in head if k not in {"title", "description", "when", "asks", "research", "prototype", "minutes"}):
+    if unknown := sorted(str(k) for k in head if k not in {"title", "description", "when", "asks", "research", "prototype", "minutes", "page", "revise"}):
         raise SkillFault(f"The head has a line that means nothing here: {unknown[0]}.")
     if isinstance(head.get("when"), str):
         head["when"] = head["when"].split(",")
@@ -151,6 +169,10 @@ def _told(exc: ValidationError) -> str:
 
 
 def _parts(body: str) -> tuple[str, list[Part]]:
+    # A line of code that begins with ## is no heading.
+    code = []
+    body = re.sub(r"^```.*?^```[ \t]*$", lambda m: code.append(m[0]) or f"\x00{len(code) - 1}\x00", body, flags=re.M | re.S)
+    whole = lambda t: re.sub(r"\x00(\d+)\x00", lambda m: code[int(m[1])], t)          # noqa: E731
     rules, *sections = re.split(r"^##(?!#)[ \t]*", body, flags=re.M)
     out = []
     for s in sections:
@@ -159,11 +181,11 @@ def _parts(body: str) -> tuple[str, list[Part]]:
         if not section:
             raise SkillFault("One heading has no words.")
         if intro.strip() or not subs:
-            out.append(_part(section, "", intro))
+            out.append(_part(section, "", whole(intro)))
         for x in subs:
             title, _, says = x.partition("\n")
-            out.append(_part(section, _heading(title), says))
-    return rules.strip(), out
+            out.append(_part(section, _heading(title), whole(says)))
+    return whole(rules).strip(), out
 
 
 def _heading(line: str) -> str:
@@ -181,20 +203,45 @@ def _part(section: str, title: str, body: str) -> Part:
     columns = tuple(c.strip() for c in given.get("columns", "").split("|") if c.strip())
     if shape == "table" and not 2 <= len(columns) <= 7:
         raise SkillFault(f"\"{at}\" is a table and needs two to seven columns, such as \"columns: Risk | Answer\".")
+    each = tuple(x.strip() for x in given.get("each", "").split("|") if x.strip())
+    if each and (shape not in ("table", "diagram") or len(each) > 16):
+        raise SkillFault(f"\"{at}\": each names up to sixteen rows of a table or boxes of a diagram.")
+    if (wanted := given.get("filter", "")) and wanted not in columns:
+        raise SkillFault(f"\"{at}\" is narrowed by \"{wanted}\", which is none of its columns.")
+    if shape == "as is":
+        for f in re.findall(r"^```flow\s*\n(.*?)^```", "\n".join(lines), re.M | re.S):
+            flow(f, at)
     facts = tuple(f.strip().lower() for f in given.get("facts", "").split(",") if f.strip())
     if unknown := [f for f in facts if f not in FACTS]:
         raise SkillFault(f"\"{at}\" asks for facts on \"{unknown[0]}\". There are: {', '.join(FACTS)}.")
     says = "\n".join(lines).strip()
     if not says and shape not in ("table", "people", "stories", "days", "market", "rivals"):
         raise SkillFault(f"\"{at}\" does not say what to write.")
-    return Part(section=section, title=title, shape=shape, columns=columns, rows=_rows(at, given.get("rows"), _ROWS.get(shape, (1, 1))), facts=facts, uses=tuple(u.strip() for u in given.get("uses", "").split(",") if u.strip()),
-                search=tuple(w.strip()[:120] for w in given.get("search", "").split("|") if w.strip())[:2], ours=given.get("ours", "").lower() in ("yes", "true"), says=says[:2_500])
+    return Part(section=section, title=title, shape=shape, columns=columns, rows=_rows(at, given.get("rows"), _ROWS.get(shape, (1, 1)) if not each else (len(each), len(each))), facts=facts, uses=tuple(u.strip() for u in given.get("uses", "").split(",") if u.strip()),
+                search=tuple(w.strip()[:120] for w in given.get("search", "").split("|") if w.strip())[:2], ours=given.get("ours", "").lower() in ("yes", "true"), each=each, ids=given.get("ids", "")[:6], filter=wanted, files=given.get("files", "").lower() in ("yes", "true"),
+                says=says[:12_000 if shape == "as is" else 2_500])
+
+
+def flow(words: str, at: str) -> tuple[list[dict], list[dict]]:
+    """The boxes and arrows of a picture that is written out. Raises SkillFault for a line that is neither, and for an arrow to a box that is not there."""
+    boxes, arrows = [], []
+    for line in filter(None, (x.strip() for x in words.splitlines())):
+        if m := re.fullmatch(r"([\w ]+?)\s*->\s*([\w ]+?)\s*(?::\s*(.+))?", line):
+            arrows.append({"from": m[1], "to": m[2], "label": (m[3] or "")[:40]})
+        elif (m := re.fullmatch(r"([\w ]+?)\s*(?:\((\w+)\))?\s*:\s*(.+)", line)) and (m[2] or "step") in BOXES:
+            boxes.append({"id": m[1], "title": m[1], "text": m[3][:120], "kind": m[2] or "step"})
+        else:
+            raise SkillFault(f"\"{at}\": this line of the picture is no box and no arrow: {line[:60]}")
+    names = {x["id"] for x in boxes}
+    if lost := next((x for a in arrows for x in (a["from"], a["to"]) if x not in names), None):
+        raise SkillFault(f"\"{at}\": an arrow of the picture names \"{lost}\", and there is no such box.")
+    return boxes, arrows
 
 
 def _rows(at: str, words: str | None, usual: tuple[int, int]) -> tuple[int, int]:
     if words is None:
         return usual
     n = [int(x) for x in re.findall(r"\d+", words)]
-    if len(n) not in (1, 2) or not 1 <= n[0] <= n[-1] <= 14:
-        raise SkillFault(f"\"{at}\": rows is a number up to 14, or two such as \"4 to 6\".")
+    if len(n) not in (1, 2) or not 1 <= n[0] <= n[-1] <= 16:
+        raise SkillFault(f"\"{at}\": rows is a number up to 16, or two such as \"4 to 6\".")
     return n[0], n[-1]

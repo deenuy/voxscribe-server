@@ -32,7 +32,7 @@ class SkillCard(BaseModel):
     description: str
     when: list[str]                 # words of a request that ask for it
     asks: str                       # what it says when it is named with nothing to work on
-    research: Literal["product", "company", "none"]
+    research: Literal["product", "company", "topic", "none"]
     prototype: bool
     minutes: int
     sections: list[str]             # of the page that it makes

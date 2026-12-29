@@ -34,7 +34,7 @@ def asks_for_something(text: str) -> bool:
     return any(_ASKED_FOR.search(x) for x in re.split(r"(?<=[.!?])\s+", " ".join(text.replace("’", "'").split())))
 
 
-_CHANGES = re.compile(r"^(?:(?:please|vox|ok|now|and|also|can you|could you)[\s,]+)*(?:change|revise|update|rework|adjust|redo|add|remove|replace|drop)\b.*\b(?:requirements?|prd|stories|story|plan|prototype|screens?|mock-?ups?|goals?)\b", _I)
+_CHANGES = re.compile(r"^(?:(?:please|vox|ok|now|and|also|can you|could you)[\s,]+)*(?:change|revise|update|rework|adjust|redo|add|remove|replace|drop)\b.*\b(?:requirements?|prd|spec(?:ification)?|stories|story|plan|prototype|screens?|mock-?ups?|goals?)\b", _I)
 
 
 def changes(text: str) -> bool:

@@ -48,6 +48,7 @@ async def main() -> int:
     ask.add_argument("--say", default=SAMPLE)
     ask.add_argument("--out", type=Path)
     ask.add_argument("--pages", type=Path)
+    ask.add_argument("--found", action="store_true", help="print what was found, each with its page")
     given = ask.parse_args()
     if given.pages:
         return 0 if tell([json.loads(f.read_text()) for f in sorted(given.pages.glob("*.json"))]) else 1
@@ -63,6 +64,10 @@ async def main() -> int:
     print(f"{found.skill.title}: {(time.monotonic() - began) / 60:.1f} minutes")
     for step in sorted((x for x in w.steps if x["ms"]), key=lambda x: -x["ms"])[:6]:
         print(f"  {step['ms'] / 1000:5.0f} s  {step['text']}")
+    if given.found:
+        by_number = {x["n"]: x for x in pages[0]["data"]["sources"]}
+        for c in pages[0]["data"]["claims"].values():
+            print(f"  {c['type']:17} {c['text'][:170]} ({', '.join(by_number[r]['site'] for r in c['refs'])})")
     if given.out:
         given.out.mkdir(parents=True, exist_ok=True)
         for p in pages:

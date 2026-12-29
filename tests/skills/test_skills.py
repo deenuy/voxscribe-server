@@ -1,6 +1,10 @@
 """Skills (VOX-SKL): how one is written, which one a request asks for, and what comes of it. Invented companies; the models are pretend ones."""
 from __future__ import annotations
 
+import re
+import sys
+import types
+
 import pytest
 
 from app.local.ask import aims
@@ -14,7 +18,7 @@ from tests.ask.conftest import running  # noqa: F401 - a fixture
 from tests.ask.test_goals import the_web  # noqa: F401 - a fixture
 from tests.work.test_work import asked, beekeeping, finished  # noqa: F401 - a fixture and two helpers
 
-PRD, COMPANY = "startup-prd-and-ux-prototype", "company-research"
+PRD, COMPANY, SPEC = "startup-prd-and-ux-prototype", "company-research", "agentic-orchestration-and-evals-spec"
 IDEA = "a scale under the hive that tells keepers which colony is starving"
 OWN = """---
 title: Club letter
@@ -47,6 +51,7 @@ def test_the_skills_that_come_with_it_can_be_done():
     (f"/[Startup PRD and UX prototype](sand-workflow:startup-prd-and-ux-prototype) {IDEA}", PRD, IDEA), ("/Company research", COMPANY, ""), ("/company research Combly", COMPANY, "Combly"),
     ("Use the Company research skill for Combly", COMPANY, "Combly"), ("Please research the company Combly", COMPANY, "Please research the company Combly"),
     (f"Write a PRD and a clickable prototype for {IDEA}", PRD, None),
+    ("/Agentic orchestration and evals spec for the hive agent", SPEC, "the hive agent"), ("Write an agentic spec for the agent that watches hives", SPEC, None),
     ("What is a company profile?", None, None), ("What does the startup PRD say?", None, None), ("/tmp/notes.txt is what?", None, None), ("When is the honey fair?", None, None), ("/", None, None)])
 def test_a_request_finds_its_skill_by_rule(said, name, on):
     found = find(said, SKILLS)
@@ -58,6 +63,7 @@ def test_a_request_finds_its_skill_by_rule(said, name, on):
     (("---\ntitle: Club letter\n", "title: Club letter\n"), "head"), (("title: Club letter", "title:"), "title"), (("shape: text", "shape: film"), "film"), (("shape: text", "shape: table"), "columns"),
     (("shape: text", "facts: risks"), "looks nothing up"), (("shape: text", "shape: stories"), "research: product"), (("shape: text", "uses: To do"), "not written before"),
     (("when: [club letter]", "tools: [mail]"), "tools"), (("## The letter\nshape: text\nWrite what is new in the club.", ""), None), (("## To do", "## The letter"), "same heading"),
+    (("shape: text\nWrite", "shape: as is\n```flow\na: x\na -> b\n```\nWrite"), "no such box"), (("shape: text", "shape: table\ncolumns: A | B\nfilter: C"), "none of its columns"),
     (("when: [club letter]", "prototype: yes"), "stories"), (("when: [club letter]", "research: company"), "what to look up"), (("shape: text", "rows: 90"), "rows")])
 def test_a_skill_that_cannot_be_done_is_refused_with_what_to_change(change, told):
     assert change[0] in OWN
@@ -120,7 +126,7 @@ async def test_skills_of_the_person_are_kept_changed_turned_off_and_deleted(beek
     assert not (await http.put(f"/v1/skills/{COMPANY}/active", json={"active": False})).json()["active"]
     assert not (await asked(http, "/Company research Combly"))["workId"]
     assert (await http.delete("/v1/skills/letter-to-the-club")).status_code == 204
-    assert [(k["name"], k["active"]) for k in (await http.get("/v1/skills")).json()["items"]] == [(COMPANY, False), (PRD, True)]
+    assert [(k["name"], k["active"]) for k in (await http.get("/v1/skills")).json()["items"]] == [(SPEC, True), (COMPANY, False), (PRD, True)]
 
 
 class _Desk(Desk):
@@ -173,3 +179,111 @@ async def test_what_every_section_found_reaches_the_judgement_and_what_nobody_sa
 def test_words_between_us_and_the_model_are_found_on_a_page():
     page = {"kind": "report", "title": "Combly", "summary": "", "sources": [], "checks": {}, "blocks": [{"type": "text", "text": "The facts do not state a price."}], "data": {}}
     assert quality.says_nothing_of_the_making([page])[0] == 0
+
+
+def _skeletons() -> types.ModuleType:
+    """The code of the skill, as somebody would copy it: the first two blocks, one after the other."""
+    parts = {p.name: p.says for p in library()[SPEC][0].parts}
+    code = "\n\n".join(re.search(r"```python\n(.*?)```", parts[n], re.S)[1] for n in ("State and contracts", "Wiring of the graph"))
+    module = sys.modules["skeletons"] = types.ModuleType("skeletons")
+    exec(compile(code, "skeletons", "exec"), module.__dict__)       # noqa: S102 - our own file
+    return module
+
+
+def test_the_code_of_the_specification_runs_and_its_loops_end():
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    m, seen = _skeletons(), []
+    verdicts, enough = [["a claim"], []], [False, True]
+    def step(name, gives=lambda _s: {}):
+        def run(state):
+            seen.append(name)
+            return gives(state)
+        return run
+    steps = {n: step(n) for n in ("input_guard", "query_understanding", "fuse_rerank_mmr", "finish")} | {
+        "entity_resolution": step("entity_resolution", lambda _s: {"ambiguous": ["Turnbull", "Turnball"]}),
+        "planner": step("planner", lambda s: {"rounds": s.get("rounds", 0) + 1, "sub_queries": s.get("sub_queries") or ["bees"], "tried_strategies": [m.LADDER[s.get("rounds", 0)]]}),
+        "search_lane": step("search_lane", lambda s: {"hits": [{"lane": s["lane"], "scope": s["acl_scope"]}]}),
+        "sufficiency_gate": step("sufficiency_gate", lambda _s: {"sufficient": enough.pop(0) if enough else False, "evidence": []}),
+        "writer": step("writer", lambda _s: {"draft": "So it is [d:1]."}), "diagnostic_abstain": step("diagnostic_abstain", lambda _s: {"abstained": True})}
+    graph = m.build_ask_graph(steps, lambda _d, _e: verdicts.pop(0) if verdicts else ["never"], checkpointer=InMemorySaver())
+    at = {"configurable": {"thread_id": "1"}}
+    asked = graph.invoke({"question": "Who?", "acl_scope": ["mine"]}, at)
+    assert asked["__interrupt__"] and "planner" not in seen
+    done = graph.invoke(m.Command(resume="Turnbull"), at)
+    assert done["answer"] == "So it is [d:1]." and seen.count("writer") == 2 and seen.count("planner") == 2 and done["tried_strategies"] == ["scoped_hybrid", "metadata_broaden"]
+    assert len(done["hits"]) == 8 and all(h["scope"] == ["mine"] for h in done["hits"])
+    steps["entity_resolution"] = step("entity_resolution")
+    never = m.build_ask_graph(steps, lambda _d, _e: ["never"], checkpointer=InMemorySaver()).invoke({"question": "Who?", "acl_scope": []}, at)
+    assert never["abstained"] and never["rounds"] == m.MAX_ROUNDS
+    with pytest.raises(ValueError, match="stopword"):
+        m.SearchArgs(query="of the")
+
+
+def test_every_other_code_of_the_specification_is_whole():
+    import ast
+    import json
+    code = [(lang, words) for p in library()[SPEC][0].parts for lang, words in re.findall(r"```(\w+)\n(.*?)```", p.says, re.S)]
+    assert sorted({lang for lang, _ in code}) == ["flow", "json", "python", "sql", "text"]
+    for lang, words in code:
+        ast.parse(words) if lang == "python" else json.loads(words) if lang == "json" else None
+
+
+def test_the_fixed_words_of_the_skills_may_stand_on_a_page():
+    for skill, _ in library().values():
+        words = "\n".join(p.says for p in skill.parts if p.shape == "as is")
+        assert quality._LEAKS.search(words) is None, skill.name
+
+
+def test_exists_needs_a_word_that_stands_in_a_file():
+    files = "graph.py:\nMAX_ROUNDS = 2\ndef build_graph(): ..."
+    assert recipe._status("Exists", "`MAX_ROUNDS`", files) == "Exists (MAX_ROUNDS)"
+    assert [recipe._status(*x) for x in (("Exists", "rerank", files), ("Partly exists", "MAX", files), ("Exists", "MAX_ROUNDS", ""), ("New", "", files))] == ["Check repo", "Check repo", "Check repo", "New"]
+
+
+async def test_a_specification_has_its_sections_its_picture_and_is_changed_on_the_same_page(beekeeping):  # noqa: F811
+    _app, http = beekeeping
+    began = await asked(http, "/Agentic orchestration and evals spec for Hum, the agent that watches hives")
+    assert "No file came with this" in began["answer"]
+    work = await finished(http, began["threadId"])
+    assert work["state"] == "asking", work["reason"]
+    page = (await http.get(f"/v1/pages/{work['pages'][0]['id']}")).json()
+    assert page["kind"] == "spec" and len(page["contents"]) == 15 and page["contents"][-1] == "Rollout plan, risks and interview talk track"
+    cases = next(x for x in page["blocks"] if x["type"] == "table" and x["columns"][0] == "No.")
+    assert [r[0] for r in cases["rows"]] == [f"EC-{n:02d}" for n in range(1, 17)] and cases["columns"][cases["filter"]] == "Domain"
+    assert {r[cases["columns"].index("Status")] for r in cases["rows"]} <= {"Check repo", "New"}
+    assert len(next(x for x in page["blocks"] if x["type"] == "diagram")["nodes"]) == 12
+    changed = await asked(http, "Change the spec: leave out fine-tuning", threadId=began["threadId"])
+    assert changed["workId"] == began["workId"] and (await finished(http, began["threadId"]))["pages"][0]["id"] == page["id"]
+
+
+async def test_rivals_and_the_name_of_the_market_come_from_pages(monkeypatch):
+    says = {"searches": ["scales for hives"] * 3, "rivals": ["Combly", "Inventedly", "Hum"], "market": "hive monitoring", "search": "hive scale tools", "numbers": "", "other": ""}
+    d = _Desk(_found(why_you="", market="guessed", rivals=["Guessly"], numbers="winter losses", problem="They starve."), says)
+    d.sources[0]["subjects"] = [recipe.SCOUT]
+    async def look(*_a, **_k):
+        return 1
+    monkeypatch.setattr(d, "look", look, raising=False)
+    await recipe.scout(d)
+    assert d.made["idea"]["rivals"] == ["Combly"] and d.made["subjects"][0]["market"] == "hive monitoring" and d.made["idea"]["numbers"] == "winter losses"
+
+
+async def test_a_product_that_no_page_names_says_so_and_has_no_price_and_ours_is_no_rival():
+    part = next(p for p in library()[PRD][0].parts if p.title == "Side by side")
+    row = {"c0": "Waxly", "c1": "Weighs", "c2": "Free", "c3": "Cheap", "c4": "Old", "refs": []}
+    made, _ = await recipe._table(_Desk(_found(), {"rows": [row, row | {"c0": "Hum"}]}), part)
+    assert [r[:3] for r in made[0]["rows"]] == [["Waxly (from general knowledge)", "Weighs", "unknown"]]
+
+
+async def test_what_is_recommended_is_one_of_the_choices_and_the_one_that_was_meant():
+    says = {"rows": [{"question": "Where does it run?", "answers": ["On a laptop", "On a small server"], "why": "It has to run at night.", "recommended": "a small server", "blocks": "yes"}]}
+    d = _Desk(_found(), says)
+    await recipe._decisions(d, library()[PRD][0].parts[-1])
+    assert d.made["decisions"][0]["recommended"] == "On a small server"
+
+
+def test_what_a_firm_is_worth_is_not_what_it_raised():
+    from app.local.ask.work import research
+    fact = {"type": "funded_firm", "name": "Combly", "when": "2026", "refs": [1]}
+    assert not research._fits(fact | {"amount": "$188 billion", "text": "Combly announced a round that values the company at $188 billion."}, None)
+    assert research._fits(fact | {"amount": "$222M", "text": "Combly raised $222M at a valuation of $4.2B."}, None)

@@ -5,9 +5,9 @@ when: [startup prd, prd and ux prototype, prd and a clickable prototype, prd and
 asks: What is the idea, in one line, and who is it for?
 research: product
 prototype: yes
-minutes: 45
+minutes: 25
 ---
-The reader is an experienced engineer or an investor who wants to start building tomorrow. The builder is one person with fourteen days, unless they say otherwise. What you assume about them you call an assumption. Plain, concrete sentences. No praise and no marketing words.
+The reader is an experienced engineer or an investor who wants to start building tomorrow. The builder is one person with fourteen days, unless they say otherwise. What you assume about them you call an assumption. Plain, concrete sentences. No praise and no marketing words. Do not narrow it to a platform, a vendor or a tool that they did not name.
 
 ## One-liner and TL;DR
 shape: bullets
@@ -23,7 +23,7 @@ Show that buyers have the problem: who has it, how often, and what it costs them
 ## Why now
 shape: bullets
 rows: 2 to 4
-facts: why now, funding
+facts: why now
 What changed lately that makes this possible or urgent today: a model, a platform, a rule, or a cost.
 
 ## Users and personas

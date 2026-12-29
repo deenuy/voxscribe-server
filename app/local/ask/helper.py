@@ -199,6 +199,8 @@ async def _work(app, way: Way, look: Look, survey: Survey, talk: Talk, text: str
     if kind in kinds.NEEDS_WEB and (source := survey.of_web()) is not None and not source.usable:
         return Told("I can't do that now: it needs the web, and that is turned off or does not answer. You can see it under Tools.", by_code=True)
     made = await lane.begin(app, way.act, request, f"{talk.said}\n{text if way.act is None else ''}".strip()[-3_000:], look.thread, run)
+    if made is None and product_mode(app) == "personal":
+        return Told("Nothing in this conversation waits for a change. Open the conversation that the page came from, and tell me there.", by_code=True)
     if made is None:
         return Told("That kind of work is not part of this product.", by_code=True)
     said, work = made
@@ -215,7 +217,9 @@ async def _as_skill(app, found: skills.Found, look: Look, survey: Survey, talk: 
     kept = await Skills.for_app(app).get(skill.name)
     if kept is None:
         return Told("That skill is not there any more. You can see yours under Skills.", by_code=True)
-    said, work = await lane.begin_skill(app, kept.skill, kept.text, found.on, talk.said[-3_000:], look.thread, run)
+    said, work = await lane.begin_skill(app, kept.skill, kept.text, found.on, talk.said[-3_000:], look.thread, run, look.files)
+    if any(p.files for p in kept.skill.parts) and not look.files:
+        said += "\n\nNo file came with this, so I cannot say what your code already has. To have it read, stop this, add up to ten files with the +, and ask again."
     return Told(said, by_code=True, work=work)
 
 

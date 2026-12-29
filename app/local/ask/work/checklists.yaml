@@ -4,7 +4,7 @@
 # claim     the kind of statement that counts;  least: so many of them;  fields: what each has to name;  days: how old it may be
 # belongs   what makes a true statement one on this subject. Without it every backed statement counts. A firm is judged by what it sells, and a market by its name (research.py)
 # searches  the words to look for it, the first ones first. {market}, {rivals}, {numbers} come from the idea, {rival} is one search for each of the first three, {search}, {other} from a section, {year} is now
-version: 2026-12-29.8
+version: 2026-12-29.9
 
 budget:
   rounds: 3             # of looking for what is missing
@@ -83,7 +83,7 @@ requirements:
       least: 6
       fields: [name]
       days: 900
-      searches: ["{rivals} alternatives compared {year}", "best {market} tools {year}", "open source {market} github"]
+      searches: ["{search} compared {year}", "{rivals} alternatives", "open source {search} github"]
   pricing:
     - id: pricing.asked
       claim: pricing
@@ -92,7 +92,7 @@ requirements:
       least: 3
       fields: [name, amount]
       days: 500
-      searches: ["{rival} pricing per month", "{market} software pricing comparison {year}"]
+      searches: ["{rival} pricing plans", "{search} pricing"]
   shift:
     - id: shift.now
       claim: shift
@@ -100,7 +100,7 @@ requirements:
       belongs: it changed lately, and it matters to these buyers or to who builds for them. A general remark on technology does not
       least: 2
       days: 900
-      searches: ["{market} new regulation OR change {year}", "why {market} now trends {year}"]
+      searches: ["{other}", "{market} trends {year}"]
   risks:
     - id: risks.signal
       claim: risk_signal

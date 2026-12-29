@@ -235,7 +235,8 @@ def _markets(d: Desk, numbers: list[int]) -> list[dict]:
 def _fits(f: dict, d: Desk) -> bool:
     """What code can tell of a kind: money that was raised is no price, a market has a size in dollars, and what an investor asks for stands on that investor's page."""
     if f["type"] == "funded_firm":
-        return bool(f["name"]) and is_money(f["amount"])
+        worth = re.search(rf"\bvalu(?:e|es|ed|ing|ation)\b[^.$€£]{{0,30}}{re.escape(f['amount'])}", f["text"], re.I)       # what a firm is worth is not what it raised
+        return bool(f["name"]) and is_money(f["amount"]) and worth is None
     if f["type"] == "market_size":
         if any(int(y) > d.now.year for y in re.findall(r"\b20[0-9]\d\b", f["when"])) or re.search(r"\bby 20\d\d\b", f["text"]):
             return False                # a forecast is no size of today
