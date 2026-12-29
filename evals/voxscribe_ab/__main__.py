@@ -125,7 +125,8 @@ async def main() -> int:
                         threads[case["id"]] = run["threadId"]
                         wrong = score(case, run, known, datetime.now(TZ), await ledger.read())
                         rows.append({"case": case["id"], "intent": case["intent"], "area": case.get("area"), "mode": mode, "repeat": repeat, "ask": case["ask"], "wrong": wrong, "seconds": run["seconds"], "progress": run["progress"],
-                                     "words": len(visible(run).split()), "seen": visible(run), "blocks": run["blocks"], "answer": run["answer"], "notices": [n["text"] for n in run["notices"]]})
+                                     "words": len(visible(run).split()), "seen": visible(run), "blocks": run["blocks"], "answer": run["answer"], "notices": [n["text"] for n in run["notices"]],
+                                     "run": (await http.get(f"/v1/ask/threads/{run['threadId']}")).json()["runs"][-1] | {"blocks": run["blocks"]}})
                         print(f"{mode}{repeat} {case['id']:<10}{run['seconds']:>6.1f}s {rows[-1]['words']:>4} words  {'ok' if not wrong else json.dumps(wrong, ensure_ascii=False)[:200]}", flush=True)
             app.state.settings.answer_mode = "blocks"
             safe = await approvals(http, app, ledger, known)
