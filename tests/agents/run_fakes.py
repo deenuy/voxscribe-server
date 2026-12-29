@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.local.agents import evaluation
 from app.local.agents.budgets import Limits
+from app.local.agents.changes import Change
 from app.local.agents.lane import RunLane
 from app.local.agents.models import Completion, ModelFailed
 from app.local.agents.roles import agent_roles
@@ -118,6 +119,8 @@ class Engine:
                     raise out
                 return ToolResult(fields={"text": out})
             return execute
+        # Each argument of these is the one that acts, so there is nothing for the engine to write.
+        self.app.state.run_changes = {t["name"]: Change() for t in records if t["side_effect"] != "read"}
         self.app.state.run_executors.update({t["name"]: executor(t["name"]) for t in records})
 
     async def passed(self, *agents: str) -> None:
