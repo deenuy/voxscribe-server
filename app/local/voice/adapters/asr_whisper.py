@@ -86,6 +86,16 @@ class _LiveStream:
     def pop_partials(self) -> list[TranscriptSegment]:
         return _segments(self._tr.pop_partials())
 
+    @property
+    def heard_ms(self) -> int:
+        """How much sound it was given."""
+        return self._tr.elapsed_ms
+
+    @property
+    def speaking(self) -> bool:
+        """Whether the last sound had speech in it: the pause after a word does not."""
+        return self._tr.in_speech and self._tr.silence_start_ms is None
+
     def flush(self) -> list[TranscriptSegment]:
         if self._measure is None:
             self.no_speech_prob = None

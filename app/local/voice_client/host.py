@@ -179,6 +179,16 @@ class ClientHost(VoiceHost):
             await self.ports.audio_in.stop()
             raise
 
+    @property
+    def in_conversation(self) -> bool:
+        """Whether one is open or opening."""
+        return self.state == WakeState.LISTENING or self._claimed or self._open is not None
+
+    async def rest_microphone(self) -> None:
+        """Close the microphone, unless the wake phrase or a conversation needs it."""
+        if self.state == WakeState.OFF and not self.in_conversation:
+            await self.ports.audio_in.stop()
+
     async def run_session(self, audio_q, **kw) -> None:
         levels = Levels(self.ports, self._publish, muted=lambda: self.muted)
         levels.start()

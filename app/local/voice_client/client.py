@@ -17,8 +17,8 @@
 
 Every change is sent to the app as {"event": "state", "status": ..., "wake": {...}}, where `wake`
 has the fields of the engine's GET /v1/wake/state. Captions and replies of the running
-conversation are sent as the engine's own events (wake.transcript, wake.reply). They go to the app
-over a pipe and are never logged.
+conversation are sent as the engine's own events (wake.transcript, wake.reply), and what is dictated
+into a field as `dictation` (dictation.py). They go to the app over a pipe and are never logged.
 """
 from __future__ import annotations
 
@@ -37,6 +37,7 @@ from app.local.voice.host import (
     VoicePorts,
 )
 from app.local.voice_client import around as mac
+from app.local.voice_client.dictation import CANCELLED, CONVERSATION, Dictation
 from app.local.voice_client.host import ClientHost, ClientScope
 from app.local.voice_client.link import REFUSED, UNREACHABLE, EngineLink, end_task
 from app.local.voice_client.ports import VoiceUnavailable
@@ -54,6 +55,7 @@ FAILED = "failed"
 
 ARM_WAIT_S = 3.0                # how long an arm waits for the microphone, to answer truthfully
 ARM_POLL_S = 0.02
+HELD_POLL_S = 0.25
 PROFILE_EVERY_S = 3.0           # a voice that was just chosen speaks in the next conversation
 _FATAL = (VOICE_UNAVAILABLE, FAILED)
 
@@ -79,6 +81,7 @@ class VoiceClient:
         self._asleep = False
         self._scope = ClientScope()
         self.host: ClientHost | None = None
+        self._dictation: Dictation | None = None
         self._watchdog = None
         self._tasks: list[asyncio.Task] = []
         self._due: set[asyncio.Task] = set()        # due lines waiting to be said
@@ -149,6 +152,8 @@ class VoiceClient:
             return mac.NO_MICROPHONE
         if status != READY:
             return mac.NOT_READY
+        if self.host is not None and self.host.held.active:
+            return mac.PERSON_SPEAKING              # into a field
         return mac.ASLEEP if self._asleep else mac.why_not(self._around)
 
     async def _may_speak(self, _args: dict) -> dict:
@@ -180,6 +185,7 @@ class VoiceClient:
             self._changed()
             return
         self.host = ClientHost(self._config, ports, publish=self._publish, scope=self._scope, report=self._told)
+        self._dictation = Dictation(self.host, lambda data: self._emit({"event": "dictation", "data": data}))
         if self._make_watchdog is not None:
             self._watchdog = self._make_watchdog(ports, self.host.on_capture_health)
             self._watchdog.start()
@@ -225,6 +231,8 @@ class VoiceClient:
 
     async def _say_due(self, reminder_id: str) -> None:
         try:
+            while self.host.held.active:            # it would be written into the field; the hold ends by itself
+                await asyncio.sleep(HELD_POLL_S)
             said = await self.host.say_due(reminder_id)
         except Exception:
             log.exception("client: a due line failed")
@@ -240,6 +248,8 @@ class VoiceClient:
     async def stop(self) -> None:
         for task in (*self._tasks, *self._due):
             await end_task(task)
+        if self._dictation is not None:
+            await self._dictation.end(CANCELLED)
         if self.host is not None:
             await self.host.end_session(wait_s=0.5)
             await self.host.stop()
@@ -258,7 +268,9 @@ class VoiceClient:
         """Do one command and answer it. Raises CommandRefused."""
         handler = {"state": self._state, "arm": self._arm, "disarm": self._disarm,
                    "start": self._start, "stop": self._stop, "mute": self._mute,
-                   "power": self._power, "identity": self._identity, "may_speak": self._may_speak}.get(name)
+                   "power": self._power, "identity": self._identity, "may_speak": self._may_speak,
+                   "dictate_start": self._dictate_start, "dictate_stop": self._dictate_stop,
+                   "dictate_cancel": self._dictate_cancel}.get(name)
         if handler is None:
             raise CommandRefused("unknown_command")
         return await handler(args)
@@ -288,6 +300,7 @@ class VoiceClient:
 
     async def _start(self, _args: dict) -> dict:
         host = self._loaded()
+        await self._dictation.end(CONVERSATION)      # the conversation comes first
         try:
             session = await host.start_now()
         except SessionInProgressError as exc:
@@ -307,11 +320,37 @@ class VoiceClient:
         self._changed()
         return {"muted": muted, "state": self.wake_state()["state"]}
 
+    async def _dictate_start(self, args: dict) -> dict:
+        """The person dictates into a field of the app (dictation.py). `ref` comes back as `id` with every message about it."""
+        ref = args.get("ref")
+        if not isinstance(ref, str) or not 0 < len(ref) <= 64:
+            raise CommandRefused("invalid_request")
+        host = self._loaded()
+        if host.in_conversation:
+            raise CommandRefused("conversation_open")
+        try:
+            await self._dictation.start(ref)
+        except DeviceUnavailable as exc:
+            raise CommandRefused(exc.problem) from None
+        return {"started": True}
+
+    async def _dictate_stop(self, _args: dict) -> dict:
+        if self._dictation is not None:
+            self._dictation.stop()
+        return {"ok": True}
+
+    async def _dictate_cancel(self, _args: dict) -> dict:
+        if self._dictation is not None:
+            await self._dictation.end(CANCELLED)
+        return {"ok": True}
+
     async def _power(self, args: dict) -> dict:
         event = args.get("event")
         if event not in ("sleep", "wake", "lock", "unlock"):
             raise CommandRefused("invalid_request")
         self._asleep = event == "sleep" or self._asleep and event == "lock"
+        if event in ("sleep", "lock") and self._dictation is not None:
+            await self._dictation.end(CANCELLED)     # nobody can see any more that it listens
         if event == "wake":
             await self._link.reconnect()
         if self._watchdog is not None:
