@@ -18,6 +18,7 @@ import hashlib
 import logging
 import re
 from collections.abc import Awaitable, Callable
+from itertools import zip_longest
 
 from app.local.ask.tools.base import Unavailable
 from app.local.ask.work import evidence as e
@@ -123,7 +124,7 @@ async def lane(d: Desk, *, task: dict) -> None:
     """One search and its pages. A lane that fails says so and stops nobody else."""
     try:
         async with asyncio.timeout(LANE_S):
-            await d.look(task["words"], task["subject"], pages=3)
+            await d.look(task["words"], task["subject"], pages=3, need=task["need"])
     except (Unavailable, TimeoutError) as exc:
         d.caveat("One of the searches took too long, so something may be missing." if isinstance(exc, TimeoutError) else "One of the searches did not work, so something may be missing.")
 
@@ -137,10 +138,18 @@ def to_extract(state: dict) -> list[Send] | str:
     keep = {k: state[k] for k in ("sources", "claims", "read", "rigor") if k in state}
     out = []
     for s in state["subjects"]:
-        new = [x["n"] for x in state["sources"] if s["key"] in x["subjects"] and x["text"] and x["n"] not in (state.get("read") or {}).get(s["key"], [])]
+        new = _in_turn([x for x in state["sources"] if s["key"] in x["subjects"] and x["text"] and x["n"] not in (state.get("read") or {}).get(s["key"], [])])
         if new:
             out.append(Send("extract", {**keep, "subject": s, "new": new[:AT_A_TIME]}))
     return out or "gap_check"
+
+
+def _in_turn(sources: list[dict]) -> list[int]:
+    """One page for each thing that has to be proven, then the second of each: a model takes most from what it reads first. A longer text goes before an excerpt."""
+    by_need: dict[str, list[int]] = {}
+    for s in sorted(sources, key=lambda s: len(s["text"]) < 400):
+        by_need.setdefault(s.get("need", ""), []).append(s["n"])
+    return [n for row in zip_longest(*by_need.values()) for n in row if n]
 
 
 async def extract(d: Desk, *, subject: dict, new: list[int]) -> None:
@@ -150,41 +159,66 @@ async def extract(d: Desk, *, subject: dict, new: list[int]) -> None:
     missing = [g.need for g in e.gaps(needs_of(d), _mine(d, subject["key"]), {s["n"] for s in d.sources}, today)] or needs_of(d)
     made = await d.fill("extract", "You take facts out of sources for a careful report. You write down only what a source says, one fact in one sentence, with its numbers, names and dates exactly as the source has them. A forecast is told as a forecast.",
                         f"The subject: {subject['about']}\n\nLook for:\n" + "\n".join(f"- {n.claim}: {n.what}" for n in missing)
-                        + "\n\nGive up to eight facts, the strongest first, and none that is not on this subject. For each: its kind from the list; the sentence; its sources; the name of the firm when it is about one, else empty; the amount of money or the size exactly as it is written with its unit, else empty; "
+                        + "\n\nGo through the kinds one after the other. For each give one or two facts, if the sources have them, from different sources, and none that is not on this subject. A sentence that names several firms becomes a fact on each of the two that fit best. "
+                        "Each sentence is understood alone: it names the firm or the market and never says \"it\" or \"the round\". For each fact: its kind from the list; the sentence; its sources; the name of the firm when it is about one, else empty; the amount of money or the size exactly as it is written with its unit, else empty; "
                         "and the month or year that it speaks of, else empty. When the sources have nothing of a kind, give nothing for it.",
-                        form(facts=many(form(type=one_of(*dict.fromkeys(n.claim for n in missing)), text=text(300), refs=refs(max(s["n"] for s in d.sources)), name=text(50), amount=text(50), when=text(24)), 0, 8)),
-                        sources=d.passages(new, chars=1_300), most=1_500)
-    rows = [f for m in made["facts"] if m["text"] and _fits(f := _raised(m) | {"refs": [r for r in m["refs"] if r in new]}, d)]
+                        form(facts=many(form(type=one_of(*dict.fromkeys(n.claim for n in missing)), text=text(300), refs=refs(max(s["n"] for s in d.sources)), name=text(50), amount=text(50), when=text(24)), 0, 10)),
+                        sources=d.passages(new, chars=1_100), most=1_800)
+    rows = [f for m in made["facts"] if m["text"] for x in _each_firm(m) if _fits(f := _raised(x) | {"refs": [r for r in m["refs"] if r in new]}, d)]
     for f in await d.backed(await _on_the_subject(d, subject, missing, rows)):
         when = e.as_of(f["when"], today) or e.as_of(max((y for y in re.findall(r"\b20[0-4]\d\b", f["text"]) if int(y) <= today.year), default=""), today)
         c = Claim(id=_id(subject["key"], f["type"], f["text"]), subject=subject["key"], as_of=(when or today).isoformat(), dated=when is not None, **{k: f[k] for k in ("type", "text", "refs", "name", "amount", "when")})
         d.made.setdefault("claims", {})[c.id] = c.model_dump()
 
 
-_FIRMS = ("funded_firm", "competitor")
+_FIRMS, _MARKET = ("funded_firm", "competitor"), "market_size"
 
 
 async def _on_the_subject(d: Desk, subject: dict, needs: list[e.Requirement], rows: list[dict]) -> list[dict]:
-    """A statement can be true and still say nothing about this idea. Each is held against what makes one of its kind belong here, and each firm against
-    what it sells: a sentence on where a firm sits says nothing on whether it is a rival."""
+    """A statement can be true and still say nothing about this idea. Each is held against what makes one of its kind belong here, each firm against what
+    it sells (a sentence on where a firm sits says nothing on whether it is a rival), and each market by its name. A firm that the idea named itself is one."""
+    if d.offline or not subject.get("market"):
+        return rows
     rules = {n.claim: n.belongs for n in needs if n.belongs}
-    asked, firms = [f for f in rows if f["type"] in rules], list(dict.fromkeys(f["name"] for f in rows if f["type"] in _FIRMS))
-    if d.offline or not (asked or firms) or not subject.get("market"):
+    named = [r.casefold() for r in subject.get("rivals") or ()]
+    known = {f["name"] for f in rows if f["type"] in _FIRMS and any(f["name"].casefold().startswith(r) or r.startswith(f["name"].casefold()) for r in named)}
+    asked, sizes = [f for f in rows if f["type"] in rules], [f for f in rows if f["type"] == _MARKET]
+    firms = [n for n in dict.fromkeys(f["name"] for f in rows if f["type"] in _FIRMS) if n not in known]
+    parts, shape = [], {}
+    if asked:
+        parts.append("When a statement belongs here:\n" + "\n".join(f"- {k}: {v}" for k, v in rules.items()) + "\n\nThe statements:\n" + "\n".join(f"{n}. ({f['type']}) {f['text']}" for n, f in enumerate(asked, 1))
+                     + "\nFor each statement: its number; in at most ten words what it is about, whoever says it; and whether that is \"this\", \"part of this\" (a cause, a cost or a larger problem that has this one in it) or \"something else\" (another industry, another kind of project, technology in general).")
+        shape["statements"] = many(form(n=number(1, len(asked), whole=True), about=text(100), belongs=one_of("this", "part of this", "something else")), len(asked), len(asked))
+    if sizes:
+        parts.append("The markets:\n" + "\n".join(f"{n}. {f['text']}" for n, f in enumerate(sizes, 1)) + f"\nFor each market: its number; its name in a few words; and what it is for a product that is sold as \"{subject['market']}\": \"its market\" when analysts would list the product in it, also under another name; "
+                     "\"too wide\" when it is software, cloud, data or AI as a whole, or a whole industry; \"another\" when the product is not sold in it, or when it is about takeovers or investments.")
+        shape["markets"] = many(form(n=number(1, len(sizes), whole=True), name=text(60), kind=one_of("its market", "too wide", "another")), len(sizes), len(sizes))
+    if firms:
+        parts.append("The firms, with what the sources say of them:\n" + "\n".join(f"- {n}: {' '.join(f['text'] for f in rows if f['name'] == n)[:260]}" for n in firms) + "\nFor each firm: its name; in at most eight words what it sells, or \"unknown\" when neither the sources nor you know this firm; "
+                     "and whether that does the same job as the product, or a larger job that has this one in it, for the same kind of buyers. An unknown one does not, and neither does an investor.")
+        shape["firms"] = many(form(firm=one_of(*firms), sells=text(80), same_job=one_of("yes", "no")), len(firms), len(firms))
+    if not parts:
         return rows
     said = await d.fill("belongs", "You check the evidence of a colleague before an investor reads it. You are strict: most weak reports fail because true statements are about something else.",
-                        f"The product: {subject['about']}\n\n" + ("When a statement belongs here:\n" + "\n".join(f"- {k}: {v}" for k, v in rules.items()) + "\n\nThe statements:\n" + "\n".join(f"{n}. ({f['type']}) {f['text']}" for n, f in enumerate(asked, 1))
-                        + "\n\nFor each statement in turn: in at most twelve words what it is really about, and then whether it belongs.\n\n" if asked else "")
-                        + ("The firms, with what the sources say of them:\n" + "\n".join(f"- {n}: {' '.join(f['text'] for f in rows if f['name'] == n)[:260]}" for n in firms) + "\nFor each firm: its name; in at most eight words what it sells, or \"unknown\" when neither the sources nor you know this firm; "
-                           "and then whether that does the same job as the product, or a larger job that has this one in it, for the same kind of buyers. An unknown one does not, and neither does an investor." if firms else ""),
-                        form(statements=many(form(n=number(1, max(1, len(asked)), whole=True), about=text(110), belongs=one_of("yes", "no")), len(asked), len(asked)), firms=many(form(firm=one_of(*(firms or ["none"])), sells=text(80), same_job=one_of("yes", "no")), len(firms), len(firms))),
-                        most=70 * len(asked) + 60 * len(firms) + 80)
+                        f"The product: {subject['about']}\n\n" + "\n\n".join(parts), form(**shape), most=70 * len(asked) + 45 * len(sizes) + 60 * len(firms) + 80)
     # Named by number and by name, because a list that is only counted slips by one. What is not named does not belong.
-    good = {id(asked[r["n"] - 1]) for r in said["statements"] if r["belongs"] == "yes"}
-    rivals = {r["firm"] for r in said["firms"] if r["same_job"] == "yes" and "unknown" not in r["sells"].casefold()}
-    out = [f for f in rows if (f["name"] in rivals if f["type"] in _FIRMS else id(f) in good or f["type"] not in rules)]
+    good = {id(asked[r["n"] - 1]) for r in said.get("statements", ()) if r["belongs"] != "something else"} | {id(sizes[r["n"] - 1]) for r in said.get("markets", ()) if r["kind"] == "its market"}
+    rivals = known | {r["firm"] for r in said.get("firms", ()) if r["same_job"] == "yes" and "unknown" not in r["sells"].casefold()}
+    out = [f for f in rows if (f["name"] in rivals if f["type"] in _FIRMS else id(f) in good or f["type"] not in {*rules, _MARKET})]
     counted = d.made.setdefault("counted", {})
     counted["beside"] = counted.get("beside", 0) + len(rows) - len(out)
     return out
+
+
+_LIST = re.compile(r"\b(?:include|includes|including|such as|like|are|against|versus|vs\.?)\s+((?:[^,.;]{2,40},\s*)+(?:(?:and|or)\s+)?[^,.;]{2,40})", re.I)
+
+
+def _each_firm(f: dict) -> list[dict]:
+    """"The tools include Debezium, Fivetran and Airbyte" names three firms, and is a fact on each of them."""
+    if f["type"] != "competitor" or f["name"] or not (m := _LIST.search(f["text"])):
+        return [f]
+    names = [re.sub(r"^(?:and|or)\s+", "", x.strip()) for x in re.split(r",\s*|\s+(?:and|or)\s+", m[1])]
+    return [f | {"name": n} for n in dict.fromkeys(names) if n[:1].isupper() and len(n.split()) <= 4][:6]
 
 
 def _fits(f: dict, d: Desk) -> bool:

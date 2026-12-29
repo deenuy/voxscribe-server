@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from datetime import date
 
 import pytest
@@ -128,7 +129,7 @@ async def test_work_goes_on_after_a_restart_where_it_stopped(beekeeping, monkeyp
     assert seen == ["read", "think", "think"]       # what was read is not read again
 
 
-async def test_it_can_be_stopped_and_gone_on_with(beekeeping, monkeypatch):
+async def test_it_can_be_stopped_and_gone_on_with(beekeeping, monkeypatch, caplog):
     app, http = beekeeping
     from app.local.ask.work.recipes import ideas
     hold, real = asyncio.Event(), ideas.signals
@@ -143,7 +144,26 @@ async def test_it_can_be_stopped_and_gone_on_with(beekeeping, monkeypatch):
     assert (await http.get(f"/v1/works/{began['workId']}")).json()["state"] == "stopped"
     hold.set()
     assert (await http.post(f"/v1/works/{began['workId']}/again")).status_code == 200
-    assert (await finished(http, began["threadId"]))["state"] == "asking"
+    done = await finished(http, began["threadId"])
+    assert done["state"] == "asking", (done["reason"], [r.getMessage() for r in caplog.records if r.name.startswith("app.local.ask.work")])
+    # Added in the moment in which the lane finds that nothing waits: it is seen to all the same.
+    lane, real_open = Lane.of(app), s.Store.open
+
+    async def late(self):
+        found = await real_open(self)
+        if not found:
+            monkeypatch.setattr(s.Store, "open", real_open)
+            await s.Store.for_app(app).add(s.Work(id=str(uuid.uuid4()), thread_id=began["threadId"], kind="ideas", title="Second", request=IDEAS, steps=[]))
+            lane.wake()
+        return found
+    monkeypatch.setattr(s.Store, "open", late)
+    lane.wake()
+    for _ in range(300):
+        rows = (await http.get("/v1/works")).json()["items"]
+        if any(w["title"] == "Second" and w["state"] != "waiting" for w in rows):
+            return
+        await asyncio.sleep(0.02)
+    raise AssertionError(rows)
 
 
 async def test_a_statement_stays_only_when_its_page_says_it(beekeeping):
@@ -340,14 +360,30 @@ class Pen:
 
 async def test_a_true_statement_on_something_else_is_no_evidence():
     from app.local.ask.work import research
-    hives = {"key": "Combly", "about": "Combly: Weighs hives. Who pays: beekeepers", "market": "hive monitoring"}
-    rows = [{"type": "problem_stat", "name": "", "text": "Four of ten hives die in winter."}, {"type": "market_size", "name": "", "text": "The construction market is worth $600 billion."},
-            {"type": "competitor", "name": "Hivewatch", "text": "Hivewatch sits in Oslo."}, {"type": "funded_firm", "name": "Roadcorp", "text": "Roadcorp raised $9 million."}, {"type": "funded_firm", "name": "Nobodyknows", "text": "Nobodyknows raised $2 million."}]
-    # The rows come in another order than they were asked for, and one firm is missing: neither may let a wrong one through.
-    pen = Pen({}, {"statements": [{"n": 2, "about": "construction", "belongs": "no"}, {"n": 1, "about": "hive losses", "belongs": "yes"}],
+    hives = {"key": "Combly", "about": "Combly: Weighs hives. Who pays: beekeepers", "market": "hive monitoring", "rivals": ["Beewise"]}
+    rows = [{"type": "problem_stat", "name": "", "text": "Four of ten hives die in winter."}, {"type": "problem_stat", "name": "", "text": "Roads cost more than planned."},
+            {"type": "market_size", "name": "", "text": "The construction market is worth $600 billion."}, {"type": "market_size", "name": "", "text": "The hive sensor market is worth $2 billion."},
+            {"type": "competitor", "name": "Hivewatch", "text": "Hivewatch sits in Oslo."}, {"type": "competitor", "name": "Beewise Ltd", "text": "Beewise Ltd builds hives."},
+            {"type": "funded_firm", "name": "Roadcorp", "text": "Roadcorp raised $9 million."}, {"type": "funded_firm", "name": "Nobodyknows", "text": "Nobodyknows raised $2 million."}]
+    # The rows come in another order than they were asked for: that may not let a wrong one through. The firm that the idea named itself is not asked about.
+    pen = Pen({}, {"statements": [{"n": 2, "about": "roads", "belongs": "something else"}, {"n": 1, "about": "hive losses", "belongs": "this"}],
+                   "markets": [{"n": 2, "name": "hive sensors", "kind": "its market"}, {"n": 1, "name": "construction", "kind": "too wide"}],
                    "firms": [{"firm": "Roadcorp", "sells": "roads", "same_job": "no"}, {"firm": "Hivewatch", "sells": "scales for hives", "same_job": "yes"}, {"firm": "Nobodyknows", "sells": "Unknown", "same_job": "yes"}]})
     kept = await research._on_the_subject(pen, hives, evidence.requirements(evidence.INVESTOR), rows)
-    assert [k["text"] for k in kept] == ["Four of ten hives die in winter.", "Hivewatch sits in Oslo."] and pen.made["counted"]["beside"] == 3
+    assert [k["text"].split()[0] for k in kept] == ["Four", "The", "Hivewatch", "Beewise"] and "hive sensor" in kept[1]["text"] and pen.made["counted"]["beside"] == 4
+
+
+def test_a_list_of_firms_is_a_fact_on_each_of_them():
+    from app.local.ask.work import research
+    told = {"type": "competitor", "name": "", "amount": "", "text": "The best tools of 2026 include Hivewatch, Bee Scale, and Combly Pro."}
+    assert [f["name"] for f in research._each_firm(told)] == ["Hivewatch", "Bee Scale", "Combly Pro"]
+    assert research._each_firm(told | {"text": "They are good for keepers, clubs and farms."}) == [] and len(research._each_firm(told | {"name": "Hivewatch"})) == 1
+
+
+def test_pages_are_read_in_turn_by_what_they_have_to_prove():
+    from app.local.ask.work import research
+    pages = [{"n": n, "need": need, "text": "x" * size} for n, (need, size) in enumerate([("problem", 2000), ("problem", 2000), ("problem", 100), ("market", 100), ("market", 2000), ("rivals", 2000)], 1)]
+    assert research._in_turn(pages) == [1, 5, 6, 2, 4, 3]
 
 
 def test_money_that_a_rival_raised_counts_as_that():

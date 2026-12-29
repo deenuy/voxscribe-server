@@ -2,6 +2,7 @@
 
     uv run python -m evals.work --person data-leader [--all-the-way] [--judge gemma4:12b] [--out folder]
     uv run python -m evals.work --pages folder           measure pages that were stored before
+    uv run python -m evals.work --evidence               whether statements on something else are told from evidence (evidence.json), in two minutes
 
 Each runs the real graphs in this process, with the models and the web that the engine uses, on a schema of its own in the development database, which is
 dropped after. It takes ten minutes for ideas and twenty for the whole way. It ends with 0 when every bar in evals/thresholds.json is met, and 1 otherwise.
@@ -22,7 +23,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from app.local.agents.models import LocalModel
-from app.local.ask.work import quality
+from app.local.ask.work import evidence, quality, research
 from app.local.ask.work import store as s
 from app.local.ask.work.lane import begin
 from app.local.config import Config
@@ -94,6 +95,35 @@ async def judged(settings: Config, model: str, person: dict, pages: list[dict]) 
     return out
 
 
+class _Desk:
+    """As much of a desk as one step needs that only asks the model."""
+
+    offline = False
+
+    def __init__(self, settings: Config) -> None:
+        self.made, self._local, self._model = {}, LocalModel(settings), settings.ask_model or settings.llm_model
+
+    async def fill(self, _name: str, told: str, asked: str, form: dict, *, most: int) -> dict:
+        said = await self._local.complete(self._model, [{"role": "system", "content": told}, {"role": "user", "content": asked}], max_tokens=most, timeout_s=300, form=form)
+        return json.loads(said.text)
+
+
+async def evidence_told(settings: Config) -> bool:
+    right, all_, let_in = 0, 0, []
+    for case in json.loads((HERE / "evidence.json").read_text())["cases"]:
+        rows = [{"name": "", **r} for r in case["rows"]]
+        kept = await research._on_the_subject(_Desk(settings), case, evidence.requirements(evidence.INVESTOR), rows)
+        for r in rows:
+            all_ += 1
+            right += (r in kept) is r["belongs"]
+            if (r in kept) is not r["belongs"]:
+                print(f"  {'let in  ' if r in kept else 'left out'}  {r['text'][:110]}")
+            let_in += [r["text"]] if r in kept and not r["belongs"] else []
+    passed = right / all_ >= BARS["evidence_told"] and len(let_in) <= BARS["evidence_let_in"]
+    print(f"  {right} of {all_} told right, {len(let_in)} let in that say nothing on the product\n{'PASSED' if passed else 'NOT PASSED'}")
+    return passed
+
+
 def tell(pages: list[dict], times: dict[str, float], person: dict | None, points: dict[str, dict]) -> bool:
     found = quality.measure(pages)
     missed = quality.missed(found, {k: v for k, v in BARS.items() if isinstance(v, float)})
@@ -120,7 +150,10 @@ async def main() -> int:
     ask.add_argument("--judge", default="", help="a second model of the local server; its points are shown and stop nothing")
     ask.add_argument("--out", type=Path)
     ask.add_argument("--pages", type=Path)
+    ask.add_argument("--evidence", action="store_true")
     given = ask.parse_args()
+    if given.evidence:
+        return 0 if await evidence_told(Config.from_env()) else 1
     if given.pages:
         return 0 if tell([json.loads(f.read_text()) for f in sorted(given.pages.glob("*.json"))], {}, None, {}) else 1
     person = next(c for c in json.loads((HERE / "profiles.json").read_text())["cases"] if c["id"] == given.person)

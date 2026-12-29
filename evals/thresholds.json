@@ -14,6 +14,8 @@
   "work": {
     "citations_exist": 1.0,
     "numbers_in_source": 1.0,
+    "evidence_told": 0.9,
+    "evidence_let_in": 1,
     "estimates_marked": 1.0,
     "structure": 1.0,
     "ways_lead_somewhere": 1.0,

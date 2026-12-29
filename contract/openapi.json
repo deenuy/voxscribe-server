@@ -24276,6 +24276,40 @@
       }
     },
     "/v1/works/{work}": {
+      "delete": {
+        "operationId": "forget_work_v1_works__work__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "work",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Work",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget Work",
+        "tags": [
+          "work"
+        ]
+      },
       "get": {
         "operationId": "one_work_v1_works__work__get",
         "parameters": [

@@ -60,6 +60,7 @@ class Lane:
         self._app = app
         self._tasks: dict[str | None, asyncio.Task] = {}
         self._now: dict[str | None, tuple[str, asyncio.Task]] = {}
+        self._called: set[str | None] = set()       # woken while it was just finding that nothing waits
 
     @classmethod
     def of(cls, app) -> Lane:
@@ -78,6 +79,7 @@ class Lane:
     def wake(self) -> None:
         """In the caller's tenant: see to what waits."""
         tenant = tenancy.current_tenant()
+        self._called.add(tenant)
         if (task := self._tasks.get(tenant)) is None or task.done():
             self._tasks[tenant] = asyncio.create_task(self._go(tenant), name="work-lane")
 
@@ -129,7 +131,12 @@ class Lane:
 
     async def _go(self, tenant: str | None) -> None:
         store = s.Store.for_app(self._app)
-        while waiting := await store.open():
+        while True:
+            self._called.discard(tenant)
+            if not (waiting := await store.open()):
+                if tenant in self._called:
+                    continue
+                return
             w = waiting[0]
             task = asyncio.create_task(self._one(w))
             self._now[tenant] = (w.id, task)

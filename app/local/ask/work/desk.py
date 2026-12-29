@@ -91,7 +91,7 @@ class Desk:
     def sources(self) -> list[dict]:
         return self.made.setdefault("sources", [])
 
-    async def look(self, words: str, subject: str, *, pages: int = PAGES) -> int:
+    async def look(self, words: str, subject: str, *, pages: int = PAGES, need: str = "") -> int:
         """Search once, open the pages and take the parts that fit. How many pages it brought. Raises Unavailable when the search fails twice."""
         words = web.clean(words, self.names)
         if not words or words in self.made.get("searched", []):
@@ -107,7 +107,7 @@ class Desk:
             texts = await web.read_all([url for _, url, _ in rows])
         self.made.setdefault("searched", []).append(words)
         for (title, url, excerpt), page in zip(rows, texts, strict=True):
-            self._add(title, url, excerpt, page, words, subject)
+            self._add(title, url, excerpt, page, words, subject, need)
         return len(rows)
 
     async def _search(self, words: str):
@@ -130,11 +130,11 @@ class Desk:
         self.sources[-1]["opened"] = True
         return True
 
-    def _add(self, title: str, url: str, excerpt: str, page: str, words: str, subject: str) -> None:
+    def _add(self, title: str, url: str, excerpt: str, page: str, words: str, subject: str, need: str = "") -> None:
         text = self.harmless("\n".join(web.best(page, words, most=2) or ([excerpt] if excerpt.strip() else [])))
         known = next((s for s in self.sources if web.key_of(s["url"]) == web.key_of(url)), None)
         if known is None:
-            self.sources.append(Source(title=self.harmless(" ".join(title.split()))[:160] or web.site(url), url=url, site=web.site(url), opened=bool(page), text=text, subjects=[subject], n=len(self.sources) + 1).model_dump())
+            self.sources.append(Source(title=self.harmless(" ".join(title.split()))[:160] or web.site(url), url=url, site=web.site(url), opened=bool(page), text=text, subjects=[subject], need=need, n=len(self.sources) + 1).model_dump())
         elif subject not in known["subjects"]:
             known["subjects"].append(subject)
 

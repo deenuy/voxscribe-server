@@ -139,14 +139,12 @@ async def assess(d, *, one: dict | None) -> None:
     if one is None:
         return
     known = [c for c in d.made.get("claims", {}).values() if c["subject"] == one["name"]]
-    firms = list(dict.fromkeys(c["name"] for c in known if c["type"] in ("competitor", "funded_firm") and c["name"]))
     made = await d.fill("assess", "You assess a product idea as a sceptical investor who has built products.",
                         f"The idea: {one['name']}. {one['line']}\nWho pays: {one['buyer']}\nThe problem: {one['problem']}\nThe builder: {one['why_you']}\nWhat was found:\n" + ("\n".join(f"- {c['text']}" for c in known) or "- nothing") + "\n\nGive from your own judgement:\n"
                         "- the share of its market that such a product could serve, in percent, usually one to five, and why; how many customers in three years, from and to; what one customer would pay in a year, in US dollars\n"
                         "- two or three risks, each one sentence\n- wrong_if: one sentence on what buyers would have to say or do that proves the idea wrong\n- build: four or five things that the product itself does after two weeks, each beginning with a verb\n"
-                        "- skip: two or three things that the first version does not do, each a few words\n- show_to: two or three kinds of people to show it to\n"
-                        "- alike: those of these firms whose customers could buy this product instead, or that do the same job for them, and no other: " + (", ".join(firms) or "none"),
-                        form(alike=many(one_of(*(firms or ["none"])), 0, max(1, len(firms))), share_pct=number(0.5, 10), share_why=text(180), customers_low=number(1, 100_000, whole=True), customers_high=number(1, 100_000, whole=True), price=number(1, 2_000_000, whole=True),
+                        "- skip: two or three things that the first version does not do, each a few words\n- show_to: two or three kinds of people to show it to",
+                        form(share_pct=number(0.5, 10), share_why=text(180), customers_low=number(1, 100_000, whole=True), customers_high=number(1, 100_000, whole=True), price=number(1, 2_000_000, whole=True),
                              risks=many(text(180), 2, 3), wrong_if=text(220), build=many(text(140), 4, 5), skip=many(text(120), 2, 3), show_to=many(text(120), 2, 3)), most=1_100)
     d.made.setdefault("assessed", {})[one["name"]] = made
 
@@ -160,7 +158,7 @@ async def size(d) -> None:
         mine = [c for c in d.made.get("claims", {}).values() if c["subject"] == i["name"]]
         of = {t: [c for c in mine if c["type"] == t] for t in e.TYPES}
         firms: dict[str, dict] = {}
-        for c in [x for x in [*of["funded_firm"], *of["competitor"]] if x["name"] in a["alike"]]:       # a true sentence on a firm that does something else is no rival
+        for c in [*of["funded_firm"], *of["competitor"]]:
             row = firms.setdefault(re.sub(r"\W", "", c["name"].casefold()), {"name": c["name"], "does": "", "money": "", "when": "", "refs": []})
             row["refs"] = list(dict.fromkeys([*row["refs"], *c["refs"]]))
             if c["type"] == "funded_firm":

@@ -1,0 +1,34 @@
+{
+  "about": "True statements from public pages, for invented products. `belongs` says whether each is evidence for that product: set down by the builder on 2026-12-29 after reading them. Two real runs brought them; the ones marked false had reached a report.",
+  "cases": [
+    {"about": "Verifly: Moves verified income and tax records from government sources into benefit applications. Who pays: State Medicaid enrollment officers The problem: Agencies cannot share data, so workers have to prove their income to every program separately.", "market": "benefits eligibility verification", "rivals": [], "rows": [
+      {"type": "problem_stat", "belongs": true, "text": "Over 400,000 eligible people lost coverage because states assessed household, not individual, eligibility."},
+      {"type": "problem_stat", "belongs": true, "text": "75% of state and local government leaders say their agency's reliance on legacy technology systems will eventually lead to a significant operational failure."},
+      {"type": "problem_stat", "belongs": false, "text": "The whole life cost of delivering the Government's Major Project Portfolio is expected to be £320.6bn more than the estimated economic benefits."},
+      {"type": "risk_signal", "belongs": false, "text": "United States construction input-cost pressure followed the June 2025 increase in steel and aluminum tariffs."},
+      {"type": "market_size", "belongs": false, "text": "The U.S. Infrastructure Market is estimated at USD 628.98 billion in 2026."},
+      {"type": "market_size", "belongs": false, "text": "The infrastructure construction market size is expected to increase from USD 4.06 trillion in 2026."},
+      {"type": "competitor", "name": "Snyk", "belongs": false, "text": "Snyk is a developer-first security platform covering code, open-source dependencies and container images."},
+      {"type": "competitor", "name": "Stripe", "belongs": false, "text": "Stripe is a suite of payment APIs that powers commerce for internet businesses."}]},
+    {"about": "FixFlow: Detects broken pipeline steps and reroutes data to keep reports generating every morning. Who pays: A data engineer in a retail or logistics company. The problem: Pipelines break at night and reports are missing in the morning.", "market": "data pipeline observability", "rivals": ["Airbyte", "Fivetran", "dbt"], "rows": [
+      {"type": "problem_stat", "belongs": true, "text": "53 percent of engineering time goes to maintaining existing pipelines rather than building anything new."},
+      {"type": "problem_stat", "belongs": true, "text": "It takes roughly 13 hours to resolve each pipeline failure."},
+      {"type": "problem_stat", "belongs": true, "text": "Data teams see about 4.7 pipeline failures per month."},
+      {"type": "problem_stat", "belongs": false, "text": "Only 5% of GenAI projects succeed in production."},
+      {"type": "problem_stat", "belongs": false, "text": "Wildfires burn four million hectares a year."},
+      {"type": "market_size", "belongs": false, "text": "Enterprise AI M&A targets data pipelines with at least $157 billion in disclosed value."},
+      {"type": "funded_firm", "name": "Fivetran", "belongs": true, "text": "Fivetran raised $100 million in Series C financing led by Andreessen Horowitz and General Catalyst."},
+      {"type": "funded_firm", "name": "Cyera", "belongs": false, "text": "Cyera announced $1 billion in Series H funding at a $20 billion valuation."}]},
+    {"about": "ProcurePort: Moves stored procedure logic from old databases to cloud functions without changing results. Who pays: A database administrator in a bank or insurance firm. The problem: Nobody dares to move thousands of old procedures by hand.", "market": "legacy migration tool", "rivals": ["AWS DMS"], "rows": [
+      {"type": "market_size", "belongs": true, "text": "The Legacy Modernization Market Size in 2026 is USD 29.39 Billion."},
+      {"type": "market_size", "belongs": false, "text": "The global cloud computing market size was USD 943 billion in 2025."},
+      {"type": "problem_stat", "belongs": true, "text": "74% of organizations started a legacy modernization project and failed to complete it."},
+      {"type": "problem_stat", "belongs": false, "text": "The cost of hybrid work rose by 12 percent."},
+      {"type": "competitor", "name": "SQL Server", "belongs": false, "text": "Data replication tools include SQL Server."}]},
+    {"about": "MatchCheck: Compares source and target tables to find rows that do not match. Who pays: A compliance officer in a financial services firm. The problem: Errors between two systems are found weeks later by hand.", "market": "data reconciliation software", "rivals": ["Collibra", "Talend"], "rows": [
+      {"type": "market_size", "belongs": true, "text": "The global reconciliation software market size was valued at $2.30 billion in 2025."},
+      {"type": "problem_stat", "belongs": true, "text": "Manual checks miss errors hidden deep in large datasets."},
+      {"type": "problem_stat", "belongs": false, "text": "Inaccurate birth details can deprive an employee of certain benefits."},
+      {"type": "funded_firm", "name": "Collibra", "belongs": true, "text": "Collibra raised $250 million in Series G funding."}]}
+  ]
+}

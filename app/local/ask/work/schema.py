@@ -26,6 +26,7 @@ class Source(_Record):
     opened: bool                        # false: only its excerpt in the search was read
     text: str
     subjects: list[str] = []            # what it was looked up for
+    need: str = ""                      # and to prove what, the first time
     date: str | None = None
 
 
