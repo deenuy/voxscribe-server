@@ -6,6 +6,7 @@
 It is said only in the personal product, with VOXSCRIBE_WARMTH on and the greeting Warm, and never
   - after a question, a read-back or an offer of something else: the person is to answer that;
   - after small talk, the time, a refusal, or a tool that did not work: the row of every call of the turn must say that it did;
+  - after an answer that says it found nothing or cannot say: "I found nothing about that. There you go." mocks the person;
   - after an answer that was cut short, or to words about something hard.
 
 The sentences are fixed templates (personal_style/warmth.py). The router adds one after the answer, so it passes the gate like
@@ -17,6 +18,7 @@ two turns in a row.
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 
@@ -34,7 +36,14 @@ ENDED_LINE = "Okay."
 OF_THE_MODEL = ("llm", "pre_stream")        # who answered: the reply model, from what it knows
 QUIET = ("clock", "cancel", "approval")     # answers that need no close
 LATE_S = 0.9                                # so long an answer may take before the person hears that Vox is at it
+_EMPTY = re.compile(r"\bfound (?:nothing|no)\b|\bnone (?:that|of (?:them|it|those))\b|\b(?:did|could|can|do|does|was|am|is)(?:n't| not) (?:find|found|reach|open|read|get|see|know|have|tell|say|sure|able|answer|connected)\b"
+                    r"|\bcannot\b|\bi'm not (?:sure|able|certain)\b|\bnothing (?:about|on|in|that)\b|\bno (?:idea|results?)\b|\b(?:not|isn't) (?:available|connected|set up)\b", re.IGNORECASE)
 BETWEEN_OFFERS = 3                          # answers from one offer to the next: an offer after every answer is a nuisance
+
+
+def empty(said: str) -> bool:
+    """Whether an answer says that there is none. Rather one close too few than one after bad news."""
+    return _EMPTY.search(said.replace("\u2019", "'")) is not None
 
 
 class SpokenCloser:
@@ -60,9 +69,9 @@ class SpokenCloser:
             return None
         return f"search the web for {question.rstrip('?!. ')}" if kind is st.ReplyKind.YES else ""
 
-    async def line(self, session_id: str, turn_id: str | None, asked: str, source: str, last: str) -> str | None:
-        """What to say after the answer that ended with `last`, or None."""
-        if last.rstrip().endswith("?") or source in QUIET or talk.in_danger(asked):
+    async def line(self, session_id: str, turn_id: str | None, asked: str, source: str, said: str) -> str | None:
+        """What to say after the answer `said`, or None."""
+        if said.rstrip().endswith("?") or source in QUIET or talk.in_danger(asked) or empty(said):
             return None
         name = await style.spoken(self._app)
         if name is None:

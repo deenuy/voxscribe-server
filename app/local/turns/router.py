@@ -340,15 +340,15 @@ class TurnRouter:
 
     async def _closed(self, own: AsyncIterator[str], session_id: str, turn_id: str | None, asked: str, source: str, screen: bool) -> AsyncIterator[str]:
         """The answer, and then its warm close when one suits it (turns/closer.py). Nothing is looked up for it before the answer has been given."""
-        last = ""
+        said = []
         async for sentence in own:
-            last = sentence
+            said.append(sentence)
             yield sentence
         handed = self.handed                    # work that still goes on, or that failed, has no close
         unfinished = handed is not None and (handed.task is None or handed.task.error is not None or handed.task.status in dl.ACTIVE_STATUSES)
-        if not last or screen or self._cut or unfinished or self._offered is not None or self.awaiting_answer(session_id):
+        if not said or screen or self._cut or unfinished or self._offered is not None or self.awaiting_answer(session_id):
             return
-        if (line := await self.closer.line(session_id, turn_id, asked, source, last)) is not None:
+        if (line := await self.closer.line(session_id, turn_id, asked, source, " ".join(said))) is not None:
             log.info("voice delegate: closer=%s session_id=%s", "offer" if self.closer.has_pending(session_id) else "close", session_id)
             yield line
 

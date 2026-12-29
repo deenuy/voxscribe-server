@@ -10,7 +10,9 @@ from app.local.personal_style import store as style_store
 from app.local.personal_style import warmth
 from app.local.personal_style.store import Styles
 from app.local.personal_style.words import Style
+from app.local.tool_graphs import web_search as search_lines
 from app.local.tools import web_search
+from app.local.turns.closer import empty
 from app.local.voice import delegate_lane as dl
 from tests.test_calendar_turns import ASK, calendar  # noqa: F401 - fixture
 from tests.test_client_turns import _allow_network, model, running, said, say  # noqa: F401 - fixtures
@@ -127,3 +129,13 @@ def test_every_close_is_short_true_without_a_number_and_taken_off_again():
     assert all(len(line.split()) <= 12 and not any(ch.isdigit() for ch in line) for line in lines)
     assert not any(word in line.lower() for line in lines for word in ("saved", "done", "remember", "i'll", "sent", "added"))
     assert all(warmth.bare(f"{ANSWER} {line}") == ANSWER for line in lines) and warmth.bare(ANSWER) == ANSWER
+
+
+@pytest.mark.parametrize("said_", [search_lines.NOTHING, search_lines.NOT_CLEAR, "I can't reach your calendar right now.", "I don\u2019t know that one.", "I'm not sure about that.", "I couldn't find that list in Things."])
+def test_an_answer_that_has_none_gets_no_close(said_):
+    assert empty(f"I'm looking that up. {said_}")
+
+
+@pytest.mark.parametrize("said_", [ANSWER, "You have one event tomorrow. At noon, Lunch.", "Twelve degrees, and dry until evening.", "Bees rest with their legs locked, and do not close their eyes."])
+def test_an_answer_that_is_one_may_have_a_close(said_):
+    assert not empty(said_)
