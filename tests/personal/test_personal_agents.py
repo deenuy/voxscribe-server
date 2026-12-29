@@ -53,13 +53,14 @@ async def test_a_chat_keeps_its_agent_and_outlives_it(beekeeping):  # noqa: F811
     assert began["agentId"] == a["id"]
     other = (await http.get("/v1/personal-agents")).json()["items"][0]
     again = await asked(http, "And after that?", threadId=began["threadId"], agentId=other["id"])
-    assert again["agentId"] == a["id"]              # it was begun with the first one
+    assert again["agentId"] == other["id"]          # "@" and a name: for this one question
+    assert (await asked(http, "And then?", threadId=began["threadId"]))["agentId"] == a["id"]        # it was begun with the first one
     assert next(r for r in (await http.get("/v1/ask/recent")).json()["items"] if r["id"] == began["threadId"])["agentId"] == a["id"]
     did = (await http.get("/v1/personal-agents/activity")).json()["agents"][a["id"]]
     assert (did["chats"], did["answers"], did["working"], did["routines"]) == (1, 2, 0, 0)
     assert (await http.delete(f"/v1/personal-agents/{a['id']}")).status_code == 204
     runs = (await http.get(f"/v1/ask/threads/{began['threadId']}")).json()["runs"]
-    assert len(runs) == 2 and all(r["agentId"] is None for r in runs)
+    assert len(runs) == 3 and [r["agentId"] for r in runs] == [None, other["id"], None]
     assert (await asked(http, "What is due?"))["agentId"] is None
 
 

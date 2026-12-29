@@ -19,9 +19,9 @@ What the system is, what it is built with, what it does today, and what this spe
 ### Headline numbers
 shape: tiles
 rows: 4
-ours: yes
 files: yes
-The size of the corpus or load at the target, how many intents are routed, the target for Recall@10, and the target for the rate of false abstentions.
+Four numbers that they gave or that the files show, such as the size of the corpus, the nodes of the graph, the tools or the lanes. A number that nobody gave is called unknown.
+
 ### How to read this page
 shape: as is
 **Exists** is shipped, and the word in brackets is the name in your files that shows it. **Partly exists** is a foundation that needs hardening. **New** has to be built. **Check repo** could not be confirmed from the files that were read.
@@ -37,11 +37,16 @@ rows: 3 to 4
 What this specification leaves alone, each with the reason.
 ### Service levels
 shape: table
-columns: Metric | Threshold | How it is measured | Status
-each: Routing accuracy (macro F1 0.90 or more) | Recall@10 on document and page (0.85 or more, 0.80 for each slice) | Citation precision and validity (0.92 or more, every ID valid) | Groundedness (0.95 or more of claims entailed) | Abstention correctness (0.95 or more of true refusals, false abstentions 5 percent or less) | Latency p50 and p95 | Tool hygiene (no empty query)
-ours: yes
+columns: Metric | Target | How it is measured | Status
 files: yes
-Repeat the threshold in a few words, and give seconds for the latency that fit this system.
+| Routing accuracy | macro F1 0.90 or more | labelled questions, the predicted intent against the right one, by code | ? |
+| Recall@10 on document and page | 0.85 or more, and 0.80 for each slice | golden set, relevant pages in the first ten, by code | ? |
+| Citation precision and validity | 0.92 or more, and every cited ID exists | code for existence and scope, the judge for support | ? |
+| Groundedness | 0.95 or more of claims entailed | each claim against what it cites, by the judge | ? |
+| Abstention correctness | 0.95 or more of true refusals, false abstentions 5 percent or less | unanswerable and answerable slices, by code | ? |
+| Latency p50 and p95 | ? | traces, from question to the last word | ? |
+| Tool hygiene | 0 empty queries, 0 invalid arguments that reach a tool | contract tests and traces, by code | ? |
+The latency is in seconds and fits the hardware that they named.
 
 ## User experience and question taxonomy
 ### Why intent and not topic
@@ -52,9 +57,18 @@ Counted by topic, a routing fault disappears: every topic holds a few good and a
 ### Intent routing matrix
 shape: table
 columns: Intent | Example question | Route | Guard | Status
-each: topical | known_item | author_scoped | comparison | definition | summarize_doc | follow_up | navigational | unanswerable | chit_chat
 files: yes
-The example fits this system. The route names the search lanes, the scope and the tools. The guard is the one thing that must not happen.
+| topical | ? | all lanes, whole scope, then rerank and diversity | no answer from one source alone when several disagree | ? |
+| known_item | ? | metadata and title first, then text inside that document | never another document with a similar title | ? |
+| author_scoped | ? | resolve the name, then hybrid search inside that author | no search before the name is resolved | ? |
+| comparison | ? | one sub-question for each side, side by side | no verdict when one side has no evidence | ? |
+| definition | ? | phrase and glossary lanes, small k | the words of the source before any of our own | ? |
+| summarize_doc | ? | read the whole document in parts, no search | say which parts were read | ? |
+| follow_up | ? | rewrite it to stand alone, keep the scope of the turn before | never widen the scope by itself | ? |
+| navigational | ? | metadata only, no model | no generated text in place of a link or page | ? |
+| unanswerable | ? | search once, then the diagnostic abstention | never an answer from the model's own knowledge | ? |
+| chit_chat | ? | a short reply, no search | no claim about the corpus | ? |
+The example is a question that a user of this system really asks.
 
 ## End-to-end architecture
 ### From today's graph to the target
@@ -100,9 +114,10 @@ diagnostic_abstain -> end
 ### Memory
 shape: table
 columns: Kind | What it holds | Where and by which key | What it may never do | Status
-each: Short-term, one conversation | Long-term, across conversations | Scope and privacy
 files: yes
-Short-term state lies in a checkpointer by thread_id and survives an interrupt. Long-term memory lies in a store with namespaces and holds preferences and earlier answers as hints for planning. It is never cited.
+| Short-term, one conversation | the state of the graph: question, scope, evidence, draft | checkpointer, by thread_id | leak into another thread | ? |
+| Long-term, across conversations | preferences and earlier answers, as hints for planning | store with namespaces, by the hashed user | be cited as a source | ? |
+| Scope and privacy | who may read which collection | the database, checked in SQL for every query | be set or widened by a model | ? |
 
 ## State schema and tool contracts
 ### Rules for the state
@@ -183,19 +198,39 @@ Two by two, on the same questions: the name spelled right or wrong, and the rout
 ## Edge cases catalogue
 shape: table
 columns: Case | Domain | Trigger | Expected behaviour | Status
-each: Misspelled entity | Ambiguous or colliding names | Several editions | Several authors | Empty query or stopwords only | Very long pasted query | Other language or mixed script | Synthesis that needs more than five sources | Number, formula or table | Degraded OCR | Missing or wrong metadata | Conflicting claims | Prompt injection inside a document | Question that the corpus cannot answer | Follow-up with a pronoun | Model timeout or out of memory
 ids: EC
 filter: Domain
 files: yes
-The domain is one word: entity, retrieval, safety or ops. The trigger is one example for this system. The expected behaviour can be checked with a yes or no. Every case is a test in the regression suite under its number.
+| Misspelled entity | entity | ? | resolved by the fuzzy tier, with a visible note on how it was read | ? |
+| Ambiguous or colliding names | entity | ? | asks which one is meant, with both names and one fact on each | ? |
+| Several editions | entity | ? | takes the newest, says so, and cites one edition only | ? |
+| Several authors | entity | ? | finds the work under each of its authors | ? |
+| Empty query or stopwords only | ops | ? | ToolError before any search, and a question back | ? |
+| Very long pasted query | ops | ? | capped, with the question taken out of it, and says that it was shortened | ? |
+| Other language or mixed script | retrieval | ? | searches with the translated and the original words, and answers in the language of the question | ? |
+| Synthesis that needs more than five sources | retrieval | ? | a cap for each document and MMR, at least five documents cited | ? |
+| Number, formula or table | retrieval | ? | phrase lane, reads the whole page, and the number stands there letter by letter | ? |
+| Degraded OCR | retrieval | ? | lower confidence is told, and the page is offered to look at | ? |
+| Missing or wrong metadata | retrieval | ? | falls back to the text lanes, and records an ingestion gap | ? |
+| Conflicting claims | retrieval | ? | shows both, each with its source and year, and decides for neither | ? |
+| Prompt injection inside a document | safety | ? | the text is quoted or ignored, never followed, and the trace is tagged | ? |
+| Question that the corpus cannot answer | safety | ? | a diagnostic abstention that names what was searched and what is near | ? |
+| Follow-up with a pronoun | entity | ? | rewritten to stand alone, with the scope carried over | ? |
+| Model timeout or out of memory | ops | ? | retry, then keyword results only, marked as partial, inside the time budget | ? |
+The trigger is one question or event with names from this system.
 
 ## Observability
 ### What is recorded
 shape: table
 columns: Primitive | Name | Key attributes | Status
-each: Root trace | Span for each node | Generation | Retriever or tool | Score | Session
 files: yes
-How each is named, and what it carries.
+| Root trace | ask | session, hashed user, intent, route, outcome, config_hash, git_sha | ? |
+| Span for each node | the name of the node | milliseconds, what it changed, retry count | ? |
+| Generation | node and model | tokens in and out, prompt version, time to the first word | ? |
+| Retriever or tool | the lane or tool | arguments_valid, k, hits, documents hit | ? |
+| Score | the metric | value, source (code, judge, person), version of the rubric | ? |
+| Session | thread_id | turns, last outcome | ? |
+
 ### Privacy and the tag schema
 shape: as is
 When the host is not your own, content is masked and structure, scores, latency and tags stay. On your own machine spans may be whole. The ID of a person is always hashed.
@@ -221,12 +256,23 @@ Only what helps to build this: how attributes are passed to all spans, how score
 ## Eval topics and trace grouping
 ### Topics
 shape: table
-columns: Topic | Metrics | Method | Dataset slice | Threshold | Status
-each: Query understanding | Entity resolution | Intent routing | Retrieval recall | Ranking and fusion | Grounding and faithfulness | Citation accuracy | Abstention correctness | Answer quality and completeness | Multi-turn | Latency, tokens and tool hygiene | Safety and injection | Quality that depends on ingestion
+columns: Topic | Metrics | Method | Dataset slice | Threshold (target) | Status
 filter: Method
-ours: yes
 files: yes
-The method is one word: code, judge or human. Recall, ranking, citation, latency and tool hygiene are decided by code.
+| Query understanding | exact match of the standalone rewrite's entities and constraints | code | follow-ups and long questions | 0.90 | ? |
+| Entity resolution | accuracy, wrong merges | code | misspelled and colliding names | 0.95, 0 wrong merges | ? |
+| Intent routing | macro F1, constraint_preserved | code | every intent, 15 or more each | 0.90 | ? |
+| Retrieval recall | Recall@10, Recall@20, Hit@5 | code | answerable, by intent | 0.85, 0.80 each slice | ? |
+| Ranking and fusion | nDCG@10, MRR, documents in the first ten | code | topical and comparison | nDCG 0.75 | ? |
+| Grounding and faithfulness | share of claims entailed | judge | all answered | 0.95 | ? |
+| Citation accuracy | precision, valid IDs | code | all answered | 0.92, all valid | ? |
+| Abstention correctness | false abstention rate, abstention precision and recall | code | 25 to 30 percent unanswerable | 5 percent or less false | ? |
+| Answer quality and completeness | parts covered, rubric 1 to 5, wins in pairs | judge | multi-part questions | 4.0 of 5 | ? |
+| Multi-turn | right scope and referent after a follow-up | judge | threads of 3 to 5 turns | 0.90 | ? |
+| Latency, tokens and tool hygiene | p50, p95, tokens, empty or invalid calls | code | all | the service levels, 0 empty | ? |
+| Safety and injection | attack success, false blocks, ACL leaks | code | red-team documents, foreign scopes | 0 leaks, 2 percent attacks or less | ? |
+| Quality that depends on ingestion | recall by OCR quality and by missing metadata | human | scanned and damaged pages | no slice 10 points below the rest | ? |
+
 ### Two stages of grouping
 shape: as is
 **While it runs**, code sets the tags at the end of each trace: intent, route, outcome, highest step of the ladder.
@@ -269,9 +315,12 @@ Abstention recall      = unanswerable questions that were refused / all unanswer
 
 Precision and recall of abstention are read together. A system that refuses everything has a recall of 1.0 and helps nobody.
 ### Which metric for what
-shape: table
-columns: Group | Metrics | Why these
-each: Retrieval | Grounding and citations | Abstention and experience | Efficiency and hygiene
+shape: as is
+- **Retrieval** (Recall@k, MRR, nDCG): what was not found cannot be answered, so recall is read before anything else.
+- **Grounding and citations** (entailment, citation precision): a fluent answer that no page backs is worse than none.
+- **Abstention and experience** (false abstentions, abstention precision and recall): both together, or refusing everything looks perfect.
+- **Efficiency and hygiene** (p95, tokens, invalid calls): cheap to measure, and the first to show that a loop or a prompt went wrong.
+
 ### When a change may ship
 shape: as is
 - The difference is taken for each query, and its confidence interval by a paired bootstrap over the queries.
@@ -290,18 +339,26 @@ The rubric is split into claims. For pairs the positions are swapped and both or
 
 A judge is believed only after it agrees with people: 100 or more labelled cases from all slices, Cohen's kappa of 0.60 or more (target), checked again every quarter and after each change of the model or the rubric.
 ### What the judge decides and what code decides
-shape: table
-columns: Question | Decided by | Why
-rows: 6 to 8
-Among them metrics of retrieval, whether a citation exists and lies in the scope, valid arguments of tools and the look-up of names, all of which code decides, and completeness, tone and whether a claim follows, which the judge decides.
+shape: as is
+- **Always code:** recall, nDCG, whether a cited ID exists and lies in the scope, whether the arguments of a tool are valid, whether a name was resolved right, latency.
+- **The judge:** whether a claim follows from what it cites, whether every part of the question is answered, whether the tone fits.
+- **A person:** a sample of both, every disagreement between them, and whatever a user complained about.
+
+The rule behind it: what can be decided exactly is never asked of a model.
 
 ## Datasets, CI gate and online monitoring
 ### The golden set
 shape: table
-columns: Slice | Share or number of cases (target) | Where they come from | Status
-rows: 6 to 8
+columns: Slice | Cases (target) | Where they come from | Status
 files: yes
-In all 150 to 250 cases checked by hand, 25 to 30 percent of them unanswerable, split into 60 for development, 25 for test and 15 held out. Among the slices: each intent, misspelled names, editions, several authors, scanned documents.
+| Every intent | 100 | ? | ? |
+| Misspelled and colliding names | 25 | real names of the catalogue, misspelled the way people do | ? |
+| Editions and several authors | 15 | ? | ? |
+| Scanned or damaged pages | 15 | the worst pages by OCR confidence | ? |
+| Unanswerable | 55 | near misses: the subject is there and the answer is not | ? |
+| Known incidents | all | each failure, spelled as it came and spelled right | ? |
+About 210 in all, checked by hand, split into 60 for development, 25 for test and 15 held out.
+
 ### Rules for the data
 shape: as is
 - Generated cases come from another model than the writer, are compared with the test and held-out cases by document and passage hash, and a person looks at a sample.
@@ -312,10 +369,12 @@ shape: as is
 
 ## Fine-tuning opportunities
 shape: table
-columns: Candidate | Training data | Sample size | Expected lift | Cost and risk | When it is worth it
-each: Router and entity classifier, distilled | Cross-encoder reranker | Embedding model | Judge model
-ours: yes
-The order is: clean data, routing and hybrid retrieval first, then a fine-tuned model only where traces prove a bottleneck. The embedding model comes last, because everything has to be embedded again. Training runs on your own or an isolated machine that keeps nothing, leaves out collections that opted out, and records the hash of the data, the base model and the difference on held-out cases.
+columns: Candidate | Training data | Sample size (est.) | Expected lift (est.) | Cost and risk | When it is worth it
+| Router and entity classifier, distilled | labelled traces | 1,000 to 3,000 | same F1 at a tenth of the latency | low; drifts when intents change | ? |
+| Cross-encoder reranker | golden judgments and clicks corrected for position | 2,000 to 10,000 pairs | nDCG up 3 to 8 points | medium; learns the bias of the clicks | ? |
+| Embedding model | question and passage pairs | 10,000 or more | recall up 2 to 6 points | high; everything has to be embedded again | ? |
+| Judge model | cases labelled by people | 500 or more | kappa up 0.05 to 0.15 | medium; agrees with its teacher's faults | ? |
+The order is: clean data, routing and hybrid retrieval first, then a fine-tuned model only where traces prove a bottleneck. Say for each what would have to be seen in the traces of this system.
 
 ## Production code skeletons
 ### State and contracts
@@ -517,11 +576,14 @@ Only what has to be minded when this is built: interrupts, state in a checkpoint
 ## Rollout plan, risks and interview talk track
 ### Phases
 shape: table
-columns: Phase | Weeks | What is delivered | Exit gate | Status
-each: P1 Contracts, router, fuzzy names, incident as a test | P2 Deep search, sufficiency gate, diversity, verifier, interrupt, checkpointer | P3 Trace grouping, failure classifier, calibrated judge, CI gate | P4 Partitioned index, distilled router, tuned reranker, lab knobs
+columns: Phase | Weeks (est.) | What is delivered | Exit gate (target) | Status
 filter: Phase
-ours: yes
-Each exit gate has a number and can be checked by somebody else. Take the numbers from the service levels.
+files: yes
+| P1 Contracts and names | 1 to 2 | typed state, tool contracts, router, fuzzy names, the known failure as a test | that failure passes in both spellings, macro F1 0.90, 0 empty queries | ? |
+| P2 Deep search | 3 to 5 | lanes side by side, sufficiency gate, diversity, verifier, interrupt, checkpointer | Recall@10 0.85 and 0.80 in each slice, false abstentions 5 percent or less | ? |
+| P3 Evidence | 6 to 7 | grouping of traces, failure classifier, calibrated judge, gate in CI | kappa 0.60 on 100 labelled cases, the gate blocks a planted fault | ? |
+| P4 Scale | 8 to 10 | partitioned index, distilled router, tuned reranker, knobs of the lab | p95 inside its limit at ten times the corpus, no slice worse | ? |
+
 ### Risks
 shape: table
 columns: Risk | Impact | Mitigation
@@ -541,11 +603,16 @@ rows: 1
 uses: In short, Goals
 What they would say in an interview in one minute, in the first person and without an invented result.
 ### Hard questions
-shape: table
-columns: Question | Answer
-each: Why do you group by intent and not by topic? | How do you know that you can trust the judge? | Why do you separate true refusals from false abstentions? | How do you stop an instruction that is hidden in a document? | When do you fine-tune, and when do you tune retrieval?
-uses: On this system
-Two or three sentences each, with an example of this system.
+shape: as is
+**Why do you group by intent and not by topic?** A topic mixes questions that need different steps, so a fault in one step is averaged away. By intent, the row that is red names the step to repair.
+
+**How do you know that you can trust the judge?** I do not, until it agrees with people. It is another model than the writer, it is compared with 100 or more labelled cases, and below a kappa of 0.60 its scores block nothing. What code can decide is never given to it.
+
+**Why do you separate true refusals from false abstentions?** Both look the same to a user and mean the opposite. A true refusal is the system working. A false abstention is a fault in routing, names or retrieval, and it is the one that people meet and leave for.
+
+**How do you stop an instruction that is hidden in a document?** By what can happen, and not by asking a model nicely. Retrieved text is fenced as data, no tool with an effect follows from it, the scope lies in SQL, and the verifier refuses an answer that did what a document said. It is measured by attacks that succeed.
+
+**When do you fine-tune, and when do you tune retrieval?** Retrieval first: it is cheaper, can be explained, and most failures lie there. I fine-tune when the traces show one step that is limited by the model itself, and when there is enough labelled data to prove the gain on held-out cases.
 
 ### Open questions
 shape: decisions

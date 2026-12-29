@@ -83,7 +83,7 @@ class AskRequest(BaseModel):
     projectId: str | None = Field(None, max_length=200)
     # Sources that the person added to this question, each `ready`. They are looked in first; `askedOf` has them as "file:<id>".
     files: list[str] = Field(default=[], max_length=files.MOST)
-    # A new chat with this personal agent (/v1/personal-agents). One that goes on keeps the agent it was begun with.
+    # Who answers this question (/v1/personal-agents). A new chat is with this agent from then on. In one that goes on it is for this question alone.
     agentId: uuid.UUID | None = None
     # The option of a card that was pressed. What it does is read from the card's row, and `question` is what it says.
     picked: Picked | None = None

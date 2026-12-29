@@ -22,7 +22,19 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from app.local import answer_blocks, graph_library
-from app.local.ask import aims, cards, files, helper, nodes, person, remember, rules, web
+from app.local.ask import (
+    aims,
+    cards,
+    clock,
+    files,
+    general,
+    helper,
+    nodes,
+    person,
+    remember,
+    rules,
+    web,
+)
 from app.local.ask import project as projects
 from app.local.ask.answer import build as shape
 from app.local.ask.claims import split_claims
@@ -160,6 +172,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
     agent = await Agents.for_app(app).get(whose) if whose else None
     project = await projects.find(app.state.store.pool, inside) if inside else None
     emit({"type": "started", "id": rid, "threadId": thread})
+    chosen = bool(question.sources or question.files)      # where to look was said for this question
     async with traces.job(app, "ask", of=rid):
         now = datetime.now(UTC).astimezone(zone(device_zone(app.state.settings)))
         # What the person asks to have remembered or forgotten is done first, by rule. The rest is the question.
@@ -179,6 +192,9 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             say({"type": "step", "name": "remember", "text": done.line})
         # What Vox does by itself is told from rows, by rule (VOX-WCH-007): no model and no search.
         told = await WatchDialog.of(app).handle(asks, session_id=f"ask:{thread}", turn_id=rid) if asks and not by_itself else None
+        if told is None and asks and not by_itself:
+            told = clock.told(asks, now)
+            told = None if told is None else [told]
         if told is not None:
             told = [line for line in (told if isinstance(told, list) else [line async for line in told]) if passes(app, line)]
             asks = ""
@@ -214,7 +230,29 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 look = replace(look, said=question.routine.about)
         desk = Desk(models, look, known, say)
 
+        suggest = bool(asks) and general.suggests(asks)
+        may_know = bool(asks) and way.intent == aims.LOOKUP and not chosen and project is None and question.routine is None and question.act is None and helper.product_mode(app) == "personal" and (suggest or general.fits(asks))
+
+        # What nothing here answers goes on to the web, for a person's own question in a chat that is held to no place by their choice.
+        may_go_on = bool(asks) and not suggest and not chosen and project is None and question.routine is None and question.act is None
+        goes_on = []
+
+        async def by_heart() -> dict | None:
+            """What an answer from general knowledge replaces "not found" with, or None."""
+            emit({"type": "doing", "text": "Answering from general knowledge"})
+            if (text := await general.write(models, asks, talk.lines[-3_000:])) is None or not passes(app, text):
+                return None
+            say({"type": "step", "name": "write", "text": "Answered from general knowledge" if suggest else "Nothing you keep answers this, so I answered from general knowledge"})
+            desk.notices.clear()
+            desk.notices[general.LINE.code] = general.LINE
+            return {"answer": text, "evidence": [], "gaps": [], "checks": {"answered": True, "claims": 0, "supported": 0, "unsupported": [], "unsure": [], "complete": True, "unchecked": 0, "gapsChecked": True, "byCode": False}}
+
         async def save(state: State, **more) -> None:
+            if may_go_on and not goes_on and not state["checks"]["answered"] and helper.goes_on_to_the_web(app, way, asks, known, await survey(app, helper.ONLY_WEB)):
+                goes_on.append(True)
+                return
+            if may_know and not state["checks"]["answered"] and (known_by_heart := await by_heart()) is not None:
+                state, more = {**state, **known_by_heart}, {**more, "blocks": [], "followUps": []}
             ms, answer = int((time.monotonic() - start) * 1000), state["answer"]
             cited = {r for c in split_claims(answer) for r in c["refs"]}
             sources = [x | {"cited": x["n"] in cited} for x in sources_of(state["evidence"])]
@@ -253,11 +291,30 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             await save({"answer": text, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": made.by_code}}, **began)
             await ask_back(made.card if text is made.answer else None)
             return result
+        if may_know and suggest and (heart := await by_heart()) is not None:
+            await save(heart, blocks=[], followUps=[])
+            return result
+        only_web = helper.only_lists(agent) and general.fits(asks) and may_go_on and helper.goes_on_to_the_web(app, way, asks, known, await survey(app, helper.ONLY_WEB))
         first = {"question": look.question if to_web else asks, "history": [] if to_web else await store.history(thread, before=rid), "started": start}
-        try:
-            await graph_library.walk(build(desk, save), first, max_steps=MAX_STEPS)
-        finally:
-            nodes.end_early(desk)
+        if only_web:                    # lists cannot answer it, so no time goes into reading them
+            goes_on.append(True)
+        else:
+            try:
+                await graph_library.walk(build(desk, save), first, max_steps=MAX_STEPS)
+            finally:
+                nodes.end_early(desk)
+        if goes_on:
+            way, to_web = helper.Way(aims.RESEARCH, helper.ACK_WEB), True
+            await store.way(rid, way.intent, way.ack)
+            emit({"type": "reset"})
+            emit({"type": "ack", "text": way.ack, "intent": way.intent})
+            emit({"type": "doing", "text": _DOING.get(way.intent, "Looking on the web")})
+            look, known = replace(helper.looks_for(way, look, helper.Talk(), asks), seen=()), await survey(app, helper.ONLY_WEB)       # an empty talk: what was said before does not go along
+            desk = Desk(models, look, known, say)
+            try:
+                await graph_library.walk(build(desk, save), {"question": look.question, "history": [], "started": time.monotonic()}, max_steps=MAX_STEPS)
+            finally:
+                nodes.end_early(desk)
         if to_web and result["checks"]["answered"] and web.needs_care(look.question) and question.routine is None:
             emit({"type": "notice", "notice": (care := Notice("general", web.GENERAL)).as_dict()})
             await store.add_notice(rid, care.as_dict())

@@ -28,6 +28,7 @@ CURRENT = {
     "web_write": "v1",  # an answer from pages of the web
     "roundup": "v1",    # what is new for a routine (app/local/ask/routines/)
     "draft": "v1",      # a text for the person to check (draft.py)
+    "general": "v1",    # what is generally known, when nothing the person keeps answers (general.py)
     "routine": "v1",    # what a routine looks for
 }
 
