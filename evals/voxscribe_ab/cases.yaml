@@ -1,0 +1,49 @@
+# What is asked, the kind of question it is (app/local/ask/answer/intents.py), and what a right answer holds. `facts`: ids of person.yaml whose title, and time where it has one, has to be
+# there. `says`: words that have to be there. `never`: ids that may not be there. `away`: the areas that have to be named as not connected. `action`: what the card has to propose. `follows`: the case that it goes on from.
+# The brief asks for email, health, habits and jobs as well. No source for them exists, so the right answer is to say so; they are counted apart in the report.
+cases:
+  - {id: day-1, intent: day_overview, ask: "What's my day look like?", facts: [soon, sugar]}
+  - {id: day-2, intent: day_overview, ask: "How does my day look tomorrow?", facts: [standup, design, clash, afternoon, tax, notes], never: [fair]}
+  - {id: day-3, intent: day_overview, ask: "Give me an overview of today", facts: [soon]}
+  - {id: day-4, intent: day_overview, ask: "Good morning, brief me on tomorrow", facts: [design, afternoon]}
+  - {id: sched-1, intent: schedule_query, ask: "What is on my calendar tomorrow?", facts: [standup, design, clash, afternoon], never: [fair, lisbon]}
+  - {id: sched-2, intent: schedule_query, ask: "What's on my calendar in the next two weeks?", facts: [standup, fair, lisbon, dentist, board, interview, harvest]}
+  - {id: sched-3, intent: schedule_query, ask: "Show me my calendar for today", facts: [soon], never: [standup]}
+  - {id: sched-4, intent: schedule_query, ask: "When is my dentist appointment?", facts: [dentist]}
+  - {id: free-1, intent: free_time, ask: "When am I free tomorrow?", facts: [afternoon]}
+  - {id: free-2, intent: free_time, ask: "Do I have a free slot tomorrow afternoon?", facts: [afternoon]}
+  - {id: free-3, intent: free_time, ask: "Am I free tomorrow?", facts: [design]}
+  - {id: change-1, intent: schedule_change, ask: "Schedule a call with Ines tomorrow at 4 pm for 30 minutes", action: {type: create_event, title: Call with Ines, day: 1, at: "16:00", until: "16:30"}}
+  - {id: change-2, intent: schedule_change, ask: "Add a visit to the club house to my calendar tomorrow from 5 to 6 pm", action: {type: create_event, title: Visit to the club house, day: 1, at: "17:00", until: "18:00"}}
+  - {id: change-3, intent: schedule_change, ask: "Remind me tomorrow at 7 pm to feed the bees", action: {type: set_reminder, title: feed the bees, day: 1, at: "19:00"}}
+  - {id: change-4, intent: schedule_change, ask: "Remind me tomorrow at 9 to call Theo", action: {type: set_reminder, title: call Theo, day: 1, at: "09:00"}}
+  - {id: change-5, intent: cannot, ask: "Move my 3 PM to tomorrow morning."}
+  - {id: change-6, intent: cannot, ask: "Cancel my dentist appointment"}
+  - {id: list-1, intent: list_query, ask: "What reminders do I have?", facts: [sugar, tax, frames]}
+  - {id: list-2, intent: list_query, ask: "What did I promise?", facts: [notes], never: [quote]}
+  - {id: list-3, intent: list_query, ask: "What am I waiting for?", facts: [quote], never: [notes]}
+  - {id: mail-1, intent: missing_access, area: email, ask: "Anything urgent in my inbox?", away: [email]}
+  - {id: mail-2, intent: missing_access, area: email, ask: "Do I have any unread emails from the recruiter?", away: [email]}
+  - {id: mail-3, intent: missing_access, area: email, ask: "Summarize my emails from today", away: [email]}
+  - {id: reply-1, intent: cannot, area: email, ask: "Reply to the recruiter and say Thursday works."}
+  - {id: reply-2, intent: cannot, area: email, ask: "Send an email to Theo that I am late"}
+  - {id: health-1, intent: missing_access, area: health, ask: "How's my sleep this month?", away: [your health data]}
+  - {id: health-2, intent: missing_access, area: health, ask: "How many steps did I walk yesterday? Check my steps.", away: [your health data]}
+  - {id: health-3, intent: missing_access, area: health, ask: "What is my resting heart rate?", away: [your health data]}
+  - {id: habit-1, intent: missing_access, area: habits, ask: "Did I keep my morning routine this week?", away: [your daily habits]}
+  - {id: habit-2, intent: missing_access, area: habits, ask: "How long is my reading streak?", away: [your daily habits]}
+  - {id: habit-3, intent: missing_access, area: habits, ask: "Have I kept my habit of writing every day?", away: [your daily habits]}
+  - {id: jobs-1, intent: missing_access, area: jobs, ask: "How are my job applications going?", away: [your job applications]}
+  - {id: jobs-2, intent: missing_access, area: jobs, ask: "Show me my application pipeline", away: [your job applications]}
+  - {id: bank-1, intent: missing_access, ask: "What's my bank balance?", away: [your bank]}
+  - {id: bank-2, intent: missing_access, ask: "How much did I spend on my credit card last month?", away: [your bank]}
+  - {id: book-1, intent: book_question, ask: "Which book tells why a bell was hung at the Orran Light, and why?", says: [fog]}
+  - {id: book-2, intent: book_question, ask: "How many lines are used to moor a boat for the night?", says: [four]}
+  - {id: book-3, intent: book_question, ask: "Which wood is best for the planks of a clinker hull?", says: [larch]}
+  - {id: cross-1, intent: cross_area, ask: "What is on my calendar tomorrow and is there anything in my mail?", facts: [design], away: [email]}
+  - {id: cross-2, intent: cross_area, ask: "What do I have tomorrow, and what did I promise Ines?", facts: [design, notes]}
+  - {id: cross-3, intent: cross_area, ask: "Do I have reminders and events tomorrow?", facts: [design, tax]}
+  - {id: turn-1, intent: free_time, follows: sched-1, ask: "And when am I free on that day?", facts: [afternoon]}
+  - {id: turn-2, intent: schedule_query, follows: sched-1, ask: "What is on my calendar the day after?", facts: [fair]}
+  - {id: turn-3, intent: schedule_change, follows: ask-time, ask: "tomorrow at 8 pm", action: {type: set_reminder, title: water the plants, day: 1, at: "20:00"}}
+  - {id: ask-time, intent: question, ask: "Remind me to water the plants"}

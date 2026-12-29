@@ -214,6 +214,15 @@ def best(text: str, words: str, most: int = 1) -> list[str]:
     return [windows[i] for i in picked if score[i] >= 1 and len(windows[i]) > 120]
 
 
+_OF_THEMSELVES = re.compile(r"\b(?:i am|i'm|i have|i've|i was|i work|i live|i run|i want|i will|i'd like|i would like|my (?:background|goal|aim|dream|company|team|job|role|work|field|experience))\b", re.I)
+
+
+def _themselves(text: str) -> str:
+    """Of a request for work only the sentences that tell of the person. "Add Slack alerts" is about a document, and turned up as advice in the next one."""
+    return " ".join(x for x in re.split(r"(?<=[.!?])\s+", text) if _OF_THEMSELVES.search(x.replace("’", "'")))
+
+
 def said_in(runs: list[dict]) -> str:
     """What the person told about themselves and their goal in this conversation: what they typed, and never an answer."""
-    return "\n".join(r["question"] for r in runs if r.get("routineId") is None and (r["intent"] == "goal" or r["intent"] == "work" and r.get("workId")) and len(r["question"].split()) >= 8)[-3_000:]
+    told = [r["question"] if r["intent"] == "goal" else _themselves(r["question"]) for r in runs if r.get("routineId") is None and (r["intent"] == "goal" or r["intent"] == "work" and r.get("workId"))]
+    return "\n".join(t for t in told if len(t.split()) >= 8)[-3_000:]

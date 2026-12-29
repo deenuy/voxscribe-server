@@ -44,3 +44,4 @@ docs/*.txt
 # Generated evaluation inputs (scripts/eval_live_vad.py), about 80 MB of WAV
 results/eval-live-vad-inputs/
 helper/build/
+evals/voxscribe_ab/runs/
