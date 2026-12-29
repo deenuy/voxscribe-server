@@ -300,6 +300,8 @@ class Config:
     # (VOXSCRIBE_TRACE_RETENTION_DAYS, VOXSCRIBE_TRACE_MAX_MB); neither bound can be switched off.
     trace_retention_days: int = 30
     trace_max_mb: int = 1024
+    # The Quality page (VOX-OBS-011): the conversations of Ask with their figures. Off until switched on (VOXSCRIBE_QUALITY_DASHBOARD).
+    quality_dashboard: bool = False
 
     # What the AI models were used for (docs/usage.md). Single calls are kept this long, then only the sums of their
     # days (VOXSCRIBE_USAGE_RETENTION_DAYS, VOXSCRIBE_USAGE_SUMS_RETENTION_DAYS). The first is at least 62: this month
@@ -604,7 +606,8 @@ class Config:
         for env_name, field in (("VOXSCRIBE_VOICE_SPARE_MODEL", "voice_spare_model"), ("VOXSCRIBE_TURN_HINT_MODEL", "turn_hint_model")):
             if given := env_vars.get(env_name, "").strip():
                 config_dict[field] = given
-        for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause")):
+        for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause"),
+                                ("VOXSCRIBE_QUALITY_DASHBOARD", "quality_dashboard")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
         for env_name, field, choices in (("VOXSCRIBE_TURN_HINT", "turn_hint", ("off", "watch", "on")), ("VOXSCRIBE_ANSWER_MODE", "answer_mode", ("blocks", "prose")),

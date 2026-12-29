@@ -32,3 +32,6 @@ follows the example in https://github.com/pipecat-ai/smart-turn. Both are under 
   SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
   WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
   THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The Quality page's conversations (app/local/quality/ and app/local/routers/quality.py) are ported from the owner's
+other project, under the same licence, and adapted to this engine's records. Each file says so at its head.
