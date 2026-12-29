@@ -5,7 +5,7 @@ when: [startup prd, prd and ux prototype, prd and a clickable prototype, prd and
 asks: What is the idea, in one line, and who is it for?
 research: product
 prototype: yes
-minutes: 25
+minutes: 30
 ---
 The reader is an experienced engineer or an investor who wants to start building tomorrow. The builder is one person with fourteen days, unless they say otherwise. What you assume about them you call an assumption. Plain, concrete sentences. No praise and no marketing words. Do not narrow it to a platform, a vendor or a tool that they did not name.
 

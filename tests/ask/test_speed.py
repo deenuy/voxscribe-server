@@ -16,14 +16,14 @@ from tests.ask.test_connected_lists import event, helper, tomorrow  # noqa: F401
 
 @pytest.mark.parametrize("question, tool", [
     ("What does my calendar have for tomorrow?", "read_calendar"), ("How many meetings do I have next week?", "read_calendar"), ("what's on my calendar on Friday", "read_calendar"),
-    ("Am I free on Friday?", "read_calendar"), ("What reminders do I have?", "read_reminders"), ("What is in Things today?", "read_things"),
+    ("Am I free on Friday?", "read_calendar"), ("Am I free at 3 on Friday?", "read_calendar"), ("What reminders do I have?", "read_reminders"), ("What is in Things today?", "read_things"),
     ("What do I have open in my Apple reminders?", "read_apple_reminders"), ("What did I promise?", "read_promises"), ("What am I waiting for?", "read_promises")])
 def test_a_list_is_the_whole_answer(question, tool):
     found = rules.lists(question)
     assert found is not None and (found.call.tool, found.whole) == (tool, True)
 
 
-@pytest.mark.parametrize("question", ["When is my book due?", "What should I prepare for my meetings tomorrow?", "Am I free at 3 on Friday?", "Which meetings do I have with Sam next week?"])
+@pytest.mark.parametrize("question", ["When is my book due?", "What should I prepare for my meetings tomorrow?", "Which meetings do I have with Sam next week?"])
 def test_a_question_about_something_in_a_list_is_not_answered_by_reading_it_out(question):
     found = rules.lists(question)
     assert found is None or not found.whole

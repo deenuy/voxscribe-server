@@ -34,7 +34,8 @@ async def _answer(eng, p):
 
 
 async def _reminders(eng):
-    return await ReminderStore.for_voice(eng.app).list_scheduled("reminder")
+    """Also one whose time has come: the clock of the engine is the real one, and the time in these tests is a fixed day."""
+    return [r for r in await ReminderStore.for_voice(eng.app).list_all() if r.kind == "reminder" and r.status != "cancelled"]
 
 
 async def test_the_words_of_a_time_come_from_the_instant_that_is_stored(ready):

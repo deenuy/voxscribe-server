@@ -92,11 +92,6 @@ class Agents:
         rows = await self._all(f"SELECT {_COLUMNS} FROM personal_agents WHERE id = %s", (agent,))
         return _agent(rows[0]) if rows else None
 
-    async def of_run(self, run: str) -> Agent | None:
-        """Whose chat this is."""
-        rows = await self._all(f"SELECT {_COLUMNS} FROM personal_agents WHERE id = (SELECT agent_id FROM ask_runs WHERE id = %s)", (run,))
-        return _agent(rows[0]) if rows else None
-
     async def _insert(self, a: Agent) -> Agent:
         a = replace(a, id=str(uuid.uuid4()))
         await self._all("INSERT INTO personal_agents (id, tenant, preset, name, purpose, shape, colour, manner, skills, leads, places, starters, position) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",

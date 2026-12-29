@@ -155,9 +155,9 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         return await service.run_now(app, question.act["id"], emit, question)
     store, start, steps, result = AskStore(app.state.store.pool), time.monotonic(), [], {}
     rid = question.id
-    thread, inside = await store.begin(rid, question.text, question.thread, (*question.sources, *(files.MARK + f for f in question.files)), question.project,
+    thread, inside, whose = await store.begin(rid, question.text, question.thread, (*question.sources, *(files.MARK + f for f in question.files)), question.project,
                                        routine=question.routine.id if question.routine else None, agent=question.agent)
-    agent = await Agents.for_app(app).of_run(rid)
+    agent = await Agents.for_app(app).get(whose) if whose else None
     project = await projects.find(app.state.store.pool, inside) if inside else None
     emit({"type": "started", "id": rid, "threadId": thread})
     async with traces.job(app, "ask", of=rid):

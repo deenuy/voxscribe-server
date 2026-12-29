@@ -33,9 +33,9 @@ class AskStore:
 
     # ── a run ────────────────────────────────────────────────────────────────
 
-    async def begin(self, run: str, question: str, thread: str | None, sources: Sequence[str], project: str | None = None, *, routine: str | None = None, agent: str | None = None) -> tuple[str, str | None]:
+    async def begin(self, run: str, question: str, thread: str | None, sources: Sequence[str], project: str | None = None, *, routine: str | None = None, agent: str | None = None) -> tuple[str, str | None, str | None]:
         """The question is kept from the start, without an answer, so that leaving the page or a restart never loses it.
-        (the thread, its project). The thread is the one it goes on with, if there is such a one in the project that is
+        (the thread, its project, its agent). The thread is the one it goes on with, if there is such a one in the project that is
         named, else a new one named after this run. A question that goes on with a session stays in the session's project,
         whether or not the caller says so. All in the one statement, so that a question outside a project asks nothing more.
         Raises ConflictError when the project is archived, and keeps nothing."""
@@ -46,11 +46,11 @@ class AskStore:
             " FROM (SELECT 1) one LEFT JOIN LATERAL (SELECT r.thread_id, r.project_id, r.agent_id FROM ask_runs r WHERE r.thread_id = %(thread)s::uuid"
             "  AND (%(project)s::text IS NULL OR r.project_id = %(project)s) LIMIT 1) t ON true"
             " WHERE NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = coalesce(%(project)s::text, t.project_id) AND p.archived_at IS NOT NULL)"
-            " RETURNING thread_id::text, project_id",
+            " RETURNING thread_id::text, project_id, agent_id::text",
             {"run": run, "thread": thread, "project": project, "question": question, "sources": list(sources), "routine": routine, "agent": agent})
         if not row:
             raise ConflictError(ARCHIVED)
-        return row[0]["thread_id"], row[0]["project_id"]
+        return row[0]["thread_id"], row[0]["project_id"], row[0]["agent_id"]
 
     async def save(self, run: str, result: dict, model: str) -> None:
         await self._do("UPDATE ask_runs SET answer = %s, sources = %s, steps = %s, checks = %s, gaps = %s, notices = %s, model = %s, latency_ms = %s,"
