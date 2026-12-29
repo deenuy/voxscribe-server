@@ -41,12 +41,12 @@ class Script(Plain):
             return ROUTINE if purpose == "routine" else "violin teacher permit Lyon Mara Quill +33 6 12 34 56 78 | the rules"
         return await super().ask(purpose, task, passages=passages, timeout_s=timeout_s, most=most, patient=patient)
 
-    async def stream(self, purpose, task, *, passages="", timeout_s):
+    async def stream(self, purpose, task, *, passages="", timeout_s, **kw):
         if purpose == "offer":
             self._heard(purpose, task, passages, timeout_s)
             yield ABILITIES
             return
-        async for word in super().stream(purpose, task, passages=passages, timeout_s=timeout_s):
+        async for word in super().stream(purpose, task, passages=passages, timeout_s=timeout_s, **kw):
             yield word
 
 
@@ -64,7 +64,7 @@ async def the_web(running, monkeypatch):
             raise ToolFailed("unavailable")
         return web_search.Results(Web.rows)
 
-    async def pages(urls):
+    async def pages(urls, **_):
         return ["" for _ in urls]
 
     async def there():

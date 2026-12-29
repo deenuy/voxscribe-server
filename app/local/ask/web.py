@@ -36,6 +36,10 @@ READ_S, MOST_BYTES, MOST_REDIRECTS = 7.0, 2_000_000, 4
 LITTLE, MOST_BY_BROWSER = 400, 3         # characters that are no page; pages of one search that a browser is asked for
 WINDOW = 1_300                  # characters of a page that go in as one passage
 MOST_SEARCHES, QUERY_WORDS, QUERY_CHARS = 2, 14, 120
+# A question asked in Ask (not a routine) reads fewer pages, each for less time, and gives shorter passages.
+PAGES_EACH = 3                  # of one search: the pages that fit best, one of each site
+QUICK_READ_S = 4.0              # a page that takes longer is told by its excerpt
+QUICK_WINDOW = 1_100            # characters of a page that go in as one passage
 TRANSPORT: httpx.AsyncBaseTransport | None = None               # a test puts its own here
 
 # These answer a program with a sign-in page or not at all. Their excerpt is used as it came.
@@ -162,13 +166,13 @@ async def _open(client: httpx.AsyncClient, url: str) -> str:
     return ""
 
 
-async def read(url: str) -> str:
+async def read(url: str, seconds: float = READ_S) -> str:
     """The words of a page, or nothing: it is then told by its excerpt. Every address on the way is one of the open internet."""
     if _closed(url):
         return ""
     try:
-        async with asyncio.timeout(READ_S):
-            async with httpx.AsyncClient(timeout=READ_S, transport=TRANSPORT, follow_redirects=False, trust_env=False,
+        async with asyncio.timeout(seconds):
+            async with httpx.AsyncClient(timeout=seconds, transport=TRANSPORT, follow_redirects=False, trust_env=False,
                                          headers={"User-Agent": AGENT, "Accept": "text/html,text/plain;q=0.9", "Accept-Language": "en"}) as client:
                 return await _open(client, url)
     except (TimeoutError, httpx.HTTPError, httpx.InvalidURL, UnicodeError, LookupError, ValueError) as exc:
@@ -176,10 +180,14 @@ async def read(url: str) -> str:
         return ""
 
 
-async def read_all(urls: list[str]) -> list[str]:
+async def read_all(urls: list[str], *, quick: bool = False) -> list[str]:
     """The words of each page, in the same order. First without a browser, which takes a second. What that could not read, because a script
-    builds the page, goes to searxNcrawl, whose browser takes longer. A page that neither can read is told by its excerpt."""
-    pages = await asyncio.gather(*(read(url) for url in urls))
+    builds the page, goes to searxNcrawl, whose browser takes longer. A page that neither can read is told by its excerpt.
+    `quick` (a question asked in Ask): a page that takes longer than QUICK_READ_S is told by its excerpt, and the browser is asked only
+    when no page could be read. It is then waited for: one that is left alone goes on by itself, and enough of them block the reader."""
+    pages = await asyncio.gather(*(read(url, QUICK_READ_S if quick else READ_S) for url in urls))
+    if quick and any(pages):
+        return pages
     left = [url for url, text in zip(urls, pages, strict=True) if len(text) < LITTLE and not _closed(url)]
     safe = [url for url, blocked in zip(left, await asyncio.gather(*(asyncio.to_thread(_not_open, url) for url in left)), strict=True) if not blocked]
     more = await searxncrawl.read(safe[:MOST_BY_BROWSER])
@@ -195,21 +203,38 @@ def _not_open(url: str) -> bool:
     return p.scheme not in ("http", "https") or not p.hostname or p.port not in (None, 80, 443) or bool(p.username) or SSRFGuard.is_blocked(p.hostname)
 
 
-def best(text: str, words: str, most: int = 1) -> list[str]:
+def fit(rows: list[tuple[str, str, str]], words: str, most: int) -> list[tuple[str, str, str]]:
+    """The results that fit the words best, at most one of each site. One that only collects links or whose site does not answer a program
+    comes after all others: its excerpt is better than nothing. On a tie the order of the search stays."""
+    wanted = set(offline.terms(words))
+    ranked = sorted(enumerate(rows), key=lambda x: (_closed(x[1][1]) or only_collects(x[1][0]), -len(wanted & set(offline.terms(f"{x[1][0]} {x[1][2]}"))), x[0]))
+    picked, sites = [], set()
+    for _, row in ranked:
+        url = row[1]
+        if site(url) in sites or len(picked) >= 2 and (_closed(url) or only_collects(row[0])):
+            continue
+        sites.add(site(url))
+        picked.append(row)
+        if len(picked) == most:
+            break
+    return picked
+
+
+def best(text: str, words: str, most: int = 1, size: int = WINDOW) -> list[str]:
     """The parts of a page that have most of the words, in the order of the page."""
     wanted, windows, now = set(offline.terms(words)), [], ""
     for line in text.split("\n"):
-        while len(line) > WINDOW:
-            line, rest = line[:WINDOW], line[WINDOW:]
+        while len(line) > size:
+            line, rest = line[:size], line[size:]
             windows.append(line)
             line = rest
-        if len(now) + len(line) > WINDOW and now:
+        if len(now) + len(line) > size and now:
             windows.append(now)
             now = ""
         now = f"{now}\n{line}".strip()
     if now:
         windows.append(now)
-    score = [len(wanted & set(offline.terms(w))) + min(len(w), WINDOW) / (10 * WINDOW) for w in windows]
+    score = [len(wanted & set(offline.terms(w))) + min(len(w), size) / (10 * size) for w in windows]
     picked = sorted(sorted(range(len(windows)), key=lambda i: -score[i])[:most])
     return [windows[i] for i in picked if score[i] >= 1 and len(windows[i]) > 120]
 

@@ -43,7 +43,7 @@ from app.local.ask import (
 from app.local.ask import project as projects
 from app.local.ask.answer import build, intents
 from app.local.ask.claims import FENCE, split_claims
-from app.local.ask.models import TASK, TIMED_OUT, Models
+from app.local.ask.models import ANSWER_TOKENS, TASK, TIMED_OUT, Models
 from app.local.ask.reasons import Notice
 from app.local.ask.state import PartSeen, Plan, State
 from app.local.ask.survey import OWN, Survey, elsewhere
@@ -538,9 +538,11 @@ async def write(d: Desk, s: State) -> State:
     if still:
         prompt += f"\n\n{still}"
     text, shown, cut = "", 0, False
+    quick = _quick(d)
     d.emit({"type": "reset"})
     try:
-        async for t in d.models.stream(step, _task(step, prompt), passages=d.read(s["evidence"]), timeout_s=max(FEWEST_S, d.left(s, CHECK_S))):
+        async for t in d.models.stream(step, _task(step, prompt), passages=d.read(s["evidence"]), timeout_s=max(FEWEST_S, d.left(s, CHECK_S)),
+                                       most=web_steps.WEB_ANSWER_TOKENS if quick else ANSWER_TOKENS):
             text += t
             if len(now := claims.showable(text, a_subject=subject)) > shown:
                 d.emit({"type": "token", "text": now[shown:]})
@@ -553,6 +555,8 @@ async def write(d: Desk, s: State) -> State:
         cut = True
         d.tell(Notice("time", reasons.OUT_OF_TIME))
     if d.look.web:
+        if quick and d.models.stopped_by_limit:          # cut by the token limit: the sentence it was in is left out
+            text = claims.whole_sentences(text)
         text = web_steps.tidy(text)
     if claims.found_nothing(text):
         return {"answer": web_steps.NOTHING_NEW if d.look.routine is not None else NOT_FOUND, "cut": False, "gaps": []}
@@ -575,6 +579,11 @@ async def write(d: Desk, s: State) -> State:
 _LAST_LINE = f"If the passages say nothing about a part, write nothing about it, and end with a last line {claims.MARKER}: and the numbers of those parts."
 _OTHER_BOOKS = " The book that was asked about says nothing of this, and the reader is told so. These are other books: name each one that you use."
 _LEAVE_OUT = "The reader is already told that these parts were not found. Say nothing about them:"
+
+
+def _quick(d: Desk) -> bool:
+    """A question of Ask on the web: a shorter answer, written from fewer passages, each statement checked by the ones it cites."""
+    return d.look.web and d.look.routine is None
 
 
 def _looked(d: Desk, s: State) -> bool:
@@ -664,7 +673,7 @@ async def verify(d: Desk, s: State) -> State:
             c["ok"] = offline.overlap(c["text"], " ".join(where(evidence[r - 1]) + " " + evidence[r - 1]["text"] for r in c["refs"])) >= 0.6
             c["reason"] = "" if c["ok"] else "wording not found in the passage"
     elif to_check:
-        checked = await _check_with_llm(d, s, to_check)
+        checked = await _check_with_llm(d, s, to_check, _cited(evidence, to_check) if _quick(d) else None)
         await _read_what_was_cut(d, s, to_check)
     # Code has no citation of its own. It has to be in the passages, or the reader is told that it is not.
     everything = " ".join(e["text"] for e in evidence)

@@ -1,5 +1,14 @@
 # Changelog
 
+## What's New in VoxScribe 0.18.1
+
+### UX Improvements
+- Improved answers from the web, which come much sooner: only the pages that fit your question best are read, one of each site.
+- Improved the length of answers from the web: a short version and at most three points, and a list only when you ask for one.
+
+### Bug Fixes
+- Prevented an answer from ending in the middle of a sentence when it reaches its limit.
+
 ## What's New in VoxScribe 0.18.0
 
 ### New Features

@@ -45,6 +45,7 @@ WITH_PASSAGES = "You work with numbered passages quoted from what one person kee
 
 class Models:
     manner = ""             # of the personal agent whose chat this is: for what is written to the person, and for no other step
+    stopped_by_limit = False        # the last answer of stream() ended at its token limit, and not at its end
 
     def __init__(self, app, *, feature: str = "ask") -> None:
         settings = app.state.settings
@@ -82,18 +83,19 @@ class Models:
                 trace.instructions_version = prompts.label(purpose)
                 trace.model_call(model, duration_ms=traces.now_ms() - began, **step)
 
-    async def stream(self, purpose: str, task: str, *, passages: str = "", timeout_s: float) -> AsyncIterator[str]:
-        """The words as they are written. Raises ModelFailed; with `timed_out` what came until then has been given."""
+    async def stream(self, purpose: str, task: str, *, passages: str = "", timeout_s: float, most: int = ANSWER_TOKENS) -> AsyncIterator[str]:
+        """The words as they are written, at most `most` tokens. Raises ModelFailed; with `timed_out` what came until then has been given."""
         until, model = time.monotonic() + timeout_s, self.writer
         if not is_local(self._url, model):
             raise ModelFailed(NOT_LOCAL)
         if same_model(model, self._settings.voice_reply_model):
             raise ModelFailed(RESERVED)
         await self._give_way(until)
+        self.stopped_by_limit = False
         messages = _messages(purpose, task, passages, self.manner)
         body = {"model": model, "stream": True, "think": False, "keep_alive": self._settings.llm_keep_alive,
                 "messages": messages,
-                "options": {"temperature": 0.1, "num_ctx": self._settings.llm_num_ctx, "num_predict": ANSWER_TOKENS}}
+                "options": {"temperature": 0.1, "num_ctx": self._settings.llm_num_ctx, "num_predict": most}}
         if (trace := traces.current()) is not None:
             trace.instructions_version = prompts.label(purpose)
         left = _left(until)
@@ -122,6 +124,7 @@ class Models:
                                 call.wrote(word)
                                 yield word
                             if said.get("done"):
+                                self.stopped_by_limit = said.get("done_reason") == "length"
                                 call.counted(said.get("prompt_eval_count"), said.get("eval_count"))
                                 return
                     finally:
