@@ -26,8 +26,12 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
   them whatever a client has set. A trace has a step `draft`: how many were begun, whether one was used, and how long its lead was.
 - When the reply model does not answer (`app/local/voice/spare.py`): after two failures it is left alone for 30 seconds in place of being waited
   for with each question. `VOXSCRIBE_VOICE_SPARE_MODEL` names a second model; without one Vox says what still works (personal product).
+- The steps that were missing between the last word and the first sound: the network, reading the model into memory, making the voice, and how long
+  an interruption takes to stop the reply. `VOXSCRIBE_SOUND_SOURCE=microphone|replay|synthetic` marks what the client hears. The scorecard
+  (`python -m app.local.observability.scorecard`) gives each figure with its count, keeps the three apart, and says what is too few to tell.
 - An audio model's opinion on whether the person is finished (`app/local/voice/turn_hint.py`), off: `VOXSCRIBE_TURN_HINT=off|watch|on`. A hint to
-  the rules, which goes on deciding. The file is not included.
+  the rules, which goes on deciding. The file is not included. While it watches, each turn's trace counts how often it would have ended the turn
+  sooner, how often that would have cut the person off, and how often it would have waited.
 - A voice client can tell the time and do sums while its engine is away (`app/local/voice_client/alone.py`), off: `VOXSCRIBE_ANSWER_ALONE=on`.
   "Louder" and "quieter" work too. When the connection broke after the words had left, it says that it does not know whether a reminder was
   set, and no longer that nothing was. Each turn asks the engine first; nothing is kept to be done later.

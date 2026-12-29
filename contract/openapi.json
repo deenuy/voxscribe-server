@@ -4469,6 +4469,29 @@
             "title": "Cut",
             "type": "boolean"
           },
+          "hint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HintCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "networkMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Networkms"
+          },
           "pauseMs": {
             "anyOf": [
               {
@@ -4481,6 +4504,22 @@
               }
             ],
             "title": "Pausems"
+          },
+          "sound": {
+            "anyOf": [
+              {
+                "enum": [
+                  "microphone",
+                  "replay",
+                  "synthetic"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound"
           },
           "soundMs": {
             "anyOf": [
@@ -4495,6 +4534,19 @@
             ],
             "title": "Soundms"
           },
+          "stopMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopms"
+          },
           "turnId": {
             "format": "uuid",
             "title": "Turnid",
@@ -4504,6 +4556,19 @@
             "default": false,
             "title": "Unfounded",
             "type": "boolean"
+          },
+          "voiceMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voicems"
           },
           "writtenMs": {
             "anyOf": [
@@ -4552,6 +4617,29 @@
             "title": "Cut",
             "type": "boolean"
           },
+          "hint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HintCounts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "networkMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Networkms"
+          },
           "pauseMs": {
             "anyOf": [
               {
@@ -4564,6 +4652,22 @@
               }
             ],
             "title": "Pausems"
+          },
+          "sound": {
+            "anyOf": [
+              {
+                "enum": [
+                  "microphone",
+                  "replay",
+                  "synthetic"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sound"
           },
           "soundMs": {
             "anyOf": [
@@ -4578,10 +4682,36 @@
             ],
             "title": "Soundms"
           },
+          "stopMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopms"
+          },
           "unfounded": {
             "default": false,
             "title": "Unfounded",
             "type": "boolean"
+          },
+          "voiceMs": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voicems"
           },
           "writtenMs": {
             "anyOf": [
@@ -4601,6 +4731,55 @@
           "clauses"
         ],
         "title": "HeardReply",
+        "type": "object"
+      },
+      "HintCounts": {
+        "description": "What the audio model on the client said of the pauses of this turn, against what the person did (voice/turn_hint.py).",
+        "properties": {
+          "early": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Early",
+            "type": "integer"
+          },
+          "held": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Held",
+            "type": "integer"
+          },
+          "pauses": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Pauses",
+            "type": "integer"
+          },
+          "savedMs": {
+            "default": 0,
+            "maximum": 600000.0,
+            "minimum": 0.0,
+            "title": "Savedms",
+            "type": "integer"
+          },
+          "wentOn": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Wenton",
+            "type": "integer"
+          },
+          "wrong": {
+            "default": 0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Wrong",
+            "type": "integer"
+          }
+        },
+        "title": "HintCounts",
         "type": "object"
       },
       "History": {

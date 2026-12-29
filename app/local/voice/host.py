@@ -981,6 +981,7 @@ class SessionContext:
     listened_s: float = 0.0
     wait_after_s: float = 0.0
     turn_silence_ms: int | None = None      # the silence that ended this turn, measured from the last word
+    stop_ms: int | None = None      # from the first sound of an interruption to the order to stop
     listen_end: str = ""            # how the last listen ended: closed | idle | limit | gap | ...
     listen_heard: bool = False      # it heard words
     usable_turns: int = 0           # turns the engine used (answered, closed, a control)
@@ -2623,7 +2624,9 @@ class VoiceHost:
             for event in detector.feed(chunk, playing=out.is_playing):
                 if event == BARGE_IN:
                     out.stop_playback()
-                    log.info("voice host: barge-in, playback stopped")
+                    if session is not None:
+                        session.stop_ms = detector.voice_ms
+                    log.info("voice host: barge-in, playback stopped after_ms=%d", detector.voice_ms)
                     return np.concatenate([np.asarray(c, dtype=np.float32) for c in held])
                 if event in (BACKCHANNEL, OVERLAP):
                     log.info("voice host: %s during reply, keeping the floor", event)

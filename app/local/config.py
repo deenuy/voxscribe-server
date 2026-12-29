@@ -197,6 +197,8 @@ class Config:
     # A voice client sends the words so far in the last pause (VOXSCRIBE_HEAD_START). Unset: this machine's client sends none,
     # and an engine takes them from a client that does. off on the engine: it takes none, whatever a client has set.
     head_start: bool | None = None
+    # What this machine's voice client hears, so that a report never calls a test a conversation (VOXSCRIBE_SOUND_SOURCE)
+    sound_source: str = "microphone"    # microphone | replay | synthetic
     answer_alone: bool = False          # a voice client tells the time and does sums while its engine is away (VOXSCRIBE_ANSWER_ALONE)
     turn_hint_model: str = ""           # its file (VOXSCRIBE_TURN_HINT_MODEL). Empty: ~/.voxscribe/turn/ (voice/turn_hint.py)
     voice_lookup_wait_s: float = 8.0  # how long a turn waits for the web search it asked for; 0: never
@@ -600,6 +602,10 @@ class Config:
             if turn_hint not in ("off", "watch", "on"):
                 _fail("VOXSCRIBE_TURN_HINT", f"must be off|watch|on, got {turn_hint!r}")
             config_dict["turn_hint"] = turn_hint
+        if sound_source := env_vars.get("VOXSCRIBE_SOUND_SOURCE", "").strip().lower():
+            if sound_source not in ("microphone", "replay", "synthetic"):
+                _fail("VOXSCRIBE_SOUND_SOURCE", f"must be microphone|replay|synthetic, got {sound_source!r}")
+            config_dict["sound_source"] = sound_source
         if config_dict.get("providers", cls.providers) != "fake":
             reply = config_dict.get("voice_reply_model", cls.voice_reply_model)
             for env_name, field in (("VOXSCRIBE_LLM_MODEL", "llm_model"), ("VOXSCRIBE_LIVE_MODEL", "live_model"),

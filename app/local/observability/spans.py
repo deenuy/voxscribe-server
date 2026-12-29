@@ -17,7 +17,8 @@ from typing import Any
 TURN, RUN, JOB, EVALUATION = "turn", "run", "job", "evaluation"
 STEP, CONNECTOR, MEMORY = "step", "connector", "memory"     # a tool graph's step, a tool server, a look into memory
 KINDS = frozenset({TURN, RUN, JOB, EVALUATION, STEP, CONNECTOR, MEMORY, "heard", "route", "model_call", "tool_call", "gate", "first_sentence",
-                   "first_audio", "pause", "written", "wait", "interruption", "draft", "handoff", "proposal", "review", "delivery"})
+                   "first_audio", "pause", "written", "wait", "interruption", "draft",
+                   "network", "voice", "stop", "turn_hint", "handoff", "proposal", "review", "delivery"})
 AGENTS = frozenset({"coordinator", "researcher", "bookhound", "writer", "reviewer", "unknown"})
 
 _CODE = re.compile(r"[a-z][a-z0-9_.]{0,63}")
@@ -78,7 +79,9 @@ ATTRIBUTES: Mapping[str, Callable[[Any], Any]] = {
     # how much
     "chars": _count, "words": _count, "sentences": _count, "clauses": _count, "tokens_in": _count,
     "tokens_out": _count, "tokens": _count, "estimated": _flag, "model_calls": _count, "tool_calls": _count, "handoffs": _count,
-    "tries": _count, "found": _count, "items": _count, "first_token_ms": _count, "cost_us": _count,
+    "tries": _count, "found": _count, "items": _count, "first_token_ms": _count, "load_ms": _count, "cost_us": _count,
+    # a conversation: where its sound came from, and what the audio model said of its pauses (voice/turn_hint.py)
+    "sound": code, "pauses": _count, "went_on": _count, "sooner": _count, "wrong": _count, "held": _count,
     # an evaluation, whose cases are made up
     "dataset": code, "cases": _count, "passed": _count, "failed": _count,
 }

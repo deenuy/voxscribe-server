@@ -26,7 +26,7 @@ TANGLED = {
 
 MAX_LINES = 800
 LARGER = {
-    "voice/host.py": 2856,
+    "voice/host.py": 2859,
     "voice/spoken_time.py": 1806,
     "models.py": 853,
     "audio_engine.py": 842,

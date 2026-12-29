@@ -132,6 +132,7 @@ class BargeInDetector:
         self._loud = 0           # consecutive frames above BARGE_IN_ENERGY_THRESHOLD
         self._voiced = 0         # frames in the current burst above BACKCHANNEL_MAX_ENERGY
         self._fired = False      # the current burst already interrupted (or was debounced)
+        self.voice_ms = 0        # how long the person had been talking when the last interruption was decided
         self._hold_until_ms = float("-inf")
         self._was_playing = False
         self._guard_ms = 0.0     # what is left of the onset guard of the current playback
@@ -180,7 +181,7 @@ class BargeInDetector:
             self._fired = True
             if self._t_ms >= self._hold_until_ms:
                 self._hold_until_ms = self._t_ms + BARGE_IN_DEBOUNCE_MS
-                self.barge_ins += 1
+                self.barge_ins, self.voice_ms = self.barge_ins + 1, self._voiced * BARGE_IN_FRAME_MS
                 events.append(BARGE_IN)
         return events
 

@@ -601,7 +601,7 @@ class ClientSessions:
         with self._scope.bound(s.context.binding):
             for step in hearing.steps(report, spoken):
                 more = step.pop("attributes", {})
-                tracer(self._app).emit(trace=spans.trace_id(turn_id), attributes={"turn": turn_id, "session": s.id, **more}, **step)
+                tracer(self._app).emit(trace=spans.trace_id(turn_id), attributes={"turn": turn_id, "session": s.id, "sound": report.sound, **more}, **step)
             if report.cut and report.clauses < hearing.total(spoken.sentences):
                 await self._store.heard_only(spoken.record, played=text, full=" ".join(spoken.sentences))
         if report.cut and spoken.entry is not None:

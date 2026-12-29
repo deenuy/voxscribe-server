@@ -1,7 +1,7 @@
 """A voice turn for a client elsewhere (VOX-RPL-013, VOX-WAK-013, VOX-SAF; IDS-DSK-011).
 
     POST /v1/voice/turns                   {text, sessionId?, turnId?, screen?, answers?, about?, heard?, draft?}
-    POST /v1/voice/turns/{turnId}/heard    {clauses, cut?, pauseMs?, writtenMs?, soundMs?}
+    POST /v1/voice/turns/{turnId}/heard    {clauses, cut?, pauseMs?, writtenMs?, soundMs?, networkMs?, voiceMs?, stopMs?, sound?, hint?}
     POST /v1/voice/drafts                  {text, sessionId?, utteranceId?, revision?}
     DELETE /v1/voice/drafts/{utteranceId}?revision=
 
@@ -58,7 +58,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import AsyncIterator
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -84,6 +84,17 @@ MAX_WAIT_MS = 600_000
 Ms = Annotated[int, Field(ge=0, le=MAX_WAIT_MS)]
 
 
+class HintCounts(BaseModel):
+    """What the audio model on the client said of the pauses of this turn, against what the person did (voice/turn_hint.py)."""
+
+    pauses: int = Field(0, ge=0, le=1000)
+    wentOn: int = Field(0, ge=0, le=1000)
+    early: int = Field(0, ge=0, le=1000)
+    wrong: int = Field(0, ge=0, le=1000)
+    held: int = Field(0, ge=0, le=1000)
+    savedMs: Ms = 0
+
+
 class HeardReply(BaseModel):
     clauses: int = Field(ge=0, le=1000)     # of the reply, played to their end
     cut: bool = False                       # the person spoke over it or ended the conversation
@@ -91,10 +102,19 @@ class HeardReply(BaseModel):
     writtenMs: Ms | None = None             # from then until the words were written down
     soundMs: Ms | None = None               # from then until the first sound of the reply
 
+    networkMs: Ms | None = None             # the words to the engine and its first sentence back, without the engine's own time
+    voiceMs: Ms | None = None               # from the first sentence there until its first sound
+    stopMs: Ms | None = None                # from the first sound of an interruption until the reply was told to stop
+    sound: Literal["microphone", "replay", "synthetic"] | None = None        # where the sound came from
+    hint: HintCounts | None = None
     unfounded: bool = False                 # said later of a cut: nobody had spoken, it was a noise or the reply itself
 
     def report(self) -> hearing.Report:
-        return hearing.Report(self.clauses, self.cut, self.pauseMs, self.writtenMs, self.soundMs, self.unfounded)
+        h = self.hint
+        return hearing.Report(
+            self.clauses, self.cut, self.pauseMs, self.writtenMs, self.soundMs, self.networkMs, self.voiceMs, self.stopMs, self.sound,
+            None if h is None else {"pauses": h.pauses, "went_on": h.wentOn, "sooner": h.early, "wrong": h.wrong, "held": h.held,
+                                    "saved_ms": h.savedMs}, self.unfounded)
 
 
 class HeardBefore(HeardReply):

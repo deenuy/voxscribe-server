@@ -83,6 +83,7 @@ class EngineDelegate:
         self._alone = alone                 # alone.Alone: what can be answered while the engine is away
         self.turn: tuple[str, str] | None = None    # the engine's (conversation, turn) of the last reply
         self.sent = 0                       # the clauses it sent for it
+        self.network_ms: int | None = None      # the way there and back for its first sentence
         self.unreported: dict | None = None     # what was heard of a reply, until the engine has it
         self._prepared = ""                 # the words that were sent early
         self._draft: tuple[str, int] | None = None      # the last draft of what is being said: (utterance, revision)
@@ -142,13 +143,13 @@ class EngineDelegate:
         self._asked = self.end_session = False
         self._question_until = 0.0
         self.control, self.look, self.told = "", None, ()
-        self.turn, self.sent = None, 0
+        self.turn, self.sent, self.network_ms = None, 0, None
         drafted, self._draft, self._prepared = self._draft, None, ""
         return ReplyStream(sentences=self._sentences(turn_text, turn_id, drafted, answers), source="engine")
 
     async def _sentences(self, text: str, turn_id: str | None, drafted: tuple[str, int] | None,
                          answers: bool) -> AsyncIterator[str]:
-        count = 0
+        count, asked_at = 0, time.monotonic()
         events = self._link.turn(text, turn_id=turn_id, session_id=self._session, heard=self.unreported, draft=drafted)
         try:
             async for event in events:
@@ -159,6 +160,8 @@ class EngineDelegate:
                     continue
                 if isinstance(event, Shown):
                     self.look = event.look
+                    if isinstance(own := event.look.get("ms"), int):
+                        self.network_ms = max(0, int((time.monotonic() - asked_at) * 1000) - own)
                     continue
                 if isinstance(event, Done):
                     self._session = event.session_id or self._session
@@ -244,8 +247,10 @@ def _since(start_ms: int, at_ms: int | None) -> int | None:
 
 
 class SessionLedger:
-    def __init__(self, delegate: EngineDelegate | None = None, link: EngineLink | None = None) -> None:
+    def __init__(self, delegate: EngineDelegate | None = None, link: EngineLink | None = None, *,
+                 sound: str = "microphone", hint=None) -> None:
         self._delegate, self._link = delegate, link
+        self._sound, self._hint = sound, hint       # turn_hint.HintedSpeech.counted
         self._reports: set[asyncio.Task] = set()
         self._unfounded: str | None = None      # the turn whose cut was taken back
 
@@ -277,12 +282,18 @@ class SessionLedger:
         _session, of = engine.turn
         here = current_session()
         # A line of this client's own, said when the engine went away in the middle, is not one of the reply's.
-        report = {"clauses": min(len(outcome.sentences), engine.sent), "cut": interruption is not None}
+        report = {"clauses": min(len(outcome.sentences), engine.sent), "cut": interruption is not None, "sound": self._sound}
+        first = outcome.first_sentence_ms
         for name, ms in (("pauseMs", here.turn_silence_ms if here is not None else None),
                          ("writtenMs", _since(turn_end_ms, asr_final_ms)),
-                         ("soundMs", _since(turn_end_ms, outcome.first_audio_ms))):
+                         ("soundMs", _since(turn_end_ms, outcome.first_audio_ms)),
+                         ("networkMs", engine.network_ms),
+                         ("voiceMs", _since(first, outcome.first_audio_ms) if first else None),
+                         ("stopMs", here.stop_ms if here is not None and interruption is not None else None)):
             if ms is not None:
                 report[name] = ms
+        if self._hint is not None and (h := self._hint()) is not None:
+            report["hint"] = {"pauses": h.pauses, "wentOn": h.went_on, "early": h.early, "wrong": h.wrong, "held": h.held, "savedMs": h.saved_ms}
         log.info("voice: heard clauses=%d cut=%s pause_ms=%s written_ms=%s sound_ms=%s", report["clauses"], report["cut"],
                  report.get("pauseMs"), report.get("writtenMs"), report.get("soundMs"))
         engine.unreported = {"turnId": of, **report}
@@ -436,4 +447,4 @@ def build_ports(settings, link: EngineLink, alone=None) -> VoicePorts:
         audio_in=audio_portaudio.PortAudioIn(audio, owned=True),
         audio_out=audio_portaudio.PortAudioOut(audio), wake=wake, recognizer=recognizer,
         talker=Volume(voice), delegate=delegate, speech=speech, gate=EngineGate(delegate),
-        store=SessionLedger(delegate, link), clock=StreamClock(mono=audio_portaudio.monotonic_ms))
+        store=SessionLedger(delegate, link, sound=settings.sound_source, hint=getattr(speech, "counted", None)), clock=StreamClock(mono=audio_portaudio.monotonic_ms))

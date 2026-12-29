@@ -27,6 +27,7 @@ turn  weather            812 ms   complete
 | `GET /v1/traces/{id}` | every step of one. The id is that of the turn or the run |
 | `GET /v1/traces/status` | how much is kept, and how many were lost |
 | `uv run python -m app.local.observability.latency` | the steps of recent turns (median, 95th, 99th) against their time budgets, how long the person waited, and how many interruptions there were |
+| `uv run python -m app.local.observability.scorecard` | what a person notices of the voice, each figure with its count, and a real microphone apart from replays and synthetic voices |
 
 ## What leaves a step
 
@@ -34,10 +35,13 @@ turn  weather            812 ms   complete
 |---|---|
 | `heard`, `route`, `gate`, `first_sentence`, `first_audio` | the voice turn |
 | `pause`, `written`, `wait`, `interruption` | what only the machine with the microphone knows, told by the voice client after the reply (`app/local/turns/heard.py`). `wait` is from the person's last word to the first sound handed to the speaker. The client sends durations and a count, never a time of day or a word |
+| `network`, `voice`, `stop` | from the voice client too: the way to the engine and back without the engine's own time, from the first sentence's arrival to its first sound, and from the first sound of an interruption to the order to stop (the speaker plays up to 40 ms more, and its own delay). `sound` on these steps says where the sound came from: `microphone`, `replay` or `synthetic` (`VOXSCRIBE_SOUND_SOURCE`) |
+| `draft` | what became of the words that were sent early: `taken`, `words_changed`, `needs_more`, `by_rule` or `withdrawn`, how many were begun (`tries`) and how long the lead was |
+| `turn_hint` | what the audio model said of the turn's pauses, against what the person did: counts, and the time it would have saved |
 | `step` | each step of a tool's graph (`app/local/tool_graphs/shape.py`) |
 | `tool_call` | the tool runtime, for every tool |
 | `connector` | a tool server, a service or a hosted server |
-| `model_call` | every call of a model that writes, with its tokens. All use, embeddings too, is in the ledger: `docs/usage.md` |
+| `model_call` | every call of a model that writes, with its tokens, its first word and the time to read it into memory (`load_ms`). All use, embeddings too, is in the ledger: `docs/usage.md` |
 | `memory` | a look into memory, for an answer or a role |
 | `handoff`, `review`, `proposal`, `delivery` | a run of the agents |
 

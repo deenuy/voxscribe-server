@@ -12,7 +12,7 @@ HintedSpeech stands in front of the turn detector and asks once in each pause:
     not finished             would end it now       it is held open up to HOLD_MS longer
     unsure, late or failed   anything               the rules, as without it
 
-`watch` asks and writes down what it would have done, and changes nothing. It is how the bars of VOX-TRN-003 item 4 are
+`watch` asks and counts what it would have done and whether that would have been right, and changes nothing. It is how the bars of VOX-TRN-003 item 4 are
 measured before it is turned on. No sound and no word is logged.
 
 The file is not in the repository and is not downloaded by this program. Its checksum and the revision it comes from are, and
@@ -24,7 +24,7 @@ import hashlib
 import logging
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -100,6 +100,18 @@ def load(mode: str, configured: str = ""):
         return None
 
 
+@dataclass
+class Counted:
+    """What the hint would have done, against what the person then did. Counts, for the trace of the turn."""
+
+    pauses: int = 0         # the hint had an answer
+    went_on: int = 0        # and the person went on speaking in the same turn
+    early: int = 0          # it would have ended the turn before the rules did
+    wrong: int = 0          # and the person went on: it would have cut them off
+    held: int = 0           # the rules ended the turn, and it would have waited
+    saved_ms: int = 0       # by how much it would have ended the turn earlier, where it was not wrong
+
+
 class HintedSpeech:
     """A Speech port (voice/adapters/speech_heuristic.py) with the hint in front of it."""
 
@@ -108,7 +120,13 @@ class HintedSpeech:
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="turn-hint")
         self._sound: list[np.ndarray] = []
         self._text = ""
+        self._counted = Counted()
         self._forget()
+
+    def counted(self) -> Counted | None:
+        """What it came to since this was last asked. None: it had nothing to say."""
+        counted, self._counted = self._counted, Counted()
+        return counted if counted.pauses else None
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
@@ -117,6 +135,8 @@ class HintedSpeech:
         self._answer: Future | None = None
         self._held: tuple[TurnDecision, int] | None = None      # a turn's end that waits, and since when
         self._said = False                                      # what it came to in this pause is in the log
+        self._known = False                                     # its answer is counted
+        self._early_at: int | None = None                       # the silence at which it would have ended the turn
 
     def reset(self) -> None:
         self._inner.reset()
@@ -143,7 +163,9 @@ class HintedSpeech:
         silence = closing.silence_ms if closing is not None else self._inner.silence_ms()     # a turn that is over has none
         if silence == 0 and self._held is None:
             if self._answer is not None:
-                self._forget()                                  # they went on speaking
+                self._counted.went_on += self._known            # they went on speaking
+                self._counted.wrong += self._early_at is not None
+                self._forget()
             return decisions
         if self._held is not None:
             return self._held_until(decisions)
@@ -153,13 +175,20 @@ class HintedSpeech:
         sure = self._sure()
         if sure is None:
             return decisions
+        self._counted.pauses += not self._known
+        self._known = True
+        if closing is not None and self._early_at is not None:
+            self._counted.saved_ms += max(0, closing.silence_ms - self._early_at)
         if closing is not None and sure <= NOT_FINISHED:
             self._tell("hold", sure, closing.silence_ms)
+            self._counted.held += 1
             if self._mode == ON:
                 self._held = (closing, self._inner.stream_ms)
                 return [d for d in decisions if d is not closing]
         elif closing is None and sure >= FINISHED and silence >= QUICK_MS and assess_completeness(self._text).complete:
             self._tell("end", sure, silence)
+            if self._early_at is None:
+                self._early_at, self._counted.early = silence, self._counted.early + 1
             if self._mode == ON:
                 return [*decisions, TurnDecision(closes_turn=True, action="hint.finished", silence_ms=silence)]
         return decisions

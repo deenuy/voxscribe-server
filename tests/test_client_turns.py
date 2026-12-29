@@ -25,6 +25,7 @@ import pytest
 import uvicorn
 
 from app.local import events, finalize, gate, gate_records, llm_adapter
+from app.local.observability import latency, scorecard
 from app.local.tools import web_search
 from app.local.turns import client_sessions as cs
 from app.local.turns import due
@@ -576,6 +577,35 @@ async def test_what_was_not_heard_of_a_whole_reply_is_not_in_the_conversation(ru
     assert "Friday" not in json.dumps(asked) and "The first." in asked["note"]
     await app.state.tracer.flush()
     assert await rows(app, "SELECT duration_ms FROM trace_records WHERE kind = 'wait'") == [(1600,)]
+
+
+async def test_the_scorecard_counts_what_was_measured_and_keeps_a_microphone_apart_from_a_test(running, model):
+    app, http = running
+    session = None
+    for sound, wait in (("microphone", 900), ("synthetic", 5000)):
+        began = str(uuid.uuid4())
+        await http.post("/v1/voice/drafts", json={"text": "how are you this evening", "utteranceId": began, "revision": 1,
+                                                  **({"sessionId": session} if session else {})})
+        answer = await say(http, "how are you this evening", session, draft={"utteranceId": began, "revision": 1})
+        session = answer["sessionId"]
+        report = {"clauses": 0, "cut": sound == "microphone", "pauseMs": 400, "writtenMs": 50, "soundMs": wait - 400, "networkMs": 20,
+                  "voiceMs": 180, "stopMs": 160, "sound": sound,
+                  "hint": {"pauses": 2, "wentOn": 1, "early": 2, "wrong": 1, "held": 0, "savedMs": 420}}
+        assert (await http.post(f"/v1/voice/turns/{answer['turnId']}/heard", json=report)).json() == {"counted": True}
+    await app.state.tracer.flush()
+    async with app.state.store.pool.connection() as conn:
+        rows_ = {r.name: r for r in await scorecard.look(conn, 100, "microphone")}
+        assert await scorecard.twice(conn, 100) == (0, 0)
+        assert {k: v for k, v in (await latency.measure(conn, 100)).items() if k in ("network, there and back", "interruption to the order to stop")} \
+            == {"network, there and back": [20.0, 20.0], "interruption to the order to stop": [160.0, 160.0]}
+        assert dict(await latency.sources(conn, 100)) == {"microphone": 1, "synthetic": 1}
+    waited = rows_["last word to first sound, median"]
+    assert (waited.value, waited.n, waited.note) == ("900 ms", 1, "too few to say")
+    used = rows_["a head start was used"]
+    assert (used.value, used.n, used.note) == ("100.0 %", 1, "1 begun, 0 thrown away")
+    assert rows_["spoken over before the first clause was over"].value == "100.0 %"
+    assert (rows_["  and would have cut the person off"].value, rows_["  would have ended the turn sooner"].note) == ("50.0 %", "by 420 ms on average")
+    assert "microphone" in scorecard.lines("microphone", list(rows_.values()))[0]
 
 
 async def test_a_draft_starts_the_model_and_the_same_words_take_it(running, model):
