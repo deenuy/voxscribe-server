@@ -4,10 +4,10 @@
 
 ### New Features
 - Added long work beside the conversation: ask for a report, requirements or a plan, go on asking other things, and the finished page comes back to you.
-- Added a report on the best ideas for you, each with the need, its market, rivals and their funding, what to build in two weeks and what would prove it wrong.
+- Added a report on the best ideas for you, one for each job you know and compared with each other, with the need, its market, rivals and their funding, what to build in two weeks and what would prove it wrong.
 - Added product requirements for the idea you choose, with user stories, a picture of how it is built and a plan of fourteen days, making it possible to begin at once.
 - Added clickable prototypes with made-up data, so that you can walk through a product before anybody builds it.
-- Added technical build plans for agents and services, with their steps, stops for a person, tests and what they need in earnest.
+- Added technical build plans for agents and services, with steps that run side by side, what has to be proven, stops for a person, tests and two weeks day by day.
 - Added launch kits with a readme, posts and who should see them, all as drafts that nobody sends but you.
 - Added full reports on any subject, in which every statement names the page behind it.
 - Added going on after a restart, so that long work never begins again from the start.
@@ -19,9 +19,15 @@
 
 ### UX Improvements
 - Improved what Vox offers for a goal: when you work in a rhythm, such as a product every two weeks, it splits the work along your days.
+- Improved the updates on long work, which now say what is still missing and for which idea.
+- Improved requests, so that what you want may stand in a later sentence.
 
 ### Bug Fixes
 - Prevented numbers that do not stand in their source, and forecasts told as today's market, from reaching a report.
+- Prevented true statements about something else, such as the size of another market, from counting as evidence for your idea.
+- Prevented answers that only tell what "the passages" do not have; Vox now says that it found nothing.
+- Prevented tasks from naming a person or a day that nobody mentioned, so you can trust what stands in your list.
+- Fixed tasks of long recordings, which were made from the first part only.
 - Prevented phrases on web pages that are written for an AI from reaching it.
 - Prevented a number from passing for its source when only the digits agree, such as three billion for three million.
 - Prevented facts without a date from counting as fresh for years.

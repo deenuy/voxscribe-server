@@ -22,6 +22,8 @@ _END = re.compile(r"[.!?][)\"'*]*(?:\s*\[[\d,\s]+\])*(?=\s|$)")
 
 _OF_THE_PASSAGES = re.compile(r"\bpassages?\b(?: \[?\d+\]?)?|\b(?:provided|given) (?:data|context|sources?|text|documents?|information)\b", re.I)
 
+_HAVE_NOT = re.compile(r"\b(?:do(?:es)? not|don't|doesn't|did not|no|none|cannot|lacks?|without)\b", re.I)
+
 
 def found_nothing(reply: str) -> bool:
     """Whether the writer says that the passages have no answer: with the word it was given for that and nothing else (an answer may well be about the
@@ -30,7 +32,7 @@ def found_nothing(reply: str) -> bool:
     if _NOTHING.fullmatch(reply) is not None:
         return True
     said = [x for x in _END.split(FENCE.sub("", reply)) if len(x.split()) > 3]
-    return len(said) > 0 and _OF_THE_PASSAGES.search(said[0]) is not None and sum(_OF_THE_PASSAGES.search(x) is not None for x in said) * 2 >= len(said)
+    return len(said) > 0 and _OF_THE_PASSAGES.search(said[0]) is not None and _HAVE_NOT.search(said[0]) is not None and sum(_OF_THE_PASSAGES.search(x) is not None for x in said) * 2 >= len(said)
 
 
 def without_marker(reply: str, *, a_subject: bool) -> tuple[str, list[str]]:

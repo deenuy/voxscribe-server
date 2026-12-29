@@ -34,6 +34,13 @@ def migration_files(migrations_dir: Path = MIGRATIONS_DIR) -> list[tuple[int, Pa
     return sorted(found)
 
 
+async def _in_place(conn) -> None:
+    """A schema that is not there lets everything fall into the next one of the path, which is `public`, without a word."""
+    first, here = await (await conn.execute("SELECT trim(both '\" ' from split_part(current_setting('search_path'), ',', 1)), current_schema()")).fetchone()
+    if first not in ("", "$user", "public", here):
+        raise RuntimeError(f"migrations: the schema {first!r} is not in this database. Nothing was changed")
+
+
 async def run_migrations(database_url: str, schema: str = None, *, migrations_dir: Path = MIGRATIONS_DIR) -> int:
     """Apply every migration not yet recorded in the schema; return the highest recorded version.
 
@@ -46,13 +53,11 @@ async def run_migrations(database_url: str, schema: str = None, *, migrations_di
     async with await psycopg.AsyncConnection.connect(database_url, autocommit=True) as conn:
         if schema:
             await conn.execute(sql.SQL("SET search_path TO {}, public").format(sql.Identifier(schema)))
-        # A schema that is not there would let everything fall into the next one of the path, which is `public`, without a word.
-        first, here = await (await conn.execute("SELECT trim(both '\" ' from split_part(current_setting('search_path'), ',', 1)), current_schema()")).fetchone()
-        if first not in ("", "$user", "public", here):
-            raise RuntimeError(f"migrations: the schema {first!r} is not in this database. Nothing was changed")
+        await _in_place(conn)
         # Session-level lock, held for the whole run; released explicitly, and by the server if the connection drops.
         await conn.execute("SELECT pg_advisory_lock(%s)", (_LOCK_KEY,))
         try:
+            await _in_place(conn)           # once more: waiting for the lock can take long, and the schema can be gone by then
             await conn.execute(
                 """CREATE TABLE IF NOT EXISTS schema_migrations (
                     version INTEGER PRIMARY KEY,
@@ -71,6 +76,7 @@ async def run_migrations(database_url: str, schema: str = None, *, migrations_di
                 try:
                     async with conn.transaction():
                         await conn.execute(path.read_text())
+                        await _in_place(conn)
                         await conn.execute("INSERT INTO schema_migrations (version) VALUES (%s)", (version,))
                 except psycopg.DatabaseError as e:
                     print(f"Error running migration {version}: {e}", file=sys.stderr, flush=True)

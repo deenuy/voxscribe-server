@@ -411,3 +411,14 @@ def test_a_text_that_was_cut_off_ends_with_a_whole_sentence():
     shape = forms.form(a=forms.text(40), b=forms.many(forms.text(12), 1, 2))
     assert forms.tidy(shape, {"a": "It weighs the hives. Most buyers alrea", "b": ["short", "Weighs hives"]}) == {"a": "It weighs the hives. Most buyers alrea", "b": ["short", "Weighs"]}
     assert forms.tidy(shape, {"a": "It weighs the hives. Most buyers already", "b": ["x"]})["a"] == "It weighs the hives."
+
+
+def test_steps_beside_each_other_meet_again_and_the_code_says_the_same():
+    from app.local.ask.work.recipes import spec
+    nodes = [{"name": n} for n in ("weigh", "look_up_weather", "look_up_prices", "check", "tell")]
+    arrows = [{"from": "weigh", "to": "look_up_weather", "label": ""}, {"from": "weigh", "to": "look_up_prices", "label": ""}, {"from": "check", "to": "weigh", "label": "too old"}, {"from": "check", "to": "tell", "label": "good"}, {"from": "check", "to": "nowhere", "label": ""}]
+    made = spec.whole(nodes, arrows)
+    assert {(a["from"], a["to"]) for a in made} == {("weigh", "look_up_weather"), ("weigh", "look_up_prices"), ("look_up_weather", "check"), ("look_up_prices", "check"), ("check", "weigh"), ("check", "tell")}
+    code = spec._wiring("Hive", {"nodes": nodes, "arrows": made})
+    assert 'graph.add_edge("weigh", "look_up_weather")' in code and 'graph.add_edge("weigh", "look_up_prices")' in code and 'add_conditional_edges("check", after_check, ["weigh", "tell"])' in code
+    compile(code, "graph", "exec")
