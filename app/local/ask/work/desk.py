@@ -194,6 +194,7 @@ class Desk:
             with doing("work"):
                 done = await self._local.complete(self.model, messages, max_tokens=most, timeout_s=SECONDS, form=form)
             step = {"tokens_in": done.tokens_in, "tokens_out": done.tokens_out}
+            log.info("work: model step=%s ms=%d in=%d out=%d", name, traces.now_ms() - began, done.tokens_in, done.tokens_out)
             return done.text
         except ModelFailed as exc:
             step = {"status": "failed", "error_code": exc.code}

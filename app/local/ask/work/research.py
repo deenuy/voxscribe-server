@@ -102,7 +102,9 @@ async def gap_check(d: Desk) -> None:
         d.made["unresolved"] = others + [_not_proven(key, [g for k, g in left if k == key]) for key in dict.fromkeys(k for k, _ in left)]
         d.decided("Nothing is missing any more, so I stopped looking." if not left else f"{len(left)} things could not be found in {round_} rounds. They are named under \"What to know\".")
     elif round_:
-        d.note(f"{len(tasks)} things are still missing, so I look once more.")
+        first, more = tasks[0], len({(t["need"], t["subject"]) for t in tasks}) - 1
+        what = next(n.what for n in needed if n.id == first["need"]).split(",")[0]
+        d.note(f"Still missing for {first['subject']}: {what}{f', and {more} more like it' if more else ''}. So I look once more.")
 
 
 def _not_proven(key: str, left: list[e.Gap]) -> str:
