@@ -122,7 +122,45 @@ class FreeSlots(_Part):
     source: Source | None = None
 
 
-Block = Annotated[Summary | Markdown | ListBlock | Steps | Table | Abstain | Agenda | EventCard | FreeSlots, Field(discriminator="type")]
+# ── something to be done, after a yes ───────────────────────────────────────
+
+
+class Row(_Part):
+    name: str
+    value: str
+
+
+class ActionFields(_Part):
+    """What the person may change before the yes. Times are of the block's own zone, without an offset, as a field for a date and a time has them."""
+
+    title: str
+    start: str | None = None    # 2026-05-04T16:00, or 2026-05-04 for a whole day
+    end: str | None = None
+
+
+class ActionCard(_Part):
+    """Nothing has been done yet. A yes is sent with `actionId` (POST /v1/ask/actions/{id}); what will be done is kept by the engine."""
+
+    type: Literal["action_card"] = "action_card"
+    actionId: str
+    actionType: Literal["create_event", "set_reminder", "add_reminder"]
+    title: str
+    approve: str                # the words on the button
+    preview: list[Row]
+    fields: ActionFields
+    timeZone: str
+    risk: Literal["low", "high"] = "low"
+
+
+class ResultCard(_Part):
+    type: Literal["result_card"] = "result_card"
+    actionId: str
+    state: Literal["done", "failed", "unsure", "cancelled", "expired"]
+    title: str
+    line: str
+
+
+Block = Annotated[Summary | Markdown | ListBlock | Steps | Table | Abstain | Agenda | EventCard | FreeSlots | ActionCard | ResultCard, Field(discriminator="type")]
 
 
 class AnswerBlocks(_Part):

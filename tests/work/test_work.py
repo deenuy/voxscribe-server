@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import traceback
 import uuid
 from datetime import date
 
@@ -9,6 +10,7 @@ import pytest
 
 from app.local.ask import aims
 from app.local.ask.work import blocks, evidence, facts, kinds, research, schema
+from app.local.ask.work import lane as lane_module
 from app.local.ask.work import store as s
 from app.local.ask.work.desk import Desk
 from app.local.ask.work.lane import Keeper, Lane
@@ -130,7 +132,7 @@ async def test_work_goes_on_after_a_restart_where_it_stopped(beekeeping, monkeyp
     assert seen == ["read", "think", "think"]       # what was read is not read again
 
 
-async def test_it_can_be_stopped_and_gone_on_with(beekeeping, monkeypatch, caplog):
+async def test_it_can_be_stopped_and_gone_on_with(beekeeping, monkeypatch):
     app, http = beekeeping
     from app.local.ask.work.recipes import ideas
     hold, real = asyncio.Event(), ideas.signals
@@ -140,13 +142,15 @@ async def test_it_can_be_stopped_and_gone_on_with(beekeeping, monkeypatch, caplo
             await asyncio.sleep(30)
         await real(d)
     monkeypatch.setattr(ideas, "signals", read)
+    wrong, log = [], lane_module.log.log
+    monkeypatch.setattr(lane_module.log, "log", lambda *a, **k: (wrong.append(traceback.format_exc()), log(*a, **k)))
     began = await asked(http, IDEAS)
     assert (await http.post(f"/v1/works/{began['workId']}/stop")).json() == {"ok": True}
     assert (await http.get(f"/v1/works/{began['workId']}")).json()["state"] == "stopped"
     hold.set()
     assert (await http.post(f"/v1/works/{began['workId']}/again")).status_code == 200
     done = await finished(http, began["threadId"])
-    assert done["state"] == "asking", (done["reason"], [r.getMessage() for r in caplog.records if r.name.startswith("app.local.ask.work")])
+    assert done["state"] == "asking", (done["reason"], wrong)
     # Added in the moment in which the lane finds that nothing waits: it is seen to all the same.
     lane, real_open = Lane.of(app), s.Store.open
 

@@ -18,7 +18,10 @@ import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
+from pydantic import BaseModel
+
 from app.local.ask import aims, cards, draft, offer, person, rules, web
+from app.local.ask.answer import actions
 from app.local.ask.models import Models
 from app.local.ask.routines import propose, service
 from app.local.ask.routines import store as routines
@@ -56,6 +59,7 @@ class Talk:
     before: list[str] = field(default_factory=list)     # requests that went to the web
     goal_card: dict | None = None
     last_intent: str = ""
+    open_action: str = ""               # what they asked to have done, while a question about it is open
 
 
 def talk_of(runs: list[dict]) -> Talk:
@@ -68,6 +72,7 @@ def talk_of(runs: list[dict]) -> Talk:
         if r["intent"] == aims.GOAL and r.get("card"):
             t.goal_card = r["card"]
         t.last_intent = r["intent"] or aims.LOOKUP
+        t.open_action = r["question"] if r["intent"] == aims.ACTION and not r.get("blocks") and (r["answer"] or "").rstrip().endswith("?") else ""
     t.lines = "\n".join(f"They: {r['question'][:300]}\nYou: {(r['answer'] or '')[:400]}" for r in runs[-2:])
     return t
 
@@ -88,7 +93,13 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, names_own: bool, nar
         if kind == aims.WORK:
             return Way(aims.WORK, "", act, request)
         return Way(aims.LOOKUP)
-    if product_mode(app) != "personal" or inside:
+    if product_mode(app) != "personal":
+        return Way(aims.LOOKUP)
+    if actions.wanted(text) is not None:
+        return Way(aims.ACTION, request=text)
+    if talk.open_action and len(text.split()) <= 12 and not text.rstrip().endswith("?"):       # "at four", after "What time should I set it for?"
+        return Way(aims.ACTION, request=f"{talk.open_action.rstrip(' .!')} {text}")
+    if inside:
         return Way(aims.LOOKUP)
     if narrowed:
         return Way(aims.RESEARCH, ACK_WEB) if set(narrowed) == ONLY_WEB else Way(aims.LOOKUP)
@@ -108,6 +119,7 @@ class Told:
     card: dict | None = None
     by_code: bool = False
     work: str | None = None             # the long work that was begun
+    block: BaseModel | None = None      # what the answer is, when it is more than its words
 
 
 async def _remembered(look: Look, survey: Survey, text: str, say: Callable[[dict], None]) -> str:
@@ -142,6 +154,9 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
             return Told(body, by_code=True)
         _token(say)(f"\n\n{draft.END}")
         return Told(f"{body}\n\n{draft.END}")
+    if way.intent == aims.ACTION:
+        said, card = await actions.prepare(app, way.request, run=run, thread=look.thread, now=look.now)
+        return Told(said, by_code=True, block=card)
     if way.intent == aims.WORK:
         return await _work(app, way, look, survey, talk, text, run)
     if way.intent != aims.ROUTINE:

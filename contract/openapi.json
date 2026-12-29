@@ -44,6 +44,178 @@
         "title": "Abstain",
         "type": "object"
       },
+      "ActionCard": {
+        "additionalProperties": false,
+        "description": "Nothing has been done yet. A yes is sent with `actionId` (POST /v1/ask/actions/{id}); what will be done is kept by the engine.",
+        "properties": {
+          "actionId": {
+            "title": "Actionid",
+            "type": "string"
+          },
+          "actionType": {
+            "enum": [
+              "create_event",
+              "set_reminder",
+              "add_reminder"
+            ],
+            "title": "Actiontype",
+            "type": "string"
+          },
+          "approve": {
+            "title": "Approve",
+            "type": "string"
+          },
+          "fields": {
+            "$ref": "#/components/schemas/ActionFields"
+          },
+          "preview": {
+            "items": {
+              "$ref": "#/components/schemas/Row"
+            },
+            "title": "Preview",
+            "type": "array"
+          },
+          "risk": {
+            "default": "low",
+            "enum": [
+              "low",
+              "high"
+            ],
+            "title": "Risk",
+            "type": "string"
+          },
+          "timeZone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "action_card",
+            "default": "action_card",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actionId",
+          "actionType",
+          "title",
+          "approve",
+          "preview",
+          "fields",
+          "timeZone"
+        ],
+        "title": "ActionCard",
+        "type": "object"
+      },
+      "ActionChanges": {
+        "additionalProperties": false,
+        "description": "What the person changed on the card. Times are of the card's own zone, without an offset.",
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "title": {
+            "maxLength": 300,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "ActionChanges",
+        "type": "object"
+      },
+      "ActionDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActionChanges"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision": {
+            "enum": [
+              "approve",
+              "cancel"
+            ],
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "ActionDecision",
+        "type": "object"
+      },
+      "ActionFields": {
+        "additionalProperties": false,
+        "description": "What the person may change before the yes. Times are of the block's own zone, without an offset, as a field for a date and a time has them.",
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "ActionFields",
+        "type": "object"
+      },
       "Activity": {
         "properties": {
           "reply": {
@@ -896,11 +1068,13 @@
               "discriminator": {
                 "mapping": {
                   "abstain": "#/components/schemas/Abstain",
+                  "action_card": "#/components/schemas/ActionCard",
                   "agenda": "#/components/schemas/app__local__answer_blocks__Agenda",
                   "event_card": "#/components/schemas/EventCard",
                   "free_slots": "#/components/schemas/FreeSlots",
                   "list": "#/components/schemas/ListBlock",
                   "markdown": "#/components/schemas/Markdown",
+                  "result_card": "#/components/schemas/ResultCard",
                   "steps": "#/components/schemas/Steps",
                   "summary": "#/components/schemas/Summary",
                   "table": "#/components/schemas/Table"
@@ -934,6 +1108,12 @@
                 },
                 {
                   "$ref": "#/components/schemas/FreeSlots"
+                },
+                {
+                  "$ref": "#/components/schemas/ActionCard"
+                },
+                {
+                  "$ref": "#/components/schemas/ResultCard"
                 }
               ]
             },
@@ -10406,6 +10586,48 @@
         "title": "Rest",
         "type": "object"
       },
+      "ResultCard": {
+        "additionalProperties": false,
+        "properties": {
+          "actionId": {
+            "title": "Actionid",
+            "type": "string"
+          },
+          "line": {
+            "title": "Line",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "done",
+              "failed",
+              "unsure",
+              "cancelled",
+              "expired"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "result_card",
+            "default": "result_card",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actionId",
+          "state",
+          "title",
+          "line"
+        ],
+        "title": "ResultCard",
+        "type": "object"
+      },
       "ResultSentence": {
         "properties": {
           "category": {
@@ -10885,6 +11107,25 @@
           "runId"
         ],
         "title": "RoutineRun",
+        "type": "object"
+      },
+      "Row": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "value"
+        ],
+        "title": "Row",
         "type": "object"
       },
       "Run": {
@@ -15963,6 +16204,60 @@
           }
         },
         "summary": "Ask",
+        "tags": [
+          "ask"
+        ]
+      }
+    },
+    "/v1/ask/actions/{action}": {
+      "post": {
+        "description": "A yes or a no to an action card. What is done is what the engine kept, or what the person changed on the card. The same yes again does nothing and gets the same outcome.",
+        "operationId": "decide_action_v1_ask_actions__action__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Action",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActionDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResultCard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decide Action",
         "tags": [
           "ask"
         ]

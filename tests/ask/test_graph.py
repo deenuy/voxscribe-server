@@ -284,7 +284,7 @@ async def test_a_plan_can_name_only_what_reads(running, library):
     assert [s.get("tool") for s in result["steps"] if s["name"] == "act"] == ["search_own", SEARCH]
 
 
-@pytest.mark.parametrize("text", ["Add a meeting with Sam tomorrow at three", "please remind me to call Ana", "Delete my reminder for Friday", "can you send an email to Bo"])
+@pytest.mark.parametrize("text", ["Move my meeting with Sam to tomorrow at three", "Delete my reminder for Friday", "can you send an email to Bo"])
 async def test_a_request_for_a_change_gets_one_sentence_and_no_model(running, text):
     models = Script(None)
     result, _ = await asked(running[0], text, models)

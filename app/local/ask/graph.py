@@ -45,7 +45,7 @@ from app.local.voice.adapters.gate_policy import passes
 
 REFUSED = "I can't help with that."
 BLOCKS = "blocks"           # Config.answer_mode; the other one is "prose"
-_DOING = {aims.GOAL: "Thinking about how to help", aims.DRAFT: "Writing a first version", aims.ROUTINE: "Working out what to look for", aims.WORK: "Getting ready", aims.RESEARCH: "Choosing what to search for"}
+_DOING = {aims.GOAL: "Thinking about how to help", aims.DRAFT: "Writing a first version", aims.ROUTINE: "Working out what to look for", aims.WORK: "Getting ready", aims.ACTION: "Getting it ready for your yes", aims.RESEARCH: "Choosing what to search for"}
 MAX_ROUNDS = 2      # extra research rounds after the first
 MAX_REVISIONS = 1
 MAX_STEPS = 20
@@ -234,7 +234,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
 
         if (made := await helper.answer(app, way, look, known, models, talk, asks, run=rid, say=say, fine=lambda line: passes(app, line))) is not None:
             text = made.answer if made.by_code or passes(app, made.answer) else REFUSED
-            began = {"workId": made.work}
+            began = {"workId": made.work} | ({"blocks": answer_blocks.dumped([made.block])} if made.block is not None else {})
             if made.work:
                 await store.works(rid, made.work)
             await save({"answer": text, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": made.by_code}}, **began)
