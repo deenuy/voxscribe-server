@@ -87,6 +87,10 @@ class AskStore:
         chosen = next((o for o in rows[0]["card"]["options"] if o["key"] == key), None) if rows else None
         return (chosen["text"], chosen["act"]) if chosen else None
 
+    async def waiting_actions(self, run: str) -> list[dict]:
+        """The calendar or reminder actions of a run that wait for their own approval button (answer/actions.py)."""
+        return await self._all("SELECT id::text FROM ask_actions WHERE run_id = %s::uuid AND state = 'waiting'", (run,))
+
     async def dismiss(self, run: str) -> bool:
         return bool(await self._do("UPDATE ask_runs SET card = jsonb_set(card, '{dismissed}', 'true') WHERE id = %s AND card IS NOT NULL AND card->>'chosen' IS NULL", (run,)))
 

@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.local.agents.models import ModelFailed
 from app.local.answer_blocks import Block, FollowUp, ResultCard
-from app.local.ask import cards, files, graph, opened, search
+from app.local.ask import cards, files, graph, opened, search, yes
 from app.local.ask import project as projects
 from app.local.ask import start as first_page
 from app.local.ask.answer import actions
@@ -307,6 +307,8 @@ async def ask(request: Request, body: AskRequest) -> StreamingResponse:
         if chosen is None:
             raise ConflictError("this was answered already")
         body.question, act = chosen[0], chosen[1]
+    elif (typed := await yes.reply(app, str(body.threadId) if body.threadId else None, body.question)) is not None:
+        body.question, act = typed.text, typed.act         # a yes or a no after an offer: what the card does, or one line (ask/yes.py)
     question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId, added, act=act, agent=str(body.agentId) if body.agentId else None, web=body.web)
 
     async def work(live: Live) -> None:
