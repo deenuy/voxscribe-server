@@ -13,7 +13,7 @@ from app.local.people import People
 from app.local.tools import web_search
 from app.local.tools.runtime import ToolFailed
 from app.local.url_fetcher import SSRFGuard
-from tests.ask.conftest import Script as Plain
+from tests.ask.conftest import Script as Plain, lacks, recording
 from tests.ask.conftest import asked, call, frames, plan
 
 GOAL = ("I am Mara Quill, a violin teacher in Paris with 14 years at one school. My mail is mara@example.org. I am looking to find a new post and move to Lyon "
@@ -167,6 +167,16 @@ async def test_what_nothing_here_answers_is_looked_up_at_once_with_the_words_of_
     planned = next(text for purpose, _, text in models.sees if purpose == "web_plan")
     assert "violin bow last" in planned and "Lyon" not in planned and "teacher" not in planned
     assert [e["text"] for e in events if e["type"] == "ack"] == ["On it. I'm looking this up on the web."] and sum(e["type"] == "done" for e in events) == 1
+
+
+async def test_the_first_look_is_enough_before_it_goes_on(running, the_web):
+    """No second search and no "not found" written, when nothing here has any part of it. When something has, it goes on as before."""
+    app, _ = running
+    await recording(app, "Orchestra", "The orchestra met on Monday.")
+    models = Script(plan(call("search_own", "orchestra"), simple=False, parts=["how long a bow lasts"]), reflects=[lacks((0, "bow"))], writes=["A bow lasts for decades [1]."])
+    result, events = await asked(app, "How long does an orchestra bow last?", models)
+    assert the_web.sent and result["checks"]["answered"] and [p for p, _, _ in models.sees if p in ("write", "web_write")] == ["web_write"]
+    assert sum(e["type"] == "step" and e["name"] == "reflect" for e in events) == 1
 
 
 @pytest.mark.parametrize("question", ["How long does my violin bow last?", "What did I promise the choir?", "How old is our violin?"])

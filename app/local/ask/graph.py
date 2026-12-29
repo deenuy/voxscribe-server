@@ -241,7 +241,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
 
         # What nothing here answers goes on to the web, for a person's own question in a chat that is held to no place by their choice.
         may_go_on = question.web and bool(asks) and not suggest and not chosen and project is None and question.routine is None and question.act is None
-        goes_on = []
+        goes_on, onward = [], False
 
         async def by_heart() -> dict | None:
             """What an answer from general knowledge replaces "not found" with, or None."""
@@ -254,7 +254,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             return {"answer": text, "evidence": [], "gaps": [], "checks": {"answered": True, "claims": 0, "supported": 0, "unsupported": [], "unsure": [], "complete": True, "unchecked": 0, "gapsChecked": True, "byCode": False}}
 
         async def save(state: State, **more) -> None:
-            if may_go_on and not goes_on and not state["checks"]["answered"] and helper.goes_on_to_the_web(app, way, asks, known, await survey(app, helper.ONLY_WEB)):
+            if onward and not goes_on and not state["checks"]["answered"]:
                 goes_on.append(True)
                 return
             if may_know and not state["checks"]["answered"] and (known_by_heart := await by_heart()) is not None:
@@ -300,7 +300,9 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         if may_know and suggest and (heart := await by_heart()) is not None:
             await save(heart, blocks=[], followUps=[])
             return result
-        only_web = helper.only_lists(agent) and general.fits(asks) and may_go_on and helper.goes_on_to_the_web(app, way, asks, known, await survey(app, helper.ONLY_WEB))
+        onward = may_go_on and way.intent == aims.LOOKUP and helper.goes_on_to_the_web(app, way, asks, known, await survey(app, helper.ONLY_WEB))
+        desk.goes_on = onward
+        only_web = onward and helper.only_lists(agent) and general.fits(asks)
         first = {"question": look.question if to_web else asks, "history": [] if to_web else await store.history(thread, before=rid), "started": start}
         if only_web:                    # lists cannot answer it, so no time goes into reading them
             goes_on.append(True)

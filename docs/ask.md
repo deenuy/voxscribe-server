@@ -157,4 +157,7 @@ Ten runs of five invented questions on the engine's own machine, with the same m
 | Seconds to the follow-up questions | 44 | 17 |
 | Words in the answer | 218 | 86 |
 
+These runs had an empty library. With a real one, most of the time went into the look through what the person keeps, before the web:
+a question that nothing there has any part of now goes on after the first look.
+
 The answers are shorter and say less. The server was busy with another model in some runs, and those runs are slower in both columns.
