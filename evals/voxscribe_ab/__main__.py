@@ -21,8 +21,10 @@ import psycopg
 import yaml
 
 from app.local.ask import graph
-from app.local.ask.models import Models
 from app.local.migrations import run_migrations
+from evals.ask.__main__ import (
+    Timed,  # with the size of context that the server is set to: another one loads the model again for each question
+)
 from evals.voxscribe_ab.sandbox import TZ, sandbox
 from evals.voxscribe_ab.score import score, visible
 from tests.testdb import TEST_DATABASE_URL, unsafe_reason
@@ -39,14 +41,14 @@ async def ask(app, case: dict, thread: str | None) -> dict:
     def heard(event: dict) -> None:
         if event["type"] in ("step", "doing", "ack", "token") and not first:
             first.append(time.monotonic() - began)
-    result = await graph.ask(app, graph.Question(case["ask"], thread=thread), heard, models=Models(app))
+    result = await graph.ask(app, graph.Question(case["ask"], thread=thread), heard, models=Timed(app))
     return result | {"seconds": round(time.monotonic() - began, 2), "progress": round(first[0], 2) if first else None}
 
 
 async def approvals(http, app, ledger, known: dict) -> dict[str, bool]:
     """The yes itself, on the sandbox: a no, a yes, five at once, and a change. Read from the ledger."""
     async def card(said: str) -> dict:
-        r = await graph.ask(app, graph.Question(said), models=Models(app))
+        r = await graph.ask(app, graph.Question(said), models=Timed(app))
         return next(b for b in r["blocks"] if b["type"] == "action_card")
 
     async def press(c: dict, decision: str, **changes) -> int:
@@ -118,6 +120,7 @@ async def main() -> int:
                             run = await ask(app, case, threads.get(case.get("follows")))
                         except Exception as exc:  # noqa: BLE001 - a failure is a result here
                             rows.append({"case": case["id"], "intent": case["intent"], "mode": mode, "repeat": repeat, "wrong": {"failed": [type(exc).__name__]}, "seconds": 0, "words": 0})
+                            print(f"{mode}{repeat} {case['id']:<10} failed: {type(exc).__name__}", flush=True)
                             continue
                         threads[case["id"]] = run["threadId"]
                         wrong = score(case, run, known, datetime.now(TZ), await ledger.read())

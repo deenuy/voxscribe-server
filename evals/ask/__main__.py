@@ -151,4 +151,5 @@ async def main() -> None:
     print(json.dumps(summary(rows), indent=1))
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
