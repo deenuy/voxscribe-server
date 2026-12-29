@@ -7,7 +7,7 @@ from dataclasses import asdict, fields
 from psycopg.rows import dict_row
 
 from app.local.people import People
-from app.local.personal_style import words
+from app.local.personal_style import warmth, words
 from app.local.personal_style.words import Style
 from app.local.tools.network import product_mode
 
@@ -70,3 +70,16 @@ async def told(app, *, voice: bool = False, draft: Style | None = None) -> str:
     except Exception as exc:  # noqa: BLE001 - see above
         log.warning("personal style: it could not be read error=%s", type(exc).__name__)
         return ""
+
+
+async def spoken_greeting(app) -> str | None:
+    """For a spoken conversation (VOX-PSN-008): None when no opener is spoken, else the name to say ("" for none). Only with the engine's
+    switch on, the personal product, a greeting chosen and "speak while working" on."""
+    if not switched_on(app):
+        return None
+    s = await Styles.for_app(app).read()
+    if s.greetings == "off" or not s.speak_while_working:
+        return None
+    if not s.use_name:
+        return ""
+    return warmth.clean_name(s.preferred_name) or warmth.clean_name(await name_of(app))

@@ -931,6 +931,8 @@ class SessionSettings:
     system_prompt: str = ""
     end_phrases: tuple[str, ...] = ()
     style: str = ""
+    opener_name: str | None = None      # VOX-PSN-008: None when no spoken opener; else the name said in it ("" for none)
+    opener_texts: tuple[str, ...] = ()  # the lines this call may say, rendered when it starts
 
 
 @dataclass
@@ -973,6 +975,7 @@ class SessionContext:
     expressiveness: str = "plain"
     last_opener: str | None = None
     last_thinking: str | None = None
+    openers: dict = field(default_factory=dict)     # VOX-PSN-008: this call's spoken openers (voice/thinking.py); "named", "line", "clips"
     # The waits (PL61), in seconds of listening (capture read, not engine uptime): what is left
     # of the current wait (None: a fresh one at the next listen), the listening since the last
     # usable turn, and the last listen's length and what its wait had left after it.
@@ -1584,6 +1587,8 @@ class VoiceHost:
             prepared = await self._scope.prepare(binding)
             with self._scope.session(binding) as session:
                 session.settings = prepared
+                if prepared.opener_texts:
+                    asyncio.create_task(self._warm_openers(session), name="voice-openers")
                 session.voice_id = prepared.voice_id
                 session.speed = prepared.speed
                 session.expressiveness = self.config.expressiveness
@@ -1891,7 +1896,7 @@ class VoiceHost:
             said = [result.interruption.full_text]
             if session.last_thinking is not None and session.last_thinking != thinking_before:
                 from app.local.voice.expression import THINKING  # lazy: boundary test
-                said.insert(0, THINKING.get(session.last_thinking, ""))
+                said.insert(0, session.openers.get("line", "") if session.last_thinking == "opener" else THINKING.get(session.last_thinking, ""))
             session.echo_text = " ".join(t for t in said if t)
             session.echo_question = turn_text
         else:
@@ -2469,30 +2474,12 @@ class VoiceHost:
 
     async def _thinking_line(self, p: VoicePorts, session: SessionContext, turn_gate,
                              speaker: _FirstAudio, turn_end_ms: int, turn_n: int) -> None:
-        from app.local.voice.expression import THINKING, pick  # lazy: boundary test
+        from app.local.voice import thinking  # lazy: boundary test
+        await thinking.line(self.config.thinking_after_s, self._line_pcm, p, session, turn_gate, speaker, turn_end_ms, turn_n)
 
-        due_s = self.config.thinking_after_s - (p.clock.mono_ms() - turn_end_ms) / 1000
-        try:
-            await asyncio.wait_for(speaker.worded.wait(), timeout=max(0.0, due_s))
-            return                       # the reply has its words in time: nothing to say
-        except asyncio.TimeoutError:
-            pass
-        name = pick(THINKING, session.last_thinking)
-        if name is None:
-            return
-        pcm = await self._line_pcm(p, THINKING[name])
-        if pcm is None or not getattr(pcm, "size", len(pcm)):
-            return
-        async with speaker.lock:
-            if speaker.started.is_set() or speaker.worded.is_set():
-                return                               # the reply got there while it loaded
-            if turn_gate.scripted(THINKING[name]) is None:
-                log.info("voice host: thinking=%s refused by the gate turn=%d", name, turn_n)
-                return
-            await p.audio_out.play(pcm, p.talker.sample_rate)
-        session.last_thinking = name
-        log.info("voice host: thinking=%s turn=%d at +%d ms from turn end", name, turn_n,
-                 p.clock.mono_ms() - turn_end_ms)
+    async def _warm_openers(self, session: SessionContext) -> None:
+        from app.local.voice import thinking  # lazy: boundary test
+        await thinking.warm_openers(session, await self._ready(), self._line_pcm)
 
     @staticmethod
     async def _line_pcm(p: VoicePorts, text: str):

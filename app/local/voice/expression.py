@@ -382,12 +382,15 @@ class ReplyShape:
 
 
 async def shape_reply(sentences: AsyncIterator[str], *, previous_opener: str | None,
-                      shape: ReplyShape, reaction_allowed: bool = True) -> AsyncIterator[str]:
+                      shape: ReplyShape, reaction_allowed: bool = True,
+                      kept: frozenset[str] = frozenset()) -> AsyncIterator[str]:
     """The reply model's sentences with the natural rules applied (module docstring).
 
     `previous_opener` is how the previous reply in the session opened; `shape` is filled in as
     the reply goes. With `reaction_allowed` False no sentence keeps an interjection (the
-    thinker's summary, delivered after a scripted line)."""
+    thinker's summary, delivered after a scripted line). `kept` holds the exact spoken openers
+    of VOX-PSN-008: a sentence equal to one of them is said as it is, and it is not an
+    added opener."""
     emitted = 0
     spoken_words = 0                 # words in the sentences yielded so far
     held: str | None = None          # a stock sentence, kept only if nothing else comes
@@ -397,6 +400,12 @@ async def shape_reply(sentences: AsyncIterator[str], *, previous_opener: str | N
         if not sentence:
             shape.note("stage_direction")
             continue                     # a sentence that was only a stage direction
+        if sentence in kept:
+            emitted += 1
+            spoken_words += len(sentence.split())
+            held = None
+            yield sentence
+            continue
         if emitted and spoken_words + len(sentence.split()) > SPOKEN_WORD_BUDGET:
             shape.note("length")
             break

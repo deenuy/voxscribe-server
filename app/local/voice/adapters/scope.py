@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING
 from app.local import tenancy
 from app.local.notes import lately as notes
 from app.local.personal_style import store as personal_style
+from app.local.voice import warm_speech
 from app.local.voice.host import (
     SessionBinding,
     SessionScope,
@@ -366,7 +367,9 @@ class TenantSessionScope(SessionScope):
         store.set_config(tenant, cfg, revision)
         with tenancy.tenant_scope(tenant) if tenant is not None else contextlib.nullcontext():
             style = "\n\n".join(filter(None, (await personal_style.told(self._app, voice=True), await notes.lately(self._app))))
-        return dataclasses.replace(_session_settings(cfg, revision, self._app), style=style)
+            opener = await personal_style.spoken_greeting(self._app)
+        return dataclasses.replace(_session_settings(cfg, revision, self._app), style=style, opener_name=opener,
+                                   opener_texts=warm_speech.clip_texts(opener))
 
     def device_binding(self, tenant: str | None = None) -> SessionBinding:
         """The binding for the engine's own audio devices."""
