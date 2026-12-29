@@ -11,13 +11,18 @@ _HERE = "SELECT s.id FROM project_sources f JOIN sources s ON s.id = f.source_id
 
 
 async def run(c: Call, look: Look) -> Found:
-    query = c.query or look.question
-    index = PostgresKnowledgeIndex(look.pool)
     here = None
     if look.inside:
         here = [key for (key,) in await own.rows(look, _HERE, (look.inside,))]
         if not here:
             return [], "0 passages"
+    found = await passages(c.query or look.question, look, here)
+    return found, f"{len(found)} passages"
+
+
+async def passages(query: str, look: Look, here: list[str] | None) -> list[dict]:
+    """What fits the words, in the sources `here` or, with None, in all of them."""
+    index = PostgresKnowledgeIndex(look.pool)
 
     def embed() -> list[float]:
         with doing("ask"):
@@ -30,10 +35,9 @@ async def run(c: Call, look: Look) -> Found:
     # By any of the words first: a whole question seldom stands in one place.
     hits = await index.search(vector, own.any_word(query), k=look.limit * 2, source_ids=here)
     names = await index.source_names({h.source_id for h in hits})
-    found = [passage("document", TOOL.source, h.source_id, names.get(h.source_id, "Untitled"), h.text[:1600], locator=h.locator,
+    found = [passage("document", "documents", h.source_id, names.get(h.source_id, "Untitled"), h.text[:1600], locator=h.locator,
                      sourceId=h.source_id, chunkId=h.chunk_id) for h in hits]
-    found = [p for p in found if own.fits(query, f"{p['title']} {p['text']}")][:look.limit]
-    return found, f"{len(found)} passages"
+    return [p for p in found if own.fits(query, f"{p['title']} {p['text']}")][:look.limit]
 
 
 TOOL = Tool("search_documents", "find passages in the documents and other sources the person added to VoxScribe", run, "documents", "Searching your documents")

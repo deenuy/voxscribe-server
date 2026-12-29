@@ -750,6 +750,15 @@
       },
       "AskRequest": {
         "properties": {
+          "files": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Files",
+            "type": "array"
+          },
           "projectId": {
             "anyOf": [
               {
@@ -4352,6 +4361,23 @@
         "title": "JournalEntry",
         "type": "object"
       },
+      "KeptFile": {
+        "properties": {
+          "already": {
+            "title": "Already",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/Source"
+          }
+        },
+        "required": [
+          "source",
+          "already"
+        ],
+        "title": "KeptFile",
+        "type": "object"
+      },
       "KindCounts": {
         "properties": {
           "decision": {
@@ -4383,6 +4409,35 @@
           "waiting"
         ],
         "title": "KindCounts",
+        "type": "object"
+      },
+      "Label": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "Label",
         "type": "object"
       },
       "LastCall": {
@@ -8499,6 +8554,15 @@
       },
       "SearchRequest": {
         "properties": {
+          "files": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Files",
+            "type": "array"
+          },
           "query": {
             "maxLength": 300,
             "minLength": 1,
@@ -8631,6 +8695,108 @@
           "ok"
         ],
         "title": "SetupDone",
+        "type": "object"
+      },
+      "Source": {
+        "properties": {
+          "chunkCount": {
+            "default": 0,
+            "title": "Chunkcount",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "importedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importedat"
+          },
+          "kind": {
+            "enum": [
+              "file",
+              "folder",
+              "url",
+              "drive"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "labels": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "mime": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mime"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentid"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "indexing",
+              "ready",
+              "error"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "uri": {
+            "title": "Uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "uri",
+          "name",
+          "status"
+        ],
+        "title": "Source",
         "type": "object"
       },
       "SpokenSentence": {
@@ -18671,9 +18837,53 @@
         ]
       }
     },
+    "/v1/sources/upload": {
+      "post": {
+        "operationId": "upload_v1_sources_upload_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-file-name",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 2000,
+              "title": "X-File-Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeptFile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload",
+        "tags": [
+          "sources"
+        ]
+      }
+    },
     "/v1/sources/{source_id}": {
       "delete": {
-        "description": "Delete a source (cascade deletes chunks and vectors).",
+        "description": "Delete a source, with its chunks and vectors and, when the engine keeps it, the file.",
         "operationId": "delete_source_v1_sources__source_id__delete",
         "parameters": [
           {

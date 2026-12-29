@@ -27,7 +27,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from app.local.agents.models import ModelFailed
-from app.local.ask import claims, library, lines, offline, prompts, reasons, rules, tools
+from app.local.ask import claims, files, library, lines, offline, prompts, reasons, rules, tools
 from app.local.ask import project as projects
 from app.local.ask.claims import FENCE, split_claims
 from app.local.ask.models import TASK, TIMED_OUT, Models
@@ -196,6 +196,8 @@ async def plan(d: Desk, s: State) -> State:
              "gaps": [], "unfinished": False, "rule": False}
     if _CHANGE.search(q):
         return _only_reads(d, empty)
+    if d.look.files:
+        return files.plan(d, q, empty)
     if (wanted := rules.lists(q)) is not None and wanted.call.tool in survey.usable():
         d.counted = {"of": "code"}
         d.step("plan", "A list answers this" if wanted.whole else "Looking in one list for this", parts=[q])
@@ -328,7 +330,7 @@ async def act(d: Desk, s: State) -> State:
     what = list(dict.fromkeys(tools.TOOLS[c.tool].doing for _, c in wanted))[:3]
     d.begin(" and ".join(x if k == 0 else x[:1].lower() + x[1:] for k, x in enumerate(what)) or "Looking")
     # What costs nothing goes first, and what it leaves goes to the others, which are asked side by side.
-    free_ones = [x for x in wanted if tools.TOOLS[x[1].tool].source in (projects.ONLY, "own", *OWN)]
+    free_ones = [x for x in wanted if tools.TOOLS[x[1].tool].source in (files.SOURCE, projects.ONLY, "own", *OWN)]
     paid = [x for x in wanted if x not in free_ones]
     for n, call in [x for x in free_ones if tools.TOOLS[x[1].tool].beside]:
         place(n, call, tools.TOOLS[call.tool].beside, await look(call, tools.TOOLS[call.tool].beside))

@@ -132,6 +132,61 @@
       "status": 409
     },
     {
+      "code": "file_too_large",
+      "detail": "the file is larger than `most` bytes: the upload limit, or 5 MB for plain text",
+      "status": 413
+    },
+    {
+      "code": "file_picture",
+      "detail": "the words in a picture cannot be read",
+      "status": 415
+    },
+    {
+      "code": "file_kind",
+      "detail": "this kind of file cannot be read",
+      "status": 415
+    },
+    {
+      "code": "file_empty",
+      "detail": "the file has nothing in it",
+      "status": 400
+    },
+    {
+      "code": "file_damaged",
+      "detail": "the file is damaged or not whole",
+      "status": 400
+    },
+    {
+      "code": "file_locked",
+      "detail": "the file is protected with a password",
+      "status": 400
+    },
+    {
+      "code": "file_cut_off",
+      "detail": "the file did not arrive whole",
+      "status": 400
+    },
+    {
+      "code": "too_many_uploads",
+      "detail": "the caller is sending as many files as it may at once",
+      "status": 429
+    },
+    {
+      "code": "storage_full",
+      "detail": "the engine could not write the file",
+      "status": 507
+    },
+    {
+      "code": "erased_meanwhile",
+      "detail": "the caller's data was erased while the file came in",
+      "status": 409
+    },
+    {
+      "code": "file_not_ready",
+      "detail": "a file of the question was not read yet, or could not be read",
+      "status": 409
+    },
+    {
       "code": "test_in_progress",
       "detail": "somebody else on this engine is testing the speed of the reply model",
       "status": 409

@@ -12,6 +12,8 @@ database and not from a list here.
   - It copies. The shared rows stay until you remove them, so nothing is lost when something goes wrong.
   - It refuses an account that has a history already: two histories are not mixed.
   - All or nothing: one transaction. It compares the number of rows of every table before it commits.
+  - With --data-dir it also copies the files the engine keeps (app/local/kept_files.py). Without it their sources are
+    there and the files are not, so they cannot be read again.
   - Stored passwords and keys are locked to the place they were saved in, so they are not copied: enter them again.
 
 To undo: DROP SCHEMA <name> CASCADE, with the name it prints.
@@ -21,13 +23,16 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
+import shutil
 import sys
+from pathlib import Path
 
 import psycopg
 from psycopg import sql
 
 sys.path.insert(0, os.getcwd())
 from app.local import tenancy  # noqa: E402
+from app.local.kept_files import tenant_files_dir  # noqa: E402
 from app.local.migrations import run_migrations  # noqa: E402
 
 SHARED = "public"
@@ -115,14 +120,26 @@ async def adopt(database_url: str, subject: str, *, provider: str = "google", dr
     return copied
 
 
+def copy_files(data_dir: Path, subject: str) -> int:
+    """How many files were copied beside the rows. What the account has already stays as it is."""
+    shared, own = tenant_files_dir(data_dir, None), tenant_files_dir(data_dir, tenancy.tenant_key(subject))
+    if not shared.is_dir():
+        return 0
+    shutil.copytree(shared, own, dirs_exist_ok=True)
+    return sum(f.is_file() for f in shared.rglob("*"))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--database-url", required=True)
     parser.add_argument("--subject", required=True, help="the account's id: the `sub` of its token")
     parser.add_argument("--provider", default="google", choices=("google", "password"))
+    parser.add_argument("--data-dir", type=Path, help="the engine's data folder, to copy its files too")
     parser.add_argument("--dry-run", action="store_true", help="only say what would be copied")
     args = parser.parse_args()
     done = asyncio.run(adopt(args.database_url, args.subject, provider=args.provider, dry_run=args.dry_run))
+    if args.data_dir and not args.dry_run:
+        print(f"  {'files':<28}{copy_files(args.data_dir, args.subject)}")
     for name, rows in done.items():
         if rows:
             print(f"  {name:<28}{rows}")

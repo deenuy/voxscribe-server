@@ -36,14 +36,16 @@ class SourceStore:
         name: str,
         mime: str | None = None,
         parent_id: str | None = None,
+        digest: str | None = None,
+        size: int | None = None,
     ) -> Source:
-        """Create a new source."""
+        """Create a new source. `digest` and `size` are those of a file the engine keeps itself."""
         now = datetime.utcnow().isoformat() + "Z"
         async with self.pool.connection() as conn:
             await conn.execute(
-                """INSERT INTO sources (id, kind, uri, name, mime, parent_id, created_at, updated_at)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                (source_id, kind, uri, name, mime, parent_id, now, now),
+                """INSERT INTO sources (id, kind, uri, name, mime, parent_id, created_at, updated_at, digest, bytes)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (source_id, kind, uri, name, mime, parent_id, now, now, digest, size),
             )
             await conn.commit()
         return await self.get_source(source_id)
@@ -57,6 +59,12 @@ class SourceStore:
         if not row:
             return None
         return await self._row_to_source(row)
+
+    async def by_digest(self, digest: str) -> Source | None:
+        """The file with exactly this content that the engine keeps already."""
+        async with self.pool.connection() as conn:
+            row = await (await conn.execute("SELECT id FROM sources WHERE digest = %s", (digest,))).fetchone()
+        return await self.get_source(row[0]) if row else None
 
     async def list_sources(
         self,

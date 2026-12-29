@@ -324,6 +324,7 @@ async def create_app(
             settings.database_url,
             providers["embedding_provider"],
             num_workers=2,
+            data_dir=data_dir,
         )
     except Exception as e:
         print(f"Failed to initialize ingestion worker: {e}", file=sys.stderr, flush=True)
@@ -489,7 +490,7 @@ async def create_app(
     # Refused before the body is read into memory when Content-Length exceeds the limit.
     max_upload = settings.max_upload_bytes
     if max_upload > 0:
-        _UPLOAD_PATHS = frozenset({"/v1/meetings/import", "/v1/sources"})
+        _UPLOAD_PATHS = frozenset({"/v1/meetings/import", "/v1/sources"})      # /v1/sources/upload counts what arrives itself
 
         @app.middleware("http")
         async def size_limit_middleware(request: Request, call_next):

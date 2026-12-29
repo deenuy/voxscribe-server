@@ -53,6 +53,11 @@ All of them only read, and a tool's call goes through the tool runtime: permissi
 To add a source, write its file in `app/local/ask/tools/` and list it in `TOOLS`. Its name, state and reason come from
 `GET /v1/tools`; nothing is written down twice.
 
+**Files of the question.** `files` of `POST /v1/ask` names sources that are ready, ten at most. Code puts them first
+(`files.py`, `search_files`) and the step says so. The rest is looked in for a part they do not cover, unless the question is
+about the file itself ("sum this up"): then six places from all over it are read, which is little for a long document. What the
+person chose beside them is looked in with them. What stands in a file is a passage: it plans nothing.
+
 A list, such as a week of the calendar, is one place: whole, in order, and counted by code. A sentence that counts its entries is
 compared with that count without a model. The model gives words; code makes the days (`voice/spoken_time.py`).
 

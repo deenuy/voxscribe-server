@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Query, Request, Response
 
-from app.local import events
+from app.local import events, kept_files
 from app.local.errors import (
     ConnectorNotConnectedError,
     ConnectorTokenExpiredError,
@@ -298,13 +298,14 @@ async def update_source(request: Request, source_id: str, body: UpdateSourceRequ
 
 @router.delete("/{source_id}", status_code=204)
 async def delete_source(request: Request, source_id: str):
-    """Delete a source (cascade deletes chunks and vectors)."""
+    """Delete a source, with its chunks and vectors and, when the engine keeps it, the file."""
     store = SourceStore(request.app.state.store.pool)
     source = await store.get_source(source_id)
     if not source:
         raise NotFoundError(f"source {source_id} not found")
 
     await store.delete_source(source_id)
+    kept_files.remove(request.app.state.data_dir, source.uri)
     return Response(status_code=204)
 
 

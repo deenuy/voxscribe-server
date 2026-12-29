@@ -48,6 +48,7 @@ class Look:
     spent: Counter = field(default_factory=Counter)     # characters of book text, for this question
     only: frozenset[str] = frozenset()      # the sources the person narrowed to; empty: everything
     project: Project | None = None          # the project of this session
+    files: tuple[str, ...] = ()             # the files that were added to this question
     within: bool = False                    # look at what belongs to the project, and at nothing else
 
     def why_not(self, tool: Tool) -> str | None:
