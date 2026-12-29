@@ -1,5 +1,19 @@
 # Changelog
 
+## What's New in VoxScribe 0.18.0
+
+### New Features
+- Added Personalize Vox: what you say about yourself and how you want to be answered now shapes every answer, draft, agent and spoken conversation.
+- Added real replies when you tell Vox something, such as how your day was, in place of a search.
+- Added short notes on what you talked about, off until you turn them on, so Vox can take it up another day; each goes with its conversation and after 90 days.
+- Added a preview of a style that keeps nothing, so it can be tried before it is saved.
+
+### UX Improvements
+- Improved how Vox answers something hard: it listens first, and gives no list and no plan before you want one.
+
+### Changed
+- Changed what happens when somebody's life may be in danger: fixed words lead to people who can help, and no model writes them.
+
 ## What's New in VoxScribe 0.17.0
 
 ### New Features

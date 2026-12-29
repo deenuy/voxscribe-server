@@ -1,0 +1,61 @@
+"""The one row of personal_style (migration 054), in the tenant's scope. No word of it goes to a log, an event or a trace."""
+from __future__ import annotations
+
+import logging
+from dataclasses import asdict, fields
+
+from psycopg.rows import dict_row
+
+from app.local.people import People
+from app.local.personal_style import words
+from app.local.personal_style.words import Style
+from app.local.tools.network import product_mode
+
+log = logging.getLogger("app.local.personal_style")
+_COLUMNS = tuple(f.name for f in fields(Style))
+
+
+class Styles:
+    def __init__(self, pool) -> None:
+        self._pool = pool
+
+    @classmethod
+    def for_app(cls, app) -> Styles:
+        return cls(app.state.store.pool)
+
+    async def read(self) -> Style:
+        async with self._pool.connection() as conn:
+            conn.row_factory = dict_row
+            row = await (await conn.execute(f"SELECT {', '.join(_COLUMNS)} FROM personal_style")).fetchone()
+        return Style(**row) if row else Style()
+
+    async def save(self, s: Style) -> Style:
+        values = asdict(s)
+        async with self._pool.connection() as conn:
+            await conn.execute(f"INSERT INTO personal_style ({', '.join(_COLUMNS)}) VALUES ({', '.join(f'%({c})s' for c in _COLUMNS)})"
+                               f" ON CONFLICT (only_row) DO UPDATE SET {', '.join(f'{c} = excluded.{c}' for c in _COLUMNS)}, updated_at = now()", values)
+            await conn.commit()
+        return s
+
+    async def clear(self) -> None:
+        async with self._pool.connection() as conn:
+            await conn.execute("DELETE FROM personal_style")
+            await conn.commit()
+
+
+async def name_of(app) -> str:
+    """What to call the person: the given name of the profile, else the first word of the name."""
+    p = await People.for_app(app).read()
+    return ((p.given_name or "").strip() or (p.display_name or "").strip().split(" ")[0]) if p else ""
+
+
+async def told(app, *, voice: bool = False, draft: Style | None = None) -> str:
+    """The words for a step that writes to the person. Empty when nothing was chosen, in another product, and when it cannot be read: how something is said is no reason not to say it."""
+    try:
+        if product_mode(app) != "personal":
+            return ""
+        s = draft if draft is not None else await Styles.for_app(app).read()
+        return (words.for_voice if voice else words.for_text)(s, await name_of(app)) if s.chosen else ""
+    except Exception as exc:  # noqa: BLE001 - see above
+        log.warning("personal style: it could not be read error=%s", type(exc).__name__)
+        return ""

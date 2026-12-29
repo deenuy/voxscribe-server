@@ -213,10 +213,10 @@ def _identity(persona) -> str:
 
 def _owner_block(persona) -> str:
     """The owner's system prompt, after the engine's instructions (profile_store bounds and
-    frames it). Empty in senior care and classroom, where the stored prompt is clamped."""
+    frames it), and how they chose to be spoken with (personal_style, which frames itself). Empty in senior care and classroom, where the stored prompt is clamped."""
     from app.local.voice.profile_store import owner_preferences_block
 
-    return owner_preferences_block(getattr(persona, "system_prompt", "") or "")
+    return "\n\n".join(filter(None, (owner_preferences_block(getattr(persona, "system_prompt", "") or ""), getattr(persona, "style", ""))))
 
 
 # The spoken register (VOXSCRIBE_VOICE_EXPRESSIVENESS=natural, PL66): who the assistant is, how

@@ -22,6 +22,7 @@ from dataclasses import dataclass, field, replace
 from pydantic import BaseModel
 
 from app.local.ask import aims, cards, draft, offer, person, rules, web
+from app.local.ask import talk as talking
 from app.local.ask.answer import actions
 from app.local.ask.models import Models
 from app.local.ask.personal.store import Agent
@@ -33,6 +34,7 @@ from app.local.ask.skills.store import Skills
 from app.local.ask.survey import Survey, named_own
 from app.local.ask.tools.base import Look
 from app.local.ask.work import kinds, lane
+from app.local.notes import make as notes
 from app.local.tools import web_search
 from app.local.tools.network import product_mode
 
@@ -137,6 +139,8 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.LOOKUP)
     if product_mode(app) != "personal":
         return Way(aims.LOOKUP)
+    if talking.in_danger(text):
+        return Way(aims.TALK)
     if skill is not None and skill.named:
         return Way(aims.WORK, skill=skill)
     if actions.wanted(text) is not None:
@@ -147,6 +151,8 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.LOOKUP)
     if narrowed:
         return Way(aims.RESEARCH, ACK_WEB) if set(narrowed) == ONLY_WEB else Way(aims.LOOKUP)
+    if (not names_own or talking.feels(text)) and talking.fits(text, went_on=talk.last_intent == aims.TALK):
+        return Way(aims.TALK)                   # something is told: it is answered, and not looked up
     if rules.lists(text) is not None:           # "what else is on my list?" has a list for its answer
         return Way(aims.LOOKUP)
     if skill is not None and not names_own and not aims.AGAIN.search(text):
@@ -200,6 +206,9 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
             return Told(body, by_code=True)
         _token(say)(f"\n\n{draft.END}")
         return Told(f"{body}\n\n{draft.END}")
+    if way.intent == aims.TALK:
+        body, by_code = await talking.write(models, text, talk.lines, "\n\n".join(filter(None, (await _remembered(look, survey, f"{text} about me", say), await notes.lately(app, but=look.thread)))), _token(say), fine)
+        return Told(body, by_code=by_code)
     if way.intent == aims.ACTION:
         said, card = await actions.prepare(app, way.request, run=run, thread=look.thread, now=look.now)
         return Told(said, by_code=True, block=card)

@@ -52,13 +52,14 @@ from app.local.context import device_zone, zone
 from app.local.graph_library import STOP
 from app.local.memory_store import uses
 from app.local.observability import trace as traces
+from app.local.personal_style import store as personal_style
 from app.local.responsibilities.dialog import WatchDialog
 from app.local.tools import builtin, listing
 from app.local.voice.adapters.gate_policy import passes
 
 REFUSED = "I can't help with that."
 BLOCKS = "blocks"           # Config.answer_mode; the other one is "prose"
-_DOING = {aims.GOAL: "Thinking about how to help", aims.DRAFT: "Writing a first version", aims.ROUTINE: "Working out what to look for", aims.WORK: "Getting ready", aims.ACTION: "Getting it ready for your yes", aims.RESEARCH: "Choosing what to search for"}
+_DOING = {aims.GOAL: "Thinking about how to help", aims.DRAFT: "Writing a first version", aims.ROUTINE: "Working out what to look for", aims.WORK: "Getting ready", aims.ACTION: "Getting it ready for your yes", aims.RESEARCH: "Choosing what to search for", aims.TALK: "Thinking"}
 MAX_ROUNDS = 2      # extra research rounds after the first
 MAX_REVISIONS = 1
 MAX_STEPS = 20
@@ -202,6 +203,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         models, talk, way = models or Models(app), helper.Talk(), helper.Way(aims.RESEARCH)
         if agent is not None:
             models.manner = agent.told
+        if question.routine is None and (style := await personal_style.told(app)):
+            models.manner = f"\n\n{style}{models.manner}"         # the manner of the agent comes last, and so it counts more
         if asks and question.routine is None:
             talk = helper.talk_of([r for r in await store.thread(thread) if r["id"] != rid])
             if question.act is None and (clear := rules.meant(asks, talk.last, look.now)) != asks:

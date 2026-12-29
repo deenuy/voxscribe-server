@@ -8033,6 +8033,44 @@
         "title": "Note",
         "type": "object"
       },
+      "NoteOut": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "edited": {
+            "title": "Edited",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "ask",
+              "voice"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ref",
+          "at",
+          "note",
+          "edited"
+        ],
+        "title": "NoteOut",
+        "type": "object"
+      },
       "NotesAcceptedResponse": {
         "properties": {
           "accepted": {
@@ -8044,6 +8082,45 @@
           "accepted"
         ],
         "title": "NotesAcceptedResponse",
+        "type": "object"
+      },
+      "NotesOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NoteOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "keptDays": {
+            "default": 90,
+            "title": "Keptdays",
+            "type": "integer"
+          },
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "required": [
+          "on",
+          "since",
+          "items"
+        ],
+        "title": "NotesOut",
         "type": "object"
       },
       "NotesRequest": {
@@ -9223,6 +9300,76 @@
         "title": "PersonalAgents",
         "type": "object"
       },
+      "PersonalStyle": {
+        "properties": {
+          "about": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "About",
+            "type": "string"
+          },
+          "depth": {
+            "default": 1,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Depth",
+            "type": "integer"
+          },
+          "directness": {
+            "default": 1,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Directness",
+            "type": "integer"
+          },
+          "length": {
+            "default": 1,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Length",
+            "type": "integer"
+          },
+          "listenFirst": {
+            "default": true,
+            "title": "Listenfirst",
+            "type": "boolean"
+          },
+          "manner": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Manner",
+            "type": "string"
+          },
+          "style": {
+            "default": "",
+            "enum": [
+              "",
+              "companion",
+              "advisor",
+              "assistant",
+              "mentor",
+              "research",
+              "professor"
+            ],
+            "title": "Style",
+            "type": "string"
+          },
+          "voiceShort": {
+            "default": true,
+            "title": "Voiceshort",
+            "type": "boolean"
+          },
+          "warmth": {
+            "default": 1,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Warmth",
+            "type": "integer"
+          }
+        },
+        "title": "PersonalStyle",
+        "type": "object"
+      },
       "Picked": {
         "properties": {
           "key": {
@@ -9554,7 +9701,31 @@
         "title": "Presets",
         "type": "object"
       },
-      "Preview": {
+      "Preview-Input": {
+        "properties": {
+          "style": {
+            "$ref": "#/components/schemas/PersonalStyle"
+          },
+          "text": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "voice": {
+            "default": false,
+            "title": "Voice",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "style",
+          "text"
+        ],
+        "title": "Preview",
+        "type": "object"
+      },
+      "Preview-Output": {
         "description": "Something that will be done after a yes, and has not been. The next turn answers it with `answers`, the id of the\nturn it came with, until `expiresAt`.",
         "properties": {
           "expiresAt": {
@@ -9608,6 +9779,19 @@
           "when"
         ],
         "title": "Preview",
+        "type": "object"
+      },
+      "Previewed": {
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "Previewed",
         "type": "object"
       },
       "Project": {
@@ -12680,19 +12864,6 @@
         "title": "SummaryJobResponse",
         "type": "object"
       },
-      "Switch": {
-        "properties": {
-          "on": {
-            "title": "On",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "on"
-        ],
-        "title": "Switch",
-        "type": "object"
-      },
       "Table": {
         "additionalProperties": false,
         "properties": {
@@ -12757,6 +12928,21 @@
           "measured"
         ],
         "title": "TestView",
+        "type": "object"
+      },
+      "Text": {
+        "properties": {
+          "note": {
+            "maxLength": 400,
+            "minLength": 2,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "Text",
         "type": "object"
       },
       "TicketRequest": {
@@ -13621,7 +13807,7 @@
                     "note": "#/components/schemas/Note",
                     "outline": "#/components/schemas/Outline",
                     "passages": "#/components/schemas/Passages",
-                    "preview": "#/components/schemas/Preview",
+                    "preview": "#/components/schemas/Preview-Output",
                     "trouble": "#/components/schemas/Trouble",
                     "value": "#/components/schemas/Value",
                     "weather": "#/components/schemas/Weather"
@@ -13636,7 +13822,7 @@
                     "$ref": "#/components/schemas/Checklist"
                   },
                   {
-                    "$ref": "#/components/schemas/Preview"
+                    "$ref": "#/components/schemas/Preview-Output"
                   },
                   {
                     "$ref": "#/components/schemas/Note"
@@ -14931,7 +15117,7 @@
                       "note": "#/components/schemas/Note",
                       "outline": "#/components/schemas/Outline",
                       "passages": "#/components/schemas/Passages",
-                      "preview": "#/components/schemas/Preview",
+                      "preview": "#/components/schemas/Preview-Output",
                       "trouble": "#/components/schemas/Trouble",
                       "value": "#/components/schemas/Value",
                       "weather": "#/components/schemas/Weather"
@@ -14946,7 +15132,7 @@
                       "$ref": "#/components/schemas/Checklist"
                     },
                     {
-                      "$ref": "#/components/schemas/Preview"
+                      "$ref": "#/components/schemas/Preview-Output"
                     },
                     {
                       "$ref": "#/components/schemas/Note"
@@ -16100,6 +16286,37 @@
         "title": "RunResult",
         "type": "object"
       },
+      "app__local__routers__known__Switch": {
+        "properties": {
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "Switch",
+        "type": "object"
+      },
+      "app__local__routers__notes__Switch": {
+        "properties": {
+          "forget": {
+            "default": false,
+            "title": "Forget",
+            "type": "boolean"
+          },
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "Switch",
+        "type": "object"
+      },
       "app__local__routers__personal_agents__Activity": {
         "properties": {
           "answers": {
@@ -16200,7 +16417,7 @@
                   "note": "#/components/schemas/Note",
                   "outline": "#/components/schemas/Outline",
                   "passages": "#/components/schemas/Passages",
-                  "preview": "#/components/schemas/Preview",
+                  "preview": "#/components/schemas/Preview-Output",
                   "trouble": "#/components/schemas/Trouble",
                   "value": "#/components/schemas/Value",
                   "weather": "#/components/schemas/Weather"
@@ -16215,7 +16432,7 @@
                   "$ref": "#/components/schemas/Checklist"
                 },
                 {
-                  "$ref": "#/components/schemas/Preview"
+                  "$ref": "#/components/schemas/Preview-Output"
                 },
                 {
                   "$ref": "#/components/schemas/Note"
@@ -16334,7 +16551,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.17.0"
+    "version": "0.18.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -21486,7 +21703,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Switch"
+                "$ref": "#/components/schemas/app__local__routers__known__Switch"
               }
             }
           },
@@ -21854,6 +22071,172 @@
         "summary": "Select Model",
         "tags": [
           "models"
+        ]
+      }
+    },
+    "/v1/notes": {
+      "get": {
+        "operationId": "page_v1_notes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Page",
+        "tags": [
+          "notes"
+        ]
+      }
+    },
+    "/v1/notes/switch": {
+      "put": {
+        "operationId": "switch_v1_notes_switch_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__local__routers__notes__Switch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Switch",
+        "tags": [
+          "notes"
+        ]
+      }
+    },
+    "/v1/notes/{kind}/{ref}": {
+      "delete": {
+        "operationId": "remove_v1_notes__kind___ref__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ask",
+                "voice"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove",
+        "tags": [
+          "notes"
+        ]
+      },
+      "patch": {
+        "operationId": "change_v1_notes__kind___ref__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "ask",
+                "voice"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ref",
+            "required": true,
+            "schema": {
+              "title": "Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Text"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change",
+        "tags": [
+          "notes"
         ]
       }
     },
@@ -22630,6 +23013,119 @@
         "summary": "Change Agent",
         "tags": [
           "personal-agents"
+        ]
+      }
+    },
+    "/v1/personal-style": {
+      "delete": {
+        "operationId": "clear_v1_personal_style_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear",
+        "tags": [
+          "personal-style"
+        ]
+      },
+      "get": {
+        "operationId": "read_v1_personal_style_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalStyle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read",
+        "tags": [
+          "personal-style"
+        ]
+      },
+      "put": {
+        "operationId": "save_v1_personal_style_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalStyle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalStyle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save",
+        "tags": [
+          "personal-style"
+        ]
+      }
+    },
+    "/v1/personal-style/preview": {
+      "post": {
+        "operationId": "preview_v1_personal_style_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Preview-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Previewed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview",
+        "tags": [
+          "personal-style"
         ]
       }
     },
