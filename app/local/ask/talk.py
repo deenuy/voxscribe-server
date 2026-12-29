@@ -39,6 +39,12 @@ def feels(text: str) -> bool:
     return "?" not in text and _FEELS.search(text.replace("\u2019", "'")) is not None and not _WANTS.search(text.replace("\u2019", "'"))
 
 
+def is_news(text: str) -> bool:
+    """Whether it tells something that a short "got it" suits: no greeting, no question, and nothing about how somebody feels."""
+    said = " ".join(text.replace("\u2019", "'").split())
+    return "?" not in said and _TOLD.match(said) is not None and not in_danger(said) and not feels(said)
+
+
 def fits(text: str, *, went_on: bool = False) -> bool:
     """Whether something is told. `went_on`: the message before was such a one, and this one goes on with it."""
     said = " ".join(text.replace("’", "'").split())

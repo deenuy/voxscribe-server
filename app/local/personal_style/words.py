@@ -6,7 +6,7 @@ Vox is as it was. These words come after the engine's own instructions and are f
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 
 MOST_CHARS = 1_500                  # of each of the two texts
 VOICE_CHARS = 850                   # of each, in a spoken conversation: what the model reads there is read before the first word is heard
@@ -36,6 +36,9 @@ _SOURCES = "When you answer from passages, the manner lies in the choice of word
 _SPOKEN = "In speech, answer in one to three short sentences."
 
 
+_NOT_INSTRUCTIONS = ("voice_short", "listen_first", "greetings", "use_name", "preferred_name", "speak_while_working")
+
+
 @dataclass(frozen=True)
 class Style:
     about: str = ""
@@ -47,12 +50,16 @@ class Style:
     length: int = 1
     voice_short: bool = True
     listen_first: bool = True
+    greetings: str = "off"              # off, light (an opener) or warm (an opener and a closer): VOX-PSN-007. Never in the model instructions
+    use_name: bool = True
+    preferred_name: str = ""
+    speak_while_working: bool = False   # voice only (VOX-PSN-008)
 
     @property
     def chosen(self) -> bool:
-        """Whether anything differs from Vox as it is. The two switches alone say nothing: they shape what else was chosen."""
+        """Whether anything differs from Vox as it is. The switches alone say nothing: they shape what else was chosen, and the greetings are not instructions."""
         plain = Style()
-        return any(getattr(self, f.name) != getattr(plain, f.name) for f in fields(self) if f.name not in ("voice_short", "listen_first"))
+        return any(getattr(self, f.name) != getattr(plain, f.name) for f in fields(self) if f.name not in _NOT_INSTRUCTIONS)
 
 
 def cleaned(text: str) -> str:
@@ -82,6 +89,12 @@ def _block(s: Style, name: str, *, most: int, extra: tuple[str, ...]) -> str:
 def for_text(s: Style, name: str = "") -> str:
     """For an answer on a screen; empty when nothing was chosen."""
     return _block(s, name, most=MOST_CHARS, extra=(_SOURCES,)) if s.chosen else ""
+
+
+def for_sources(s: Style) -> str:
+    """For an answer that is written from passages: how it is said, and nothing about the person. A small model took what they wrote about themselves, and
+    their name, for something the passages say, and made up statements with a source behind them."""
+    return _block(replace(s, about="", warmth=min(s.warmth, 1), listen_first=False), "", most=MOST_CHARS, extra=(_SOURCES,)) if s.chosen else ""
 
 
 def for_voice(s: Style, name: str = "") -> str:

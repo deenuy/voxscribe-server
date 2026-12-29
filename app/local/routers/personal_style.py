@@ -12,8 +12,9 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field, StringConstraints
 
-from app.local.ask import talk
+from app.local.ask import talk, warm
 from app.local.ask.models import Models
+from app.local.personal_style import store as style_store
 from app.local.personal_style.store import Styles, told
 from app.local.personal_style.words import MOST_CHARS, Style
 from app.local.routers._control import may_change, personal_only
@@ -35,7 +36,15 @@ class PersonalStyle(BaseModel):
     length: Step = 1
     voice_short: bool = Field(True, alias="voiceShort")
     listen_first: bool = Field(True, alias="listenFirst")
+    greetings: Literal["off", "light", "warm"] = "off"          # VOX-PSN-007: the opener, and the closer with Warm
+    use_name: bool = Field(True, alias="useName")
+    preferred_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = Field("", alias="preferredName")
+    speak_while_working: bool = Field(False, alias="speakWhileWorking")     # voice only (VOX-PSN-008)
     model_config = {"populate_by_name": True}
+
+
+class PersonalStyleOut(PersonalStyle):
+    available: bool = False         # read only: the engine has the opener and the closer switched on (VOXSCRIBE_WARMTH), in the personal product
 
 
 class Preview(BaseModel):
@@ -46,20 +55,22 @@ class Preview(BaseModel):
 
 class Previewed(BaseModel):
     answer: str
+    opener: str = ""                # what the draft says before the work, and after the answer with Warm; empty when greetings are off or unavailable
+    closer: str = ""
 
 
-def _out(s: Style) -> PersonalStyle:
-    return PersonalStyle(**{f: getattr(s, f) for f in PersonalStyle.model_fields})
+def _out(s: Style, available: bool) -> PersonalStyleOut:
+    return PersonalStyleOut(**{f: getattr(s, f) for f in PersonalStyle.model_fields}, available=available)
 
 
-@router.get("", response_model=PersonalStyle)
-async def read(request: Request) -> PersonalStyle:
-    return _out(await Styles.for_app(request.app).read())
+@router.get("", response_model=PersonalStyleOut)
+async def read(request: Request) -> PersonalStyleOut:
+    return _out(await Styles.for_app(request.app).read(), style_store.switched_on(request.app))
 
 
-@router.put("", response_model=PersonalStyle, dependencies=_CHANGES)
-async def save(request: Request, body: PersonalStyle) -> PersonalStyle:
-    return _out(await Styles.for_app(request.app).save(Style(**body.model_dump())))
+@router.put("", response_model=PersonalStyleOut, dependencies=_CHANGES)
+async def save(request: Request, body: PersonalStyle) -> PersonalStyleOut:
+    return _out(await Styles.for_app(request.app).save(Style(**body.model_dump())), style_store.switched_on(request.app))
 
 
 @router.delete("", status_code=204, dependencies=_CHANGES)
@@ -73,4 +84,5 @@ async def preview(request: Request, body: Preview) -> Previewed:
     models = Models(request.app)
     models.manner = f"\n\n{words}" if (words := await told(request.app, voice=body.voice, draft=Style(**body.style.model_dump()))) else ""
     answer, _ = await talk.write(models, body.text, "", "", lambda _w: None, lambda line: passes(request.app, line))
-    return Previewed(answer=answer)
+    opener, closer = await warm.preview(request.app, Style(**body.style.model_dump()))
+    return Previewed(answer=answer, opener=opener, closer=closer)

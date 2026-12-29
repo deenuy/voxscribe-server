@@ -1,5 +1,17 @@
 # Changelog
 
+## What's New in VoxScribe 0.19.0
+
+### New Features
+- Added Quality by conversation: one row for each conversation with its questions, tokens, checks, times and votes, so a weak answer is easy to find.
+- Added greetings, off until you choose them: Vox says a short word with your name before it works, and offers a next step only when it can really do it.
+
+### Bug Fixes
+- Prevented answers from sources from making up statements out of what you wrote about yourself; they follow how you like to be answered, and nothing else.
+
+### UX Improvements
+- Improved a plain "yes" or "no" after an offer: it does what was offered or puts it away, and is never searched.
+
 ## What's New in VoxScribe 0.18.3
 
 ### UX Improvements
@@ -232,7 +244,6 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
   working on?" and "what have you been doing while I was away?" are answered from stored rows by rule, in a conversation and in Ask. The
   reply model used to answer them, and named work that nobody was doing. The response gate also stops a sentence of any model that says
   it is watching for something, or will tell the person later, unless a stored watch that goes on stands behind it.
-<<<<<<< HEAD
 - Ask answers what the library's own records know (chapters, authors, pages, books by an author or on a subject) by the assistant's rules, whole and without a model, and looks inside a book that is named before it looks elsewhere. Lists show ten lines and offer the rest (`checks.rest`). What the person only asked before is no evidence.
 - Words can be dictated into a field of the app, on the Mac from beginning to end (`app/local/voice_client/dictation.py`). The voice client
   uses the microphone it has and the recognizer of a conversation, and gives the words to the app over their pipe. No sound and no word

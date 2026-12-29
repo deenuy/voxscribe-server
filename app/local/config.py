@@ -207,6 +207,9 @@ class Config:
     # A voice client sends the words so far in the last pause (VOXSCRIBE_HEAD_START). Unset: this one sends none, and an engine takes
     head_start: bool | None = None      # them from a client that does. off on the engine: it takes none, whatever a client has set
     early_clause: bool = False          # the first clause of an answer may be said before its sentence is whole (VOXSCRIBE_EARLY_CLAUSE)
+    # The opener and closer of Ask and voice are off until they pass their tests (VOXSCRIBE_WARMTH; VOX-PSN-006). With it off, nothing is said that
+    # was not said before, and no model instruction changes.
+    warmth: bool = False
     sound_source: str = "microphone"    # what this client hears: microphone | replay | synthetic, for reports (VOXSCRIBE_SOUND_SOURCE)
     answer_alone: bool = False          # a voice client tells the time and does sums while its engine is away (VOXSCRIBE_ANSWER_ALONE)
     turn_hint_model: str = ""           # its file (VOXSCRIBE_TURN_HINT_MODEL). Empty: ~/.voxscribe/turn/ (voice/turn_hint.py)
@@ -607,7 +610,7 @@ class Config:
             if given := env_vars.get(env_name, "").strip():
                 config_dict[field] = given
         for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause"),
-                                ("VOXSCRIBE_QUALITY_DASHBOARD", "quality_dashboard")):
+                                ("VOXSCRIBE_QUALITY_DASHBOARD", "quality_dashboard"), ("VOXSCRIBE_WARMTH", "warmth")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
         for env_name, field, choices in (("VOXSCRIBE_TURN_HINT", "turn_hint", ("off", "watch", "on")), ("VOXSCRIBE_ANSWER_MODE", "answer_mode", ("blocks", "prose")),
