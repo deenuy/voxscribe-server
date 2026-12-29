@@ -102,6 +102,14 @@ def _free_in_words(slots: FreeSlots, now: datetime) -> str:
     return f"You are free {words} from {', '.join(said[:-1])}{' and ' if len(said) > 1 else ''}{said[-1]}."
 
 
+def _found_in_words(place: dict, now: datetime) -> str:
+    """The entry that was looked for by its name, the next one of several."""
+    first, more = place["items"][0], len(place["items"]) - 1
+    at = when(_at(first["start"]) or _day(first["start"]), now.tzinfo)
+    later = "" if not more else f" There {'is' if more == 1 else 'are'} {counted(more, 'more', 'more')} in the next three months."
+    return f"{flat(first['title'])} is on {at}.{later}"
+
+
 # ── lists ────────────────────────────────────────────────────────────────────
 
 
@@ -209,7 +217,7 @@ def blocks(*, question: str, answer: str, evidence: Sequence[dict], checks: dict
         place = lists[0][1]
         shown = agenda(place, now) if place["kind"] == CALENDAR else a_list(place, now)
         gaps = free(place, now) if place["kind"] == CALENDAR and wants_free(question) else None
-        head = _free_in_words(gaps, now) if gaps else _REFS.sub("", answer.split("\n", 1)[0])
+        head = _free_in_words(gaps, now) if gaps else _found_in_words(place, now) if place["ref"].get("named") and place["items"] else _REFS.sub("", answer.split("\n", 1)[0])
         out = [Summary(text=head), *([gaps] if gaps else []), *([shown] if shown.items else [])]
     else:                           # a model wrote the answer; the lists that it cites stand under it
         cited = {int(n) for found in re.findall(r"\[(\d+(?:,\s*\d+)*)\]", answer) for n in found.split(",")}

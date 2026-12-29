@@ -52,7 +52,7 @@ def lists(text: str) -> Lists | None:
     if found is None:
         return None
     tool, query = found
-    return Lists(Call(tool=tool, query=query, why="read the list"), _whole(said) or _FREE.search(said) is not None and tool == "read_calendar" and query == said[:300] and _TIME.search(said) is not None)
+    return Lists(Call(tool=tool, query=query, why="read the list"), _whole(said) or find(said) is not None or _FREE.search(said) is not None and tool == "read_calendar" and query == said[:300] and _TIME.search(said) is not None)
 
 
 _DAY = re.compile(
@@ -86,11 +86,28 @@ def personal(text: str) -> bool:
     return _OWN.search(_ANYBODY.sub("", re.sub(r"\bmy\s+(?:own\s+)?(?:books?|library)\b", "", text, flags=_I))) is not None
 
 
+# "When is my dentist appointment?": one entry of the calendar by its name. Only for what stands in a calendar; "when is my book due" is another question.
+_FIND = re.compile(r"^(?:(?:hey|ok|okay|so|and|vox|please)[\s,]+)*(?:when(?:'s| is| are)|what (?:time|day) (?:is|are)|which day (?:is|are)|when do i have|do i have)\s+(?:my|the|our|an?|any)\s+(?:next\s+)?(?P<what>(?:[\w'-]+\s+){0,4}?"
+                   r"(?:appointments?|meetings?|calls?|interviews?|events?|sessions?|dentist|doctor|flight|party|birthday|lessons?|class|standup|stand-up|review|visit|exam|demo|dinner|lunch|1:1|one to one))(?:\s+(?:with|at|for|about)\s+(?P<who>[a-z][\w' -]{1,40}))?\W*$", _I)
+_NO_NAME = frozenset("appointment appointments meeting meetings call calls event events session sessions next my the an any with and for".split())
+
+
+def find(text: str) -> list[str] | None:
+    """The words of the name of an entry, when one is looked for."""
+    m = _FIND.match(plain(" ".join(text.replace("’", "'").split())))
+    if m is None:
+        return None
+    words = [w for w in re.findall(r"[\w:']+", f"{m['what']} {m['who'] or ''}".lower()) if w not in _NO_NAME]
+    return words or None
+
+
 _FREE = re.compile(r"\b(?:free|available|availability|open slots?|gaps?)\b", _I)
 _FREE_SAID = frozenset("slot slots time times gap gaps hour hours half between availability room find next".split())
 
 
 def _asked(said: str) -> tuple[str, str] | None:
+    if find(said):
+        return "read_calendar", said[:300]
     # When there is time is worked out from the calendar by code (answer/build.py): a model gets it wrong.
     if _FREE.search(said) and _TIME.search(said) and all(w in _FREE_SAID or _whole(w) for w in re.findall(r"[a-z][a-z'-]*|\d+", said.lower())):
         return "read_calendar", said[:300]
