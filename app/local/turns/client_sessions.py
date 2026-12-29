@@ -60,7 +60,7 @@ from app.local.tools.runtime import CallContext
 from app.local.turns import heard as hearing
 from app.local.turns.drafts import Drafts
 from app.local.turns.due import CLIENT_DEVICE, owed_lines
-from app.local.turns.text_reply import Sentence, TextReply
+from app.local.turns.text_reply import Late, Sentence, TextReply
 from app.local.voice import expression
 from app.local.voice import reminder_store as rs
 from app.local.voice import spoken_time as st
@@ -169,7 +169,8 @@ class RunningTurn:
     def to_see(self) -> tuple[Card, ...]:
         """What goes with a spoken answer, once its first sentence has passed the gate. Every title in it has been asked about
         on its own (cards.py). A preview is left out: by voice it is read back, and answered by voice."""
-        if not self.sentences or self.sentences[0].decision != "pass":
+        first = next((s for s in self.sentences if not isinstance(s.text, Late)), None)
+        if first is None or first.decision != "pass":
             return ()
         return tuple(c for c in self.collected if not isinstance(c, Preview))
 
@@ -445,7 +446,7 @@ class ClientSessions:
             else:
                 source, in_history = ask, True
             if source is not None:
-                async for sentence in reply.sentences(source):
+                async for sentence in reply.sentences(source, late=s.delegate.closer.if_late(s.id, text) if source is ask and not turn.screen else None):
                     turn.emit(sentence)
             ended = "failed" if reply.failed else "complete"
         except asyncio.CancelledError:

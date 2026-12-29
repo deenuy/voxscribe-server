@@ -17,6 +17,7 @@ from typing import Any
 
 from voxscribe.session.ports import GATE_PASS, GATE_REFUSE, ReplyStream
 
+from app.local.cards import Progress
 from app.local.gate_records import ENDED_CATEGORY
 from app.local.voice.adapters.gate_policy import (
     CATEGORY_GATE_ERROR,
@@ -35,6 +36,10 @@ _END: Any = object()
 
 DECISION_PASS = "pass"           # say the sentence as it is
 DECISION_REPLACE = "replace"     # a scripted line of the engine's stands in its place
+
+
+class Late(Progress):
+    """Said because the answer had not begun yet (closer.py). It is no part of the answer."""
 
 
 @dataclass(frozen=True)
@@ -117,14 +122,30 @@ class TextReply:
     def text(self) -> str:
         return " ".join(s.text for s in self.sent)
 
-    async def sentences(self, source: Callable[[], Awaitable[ReplyStream]]
+    async def sentences(self, source: Callable[[], Awaitable[ReplyStream]], *, late: tuple[float, Callable[[], Awaitable[str | None]]] | None = None
                         ) -> AsyncIterator[Sentence]:
-        """The reply `source` starts, each sentence as soon as it is decided and on record."""
-        stream = ahead = None
+        """The reply `source` starts, each sentence as soon as it is decided and on record. `late`: after so many seconds without a first
+        sentence, what that call gives is said before it. Nothing of the reply has been put to the gate by then."""
+        stream = ahead = begun = None
         try:
-            stream = await source()
+            if late is None:
+                stream = await source()
+            else:
+                begun = asyncio.create_task(source(), name="reply-begins")
+                until = asyncio.get_running_loop().time() + late[0]
+                if (await asyncio.wait({begun}, timeout=late[0]))[0]:
+                    stream = begun.result()
+                    ahead = _Ahead(stream.sentences)
+                    first = {f for f in (ahead.fetch(), getattr(stream, "opening", None)) if f is not None}
+                    came = (await asyncio.wait(first, timeout=max(0.0, until - asyncio.get_running_loop().time()), return_when=asyncio.FIRST_COMPLETED))[0]
+                else:
+                    came = False
+                if not came and (line := await late[1]()) and (said := await self._before(line)) is not None:
+                    yield said
+                if stream is None:
+                    stream = await begun
             begins = getattr(stream, "opening", None)
-            sentences = stream.sentences if begins is None else (ahead := _Ahead(stream.sentences))
+            sentences = ahead or (stream.sentences if begins is None else (ahead := _Ahead(stream.sentences)))
             clause = await self._opening(ahead, begins) if begins is not None else None
             if clause is not None:
                 self.first_sentence_ms = self._now_ms()
@@ -154,10 +175,14 @@ class TextReply:
             self._gate.scripted(self._gate.fail_closed_phrase)      # on record
             last = self._closed(ENDED_CATEGORY["failed"])
         else:
-            if self.sent:
+            if any(not isinstance(s.text, Late) for s in self.sent):
                 return
             last = self._no_reply(stream.fallback)
         finally:
+            if begun is not None and stream is None:            # stopped before the reply began
+                begun.cancel()
+                await asyncio.wait({begun})
+                stream = begun.result() if not begun.cancelled() and begun.exception() is None else None
             if ahead is not None:
                 await ahead.aclose()
             aclose = getattr(getattr(stream, "sentences", None), "aclose", None)
@@ -182,6 +207,13 @@ class TextReply:
         return sentence
 
     # ------------------------------------------------------------------ internals
+
+    async def _before(self, line: str) -> Sentence | None:
+        """A line before the reply, if the gate passes it. What becomes of the reply is not decided by it."""
+        verdict = self.decision, self.category
+        said = await self.scripted(Late(line))
+        self.decision, self.category = verdict
+        return said
 
     async def _opening(self, ahead: _Ahead, begins: asyncio.Future[str]) -> str | None:
         """The first clause, when it is ready before its sentence and the gate passes it. A clause that the gate does not
