@@ -90,6 +90,11 @@ class Store:
         return bool(await self._all("UPDATE works SET state = 'running', started_at = coalesce(started_at, now()), tries = tries + 1, reason = NULL, ended_at = NULL"
                                     " WHERE id = %s AND state = ANY(%s) RETURNING id", (work, list(OPEN))))
 
+    async def later(self, w: Work) -> None:
+        """Back among those that wait, without a try being counted: nothing went wrong."""
+        w.state = WAITING
+        await self._all("UPDATE works SET state = 'waiting', tries = greatest(tries - 1, 0) WHERE id = %s AND state = 'running'", (w.id,))
+
     async def show(self, w: Work) -> None:
         await self._all("UPDATE works SET doing = %s, steps = %s, notes = %s, title = %s WHERE id = %s", (_plain(w.doing), Jsonb(_plain(w.steps)), _plain(w.notes), _plain(w.title), w.id))
 

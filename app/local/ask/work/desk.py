@@ -48,6 +48,10 @@ class WorkFailed(Exception):
         self.reason = reason
 
 
+class MadeWay(Exception):
+    """People talked with Vox for so long that a step could not be finished. Nothing is wrong: the work waits and goes on."""
+
+
 class Desk:
     """One for a work. `at(state)` is the same desk with the state of a step on it: a step changes `made`, and gives back what it changed (schema.changes)."""
 
@@ -186,7 +190,7 @@ class Desk:
                     break
             else:
                 return call.result()
-        raise WorkFailed("I could not finish this while we were talking. I can go on from where I was.")
+        raise MadeWay
 
     async def _call(self, name: str, messages: list[dict], form: dict | None, most: int) -> str:
         began, trace, step = traces.now_ms(), traces.current(), {}

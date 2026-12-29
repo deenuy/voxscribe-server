@@ -450,3 +450,20 @@ def test_a_firm_is_known_by_whole_words():
 def test_the_first_place_is_told_with_the_reason_that_counted():
     from app.local.ask.work.recipes import ideas
     assert ideas._why_first({"place": {"demand": 1, "fit": 2, "two_weeks": 1, "room": 3}}) == "It came 1st for the demand that the sources show and 1st for what two weeks allow, among all candidates."
+
+
+async def test_a_work_that_people_talk_over_waits_and_does_not_fail(beekeeping, monkeypatch):
+    _app, http = beekeeping
+    from app.local.ask.work.desk import MadeWay
+    from app.local.ask.work.recipes import ideas
+    real, tried = ideas.generate, []
+
+    async def generate(d):
+        tried.append(1)
+        if len(tried) < 4:                      # more often than a work that fails would be taken up
+            raise MadeWay
+        await real(d)
+    monkeypatch.setattr(ideas, "generate", generate)
+    began = await asked(http, IDEAS)
+    done = await finished(http, began["threadId"])
+    assert done["state"] == "asking" and len(tried) == 4 and done["reason"] is None

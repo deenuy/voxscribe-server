@@ -16,7 +16,7 @@ from app.local import events, graph_library, tenancy
 from app.local.ask.store import AskStore
 from app.local.ask.work import graphs, kinds, quality
 from app.local.ask.work import store as s
-from app.local.ask.work.desk import Desk, WorkFailed
+from app.local.ask.work.desk import Desk, MadeWay, WorkFailed
 from app.local.ask.work.recipes import launch, report, spec
 from app.local.observability import trace as traces
 from app.local.outbox import store as o
@@ -163,6 +163,10 @@ class Lane:
                 await self._work(store, w)
         except asyncio.CancelledError:
             raise
+        except MadeWay:
+            log.info("work: waits for people id=%s kind=%s", w.id, w.kind)
+            await store.later(w)
+            _tell(w, s.WAITING)
         except Exception as exc:  # noqa: BLE001 - its row says that it failed, and the next one goes on
             reason = exc.reason if isinstance(exc, WorkFailed) else _WRONG
             log.log(logging.WARNING if isinstance(exc, WorkFailed) else logging.ERROR, "work: failed id=%s kind=%s at=%s error=%s", w.id, w.kind, next((n for n, x in enumerate(w.steps) if x["state"] == "now"), None), type(exc).__name__)
