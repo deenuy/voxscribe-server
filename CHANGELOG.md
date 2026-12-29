@@ -6,6 +6,12 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
 
 ### New Features
 - Ask answers what the library's own records know (chapters, authors, pages, books by an author or on a subject) by the assistant's rules, whole and without a model, and looks inside a book that is named before it looks elsewhere. Lists show ten lines and offer the rest (`checks.rest`). What the person only asked before is no evidence.
+- Files can be sent to the engine (`POST /v1/sources/upload`, `app/local/kept_files.py`): the app usually runs on another machine, whose
+  disk the engine cannot read. The file is kept in the person's own folder under a name of ours and read like every other source. What
+  it is, is told by its content: PDF, Word, Excel, web page, Markdown, CSV, text. 50 MB at most (`VOXSCRIBE_MAX_UPLOAD_BYTES`), 5 MB
+  for plain text, four at once. The same file is kept once. It goes with its source, with an erase, and is in an export. A backup of the
+  database does not hold it: back up `<data folder>/tenants` too. Migration 044 adds two columns to `sources`.
+- A question can have files (`files` of `POST /v1/ask` and `/v1/ask/search`): they are looked in first, and it says so.
 - Ask is quicker. A question that one list answers whole (calendar, reminders, to-dos, promises) is answered by code without a model. A question that stands alone needs no plan of a model and is looked for everywhere at once. Models answer in short lines, and the page says what is being done from the first moment (`doing`). `checks.byCode` says that no model wrote an answer.
 - What the assistant tells by itself is written down before it is told (VOX-NTF, `app/local/outbox/`): reminders, timers and the morning
   brief. A reminder that nobody received stays open: it is said in the next conversation, and `GET /v1/notifications` has it for an app
@@ -138,6 +144,7 @@ Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`
 - Stopping playback in the middle of a clause drops the rest of that clause's audio, including pieces not made yet.
 
 ### Bug Fixes
+- Removing a source while it was read ended the reader for good, and nothing added later was read. A stop waited for ever when sources were still waiting. They are now taken up at the next start.
 - A question in a conversation no longer hears that something "waits for your yes" when that something belongs to another scope than the person's own.
 - An engine that is told to stop now stops. It waited without a limit for the event stream that every open app holds, so a restart left the old engine working on the same database as the new one: a run could be worked on by both. Open connections now get 3 seconds.
 - A run works with a model that cannot be held to a JSON shape. Some builds, `gemma4:12b` on the MLX runner among them, answer such a call with 501, and every run that needed the model to plan failed at its first step. The shape is now asked for in words and the reply is checked as strictly as before.

@@ -29,6 +29,7 @@ from app.local import events, finalize, meeting_bus, tenancy
 from app.local.ask import library as ask_library
 from app.local.ask import live as ask_live
 from app.local.errors import InvalidRequestError
+from app.local.kept_files import Uploads, tenant_files_dir
 from app.local.observability.tracer import tracer
 from app.local.occasions.look import LookAhead
 from app.local.usage.ledger import ledger
@@ -85,21 +86,12 @@ async def _truncate_tenant_tables(conn) -> int:
     return len(tables)
 
 
-# Where a person's files live under the data directory: data_dir/tenants/<key>/ with isolation on, and
-# data_dir/tenants/shared/ for the single shared scope with isolation off. Erase and export touch this directory and
-# nothing else in data_dir, which may hold files the engine does not own (the desktop app picks the directory).
-# Today no engine code writes here; the directory is the one place such files go when it does.
-_TENANT_FILES = "tenants"
-_SHARED_FILES = "shared"            # never a tenant key: those are t_<24 hex>
+# A person's files live under the data directory in tenant_files_dir (kept_files.py). Erase and export touch this directory
+# and nothing else in data_dir, which may hold files the engine does not own (the desktop app picks the directory).
 
 _SETTLE_S = 10                      # how long erase waits for a tenant's cancelled work to wind down
 _EXPORT_PAGE_ROWS = 500             # rows per fetch from the server-side cursor
 _EXPORT_SPOOL_BYTES = 8 * 1024 * 1024   # a table's rows past this go to a temporary file, not memory
-
-
-def tenant_files_dir(data_dir: Path, tenant_key: str | None) -> Path:
-    """The directory that holds a tenant's files (see _TENANT_FILES)."""
-    return data_dir / _TENANT_FILES / (tenant_key or _SHARED_FILES)
 
 
 def _voice_session_running(voice_host) -> bool:
@@ -234,7 +226,8 @@ async def delete_all_data(
     # call that is still under way would write when it ends.
     traces_held, usage_held = (keeper.erasing(tenant_key) if hasattr(keeper, "erasing") else contextlib.nullcontext()
                                for keeper in (tracer(app), ledger(app)))
-    async with held, runs_held, traces_held, usage_held:
+    # A file that is coming in is not kept, and none gets its place while the others go.
+    async with held, runs_held, traces_held, usage_held, Uploads.of(app).erasing(tenant_key):
         if pool.enforced and tenant_key:
             await pool.provisioner.drop(tenant_key)
             log.info("erase: dropped schema tenant=%s", tenant_key)
@@ -242,13 +235,13 @@ async def delete_all_data(
             async with pool.connection() as conn:
                 await _truncate_tenant_tables(conn)
 
-    tenant_dir = tenant_files_dir(data_dir, tenant_key)
-    if tenant_dir.exists():
-        try:
-            await asyncio.to_thread(shutil.rmtree, tenant_dir)
-            log.info("erase: removed the tenant's files")
-        except Exception:
-            log.warning("erase: could not remove the tenant's files", exc_info=True)
+        tenant_dir = tenant_files_dir(data_dir, tenant_key)
+        if tenant_dir.exists():
+            try:
+                await asyncio.to_thread(shutil.rmtree, tenant_dir)
+                log.info("erase: removed the tenant's files")
+            except Exception:
+                log.warning("erase: could not remove the tenant's files", exc_info=True)
 
     # Delete Ollama models if requested (independent of tenant data).
     if models == "true" and settings.providers == "local":

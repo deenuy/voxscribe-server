@@ -3,7 +3,8 @@
 Trace records are always bounded, by age and by size, and so are single calls of an AI model, whose days are summed up
 before they go (app/local/usage/store.py). What the assistant told loses its words after 30 days and its rows after 90. For the others retention is off by default
 (days = 0 means keep forever). When a positive number is
-configured, the sweep deletes rows older than that many days. The sweep runs once at
+configured, the sweep deletes rows older than that many days. A file the person added is kept until they remove it; only a file
+without a source, left by a stop, is taken away (app/local/kept_files.py). The sweep runs once at
 startup and then on a fixed 24-hour interval using a plain asyncio loop so no scheduler
 dependency is needed.
 
@@ -24,6 +25,7 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
+from app.local import kept_files
 from app.local.context import device_zone
 from app.local.observability import store
 from app.local.outbox import store as outbox
@@ -126,6 +128,7 @@ def start_retention_loop(app) -> asyncio.Task:
                     zone=device_zone(settings),
                     told=True,
                 )
+                await kept_files.sweep(app)
             except asyncio.CancelledError:
                 raise
             except Exception:

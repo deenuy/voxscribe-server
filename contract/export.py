@@ -112,6 +112,18 @@ _ERRORS: list[dict] = [
     {"code": "voice_unavailable", "status": 409, "detail": "this engine was started without the voice assistant"},
     {"code": "session_in_progress",  "status": 409, "detail": "a session is already in progress"},
     # the local AI
+    # POST /v1/sources/upload
+    {"code": "file_too_large",       "status": 413, "detail": "the file is larger than `most` bytes: the upload limit, or 5 MB for plain text"},
+    {"code": "file_picture",         "status": 415, "detail": "the words in a picture cannot be read"},
+    {"code": "file_kind",            "status": 415, "detail": "this kind of file cannot be read"},
+    {"code": "file_empty",           "status": 400, "detail": "the file has nothing in it"},
+    {"code": "file_damaged",         "status": 400, "detail": "the file is damaged or not whole"},
+    {"code": "file_locked",          "status": 400, "detail": "the file is protected with a password"},
+    {"code": "file_cut_off",         "status": 400, "detail": "the file did not arrive whole"},
+    {"code": "too_many_uploads",     "status": 429, "detail": "the caller is sending as many files as it may at once"},
+    {"code": "storage_full",         "status": 507, "detail": "the engine could not write the file"},
+    {"code": "erased_meanwhile",     "status": 409, "detail": "the caller's data was erased while the file came in"},
+    {"code": "file_not_ready",       "status": 409, "detail": "a file of the question was not read yet, or could not be read"},
     {"code": "test_in_progress",     "status": 409, "detail": "somebody else on this engine is testing the speed of the reply model"},
     # summary and tasks (the steps after Stop)
     {"code": "summary_edited",       "status": 409, "detail": "the summary was edited by hand; regenerating needs overwriteEdits: true"},

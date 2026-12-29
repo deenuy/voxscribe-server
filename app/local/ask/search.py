@@ -12,11 +12,12 @@ _LOOKS = ("search_library", "search_passages", "search_recordings", "search_docu
 SNIPPET = 320
 
 
-async def search(app, query: str, sources: Sequence[str] = ()) -> dict:
-    known = await survey(app, sources)
-    look = Look(app, query, f"search:{query.casefold()}", datetime.now(UTC), only=known.only)
-    call, groups, usable = Call(tool="search_own", why="search", query=query[:300]), {}, set(known.usable())
-    for name in _LOOKS[1:]:
+async def search(app, query: str, sources: Sequence[str] = (), files: Sequence[str] = ()) -> dict:
+    """With files only they are looked in, and what was chosen beside them."""
+    known = await survey(app, sources, with_files=bool(files))
+    look = Look(app, query, f"search:{query.casefold()}", datetime.now(UTC), only=known.only, files=tuple(files))
+    call, groups, usable = Call(tool="search_own", why="search", query=query[:300]), {}, set(known.usable()) if sources or not files else {"search_files"}
+    for name in ("search_files", *_LOOKS[1:]):
         if name in usable:
             for p in (await tools.run(call.model_copy(update={"tool": name}), look, limit=5))[0]:
                 group = groups.setdefault((p["source"], p["key"]), {"source": p["source"], "kind": p["kind"], "title": p["title"], "about": "", "ref": p["ref"], "hits": []})
