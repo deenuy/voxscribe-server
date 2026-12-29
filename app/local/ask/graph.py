@@ -321,7 +321,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             finally:
                 nodes.end_early(desk)
         if goes_on:
-            way, to_web = helper.Way(aims.RESEARCH, helper.ACK_WEB), True
+            way, to_web = helper.Way(aims.RESEARCH, way.ack or helper.ACK_WEB), True         # a greeting that was said stays: no second one
             await store.way(rid, way.intent, way.ack)
             emit({"type": "reset"})
             emit({"type": "ack", "text": way.ack, "intent": way.intent})
