@@ -22,6 +22,7 @@ CURRENT = {
     "verify": "v2",     # does each passage support its claim. v1 with the form of its answer
     "suggest": "v3",    # what to ask next
     "learn": "v1",      # what the person stated in a session of a project (app/local/projects/learning.py)
+    "notice": "v1",     # what they stated about themselves outside projects (app/local/projects/noticing.py)
 }
 
 

@@ -50,6 +50,19 @@ model writes the page, so what was forgotten is never still in it. What waits fo
 **Typed in Ask.** "Remember that ..." and "forget that ..." at the front of a question outside a project are the same two tools
 (`app/local/ask/remember.py`), with the same lines, switch and audit rows. Inside a project they belong to the project.
 
+**What Vox noticed.** Ten minutes after the last question of a session with Ask outside projects, what the person stated in it
+is read once (`app/local/projects/noticing.py`, with the reading of projects, `docs/projects.md`). The local model proposes, and
+code keeps a proposal only when it rests on their own words, speaks of the same person and the scan finds nothing in it.
+
+| | |
+|---|---|
+| Switch | `PUT /v1/memory/learning`, off until the person turns it on. Questions from before, or from while it was off, are never read |
+| What a proposal is | an item with `scope` person, `source_kind` session, `state` quarantined. Every reader asks for `active`, so nothing uses it |
+| Yes, other words, no | `confirm`, `PATCH`, `DELETE` of the item |
+| A no | kept in `memory_declined` as a digest of its telling words. The same in other words of the same kind is not proposed again; a real rewording can be |
+| Limits | three a day; then sessions wait for the next day. Gone after 30 days, or with the conversation |
+| Never read | spoken conversations, recordings, files, web pages, answers, sessions of projects (they have their own) |
+
 What a project remembers is in the same store and is not read here (`docs/projects.md`). "What do we know about <project>?" with
 its exact name is answered from it.
 
@@ -70,6 +83,7 @@ item is found by its words, and the embedding is made within the hour after the 
 - `app/local/memory_store/projects.py`: what one project remembers
 - `app/local/memory_store/upkeep.py`: expiry, missing embeddings and the nightly consolidation
 - `app/local/memory_store/known.py`, `app/local/routers/known.py`: the page, its text file, and adding to it
+- `app/local/memory_store/noticed.py`, `app/local/projects/noticing.py`: proposals, the switch and what was refused (migration 045)
 - `app/local/routers/memory.py`: the owner's controls
 - `app/local/tools/builtin.py`: the two records
 

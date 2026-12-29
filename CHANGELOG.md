@@ -5,6 +5,12 @@
 Uses voxscribe-core 0.9.0. Migration 027 adds one column to `assistant_profiles`. Migration 028 adds the table `connector_secrets`. Migrations 029 to 033 and the one for `run_states` add the tables for agents, runs, the run journal, proposals, shared memory, traces and evaluation results, and let a tool call be recorded without a voice session.
 
 ### New Features
+- "Vox noticed ...": when a session with Ask outside projects is over, the local model may propose what to keep of what the person stated
+  about themselves: "You said you prefer morning meetings. Keep it?" (`app/local/projects/noticing.py`). Nothing uses a proposal before the
+  yes. It is off until `PUT /v1/memory/learning` turns it on, and no question from before that is read. At most three a day, never aloud,
+  gone after 30 days without an answer or with the conversation it came from. A no is kept as a digest, so that the same is not proposed
+  again. Spoken conversations are not read. Migration 045 adds `memory_settings` and `memory_declined`. A note that says exactly what the
+  person said was sometimes thrown away in projects, because a word such as "meetings" was cut short twice; that is put right.
 - What Vox knows about you, as one page (`app/local/memory_store/known.py`): `GET /v1/memory/known` puts what is remembered about the person
   and their household under headings, says what is new this week and what waits for a yes, and names the projects that have a memory of their
   own without showing it. `GET /v1/memory/known/text` is the same as a text file, and `POST /v1/memory` adds something in the person's own

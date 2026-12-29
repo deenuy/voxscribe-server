@@ -67,7 +67,7 @@ def confirmed(item: r.Item) -> bool:
 
 def asks(item: r.Item) -> str | None:
     """A proposal as the question it is; None for every other item. The words are the person's, said back to them."""
-    if item.state != r.QUARANTINED or item.source_kind != r.SOURCE_SESSION:
+    if not r.is_proposal(item):
         return None
     text = to_the_person(item.content)
     if re.match(r"(?:i|my|our|we)\b", item.content, re.IGNORECASE):

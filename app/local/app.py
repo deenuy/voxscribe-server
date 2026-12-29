@@ -181,9 +181,10 @@ async def lifespan(app: FastAPI):
     from app.local.memory_store import upkeep as memory_upkeep
     _memory_task = memory_upkeep.start(app)
 
-    # What a session of a project leaves in the project's memory.
+    # What a session of a project leaves in the project's memory, and what one outside leaves to ask the person about.
+    from app.local.projects import noticing
     from app.local.projects.learning import Learner
-    app.state.project_learner = Learner(app)
+    app.state.project_learner = Learner(app, (noticing.round_for_tenant,))
     app.state.project_learner.start()
 
     log.info("engine startup: ready")

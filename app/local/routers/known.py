@@ -3,11 +3,13 @@
     GET  /v1/memory/known         the items under their headings, what waits for the person, and which projects have a memory
     GET  /v1/memory/known/text    the same as a file of plain text, made when it is asked for and kept nowhere
     POST /v1/memory               the person adds something in their own words
+    PUT  /v1/memory/learning      the switch: may Vox propose what to keep from what is typed in Ask. Off until it is turned on
 
 One item is changed, confirmed and forgotten with the routes of every remembered item (memory.py). Personal product only.
 """
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request
@@ -17,6 +19,7 @@ from pydantic import BaseModel, Field
 from app.local.context import device_zone, zone
 from app.local.errors import InvalidRequestError
 from app.local.memory_store import known, records, service, voice
+from app.local.memory_store.noticed import AT_MOST_A_DAY, Noticed
 from app.local.routers._control import may_change, personal_only
 from app.local.routers.memory import MemoryItem, _views
 from app.local.store_projects import ProjectStore
@@ -51,7 +54,18 @@ class ProjectWithMemory(BaseModel):
     items: int
 
 
+class Switch(BaseModel):
+    on: bool
+
+
+class Learning(Switch):
+    since: datetime | None          # no question from before is ever read; null while it is off
+    mostADay: int = AT_MOST_A_DAY
+    daysToAnswer: int = records.PROPOSAL_DAYS
+
+
 class KnownPage(BaseModel):
+    learning: Learning
     groups: list[KnownGroup]        # only those with something in them
     newThisWeek: list[str]          # ids of items that are in `groups` too; empty when nothing is older
     waiting: list[KnownItem]        # proposals, what was held back and what contradicts something
@@ -75,7 +89,9 @@ async def what_is_known(request: Request) -> KnownPage:
     store = known.Known.for_app(request.app)
     page = await store.page()
     shown = {i.id: i for i in await _shown(request, store, page.items)}
+    since = await Noticed.for_app(request.app).learning()
     return KnownPage(
+        learning=Learning(on=since is not None, since=since),
         groups=[KnownGroup(id=group, title=known.TITLES[group], items=[shown[i.id] for i in items]) for group, items in page.groups.items() if items],
         newThisWeek=[i.id for i in page.new], waiting=[shown[i.id] for i in page.waiting],
         projects=[ProjectWithMemory(id=key, name=name, items=n) for key, name, n in page.projects], more=page.more)
@@ -100,3 +116,10 @@ async def tell(request: Request, body: NewKnown) -> KnownItem:
         scope=records.PERSON, type=records.SEMANTIC, content=content[0].upper() + content[1:], source_kind=records.OWNER,
         subject=subject, predicate=predicate))
     return (await _shown(request, known.Known.for_app(request.app), [item]))[0]
+
+
+@router.put("/learning", response_model=Learning, dependencies=[Depends(may_change)])
+async def switch_learning(request: Request, body: Switch) -> Learning:
+    """Turned on, it begins from now: what was asked while it was off is never read. What waits for an answer stays."""
+    since = await Noticed.for_app(request.app).set_learning(body.on)
+    return Learning(on=since is not None, since=since)

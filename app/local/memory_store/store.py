@@ -513,24 +513,22 @@ class MemoryStore:
 
     async def expire(self) -> int:
         """Empty what has passed its time: an untrusted item nobody confirmed, a conversation's items
-        after it ended, and an episode that no fact cites."""
+        after it ended, a proposal without an answer, and an episode that no fact cites."""
         now = self._clock()
         async with self._pool.connection() as conn, conn.transaction():
             await self._lock(conn)
-            rows = await _rows(
-                conn, f"UPDATE memory_items SET {_EMPTIED}, deleted_at = %(now)s WHERE deleted_at IS NULL AND ("
+            ids = await self._empty(
+                conn, "deleted_at IS NULL AND ("
                       " (trust = 'external_untrusted' AND created_at < %(untrusted)s)"
+                      f" OR ({r.PROPOSED} AND created_at < %(proposal)s)"
                       " OR (scope = 'session' AND COALESCE((SELECT m.ended_at FROM meetings m"
                       "     WHERE m.id = memory_items.session_id), created_at) < %(session)s)"
                       " OR (type = 'episodic' AND created_at < %(episode)s AND id NOT IN (SELECT unnest(f.cites)"
-                      "     FROM memory_items f WHERE f.type = 'semantic' AND f.deleted_at IS NULL))"
-                      ") RETURNING id",
-                {"now": now, "untrusted": now - timedelta(days=r.UNTRUSTED_DAYS),
+                      "     FROM memory_items f WHERE f.type = 'semantic' AND f.deleted_at IS NULL)))",
+                {"untrusted": now - timedelta(days=r.UNTRUSTED_DAYS),
+                 "proposal": now - timedelta(days=r.PROPOSAL_DAYS),
                  "session": now - timedelta(days=r.SESSION_DAYS),
-                 "episode": now - timedelta(days=r.EPISODE_DAYS)})
-            ids = [str(row[0]) for row in rows]
-            if ids:
-                await self._event(conn, r.ENGINE, "expire", ids, now)
+                 "episode": now - timedelta(days=r.EPISODE_DAYS)}, now)
         for item_id in ids:
             self._changed(item_id)
         return len(ids)
@@ -597,8 +595,18 @@ class MemoryStore:
         """One writer at a time in this tenant, so two facts about one thing are never both active."""
         await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || '.memory', 0))")
 
+    async def _empty(self, conn, where: str, params: dict, now: datetime) -> list[str]:
+        """The engine empties these rows. What nobody decided about leaves no trace of a decision."""
+        rows = await _rows(conn, f"UPDATE memory_items SET {_EMPTIED}, deleted_at = %(now)s WHERE {where} RETURNING id", {**params, "now": now})
+        ids = [str(row[0]) for row in rows]
+        if ids:
+            await self._event(conn, r.ENGINE, "expire", ids, now)
+        return ids
+
     async def _delete(self, conn, item: r.Item, now: datetime) -> None:
-        """Empty an item and every version of it. The owner asked."""
+        """Empty an item and every version of it. The owner asked. Of a proposal that is a no, and its digest is kept."""
+        if r.is_proposal(item):
+            await conn.execute("INSERT INTO memory_declined (digest, at) VALUES (%s, %s) ON CONFLICT DO NOTHING", (r.digest_of(item.content), now))
         rows = await _rows(conn, f"UPDATE memory_items SET {_EMPTIED}, deleted_at = %s WHERE root_id = %s"
                                  " AND deleted_at IS NULL RETURNING id", (now, item.root_id))
         await self._event(conn, r.OWNER, "delete", [str(row[0]) for row in rows], now, source_kind=item.source_kind)

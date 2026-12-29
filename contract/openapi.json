@@ -4702,6 +4702,9 @@
             "title": "Groups",
             "type": "array"
           },
+          "learning": {
+            "$ref": "#/components/schemas/Learning"
+          },
           "more": {
             "title": "More",
             "type": "boolean"
@@ -4729,6 +4732,7 @@
           }
         },
         "required": [
+          "learning",
           "groups",
           "newThisWeek",
           "waiting",
@@ -4873,6 +4877,42 @@
           "brief"
         ],
         "title": "LatestBrief",
+        "type": "object"
+      },
+      "Learning": {
+        "properties": {
+          "daysToAnswer": {
+            "default": 30,
+            "title": "Daystoanswer",
+            "type": "integer"
+          },
+          "mostADay": {
+            "default": 3,
+            "title": "Mostaday",
+            "type": "integer"
+          },
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "required": [
+          "on",
+          "since"
+        ],
+        "title": "Learning",
         "type": "object"
       },
       "LimitView": {
@@ -9397,6 +9437,19 @@
         "title": "SummaryJobResponse",
         "type": "object"
       },
+      "Switch": {
+        "properties": {
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "Switch",
+        "type": "object"
+      },
       "TestView": {
         "properties": {
           "id": {
@@ -12744,7 +12797,7 @@
     },
     "/v1/ask/recent/{kind}/{item}": {
       "delete": {
-        "description": "Gone for good, its answers included. An answer that is being made is stopped first. Idempotent.",
+        "description": "Gone for good, its answers included, and what Vox proposed from it and nobody answered. An answer that is being made is\nstopped first. Idempotent.",
         "operationId": "remove_v1_ask_recent__kind___item__delete",
         "parameters": [
           {
@@ -17055,6 +17108,48 @@
           }
         },
         "summary": "Known As Text",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/v1/memory/learning": {
+      "put": {
+        "description": "Turned on, it begins from now: what was asked while it was off is never read. What waits for an answer stays.",
+        "operationId": "switch_learning_v1_memory_learning_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Switch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Learning"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Switch Learning",
         "tags": [
           "memory"
         ]

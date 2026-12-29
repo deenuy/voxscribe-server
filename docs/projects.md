@@ -62,7 +62,7 @@ with the project's exact name, is answered from it.
 "Remember that ..." and "forget that ..." in a session work by rule, at once, and with the models off.
 
 **What is never learned**: what only an answer, a file or a web page says; a question or a guess; passwords, keys, telephone
-numbers and the like; anything outside projects; anything while learning is off for the project, also when it is turned on
+numbers and the like; anything outside projects (there it is only proposed, `docs/tools/memory.md`); anything while learning is off for the project, also when it is turned on
 again later. What a file says is looked up in the file each time.
 
 **Limits**: 5 notes and 2 open questions from a session. With 300 items in use nothing more is learned by itself; from 270 the ones

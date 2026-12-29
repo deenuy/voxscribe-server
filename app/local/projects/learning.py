@@ -17,12 +17,14 @@ read when they are back. The mark is in the database, so a restart loses nothing
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from psycopg.rows import dict_row
 
@@ -139,15 +141,21 @@ _FILLER = frozenset(t for w in "person people project user they team we decided 
 _POINTS_AWAY = re.compile(r"^(?:it|that|this|these|those|they|he|she)\b|\b(?:the|that|this) (?:(?:first|second|third|fourth|fifth|last|next|other|same|\w+er) )?ones?\b", re.IGNORECASE)
 
 
+def points_away(note: str) -> bool:
+    return _POINTS_AWAY.search(note) is not None
+
+
 def rests_on(note: str, statements: Sequence[str]) -> bool:
     """Whether the note says what the person said: its words are theirs, each number and name is, and a no stays a no."""
-    words = [t for t in terms(note) if t not in _FILLER]
+    words = {t for t in terms(note) if t not in _FILLER}
     if not words or not statements:
         return False
-    text = " ".join(words)
-    best = max(statements, key=lambda s: overlap(text, s))
+
+    def share(statement: str) -> float:         # of words that are stemmed already: a second time "meeting" would lose its end
+        return len(words & set(terms(statement))) / len(words)
+    best = max(statements, key=share)
     everything = " ".join(statements).casefold()
-    return (overlap(text, best) >= 0.6 and all(v.casefold() in everything for v in _NAME_OR_NUMBER.findall(note))
+    return (share(best) >= 0.6 and all(v.casefold() in everything for v in _NAME_OR_NUMBER.findall(note))
             and r.has_not(note) == r.has_not(best))
 
 
@@ -158,7 +166,7 @@ def kept(notes: Sequence[Note], session: Sequence[Said], project: str, thread: s
         text = " ".join(note.text.split())
         text = text[:1].upper() + text[1:]
         kind = note.kind.strip().casefold()
-        if (kind not in _KINDS or not text or _POINTS_AWAY.search(text) or not rests_on(text, named or [s for said in session for s in said.stated])
+        if (kind not in _KINDS or not text or points_away(text) or not rests_on(text, named or [s for said in session for s in said.stated])
                 or scan(f"{note.about} {note.which} {text}") is not None or any(r.same_words(text, o.content) for o in out)):
             continue
         out.append(_item(project, thread, kind, text, note.about or "note", note.which or kind))
@@ -183,7 +191,7 @@ def _answers(said: Said, question: str) -> bool:
 # ── one session ──────────────────────────────────────────────────────────────
 
 
-async def _all(app, sql: str, params=()) -> list[dict]:
+async def rows(app, sql: str, params=()) -> list[dict]:
     async with app.state.store.pool.connection() as conn:
         conn.row_factory = dict_row
         return await (await conn.execute(sql, params)).fetchall()
@@ -191,16 +199,16 @@ async def _all(app, sql: str, params=()) -> list[dict]:
 
 async def over(app, now: datetime) -> list[dict]:
     """The sessions that are over and have questions nobody read, the oldest first."""
-    return await _all(app, "SELECT r.project_id, r.thread_id FROM ask_runs r JOIN projects p ON p.id = r.project_id"
+    return await rows(app, "SELECT r.project_id, r.thread_id FROM ask_runs r JOIN projects p ON p.id = r.project_id"
                            " WHERE r.learned_at IS NULL AND p.learns AND p.archived_at IS NULL GROUP BY 1, 2"
                            " HAVING max(greatest(r.created_at, r.finished_at)) < %s ORDER BY max(r.created_at) LIMIT %s", (now - QUIET, SESSIONS_AT_ONCE))
 
 
 async def read(app, project: str, thread: str, models: Models) -> int:
     """Reads one session and stores what it leaves. Raises ModelFailed when the model is not there: nothing was marked."""
-    rows = await _all(app, "SELECT id, question, answer, checks, gaps FROM ask_runs WHERE thread_id = %s AND project_id = %s AND learned_at IS NULL"
+    found = await rows(app, "SELECT id, question, answer, checks, gaps FROM ask_runs WHERE thread_id = %s AND project_id = %s AND learned_at IS NULL"
                            " ORDER BY created_at DESC, id LIMIT %s", (thread, project, MOST_QUESTIONS * 5))
-    session = [said_in(row) for row in reversed(rows[:MOST_QUESTIONS])]
+    session = [said_in(row) for row in reversed(found[:MOST_QUESTIONS])]
     notes: list[Note] = []
     if as_told(session):
         notes = notes_in(await models.ask("learn", f"{prompts.get('learn')}{TASK}{as_told(session)}", timeout_s=MODEL_TIMEOUT_S))
@@ -208,7 +216,7 @@ async def read(app, project: str, thread: str, models: Models) -> int:
     still = await memory.newest(project, r.QUESTION, 100)
     answered = [q.id for q in still if any(_answers(s, q.content) for s in session)]
     items = [*kept(notes, session, project, thread), *open_questions(session, project, thread)]
-    stored = await memory.learn(project, [str(row["id"]) for row in rows], items, answered)
+    stored = await memory.learn(project, [str(row["id"]) for row in found], items, answered)
     if stored:
         service.embed_soon(app)
     log.info("learning: read a session questions=%d notes=%d kept=%d", len(session), len(notes), stored)
@@ -232,10 +240,11 @@ async def round_for_tenant(app, now: datetime | None = None, models: Models | No
 
 
 class Learner:
-    """One loop for the engine (`app.state.project_learner`). It gives way to a person who is talking."""
+    """One loop for the engine (`app.state.project_learner`). It gives way to a person who is talking. `also`: rounds that
+    follow the one for projects (noticing.py)."""
 
-    def __init__(self, app) -> None:
-        self._app = app
+    def __init__(self, app, also: Sequence[Callable[[Any], Awaitable[int]]] = ()) -> None:
+        self._app, self._also = app, also
         self._loop: asyncio.Task | None = None
         self._now: tuple[str | None, asyncio.Task] | None = None
         self._away: dict[str | None, float] = {}
@@ -277,11 +286,10 @@ class Learner:
 
     async def _tenant(self, tenant: str | None) -> None:
         try:
-            if tenant is None:
+            with tenancy.tenant_scope(tenant) if tenant is not None else contextlib.nullcontext():
                 await round_for_tenant(self._app)
-            else:
-                with tenancy.tenant_scope(tenant):
-                    await round_for_tenant(self._app)
+                for more in self._also:
+                    await more(self._app)
         except ModelFailed as exc:
             self._away[tenant] = time.monotonic() + AWAY_S
             log.warning("learning: the model did not answer code=%s", exc.code)
