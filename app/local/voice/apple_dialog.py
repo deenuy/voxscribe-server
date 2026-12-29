@@ -246,6 +246,12 @@ _MERIDIEM = r"(?:\s*(?:[ap]\.?\s?m\b\.?|o'?\s?clock))"
 _CLOCK = (rf"(?:noon|midday|midnight|(?:half|quarter)\s+past\s+{_HOUR}|quarter\s+to\s+{_HOUR}"
           rf"|{_HOUR}(?:[\s-](?:thirty|fifteen|forty[\s-]five))?){_MERIDIEM}?")
 _FROM_TO = re.compile(rf"\bfrom\s+(?P<start>{_CLOCK})\s+(?:to|until|till)\s+(?P<end>{_CLOCK})(?!\w)", _I)
+_BETWEEN = re.compile(rf"\b(?:between\s+(?P<start>{_CLOCK})\s+and|from\s+(?P<start2>{_CLOCK})\s*[-–])\s*(?P<end>{_CLOCK})(?!\w)", _I)
+# "7 to 9", "9:30-11", "7pm until 9pm": two times with nothing before them that says so.
+_BARE_RANGE = re.compile(rf"(?<![\w:.,])(?P<at>at\s+)?(?P<start>{_CLOCK})\s*(?P<by>\bto\b|\btill?\b|\buntil\b|[-–])\s*(?P<end>{_CLOCK})(?![\w:])"
+                         r"(?!\s+(?:people|persons|guests|kids|children|friends|colleagues|minutes?|hours?|days|weeks|months|times|pages|items|miles|km|kilometers|kilometres|dollars|percent)\b)", _I)
+_MINUTES_BEFORE = {"5", "10", "20", "25"}           # what people say before "to nine" and mean minutes. Nobody says "seven to nine" for it
+_MINUTES_IN_WORDS = {"five", "ten"}
 _SAYS_WHICH_HALF = re.compile(r"[ap]\.?\s?m\b|noon|midday|midnight", _I)
 
 
@@ -322,6 +328,29 @@ def title_of(rest: str) -> str:
     return "" if _GENERIC.match(said) else _capital(said[:builtin.MAX_SUBJECT].strip())
 
 
+def _two_times(rest: str, now: datetime, tz: tzinfo) -> tuple[str, str, str] | str | None:
+    """(the start, the end, the rest without both) when it names two times; a question when "10 to 12" can be two hours or ten minutes before one; None: it names no two."""
+    m = _FROM_TO.search(rest) or _BETWEEN.search(rest)
+    if m:
+        start = m["start"] or m.groupdict().get("start2")
+        left = f"{rest[:m.start()]} {rest[m.end():]}"
+        # An answer to the question below repeats the two times that stood there before.
+        again = _BARE_RANGE.search(left)
+        return start, m["end"], f"{left[:again.start()]} {left[again.end():]}" if again and (again["start"], again["end"]) == (start, m["end"]) else left
+    m = _BARE_RANGE.search(rest)
+    if m is None or m["by"].lower() == "to" and re.fullmatch(r"(?:half|quarter)\b.*", m["start"], _I):
+        return None
+    if st.parse_when(f"{rest[:m.start()]} {rest[m.end():]}", now=now, tz=tz).ok:
+        return None                         # "Sprint 7 to 9 on Friday at 2 pm": the time is said already, and these are a part of the name
+    said = m["start"].lower()
+    if m["by"].lower() in ("to", "till", "til"):
+        if said in _MINUTES_IN_WORDS or m["at"] and said in _MINUTES_BEFORE:
+            return None                     # "at ten to nine" is a time
+        if said in _MINUTES_BEFORE:
+            return f"Do you mean from {m['start']} to {m['end']}, or {m['start']} minutes to {m['end']}?"
+    return m["start"], m["end"], f"{rest[:m.start()]} {rest[m.end():]}"
+
+
 def parse_event(text: str, *, now: datetime, tz: tzinfo) -> Parsed:
     rest = _plain_days(_ON_CALENDAR.sub("", _ADDS.sub("", text, count=1)))
     draft = Draft(ADD_EVENT)
@@ -332,15 +361,26 @@ def parse_event(text: str, *, now: datetime, tz: tzinfo) -> Parsed:
             return Parsed(replace(draft, title=title_of(rest)), "day", QUESTION_DAY, "time:no_day")
         named = rest[:found.span[0]] + rest[found.span[1]:]
         return _titled(replace(draft, title=title_of(named), days=_whole_days(found, tz)))
-    span = _FROM_TO.search(rest)
-    if span:
-        draft = replace(draft, until=span["end"])
-        rest = f"{rest[:span.start()]}at {span['start']}{rest[span.end():]}"
+    two = _two_times(rest, now, tz)
+    if isinstance(two, str):
+        m = _BARE_RANGE.search(rest)
+        left = f"{rest[:m.start()]} {rest[m.end():]}"
+        day = st.parse_day_range(left, now=now, tz=tz)
+        return Parsed(replace(draft, title=title_of(st.parse_when(left, now=now, tz=tz).remainder), day_words=left[slice(*day.span)] if day else ""), "time", two, "time:range_or_minutes")
+    if two:
+        start, end, left = two
+        draft, rest = replace(draft, until=end), _with_start(left, start)
     else:
         length = st.parse_duration(rest, now=now, tz=tz)
         if length.ok and not rest[slice(*length.span)].lower().startswith("in "):
             draft, rest = replace(draft, length=length.value.duration), length.remainder
     return _timed(draft, rest, now=now, tz=tz)
+
+
+def _with_start(left: str, start: str) -> str:
+    """The time where the parser finds it together with "in the evening": before those words, and else at the end."""
+    m = re.search(r"\b(?:in the|at) (?:morning|afternoon|evening|night)\b", left, _I)
+    return f"{left[:m.start()]}at {start} {left[m.start():]}" if m else f"{left.rstrip(' .!?')} at {start}"
 
 
 def parse_reminder(text: str, *, now: datetime, tz: tzinfo) -> Parsed:
@@ -724,6 +764,9 @@ class AppleDialog(ReminderDialog):
         elif need == "day" or (_ALL_DAY.search(text) and draft.tool == ADD_EVENT):
             found = st.parse_day_range(_plain_days(f"{text} {draft.day_words}"), now=now, tz=tz)
             parsed = _titled(replace(draft, days=_whole_days(found, tz))) if found is not None else None
+        elif draft.tool == ADD_EVENT and isinstance(two := _two_times(text, now, tz), tuple):
+            heard = st.parse_when(_plain_days(f"{_with_start(two[2], two[0])} {draft.day_words}"), now=now, tz=tz)
+            parsed = _with_time(replace(draft, until=two[1]), heard) if heard.ok else None
         elif len(_norm(text).split()) <= 8:
             for words in (f"{text} {draft.day_words}", f"at {text} {draft.day_words}", text, f"at {text}"):
                 heard = st.parse_when(_plain_days(words), now=now, tz=tz)

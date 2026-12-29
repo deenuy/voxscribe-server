@@ -44,6 +44,13 @@ def without_marker(reply: str, *, a_subject: bool) -> tuple[str, list[str]]:
     return re.sub(r"\n{3,}", "\n\n", _PART.sub("", reply)).strip(), [x for x in labels if x]
 
 
+def no_marker(reply: str, *, a_subject: bool) -> str:
+    """The word that is ours alone, wherever it is left: "NOT_FOUND: 2" once stood under an answer."""
+    if a_subject or MARKER not in reply:
+        return reply
+    return re.sub(r"\n{3,}", "\n\n", re.sub(rf"[ \t`'\"*(-]*\b{MARKER}\b[ \t`'\"*]*:?[ \t\d,]*(?:and \d+)?[)`'\"*]*\.?", "", reply)).strip()
+
+
 _LAST = re.compile(rf"(?:^|\n)[ \t`'\"*-]*{MARKER}[ \t`'\"*]*:[ \t`'\"*]*(?P<parts>[^\n]+?)[ \t`'\"*.]*$")
 
 

@@ -553,3 +553,35 @@ def test_which_days_are_meant(text, words, days):
     from zoneinfo import ZoneInfo
     found = ad.question_range(text, now=datetime(2026, 12, 28, 18, tzinfo=UTC), tz=ZoneInfo("America/Toronto"))
     assert found.words == words and round((found.end - found.start).total_seconds() / 86400) == days
+
+
+# ── two times (VOX-ANS, fault 1 of 2026-12-29: "7 to 9 in the evening" was offered as 20:53) ─────
+
+@pytest.mark.parametrize(("said", "begins", "until", "title", "need"), [
+    ("Add yoga tomorrow 7 to 9 in the evening", "19:00", "9", "Yoga", None), ("Add a review tomorrow between 2 and 3 pm", "14:00", "3 pm", "Review", None),
+    ("Add review seven to nine tomorrow evening", "19:00", "nine", "Review", None), ("Add dinner tomorrow 7pm to 9pm", "19:00", "9pm", "Dinner", None),
+    ("Add class tomorrow 1 until 3 pm", "13:00", "3 pm", "Class", None), ("Add planning tomorrow 9:30-11", "09:30", "11", "Planning", "choice"),
+    ("Add lunch with Mira tomorrow 12 to 1", "12:00", "1", "Lunch with Mira", "choice"),
+    ("Add call at ten to nine tomorrow morning", "08:50", None, "Call", None), ("Add dinner tomorrow at quarter to 7 pm", "18:45", None, "Dinner", None),
+    ("Add workshop tomorrow 10 to 12", None, None, "Workshop", "time"), ("Add workshop tomorrow 10 to 12 from 10 to 12", "10:00", "12", "Workshop", "choice"),
+    ("Add a call with 3 to 4 people tomorrow at 2 pm", None, None, None, "time")])
+def test_two_times_are_a_beginning_and_an_end(said, begins, until, title, need):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from app.local.voice import apple_dialog
+    tz = ZoneInfo("America/Toronto")
+    made = apple_dialog.parse_event(said, now=datetime(2026, 12, 29, 12, tzinfo=tz), tz=tz)
+    assert made.need == need, made.question
+    assert (made.draft.value and f"{made.draft.value.instant.astimezone(tz):%H:%M}") == begins and made.draft.until == until
+    assert title is None or made.draft.title == title
+
+
+def test_when_both_readings_are_possible_it_asks():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from app.local.voice import apple_dialog
+    tz = ZoneInfo("America/Toronto")
+    made = apple_dialog.parse_event("Add workshop tomorrow 10 to 12", now=datetime(2026, 12, 29, 12, tzinfo=tz), tz=tz)
+    assert made.question == "Do you mean from 10 to 12, or 10 minutes to 12?" and made.draft.day_words == "tomorrow"

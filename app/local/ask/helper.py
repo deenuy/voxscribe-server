@@ -65,6 +65,7 @@ class Talk:
     last_intent: str = ""
     begun: bool = False                 # somebody has said something in it before
     open_skill: str = ""                # the skill they named, while it is asked what to work on
+    last: str = ""                      # what they asked before
     open_action: str = ""               # what they asked to have done, while a question about it is open
 
 
@@ -79,6 +80,7 @@ def talk_of(runs: list[dict]) -> Talk:
             t.goal_card = r["card"]
         t.last_intent = r["intent"] or aims.LOOKUP
         t.open_skill = r["question"] if r["intent"] == aims.WORK and not r.get("workId") and (r["answer"] or "").rstrip().endswith("?") else ""
+        t.last = r["question"] if mine else t.last
         t.open_action = r["question"] if r["intent"] == aims.ACTION and not r.get("blocks") and (r["answer"] or "").rstrip().endswith("?") else ""
     t.lines = "\n".join(f"They: {r['question'][:300]}\nYou: {(r['answer'] or '')[:400]}" for r in runs[-2:])
     return t

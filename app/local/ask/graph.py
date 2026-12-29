@@ -187,6 +187,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             models.manner = agent.told
         if asks and question.routine is None:
             talk = helper.talk_of([r for r in await store.thread(thread) if r["id"] != rid])
+            if question.act is None and (clear := rules.meant(asks, talk.last, look.now)) != asks:
+                asks, look = clear, replace(look, question=clear)          # "the day after", with the day it speaks of
             asked_skill = None if question.act is not None else await helper.skill_of(app, asks, talk, agent)
             way = helper.decide(app, asks, question.act, talk, skill=asked_skill, names_own=bool(named_own(asks)), narrowed=question.sources, inside=project is not None or bool(question.files))
             if agent is not None and agent.places and not question.sources and not question.files and project is None:
