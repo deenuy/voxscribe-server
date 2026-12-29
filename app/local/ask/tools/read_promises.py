@@ -1,5 +1,5 @@
 """What the person promised and what they are waiting for. A promise found in a recording and not accepted is not one yet."""
-from app.local.ask.lists import listed, when
+from app.local.ask.lists import iso, listed, when
 from app.local.ask.tools.base import Call, Found, Look, Tool, through_the_runtime
 from app.local.chief_of_staff.commitments import I_OWE, OWED_TO_ME, Commitments
 from app.local.tools import builtin
@@ -20,7 +20,8 @@ async def _read(look: Look, ways: tuple[str, ...] = (I_OWE, OWED_TO_ME)) -> dict
     lines = [f"{both.get(i.direction, '')}{i.what}{f', {i.person}' if i.person else ''}"
              f"{f', due {when(i.due_on, tz)}' if i.due_on else ''}" for i in items]
     place = listed("promises", TOOL.source, "Open promises", lines, ("promise", "promises"),
-                   **_SAID[ways], toolId=TOOL.source, ways=list(ways))
+                   **_SAID[ways], toolId=TOOL.source, ways=list(ways),
+                   items=[{"id": i.id, "title": i.what, "due": iso(i.due_on, tz), "note": ", ".join(filter(None, ("they owe you" if i.direction == OWED_TO_ME else "", i.person)))} for i in items])
     mine = sum(i.direction == I_OWE for i in items)
     return place | {"counts": sorted({*place["counts"], mine, len(items) - mine})}
 

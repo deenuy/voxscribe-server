@@ -11,7 +11,7 @@
     POST   /v1/ask/search                   the same places without a model
     PUT    /v1/ask/runs/{id}/card           put the question back away, or say no to it. A yes is a question of its own: POST with `picked`
 
-The events: `started` {id, threadId, ms}, `ack` {text, intent}: said at once, `card` {card}: a question back, after `done`, `doing` {text}, `step`, `sources`, `notice`, `reset` (a draft begins), `token`, `done` (the
+The events: `started` {id, threadId, ms}, `ack` {text, intent}: said at once, `card` {card}: a question back, after `done`, `blocks` {blocks}: the answer in parts, just before `done`, `follow_ups` {followUps}: what may be asked next, `doing` {text}, `step`, `sources`, `notice`, `reset` (a draft begins), `token`, `done` (the
 whole run), `error` {code, text}. A step with the name `suggest` comes after `done`.
 """
 from __future__ import annotations
@@ -25,6 +25,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from app.local.agents.models import ModelFailed
+from app.local.answer_blocks import Block, FollowUp
 from app.local.ask import cards, files, graph, opened, search
 from app.local.ask import project as projects
 from app.local.ask import start as first_page
@@ -181,6 +182,8 @@ class AskRun(BaseModel):
     pages: list[PageCard] = []      # pages that this answer brings
     good: bool | None
     createdAt: str
+    blocks: list[Block] = []                # what the answer is made of when it is more than text (app/local/answer_blocks.py); empty: show `answer`
+    followUps: list[FollowUp] = []
 
 
 class AskThread(BaseModel):

@@ -53,12 +53,15 @@ class AskStore:
 
     async def save(self, run: str, result: dict, model: str) -> None:
         await self._do("UPDATE ask_runs SET answer = %s, sources = %s, steps = %s, checks = %s, gaps = %s, notices = %s, model = %s, latency_ms = %s,"
-                       " finished_at = now() WHERE id = %s",
+                       " blocks = %s, follow_ups = %s, finished_at = now() WHERE id = %s",
                        (_text(result["answer"]), Jsonb(result["sources"]), Jsonb(result["steps"]), Jsonb(result["checks"]),
-                        result["gaps"], Jsonb(result["notices"]), model, result["ms"], run))
+                        result["gaps"], Jsonb(result["notices"]), model, result["ms"], Jsonb(result.get("blocks") or []), Jsonb(result.get("followUps") or []), run))
 
     async def add_notice(self, run: str, notice: dict) -> None:
         await self._do("UPDATE ask_runs SET notices = notices || %s WHERE id = %s", (Jsonb([notice]), run))
+
+    async def asks_next(self, run: str, follow_ups: list[dict]) -> None:
+        await self._do("UPDATE ask_runs SET follow_ups = %s WHERE id = %s", (Jsonb(follow_ups), run))
 
     async def drop(self, run: str) -> None:
         await self._do("DELETE FROM ask_runs WHERE id = %s", (run,))
@@ -153,4 +156,4 @@ def _text(value: str) -> str:
 def _run(r: dict) -> dict:
     return {"id": str(r["id"]), "threadId": str(r["thread_id"]), "question": r["question"], "answer": r["answer"], "askedOf": r["asked_of"],
             "sources": r["sources"], "steps": r["steps"], "checks": r["checks"], "gaps": r["gaps"], "notices": r["notices"], "ms": r["latency_ms"],
-            "projectId": r["project_id"], "intent": r["intent"], "ack": r["ack"], "card": r["card"], "routineId": str(r["routine_id"]) if r["routine_id"] else None, "workId": str(r["work_id"]) if r["work_id"] else None, "pages": [str(p) for p in r["page_ids"]], "good": r["good"], "createdAt": iso_z(r["created_at"])}
+            "projectId": r["project_id"], "intent": r["intent"], "ack": r["ack"], "card": r["card"], "routineId": str(r["routine_id"]) if r["routine_id"] else None, "workId": str(r["work_id"]) if r["work_id"] else None, "pages": [str(p) for p in r["page_ids"]], "blocks": r["blocks"], "followUps": r["follow_ups"], "good": r["good"], "createdAt": iso_z(r["created_at"])}

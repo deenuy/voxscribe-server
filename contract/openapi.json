@@ -1,6 +1,49 @@
 {
   "components": {
     "schemas": {
+      "Abstain": {
+        "additionalProperties": false,
+        "description": "What could not be looked at, and what would make it possible. Never a guess in its place.",
+        "properties": {
+          "missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "tool": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool"
+          },
+          "type": {
+            "const": "abstain",
+            "default": "abstain",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "Abstain",
+        "type": "object"
+      },
       "Activity": {
         "properties": {
           "reply": {
@@ -158,38 +201,6 @@
           "connectors"
         ],
         "title": "AddedList",
-        "type": "object"
-      },
-      "Agenda": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/AgendaItem"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "kind": {
-            "const": "agenda",
-            "default": "agenda",
-            "title": "Kind",
-            "type": "string"
-          },
-          "more": {
-            "title": "More",
-            "type": "boolean"
-          },
-          "timeZone": {
-            "title": "Timezone",
-            "type": "string"
-          }
-        },
-        "required": [
-          "timeZone",
-          "items",
-          "more"
-        ],
-        "title": "Agenda",
         "type": "object"
       },
       "AgendaItem": {
@@ -879,6 +890,56 @@
             "title": "Askedof",
             "type": "array"
           },
+          "blocks": {
+            "default": [],
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "abstain": "#/components/schemas/Abstain",
+                  "agenda": "#/components/schemas/app__local__answer_blocks__Agenda",
+                  "event_card": "#/components/schemas/EventCard",
+                  "free_slots": "#/components/schemas/FreeSlots",
+                  "list": "#/components/schemas/ListBlock",
+                  "markdown": "#/components/schemas/Markdown",
+                  "steps": "#/components/schemas/Steps",
+                  "summary": "#/components/schemas/Summary",
+                  "table": "#/components/schemas/Table"
+                },
+                "propertyName": "type"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/Summary"
+                },
+                {
+                  "$ref": "#/components/schemas/Markdown"
+                },
+                {
+                  "$ref": "#/components/schemas/ListBlock"
+                },
+                {
+                  "$ref": "#/components/schemas/Steps"
+                },
+                {
+                  "$ref": "#/components/schemas/Table"
+                },
+                {
+                  "$ref": "#/components/schemas/Abstain"
+                },
+                {
+                  "$ref": "#/components/schemas/app__local__answer_blocks__Agenda"
+                },
+                {
+                  "$ref": "#/components/schemas/EventCard"
+                },
+                {
+                  "$ref": "#/components/schemas/FreeSlots"
+                }
+              ]
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
           "card": {
             "anyOf": [
               {
@@ -895,6 +956,14 @@
           "createdAt": {
             "title": "Createdat",
             "type": "string"
+          },
+          "followUps": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/FollowUp"
+            },
+            "title": "Followups",
+            "type": "array"
           },
           "gaps": {
             "items": {
@@ -3910,6 +3979,187 @@
         "title": "EnhanceRequest",
         "type": "object"
       },
+      "Event": {
+        "additionalProperties": false,
+        "properties": {
+          "allDay": {
+            "default": false,
+            "title": "Allday",
+            "type": "boolean"
+          },
+          "attendees": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Attendees",
+            "type": "array"
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar"
+          },
+          "conflict": {
+            "default": false,
+            "title": "Conflict",
+            "type": "boolean"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "join": {
+            "anyOf": [
+              {
+                "pattern": "^https?://",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Join"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "soon": {
+            "default": false,
+            "title": "Soon",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/app__local__answer_blocks__Source"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "start",
+          "end",
+          "source"
+        ],
+        "title": "Event",
+        "type": "object"
+      },
+      "EventCard": {
+        "additionalProperties": false,
+        "properties": {
+          "allDay": {
+            "default": false,
+            "title": "Allday",
+            "type": "boolean"
+          },
+          "attendees": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Attendees",
+            "type": "array"
+          },
+          "calendar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar"
+          },
+          "conflict": {
+            "default": false,
+            "title": "Conflict",
+            "type": "boolean"
+          },
+          "end": {
+            "title": "End",
+            "type": "string"
+          },
+          "join": {
+            "anyOf": [
+              {
+                "pattern": "^https?://",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Join"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location"
+          },
+          "soon": {
+            "default": false,
+            "title": "Soon",
+            "type": "boolean"
+          },
+          "source": {
+            "$ref": "#/components/schemas/app__local__answer_blocks__Source"
+          },
+          "start": {
+            "title": "Start",
+            "type": "string"
+          },
+          "timeZone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "event_card",
+            "default": "event_card",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "start",
+          "end",
+          "source",
+          "timeZone"
+        ],
+        "title": "EventCard",
+        "type": "object"
+      },
       "ExtractIdeasRequest": {
         "properties": {
           "projectId": {
@@ -4199,6 +4449,29 @@
         "title": "Finding",
         "type": "object"
       },
+      "FollowUp": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "query": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "query"
+        ],
+        "title": "FollowUp",
+        "type": "object"
+      },
       "Forgotten": {
         "properties": {
           "versions": {
@@ -4210,6 +4483,55 @@
           "versions"
         ],
         "title": "Forgotten",
+        "type": "object"
+      },
+      "FreeSlots": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Slot"
+            },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__local__answer_blocks__Source"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timeZone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "free_slots",
+            "default": "free_slots",
+            "title": "Type",
+            "type": "string"
+          },
+          "within": {
+            "title": "Within",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "timeZone",
+          "within",
+          "items"
+        ],
+        "title": "FreeSlots",
         "type": "object"
       },
       "FromAsk": {
@@ -5018,7 +5340,7 @@
             "type": "boolean"
           },
           "source": {
-            "$ref": "#/components/schemas/Source"
+            "$ref": "#/components/schemas/app__local__models__Source"
           }
         },
         "required": [
@@ -5823,6 +6145,106 @@
         "title": "Links",
         "type": "object"
       },
+      "ListBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ListItem"
+            },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          },
+          "more": {
+            "default": false,
+            "title": "More",
+            "type": "boolean"
+          },
+          "of": {
+            "default": "things",
+            "title": "Of",
+            "type": "string"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__local__answer_blocks__Source"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "list",
+            "default": "list",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "items"
+        ],
+        "title": "ListBlock",
+        "type": "object"
+      },
+      "ListItem": {
+        "additionalProperties": false,
+        "properties": {
+          "due": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "overdue": {
+            "default": false,
+            "title": "Overdue",
+            "type": "boolean"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__local__answer_blocks__Source"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "ListItem",
+        "type": "object"
+      },
       "Location": {
         "properties": {
           "country": {
@@ -5963,6 +6385,26 @@
           "end"
         ],
         "title": "Mark",
+        "type": "object"
+      },
+      "Markdown": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "const": "markdown",
+            "default": "markdown",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Markdown",
         "type": "object"
       },
       "Me": {
@@ -10950,106 +11392,23 @@
         "title": "SetupDone",
         "type": "object"
       },
-      "Source": {
+      "Slot": {
+        "additionalProperties": false,
         "properties": {
-          "chunkCount": {
-            "default": 0,
-            "title": "Chunkcount",
-            "type": "integer"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Error"
-          },
-          "id": {
-            "title": "Id",
+          "end": {
+            "title": "End",
             "type": "string"
           },
-          "importedAt": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Importedat"
-          },
-          "kind": {
-            "enum": [
-              "file",
-              "folder",
-              "url",
-              "drive"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
-          "labels": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/Label"
-            },
-            "title": "Labels",
-            "type": "array"
-          },
-          "mime": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Mime"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "parentId": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Parentid"
-          },
-          "status": {
-            "enum": [
-              "queued",
-              "indexing",
-              "ready",
-              "error"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "uri": {
-            "title": "Uri",
+          "start": {
+            "title": "Start",
             "type": "string"
           }
         },
         "required": [
-          "id",
-          "kind",
-          "uri",
-          "name",
-          "status"
+          "start",
+          "end"
         ],
-        "title": "Source",
+        "title": "Slot",
         "type": "object"
       },
       "SpokenSentence": {
@@ -11195,6 +11554,35 @@
         "title": "Step",
         "type": "object"
       },
+      "Steps": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          },
+          "title": {
+            "default": "",
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "steps",
+            "default": "steps",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Steps",
+        "type": "object"
+      },
       "Stopped": {
         "properties": {
           "ok": {
@@ -11299,6 +11687,28 @@
         "title": "StoppedAgent",
         "type": "object"
       },
+      "Summary": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "maxLength": 600,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "const": "summary",
+            "default": "summary",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "Summary",
+        "type": "object"
+      },
       "SummaryJobResponse": {
         "description": "POST /summary/regenerate: the run writing the summary (a new one, or the one already in progress).",
         "properties": {
@@ -11324,6 +11734,41 @@
           "on"
         ],
         "title": "Switch",
+        "type": "object"
+      },
+      "Table": {
+        "additionalProperties": false,
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "maxItems": 50,
+            "title": "Rows",
+            "type": "array"
+          },
+          "type": {
+            "const": "table",
+            "default": "table",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "columns",
+          "rows"
+        ],
+        "title": "Table",
         "type": "object"
       },
       "TestView": {
@@ -12212,7 +12657,7 @@
               {
                 "discriminator": {
                   "mapping": {
-                    "agenda": "#/components/schemas/Agenda",
+                    "agenda": "#/components/schemas/app__local__cards__Agenda",
                     "books": "#/components/schemas/Books",
                     "checklist": "#/components/schemas/Checklist",
                     "links": "#/components/schemas/Links",
@@ -12228,7 +12673,7 @@
                 },
                 "oneOf": [
                   {
-                    "$ref": "#/components/schemas/Agenda"
+                    "$ref": "#/components/schemas/app__local__cards__Agenda"
                   },
                   {
                     "$ref": "#/components/schemas/Checklist"
@@ -13522,7 +13967,7 @@
                 "items": {
                   "discriminator": {
                     "mapping": {
-                      "agenda": "#/components/schemas/Agenda",
+                      "agenda": "#/components/schemas/app__local__cards__Agenda",
                       "books": "#/components/schemas/Books",
                       "checklist": "#/components/schemas/Checklist",
                       "links": "#/components/schemas/Links",
@@ -13538,7 +13983,7 @@
                   },
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/Agenda"
+                      "$ref": "#/components/schemas/app__local__cards__Agenda"
                     },
                     {
                       "$ref": "#/components/schemas/Checklist"
@@ -14410,6 +14855,231 @@
         "title": "WorkStep",
         "type": "object"
       },
+      "app__local__answer_blocks__Agenda": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          },
+          "more": {
+            "default": false,
+            "title": "More",
+            "type": "boolean"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/app__local__answer_blocks__Source"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timeZone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "agenda",
+            "default": "agenda",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "timeZone",
+          "items"
+        ],
+        "title": "Agenda",
+        "type": "object"
+      },
+      "app__local__answer_blocks__Source": {
+        "additionalProperties": false,
+        "properties": {
+          "domain": {
+            "title": "Domain",
+            "type": "string"
+          },
+          "itemId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Itemid"
+          },
+          "tool": {
+            "title": "Tool",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "pattern": "^https?://",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "domain",
+          "tool"
+        ],
+        "title": "Source",
+        "type": "object"
+      },
+      "app__local__cards__Agenda": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AgendaItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "kind": {
+            "const": "agenda",
+            "default": "agenda",
+            "title": "Kind",
+            "type": "string"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "timeZone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "timeZone",
+          "items",
+          "more"
+        ],
+        "title": "Agenda",
+        "type": "object"
+      },
+      "app__local__models__Source": {
+        "properties": {
+          "chunkCount": {
+            "default": 0,
+            "title": "Chunkcount",
+            "type": "integer"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "importedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Importedat"
+          },
+          "kind": {
+            "enum": [
+              "file",
+              "folder",
+              "url",
+              "drive"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "labels": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "mime": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mime"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentid"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "indexing",
+              "ready",
+              "error"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "uri": {
+            "title": "Uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "uri",
+          "name",
+          "status"
+        ],
+        "title": "Source",
+        "type": "object"
+      },
       "app__local__routers__added_connectors__Look": {
         "properties": {
           "address": {
@@ -14482,7 +15152,7 @@
             "items": {
               "discriminator": {
                 "mapping": {
-                  "agenda": "#/components/schemas/Agenda",
+                  "agenda": "#/components/schemas/app__local__cards__Agenda",
                   "books": "#/components/schemas/Books",
                   "checklist": "#/components/schemas/Checklist",
                   "links": "#/components/schemas/Links",
@@ -14498,7 +15168,7 @@
               },
               "oneOf": [
                 {
-                  "$ref": "#/components/schemas/Agenda"
+                  "$ref": "#/components/schemas/app__local__cards__Agenda"
                 },
                 {
                   "$ref": "#/components/schemas/Checklist"

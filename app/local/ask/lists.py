@@ -25,11 +25,17 @@ def when(at: datetime | date, tz: tzinfo) -> str:
     return own.day(at)
 
 
+def iso(at: datetime | date | None, tz: tzinfo) -> str | None:
+    """As a record of a block has it: an instant with the offset of the person's own time zone, or a day."""
+    return None if at is None else at.astimezone(tz).isoformat(timespec="seconds") if isinstance(at, datetime) else at.isoformat()
+
+
+MOST_ITEMS = 50                 # records that go along with the text
 MOST_ANSWERED = 10              # lines of an answer. The rest is counted, and the page shows all of it on request
 
 
-def listed(kind: str, source: str, title: str, lines: Sequence[str], unit: tuple[str, str], *, some: str, none: str, days: Iterable[date] = (), more: bool = False, **ref) -> dict:
-    """`none` is the sentence for an empty list; `some` the one for a list with entries, with {count} in it. `days`: the
+def listed(kind: str, source: str, title: str, lines: Sequence[str], unit: tuple[str, str], *, some: str, none: str, days: Iterable[date] = (), more: bool = False, items: Sequence[dict] = (), **ref) -> dict:
+    """`items`: the records themselves, for the blocks of the answer (answer/build.py). They stay in this turn. `none` is the sentence for an empty list; `some` the one for a list with entries, with {count} in it. `days`: the
     day of each entry, so that "two on Monday" can be checked as well as "seven in all"."""
     count = f"{'at least ' if more else ''}{counted(len(lines), *unit)}"
     place = told(kind, source, title, [Told(some.format(count=count) if lines else none, tuple(lines))], **ref)
@@ -41,7 +47,7 @@ def listed(kind: str, source: str, title: str, lines: Sequence[str], unit: tuple
     # A model judges a sentence by these words, so an empty list says that it is empty in more than a number.
     head = f"{title}: {count}." + ("" if lines else f" {none}")
     left = f"\n{len(lines) - shown} more are not shown here." if shown < len(lines) else ""
-    return place | {"text": f"{head}{text}{left}", "counts": [] if more else sorted({len(lines), *Counter(days).values()})}
+    return place | {"items": list(items)[:MOST_ITEMS], "more": more or len(items) > MOST_ITEMS, "text": f"{head}{text}{left}", "counts": [] if more else sorted({len(lines), *Counter(days).values()})}
 
 
 class Told(NamedTuple):

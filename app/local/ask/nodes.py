@@ -41,6 +41,7 @@ from app.local.ask import (
     web_steps,
 )
 from app.local.ask import project as projects
+from app.local.ask.answer import build
 from app.local.ask.claims import FENCE, split_claims
 from app.local.ask.models import TASK, TIMED_OUT, Models
 from app.local.ask.reasons import Notice
@@ -205,6 +206,9 @@ def _by_code(d: Desk, q: str) -> Plan | None:
     return Plan.model_construct(question=q, simple=False, parts=[p for p, _ in found], calls=calls, elsewhere=[], changes=False)
 
 
+_DAY_TOOLS = ("read_calendar", "read_reminders", "read_things", "read_promises")
+
+
 async def plan(d: Desk, s: State) -> State:
     q, survey = s["question"], d.survey
     empty = {"parts": [q], "simple": True, "calls": [], "evidence": [], "notes": [], "rounds": 0, "revisions": 0, "fixed": None, "aims": [], "dry": [], "judged": [],
@@ -215,6 +219,12 @@ async def plan(d: Desk, s: State) -> State:
         return _only_reads(d, empty)
     if d.look.files:
         return files.plan(d, q, empty)
+    if (day := rules.day(q)) and (calls := [Call(tool=t, query=day, why="read what the day has") for t in _DAY_TOOLS if t in survey.usable()]):
+        d.counted = {"of": "code"}
+        if (calendar := survey.of("read_calendar")) is not None and not calendar.usable:
+            d.tell(calendar.notice())
+        d.step("plan", "Looking at the whole day", parts=[q])
+        return {**empty, "calls": calls, "rule": True}
     if (wanted := rules.lists(q) or rules.records(q)) is not None and wanted.call.tool in survey.usable():
         d.counted = {"of": "code"}
         d.step("plan", "Your library can tell that" if wanted.call.tool == "ask_library" else "A list answers this" if wanted.whole else "Looking in one list for this", parts=[q])
@@ -487,6 +497,9 @@ async def write(d: Desk, s: State) -> State:
     if s.get("fixed") is not None:
         return {"answer": s["fixed"], "cut": False}
     critique = s.get("checks", {}).get("unsupported", [])
+    if s["rule"] and s["evidence"] and rules.day(s["question"]):
+        d.step("write", "Putting the day together")
+        return {"answer": build.day(s["evidence"], s["question"], d.look.now), "cut": False}
     if s["rule"] and len(s["evidence"]) == 1 and "answer" in s["evidence"][0]:
         d.step("write", "Reading out the list")
         return {"answer": s["evidence"][0]["answer"], "cut": False}

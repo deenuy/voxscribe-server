@@ -171,3 +171,26 @@ async def test_without_a_model_the_named_source_is_read(running, helper):
     helper.events = [event("Dentist", tomorrow(9))]
     result, _ = await asked(running[0], "What is on my calendar tomorrow?")
     assert [s["kind"] for s in result["sources"]] == ["calendar", "apple_reminders"]      # it names the tool, which has two halves
+
+
+async def test_a_whole_day_is_told_by_code_with_its_blocks(running, helper):
+    app, http = running
+    now = datetime.now(UTC)
+    helper.events = [event("Lunch with Sam", tomorrow(12)), event("Dentist", tomorrow(9))]
+    models = Script(plan(call("read_calendar", "tomorrow"), simple=True), writes=["never asked"])
+    result, events = await asked(app, "How does my day look tomorrow?", models)
+    assert models.saw("plan") == [] and models.saw("write") == [] and result["checks"]["byCode"]
+    summary, agenda = [b for b in result["blocks"] if b["type"] in ("summary", "agenda")]
+    assert "first \"Dentist\" at 9:00" in summary["text"] and [i["title"] for i in agenda["items"]] == ["Dentist", "Lunch with Sam"] and "[1]" in result["answer"]
+    kinds = [e["type"] for e in events]
+    assert kinds.index("blocks") < kinds.index("done") and now < datetime.now(UTC)
+    [again] = (await http.get(f"/v1/ask/threads/{result['threadId']}")).json()["runs"]
+    assert again["blocks"] == result["blocks"] and again["followUps"]
+
+
+async def test_an_older_look_can_be_asked_for(running, helper):
+    app, _ = running
+    helper.events = [event("Dentist", tomorrow(9))]
+    app.state.settings.answer_mode = "prose"
+    result, events = await asked(app, "How does my day look tomorrow?", Script(plan(call("read_calendar", "tomorrow"), simple=True)))
+    assert result["blocks"] == [] and "blocks" not in [e["type"] for e in events] and "Dentist" in result["answer"]

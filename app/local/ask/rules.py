@@ -55,6 +55,19 @@ def lists(text: str) -> Lists | None:
     return Lists(Call(tool=tool, query=query, why="read the list"), _whole(said))
 
 
+_DAY = re.compile(
+    r"^(?:(?:hey|hi|ok|okay|so|and|good morning|vox|voxscribe|please)[,.! ]+)*(?:"
+    r"(?:what|how)(?:'s|s| is| does| will| would)? (?:my|the) (?:whole |entire )?(?P<a>day|today|tomorrow)(?: (?P<a2>today|tomorrow))?(?: (?:look|looks|looking|shaping|going|be|like|up|out|to|so far))*(?: (?P<a3>today|tomorrow))?"
+    r"|(?:can you |could you )?(?:give me |show me )?(?:an? |the |my )?(?:quick |short )?(?:overview|rundown|summary|brief|briefing|picture) (?:of|on|for) (?:my |the )?(?P<b>day|today|tomorrow)(?: (?P<b2>today|tomorrow))?"
+    r"|(?:brief me on|walk me through|run me through|take me through) (?:my |the )?(?P<c>day|today|tomorrow)(?: (?P<c2>today|tomorrow))?)\W*$", _I)
+
+
+def day(text: str) -> str | None:
+    """"today" or "tomorrow" when the whole day is asked for, and not one list of it."""
+    found = _DAY.match(" ".join(text.replace("’", "'").split()))
+    return None if found is None else "tomorrow" if "tomorrow" in (str(x).lower() for x in found.groups()) else "today"
+
+
 def leans(text: str) -> bool:
     """Whether it points back to what was said before: "what about ...", "and ...", "is it ..."."""
     said = " ".join(text.split())

@@ -44,7 +44,8 @@ async def test_plan_act_reflect_write_verify_then_saved_then_suggest(running, li
     kinds = [e["type"] for e in events]
     assert steps(result) == ["plan", "act", "act", "reflect", "write", "verify"]        # the second look is code's: what the person keeps
     assert kinds[0] == "started" and kinds.index("sources") < kinds.index("reset") < kinds.index("token") < kinds.index("done")
-    assert kinds[-1] == "step" and events[-1]["name"] == "suggest" and events[-1]["questions"] == ["Which bell rang twice at noon?"]
+    assert kinds[-2:] == ["step", "follow_ups"] and events[-2]["name"] == "suggest" and events[-2]["questions"] == ["Which bell rang twice at noon?"]
+    assert events[-1]["followUps"] == [{"label": "Which bell rang twice at noon?", "query": "Which bell rang twice at noon?"}]
     assert result["checks"] == {"answered": True, "claims": 1, "supported": 1, "unsupported": [], "unsure": [], "complete": True, "unchecked": 0, "gapsChecked": True}
     [(answer, sources, kept)] = await fetch(app, "SELECT answer, sources, steps FROM ask_runs WHERE id = %s", result["id"])
     assert answer == "The bell rang twice at noon [1]." and kept[-1]["name"] == "suggest"

@@ -21,9 +21,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
-from app.local import graph_library
+from app.local import answer_blocks, graph_library
 from app.local.ask import aims, cards, files, helper, nodes, person, remember, rules, web
 from app.local.ask import project as projects
+from app.local.ask.answer import build as shape
 from app.local.ask.claims import split_claims
 from app.local.ask.models import Models
 from app.local.ask.nodes import MAX_SECONDS, Desk, sources_of
@@ -43,6 +44,7 @@ from app.local.tools import builtin, listing
 from app.local.voice.adapters.gate_policy import passes
 
 REFUSED = "I can't help with that."
+BLOCKS = "blocks"           # Config.answer_mode; the other one is "prose"
 _DOING = {aims.GOAL: "Thinking about how to help", aims.DRAFT: "Writing a first version", aims.ROUTINE: "Working out what to look for", aims.WORK: "Getting ready", aims.RESEARCH: "Choosing what to search for"}
 MAX_ROUNDS = 2      # extra research rounds after the first
 MAX_REVISIONS = 1
@@ -115,10 +117,27 @@ class Question:
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
 
+def _with_blocks(app) -> bool:
+    return getattr(app.state.settings, "answer_mode", BLOCKS) == BLOCKS
+
+
+def _shown(app, question: Question, state: State, desk: Desk, to_web: bool, now: datetime) -> dict:
+    """The blocks of the answer, or none: then its text is shown. A fault here costs the look of an answer and never the answer."""
+    nothing = {"blocks": [], "followUps": []}
+    if to_web or question.routine is not None or not _with_blocks(app):
+        return nothing
+    try:
+        made = shape.blocks(question=question.text, answer=state["answer"], evidence=state["evidence"], checks=state["checks"], notices=list(desk.notices.values()), now=now)
+        return {"blocks": answer_blocks.dumped(made), "followUps": [f.model_dump() for f in shape.follow_ups(question.text, state["evidence"], state["checks"])]}
+    except Exception as exc:  # noqa: BLE001 - see above
+        log.warning("ask: the blocks could not be made error=%s", type(exc).__name__)
+        return nothing
+
+
 def only_a_list(question: Question) -> Survey | None:
     """For a question that one list answers whole, only that tool matters. Its own call says whether it can be used, and
     nothing else is asked how it does. Held to its project a question looks at no list of the person's."""
-    if projects.ONLY in question.sources or question.files:
+    if projects.ONLY in question.sources or question.files or rules.day(question.text):
         return None
     wanted = rules.lists(question.text) or rules.records(question.text)
     if wanted is None or not wanted.whole:
@@ -186,16 +205,21 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             ms, answer = int((time.monotonic() - start) * 1000), state["answer"]
             cited = {r for c in split_claims(answer) for r in c["refs"]}
             sources = [x | {"cited": x["n"] in cited} for x in sources_of(state["evidence"])]
-            result.update({"workId": None, "pages": []} | more, id=rid, threadId=thread, question=question.text, answer=answer, sources=sources, steps=list(steps),
+            shown = _shown(app, question, state, desk, to_web, look.now)
+            result.update({"workId": None, "pages": []} | shown | more, id=rid, threadId=thread, question=question.text, answer=answer, sources=sources, steps=list(steps),
                           projectId=project.id if project else None, checks=state["checks"], gaps=state.get("gaps", []) if state["checks"]["answered"] and not to_web else [], notices=[n.as_dict() for n in desk.notices.values()], ms=ms,
                           intent=way.intent, ack=way.ack or None, card=None, routineId=question.routine.id if question.routine else None)
-            await store.save(rid, result, desk.models.writer)
+            await store.save(rid, result | {"blocks": shape.kept(result["blocks"], state["checks"])}, desk.models.writer)
             remembered = [x for x in sources if x["kind"] in ("memory", "project_memory")]
             used = tuple(x["ref"]["itemId"] for x in remembered if x["cited"])
             await uses.note(app.state.store.pool, uses.Use(uses.CITED if used else uses.KEPT, thread, run_id=rid, found=len(remembered), item_ids=used,
                                                            kept_ids=tuple(done.item for done in kept if done.item)))
             log.info("ask: finished run=%s ms=%d steps=%d places=%d outcome=%s", rid, ms, len(steps), len(sources),
                      "answered" if state["checks"]["answered"] else "declined")
+            if result["blocks"]:
+                emit({"type": "blocks", "blocks": result["blocks"]})
+            if result["followUps"]:
+                emit({"type": "follow_ups", "followUps": result["followUps"]})
             emit({"type": "done", **result})
 
         if not asks:                    # there is nothing to look up: what happened is the answer
@@ -228,4 +252,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             await ask_back(await helper.next_card(app, way, talk, known, models, look, question=asks, answered=result["checks"]["answered"], looked=not result["notices"] or bool(result["sources"])))
         if waiting:
             await store.add_steps(rid, waiting)
+            if (questions := next((x["questions"] for x in waiting if x.get("questions")), None)) and _with_blocks(app):
+                result["followUps"] = [f.model_dump() for f in shape.asked_next(questions)]
+                emit({"type": "follow_ups", "followUps": result["followUps"]})
+                await store.asks_next(rid, result["followUps"])
     return result

@@ -1,7 +1,7 @@
 """The person's calendar on the engine's own Mac. The model gives words such as "next week"; code makes the days."""
 from datetime import UTC, date, datetime, timedelta
 
-from app.local.ask.lists import listed, when
+from app.local.ask.lists import iso, listed, when
 from app.local.ask.tools.base import Call, Found, Look, Tool, Unavailable, through_the_runtime
 from app.local.tools import apple, builtin
 from app.local.voice.apple_dialog import question_range
@@ -34,6 +34,7 @@ async def _read(look: Look, start: datetime, end: datetime, words: str) -> dict:
         days.append(max(begins, start.astimezone(tz).date()))
         lines.append(f"{_at(e, tz) if one_day else f'{when(e.start, tz)}{_until(e, tz)}'}: {e.title or 'an entry without a title'} ({e.calendar})")
     return listed("calendar", TOOL.source, f"Calendar {words}", lines, _UNIT, some=f"You have {{count}} on your calendar {words}.", none=f"There is nothing on your calendar {words}.", days=days, more=outcome.result["more"],
+                  items=[{"id": e.id, "title": e.title or "an entry without a title", "start": iso(e.start, tz), "end": iso(e.end, tz), "allDay": e.all_day, "calendar": e.calendar} for e in outcome.items],
                   toolId=TOOL.source, start=start.isoformat(), end=end.isoformat(), words=words)
 
 

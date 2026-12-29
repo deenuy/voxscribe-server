@@ -2,7 +2,7 @@
 import re
 from datetime import timedelta
 
-from app.local.ask.lists import listed, when
+from app.local.ask.lists import iso, listed, when
 from app.local.ask.offline import terms
 from app.local.ask.tools.base import Call, Found, Look, Tool, through_the_runtime
 from app.local.tools import builtin, things
@@ -23,7 +23,8 @@ async def _read(look: Look, args: dict) -> dict:
     title = f"Things, {args['list']}" if "list" in args else f"Things, to-dos with {args['query']}"
     return listed("todos", TOOL.source, title, lines, ("to-do", "to-dos"),
                   some=f"You have {{count}} in Things {_NAMED[args['list']]}." if "list" in args else f"You have {{count}} in Things with {args['query']}.",
-                  none=f"You have no to-dos in Things {_NAMED[args['list']]}." if "list" in args else f"You have no to-do in Things with {args['query']}.", more=outcome.result["more"], toolId=TOOL.source, args=args)
+                  none=f"You have no to-dos in Things {_NAMED[args['list']]}." if "list" in args else f"You have no to-do in Things with {args['query']}.", more=outcome.result["more"], toolId=TOOL.source, args=args,
+                  items=[{"id": None, "title": t.title or "a to-do without a title", "due": iso(t.deadline or t.when, tz), "note": t.project} for t in outcome.items])
 
 
 async def run(c: Call, look: Look) -> Found:
