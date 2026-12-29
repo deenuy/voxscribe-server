@@ -17,7 +17,7 @@ import re
 
 from app.local.ask.work import kinds
 
-GOAL, ROUTINE, DRAFT, WORK, RESEARCH, ACTION, LOOKUP = "goal", "routine", "draft", "work", "research", "action", "lookup"
+GOAL, ROUTINE, DRAFT, WORK, RESEARCH, ACTION, LOOKUP, TALK = "goal", "routine", "draft", "work", "research", "action", "lookup", "talk"
 KINDS = (GOAL, ROUTINE, DRAFT, WORK, RESEARCH, ACTION, LOOKUP)
 
 _I = re.IGNORECASE

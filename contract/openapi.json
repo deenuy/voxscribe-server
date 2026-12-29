@@ -9223,6 +9223,76 @@
         "title": "PersonalAgents",
         "type": "object"
       },
+      "PersonalStyle": {
+        "properties": {
+          "about": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "About",
+            "type": "string"
+          },
+          "depth": {
+            "default": 1,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Depth",
+            "type": "integer"
+          },
+          "directness": {
+            "default": 1,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Directness",
+            "type": "integer"
+          },
+          "length": {
+            "default": 1,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Length",
+            "type": "integer"
+          },
+          "listenFirst": {
+            "default": true,
+            "title": "Listenfirst",
+            "type": "boolean"
+          },
+          "manner": {
+            "default": "",
+            "maxLength": 1500,
+            "title": "Manner",
+            "type": "string"
+          },
+          "style": {
+            "default": "",
+            "enum": [
+              "",
+              "companion",
+              "advisor",
+              "assistant",
+              "mentor",
+              "research",
+              "professor"
+            ],
+            "title": "Style",
+            "type": "string"
+          },
+          "voiceShort": {
+            "default": true,
+            "title": "Voiceshort",
+            "type": "boolean"
+          },
+          "warmth": {
+            "default": 1,
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Warmth",
+            "type": "integer"
+          }
+        },
+        "title": "PersonalStyle",
+        "type": "object"
+      },
       "Picked": {
         "properties": {
           "key": {
@@ -9554,7 +9624,31 @@
         "title": "Presets",
         "type": "object"
       },
-      "Preview": {
+      "Preview-Input": {
+        "properties": {
+          "style": {
+            "$ref": "#/components/schemas/PersonalStyle"
+          },
+          "text": {
+            "maxLength": 400,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "voice": {
+            "default": false,
+            "title": "Voice",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "style",
+          "text"
+        ],
+        "title": "Preview",
+        "type": "object"
+      },
+      "Preview-Output": {
         "description": "Something that will be done after a yes, and has not been. The next turn answers it with `answers`, the id of the\nturn it came with, until `expiresAt`.",
         "properties": {
           "expiresAt": {
@@ -9608,6 +9702,19 @@
           "when"
         ],
         "title": "Preview",
+        "type": "object"
+      },
+      "Previewed": {
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "title": "Previewed",
         "type": "object"
       },
       "Project": {
@@ -13621,7 +13728,7 @@
                     "note": "#/components/schemas/Note",
                     "outline": "#/components/schemas/Outline",
                     "passages": "#/components/schemas/Passages",
-                    "preview": "#/components/schemas/Preview",
+                    "preview": "#/components/schemas/Preview-Output",
                     "trouble": "#/components/schemas/Trouble",
                     "value": "#/components/schemas/Value",
                     "weather": "#/components/schemas/Weather"
@@ -13636,7 +13743,7 @@
                     "$ref": "#/components/schemas/Checklist"
                   },
                   {
-                    "$ref": "#/components/schemas/Preview"
+                    "$ref": "#/components/schemas/Preview-Output"
                   },
                   {
                     "$ref": "#/components/schemas/Note"
@@ -14931,7 +15038,7 @@
                       "note": "#/components/schemas/Note",
                       "outline": "#/components/schemas/Outline",
                       "passages": "#/components/schemas/Passages",
-                      "preview": "#/components/schemas/Preview",
+                      "preview": "#/components/schemas/Preview-Output",
                       "trouble": "#/components/schemas/Trouble",
                       "value": "#/components/schemas/Value",
                       "weather": "#/components/schemas/Weather"
@@ -14946,7 +15053,7 @@
                       "$ref": "#/components/schemas/Checklist"
                     },
                     {
-                      "$ref": "#/components/schemas/Preview"
+                      "$ref": "#/components/schemas/Preview-Output"
                     },
                     {
                       "$ref": "#/components/schemas/Note"
@@ -16200,7 +16307,7 @@
                   "note": "#/components/schemas/Note",
                   "outline": "#/components/schemas/Outline",
                   "passages": "#/components/schemas/Passages",
-                  "preview": "#/components/schemas/Preview",
+                  "preview": "#/components/schemas/Preview-Output",
                   "trouble": "#/components/schemas/Trouble",
                   "value": "#/components/schemas/Value",
                   "weather": "#/components/schemas/Weather"
@@ -16215,7 +16322,7 @@
                   "$ref": "#/components/schemas/Checklist"
                 },
                 {
-                  "$ref": "#/components/schemas/Preview"
+                  "$ref": "#/components/schemas/Preview-Output"
                 },
                 {
                   "$ref": "#/components/schemas/Note"
@@ -22630,6 +22737,119 @@
         "summary": "Change Agent",
         "tags": [
           "personal-agents"
+        ]
+      }
+    },
+    "/v1/personal-style": {
+      "delete": {
+        "operationId": "clear_v1_personal_style_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Clear",
+        "tags": [
+          "personal-style"
+        ]
+      },
+      "get": {
+        "operationId": "read_v1_personal_style_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalStyle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read",
+        "tags": [
+          "personal-style"
+        ]
+      },
+      "put": {
+        "operationId": "save_v1_personal_style_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalStyle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalStyle"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save",
+        "tags": [
+          "personal-style"
+        ]
+      }
+    },
+    "/v1/personal-style/preview": {
+      "post": {
+        "operationId": "preview_v1_personal_style_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Preview-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Previewed"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview",
+        "tags": [
+          "personal-style"
         ]
       }
     },

@@ -1,0 +1,76 @@
+"""An answer to something that was told and not asked (VOX-PSN-004): a greeting, how the day was, a disappointment. Nothing is looked up, and nothing of it goes to the web.
+
+Code decides what is told: a sentence about oneself that asks for nothing. What sounds like a danger to somebody's life is answered with fixed words and by no model.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Callable
+
+from app.local.agents.models import ModelFailed
+from app.local.ask import prompts
+from app.local.ask.models import TASK, Models
+
+log = logging.getLogger("app.local.ask.talk")
+_I = re.IGNORECASE
+SECONDS = 45
+NOTHING = "I'm here, but the AI on your engine did not answer just now. Tell me again in a moment."
+DANGER = ("I'm really glad you told me. I'm an AI and can't be with you, and this matters too much for me alone. If you are in danger now, please call your local emergency number. "
+          "Or call or text a crisis line, and stay near somebody you trust. Is there a person you can reach right now?")
+
+_IN_DANGER = re.compile(r"\b(?:kill(?:ing)? myself|end(?:ing)? my life|(?:i(?:'m| am| feel| have been)[^.?!]{0,20}|feeling )suicidal|(?:hurt|harm)(?:ing)? myself|(?:don't|do not) want to (?:live|be alive|be here) any ?more|better off dead|want to die)\b", _I)
+_HELLO = re.compile(r"(?:(?:hey|hi|hello|good (?:morning|afternoon|evening|night)|thanks|thank you(?: so much| very much)?|bye|goodbye|see you(?: tomorrow| later)?)\b[ ,!.]*(?:there|vox)?[ ,!.]*)*"
+                    r"(?:how are you(?: doing)?(?: today| tonight)?|how(?:'s| is) it going|how do you do|what's up|how was your (?:day|night))?[ ?!.]*", _I)
+_TOLD = re.compile(r"^(?:(?:hey|hi|ok|okay|well|so|ugh|oh|vox|honestly|today|yesterday|tonight|this (?:morning|week))[, ]+)*(?:i(?:'m|'ve|'d|'ll)?|we(?:'re|'ve)?)\b", _I)
+# What sounds like it and wants something: a task, a search, something of the person's lists or an entry.
+_WANTS = re.compile(r"\b(?:want|need|would like|i'd like|look(?:ing)? for|searching for|wish to|wonder|remember|remind|note that|forget|promised|owe|have to|has to|must|should|help me|find|show|tell me|give me|write|draft|make|build|create|research|"
+                    r"add|schedule|book|cancel|move|appointment at|meeting (?:at|with|on))\b", _I)
+_FEELS = re.compile(r"\b(?:sad|down|tired|exhausted|frustrat\w+|disappoint\w+|angry|upset|stress\w*|overwhelm\w*|worried|anxious|afraid|scared|lonely|alone|hurt|proud|happy|glad|excited|relieved|nervous|fed up|burn(?:ed|t) out|"
+                    r"hard day|long day|bad day|good day|great day|rough|didn't hear back|got rejected|rejected|turned (?:me )?down|passed away|lost my|miss (?:him|her|them|my))\b", _I)
+
+
+def in_danger(text: str) -> bool:
+    return _IN_DANGER.search(text.replace("’", "'")) is not None
+
+
+def feels(text: str) -> bool:
+    """Whether it says how somebody feels, and asks for nothing."""
+    return "?" not in text and _FEELS.search(text.replace("\u2019", "'")) is not None and not _WANTS.search(text.replace("\u2019", "'"))
+
+
+def fits(text: str, *, went_on: bool = False) -> bool:
+    """Whether something is told. `went_on`: the message before was such a one, and this one goes on with it."""
+    said = " ".join(text.replace("’", "'").split())
+    if in_danger(said) or _HELLO.fullmatch(said):
+        return True
+    if len(said) > 1_200:
+        return False
+    asks = "?" in said
+    if _TOLD.match(said) and not asks and not _WANTS.search(said):
+        return True
+    if went_on:             # "Yes, let's talk about it", "what do you think?"
+        return not _WANTS.search(said) and len(said.split()) <= 40 and re.search(r"\b(?:i|me|my|you|we|it|that|this|yes|yeah|no|not)\b", said, _I) is not None
+    return feels(said) and len(said.split()) <= 25
+
+
+async def write(models: Models, text: str, before: str, known: str, say: Callable[[str], None], fine: Callable[[str], bool]) -> tuple[str, bool]:
+    """(the answer, whether code wrote it). It is shown when it is whole and the policy's gate has seen it."""
+    if in_danger(text):
+        say(DANGER)
+        return DANGER, True
+    if models.offline:
+        return "I hear you.", True
+    task = "\n\n".join(filter(None, (f"Earlier in this conversation:\n{before}" if before else "", f"What you know about them:\n{known}" if known else "", f"They say:\n{text}")))
+    out = ""
+    try:
+        async for word in models.stream("talk", f"{prompts.get('talk')}{TASK}{task}", timeout_s=SECONDS):
+            out += word
+    except ModelFailed as exc:
+        log.warning("ask: a reply was not finished error=%s", exc.code)
+        out = out[:max((m.end() for m in re.finditer(r"[.!?](?=\s)", out)), default=0)]
+    out = out.strip()
+    if not out or not fine(out):
+        return NOTHING, True
+    say(out)
+    return out, False

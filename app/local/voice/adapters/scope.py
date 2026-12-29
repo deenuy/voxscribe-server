@@ -28,6 +28,7 @@ is refused, as before.
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 import dataclasses
 import hashlib
@@ -39,6 +40,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from app.local import tenancy
+from app.local.personal_style import store as personal_style
 from app.local.voice.host import (
     SessionBinding,
     SessionScope,
@@ -361,7 +363,9 @@ class TenantSessionScope(SessionScope):
         cfg, revision = _row_to_config(row, store.startup,
                                        getattr(self._app.state, "profile", None))
         store.set_config(tenant, cfg, revision)
-        return _session_settings(cfg, revision, self._app)
+        with tenancy.tenant_scope(tenant) if tenant is not None else contextlib.nullcontext():
+            style = await personal_style.told(self._app, voice=True)
+        return dataclasses.replace(_session_settings(cfg, revision, self._app), style=style)
 
     def device_binding(self, tenant: str | None = None) -> SessionBinding:
         """The binding for the engine's own audio devices."""
