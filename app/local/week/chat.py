@@ -14,6 +14,7 @@ from app.local.tools import builtin
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.runtime import CallContext
 from app.local.week import route
+from app.local.week import travel as routing
 
 
 @dataclass(frozen=True)
@@ -44,6 +45,8 @@ def grouped(overview: dict) -> str:
         for event in day["events"]:
             when = "All day" if event["all_day"] else f"{_hhmm(event['start'])} to {_hhmm(event['end'])}"
             note = " (clash)" if event["event_id"] in clashed else ""
+            if event.get("tentative"):
+                note += " (tentative)"
             if event.get("travel"):
                 trip = event["travel"]
                 note += f" ({trip['duration_min']} min from home, leave by {_hhmm(trip['leave_by'])})"
@@ -54,7 +57,19 @@ def grouped(overview: dict) -> str:
             out.append("Nothing booked.")
             continue
         out.extend(line for _, line in sorted(rows, key=lambda r: r[0]))
+    if overview["due"]:
+        out.append("### Due")
+        out.extend(f"- {_due_when(item['due'])}: {item['title']}" for item in overview["due"])
+    if "reminders" in overview["sources_missing"]:
+        out.append("*Reminders could not be read.*")
     return "\n".join(out)
+
+
+def _due_when(iso: str) -> str:
+    """A due time as "Tue 09:00", or the day alone for a reminder with no time."""
+    if len(iso) == 10:
+        return date.fromisoformat(iso).strftime("%a %d %b")
+    return datetime.fromisoformat(iso).strftime("%a %H:%M")
 
 
 async def answer(app, text: str) -> Said | None:
@@ -66,8 +81,10 @@ async def answer(app, text: str) -> Said | None:
                                       lambda valid: route.execute(app, valid))
     lines = route.say(app, text, outcome)
     blocks: list[dict] = []
-    if outcome.executed and outcome.items and getattr(outcome.items[0], "overview", None) is not None:
-        blocks = answer_blocks.dumped([answer_blocks.Markdown(text=grouped(outcome.items[0].overview))])
+    if outcome.executed and outcome.items and isinstance(outcome.items[0], route.Read):
+        read = outcome.items[0]
+        await routing.wait(read.tasks)          # the chat may wait a little for the trips; voice does not
+        blocks = answer_blocks.dumped([answer_blocks.Markdown(text=grouped(route.overview_of(app, read)))])
     return Said(lines=lines, blocks=blocks)
 
 

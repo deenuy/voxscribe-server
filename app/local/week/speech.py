@@ -31,10 +31,16 @@ _EMPTY = {NEXT_7: "Your next seven days are completely free.", NEXT_WEEK: "Next 
 
 
 def _short(title: str) -> str:
+    """The first words of a title, for the voice. No symbol is added: a symbol is read out as a word."""
     words = (title or "").split()
     if not words:
         return NO_TITLE
-    return " ".join(words[:TITLE_WORDS]) + ("..." if len(words) > TITLE_WORDS else "")
+    return " ".join(words[:TITLE_WORDS])
+
+
+def _noun(count: int) -> str:
+    """Entries are called things: the calendar does not say who else is in a meeting."""
+    return "thing" if count == 1 else "things"
 
 
 def _moment(text: str) -> datetime:
@@ -47,7 +53,7 @@ def _day_phrase(day: date, today: date) -> str:
     return name.lower() if name in ("Today", "Tomorrow") else f"on {name}"
 
 
-def _offer_day(day: date, today: date) -> str:
+def _offer_day_name(day: date, today: date) -> str:
     """"today", "tomorrow", or the day's name, for the question at the end of an answer."""
     name = weekday_name(day, today)
     return name.lower() if name in ("Today", "Tomorrow") else name
@@ -59,6 +65,25 @@ def _events(read: dict) -> dict[str, dict]:
         for ev in day["events"]:
             found.setdefault(ev["event_id"], ev)
     return found
+
+
+def _offer_day(read: dict, events: dict[str, dict], today: date, tz: tzinfo) -> date | None:
+    """The day the one offer asks about: the day of the first clash when there is one, else the busiest day."""
+    clashes = [events[i] for c in read["conflicts"] for i in c["event_ids"] if i in events]
+    if clashes:
+        return _moment(min(clashes, key=lambda e: _moment(e["start"]))["start"]).astimezone(tz).date()
+    busiest = read["summary"]["busiest_day"]
+    return date.fromisoformat(busiest) if busiest else None
+
+
+def _due_line(read: dict) -> list[str]:
+    """One clause for the reminders due in the span, when there are any: the count and the first title."""
+    due = read.get("due") or []
+    if not due:
+        return []
+    if len(due) == 1:
+        return [f"One thing is due: {_short(due[0]['title'])}."]
+    return [f"{st.number_words(len(due)).capitalize()} things are due, the first is {_short(due[0]['title'])}."]
 
 
 def _trim(sentences: list[str]) -> list[str]:
@@ -80,14 +105,14 @@ def week(read: dict, span: Span, *, now: datetime, tz: tzinfo) -> list[str]:
     else:
         sentences = []
     if read["status"] == "empty":
-        return sentences + [_EMPTY.get(span.label, "That week is completely free.")]
+        return sentences + [_EMPTY.get(span.label, "That week is completely free.")] + _due_line(read)
     lead, verb = _LEAD.get(span.label, _LEAD[OTHER])
-    noun = "event" if count == 1 else "events"
-    sentences.append(f"{lead} {verb} {summary['load']}, with {st.number_words(count)} {noun}.")
+    sentences.append(f"{lead} {verb} {summary['load']}, with {st.number_words(count)} {_noun(count)}.")
     today = now.astimezone(tz).date()
     busiest = summary["busiest_day"]
     if busiest and count >= 2 and busiest != summary["lightest_day"]:
         sentences.append(f"{weekday_name(date.fromisoformat(busiest), today)} is your busiest.")
+    sentences.extend(_due_line(read))
     named = 0
     events = _events(read)
     for note in read["highlights"]:
@@ -97,8 +122,9 @@ def week(read: dict, span: Span, *, now: datetime, tz: tzinfo) -> list[str]:
         if sentence is not None:
             sentences.append(sentence)
             named += used
-    if busiest:
-        sentences.append(f"Want me to go through {_offer_day(date.fromisoformat(busiest), today)}?")
+    offer = _offer_day(read, events, today, tz)
+    if offer is not None:
+        sentences.append(f"Want me to go through {_offer_day_name(offer, today)}?")
     return _trim(sentences)
 
 
@@ -149,7 +175,7 @@ def day(read: dict, span: Span, *, now: datetime, tz: tzinfo) -> list[str]:
     if the_day["event_count"] == 0:
         return sentences + [f"{name} is completely free."]
     count = the_day["event_count"]
-    sentences.append(f"{name} you have {st.number_words(count)} {'event' if count == 1 else 'events'}.")
+    sentences.append(f"{name} you have {st.number_words(count)} {_noun(count)}.")
     first = the_day["events"][0]
     if first["all_day"]:
         first_line = f"The first is {_short(first['title'])}, all day"

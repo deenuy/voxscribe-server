@@ -30,9 +30,10 @@ from app.local import assembled, cards
 from app.local.context import device_zone, zone
 from app.local.tools import apple, builtin
 from app.local.tools.runtime import ToolOutcome, ToolResult
-from app.local.voice.apple_dialog import AppleDialog
+from app.local.voice.apple_dialog import UNSAYABLE, AppleDialog
 from app.local.voice.calendar_words import plain
 from app.local.voice.reminder_dialog import _iso_utc
+from app.local.voice.reminder_store import KIND_REMINDER, ReminderStore
 from app.local.week import overview as facts
 from app.local.week import ranges, speech
 from app.local.week import travel as routing
@@ -61,11 +62,17 @@ _SAME_TIME = 120.0   # seconds: a read that starts a moment after the question s
 
 @dataclass(frozen=True)
 class Read:
-    """What the read hands the answer: the facts, the entries as shown, and the span."""
+    """What the read hands the answer: the facts, the entries as shown (for the card), the span, the
+    entries as facts, the reminders due, the sources not read, and the trips asked in the background."""
 
     overview: dict
     events: tuple
     span: Span
+    facts: tuple = ()
+    due: tuple = ()
+    missing: tuple = ()
+    truncated: bool = False
+    tasks: tuple = ()
 
 
 def _settings(app):
@@ -159,11 +166,69 @@ def _label(now: datetime, tz: tzinfo, start: datetime, end: datetime) -> str:
 
 
 def _ev(e) -> facts.Ev:
-    return facts.Ev(e.id, e.title, e.calendar, e.start, e.end, e.all_day)
+    return facts.Ev(e.id, e.title, e.calendar, e.start, e.end, e.all_day, place=e.place, online=e.online,
+                    recurring=e.recurring, tentative=e.tentative)
+
+
+def _overview(events: tuple, span: Span, *, now: datetime, tz: tzinfo, due: tuple, missing: tuple,
+              truncated: bool) -> dict:
+    """The facts, with the trips known by now. Trips are never waited for here: a trip not back yet is
+    simply not in the answer."""
+    from_home, between = routing.known(events)
+    return facts.build(events, span, now=now, tz=tz, travel=from_home, pairs=between, due=due,
+                       missing=missing, truncated=truncated)
+
+
+def overview_of(app, read: Read) -> dict:
+    """The week as it stands now: the facts, plus any trip that has come back since the read."""
+    return _overview(read.facts, read.span, now=_now(app), tz=_tz(app), due=read.due, missing=read.missing,
+                     truncated=read.truncated)
+
+
+async def _due(app, span: Span, tz: tzinfo) -> tuple[list[dict], list[str]]:
+    """The reminders due in the span: VoxScribe's own, and the open ones in Apple Reminders. A read that
+    fails is named in `missing`, never guessed at. Titles go through the same gate as the events."""
+    dialog = AppleDialog(app)
+
+    def title(text: str | None) -> str:
+        text = (text or "").strip() or speech.NO_TITLE
+        return text if dialog.speakable(f"At noon, {text}.") else UNSAYABLE
+
+    due: list[dict] = []
+    missing: list[str] = []
+    try:
+        for item in await ReminderStore.for_voice(app).list_scheduled(KIND_REMINDER):
+            if span.start <= item.fire_at < span.end:
+                due.append({"id": f"voxscribe:{item.id}", "title": title(item.text), "source": "voxscribe",
+                            "due": item.due_at})
+    except Exception:  # noqa: BLE001 - named in sources_missing, the week goes on
+        log.warning("week: own reminders not read")
+        missing.append("reminders")
+    try:
+        found = await apple.executor(app, builtin.APPLE_REMINDERS)({})
+        for row in found.items:
+            moment = row.due
+            if moment is None:
+                continue
+            if isinstance(moment, datetime):
+                if not span.start <= moment < span.end:
+                    continue
+                when = moment.astimezone(tz).isoformat()
+            else:
+                if not span.start.astimezone(tz).date() <= moment < span.end.astimezone(tz).date():
+                    continue
+                when = moment.isoformat()
+            due.append({"id": f"apple:{row.id}", "title": title(row.title), "source": "apple", "due": when})
+    except Exception:  # noqa: BLE001 - named in sources_missing, the week goes on
+        log.warning("week: apple reminders not read")
+        if "reminders" not in missing:
+            missing.append("reminders")
+    return due, missing
 
 
 async def execute(app, args: dict) -> ToolResult:
-    """The calendar read, then the facts. Travel is asked only for in-person entries, within its budget."""
+    """The calendar read, the reminders due, then the facts. Trips are started here and never waited for: the
+    answer is made from what is known now, and the chat adds the trips that come back in time."""
     result = await apple.executor(app, builtin.APPLE_EVENTS)(args)
     now, tz = _now(app), _tz(app)
     shown = AppleDialog(app)._sayable(list(result.items))     # titles through the gate, each entry once
@@ -171,11 +236,14 @@ async def execute(app, args: dict) -> ToolResult:
     start = datetime.fromisoformat(args["start"]).astimezone(tz)
     end = datetime.fromisoformat(args["end"]).astimezone(tz)
     span = Span(start, end, _label(now, tz, start, end))
-    travel = await routing.estimates(app, [e for e in events if e.kind == "in_person"])
     truncated = bool(result.fields.get("more"))
-    ov = facts.build(events, span, now=now, tz=tz, travel=travel, truncated=truncated)
-    log.info("week: read status=%s events=%d travel=%d", ov["status"], len(events), len(travel))
-    return ToolResult(fields=result.fields, ref=result.ref, items=(Read(ov, tuple(shown), span),))
+    due, missing = await _due(app, span, tz)
+    tasks = routing.begin(app, events)              # the trips go on in the background, nothing waits
+    ov = _overview(tuple(events), span, now=now, tz=tz, due=tuple(due), missing=tuple(missing), truncated=truncated)
+    log.info("week: read status=%s events=%d due=%d missing=%d", ov["status"], len(events), len(due), len(missing))
+    return ToolResult(fields=result.fields, ref=result.ref,
+                      items=(Read(ov, tuple(shown), span, facts=tuple(events), due=tuple(due), missing=tuple(missing),
+                                  truncated=truncated, tasks=tuple(tasks)),))
 
 
 def _card(app, read: Read, tz: tzinfo) -> None:
@@ -193,18 +261,19 @@ def say(app, text: str, outcome: ToolOutcome) -> list[str]:
     now, tz = _now(app), _tz(app)
     found = plan(app, text) or (MODE_WEEK, read.span)
     mode, span = found
-    log.info("week: said mode=%s status=%s", mode, read.overview["status"])
+    ov = overview_of(app, read)
+    log.info("week: said mode=%s status=%s", mode, ov["status"])
     if mode == MODE_CHANGE:
         return speech.changed()
     _card(app, read, tz)
     if mode == MODE_FREE:
-        return speech.free(read.overview, span, now=now, tz=tz)
+        return speech.free(ov, span, now=now, tz=tz)
     if mode == MODE_DAY:
-        return speech.day(read.overview, span, now=now, tz=tz)
-    if read.overview["status"] != "unavailable":
+        return speech.day(ov, span, now=now, tz=tz)
+    if ov["status"] != "unavailable":
         _remember(span)
-    return speech.week(read.overview, span, now=now, tz=tz)
+    return speech.week(ov, span, now=now, tz=tz)
 
 
-__all__ = ["MODE_AFTER", "MODE_CHANGE", "MODE_DAY", "MODE_FREE", "MODE_WEEK", "ROUTE", "execute", "match", "plan",
-           "say"]
+__all__ = ["MODE_AFTER", "MODE_CHANGE", "MODE_DAY", "MODE_FREE", "MODE_WEEK", "ROUTE", "Read", "execute",
+           "match", "overview_of", "plan", "say"]

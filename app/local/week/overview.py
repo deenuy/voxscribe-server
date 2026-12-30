@@ -14,7 +14,7 @@ find days, working hours and the text that is returned.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
@@ -41,6 +41,8 @@ class Ev:
     all_day: bool
     place: str | None = None
     online: bool = False
+    recurring: bool = False     # the calendar says it repeats
+    tentative: bool = False     # the calendar says it is tentative
 
     @property
     def kind(self) -> str:
@@ -104,7 +106,7 @@ def _items(events: Iterable[Ev], span: Span, tz: tzinfo) -> list[_Item]:
         if i.local_s is not None:
             days_at.setdefault((i.ev.title.casefold(), i.local_s.time()), set()).add(i.local_s.date())
     for i in out:
-        if i.local_s is not None and len(days_at[(i.ev.title.casefold(), i.local_s.time())]) >= 2:
+        if i.ev.recurring or (i.local_s is not None and len(days_at[(i.ev.title.casefold(), i.local_s.time())]) >= 2):
             i.recurring = True
     return out
 
@@ -170,14 +172,18 @@ def _event_json(item: _Item, tz: tzinfo, travel: Mapping[str, Mapping] | None) -
     return {"event_id": ev.id, "title": ev.title[:TITLE_CHARS],
             "start": _at(item.s, tz) if item.s is not None else item.first.isoformat(),
             "end": _at(item.e, tz) if item.e is not None else (item.last + timedelta(days=1)).isoformat(),
-            "all_day": item.s is None, "kind": ev.kind, "recurring": item.recurring, "tentative": False,
+            "all_day": item.s is None, "kind": ev.kind, "recurring": item.recurring, "tentative": ev.tentative,
             "travel": leave}
 
 
 def build(events: Iterable[Ev], span: Span, *, now: datetime, tz: tzinfo,
-          travel: Mapping[str, Mapping] | None = None, truncated: bool = False) -> dict:
+          travel: Mapping[str, Mapping] | None = None, pairs: Mapping[tuple[str, str], Mapping] | None = None,
+          due: Sequence[Mapping] = (), missing: Sequence[str] = (), truncated: bool = False) -> dict:
     """The week_overview answer for `span`. `travel` maps an entry's id to {distance_km, duration_min}
-    for the in-person entries that have a route from home; an entry without one has no travel."""
+    from home, for the in-person entries that have a route (the leave-by time). `pairs` maps two entries'
+    ids, (first, second), to {duration_min} for the trip from the first's place to the second's; a trip
+    longer than the gap between them is a travel clash. `due` holds the reminders due in the span, and
+    `missing` the sources that could not be read."""
     items = _items(events, span, tz)
     timed = [i for i in items if i.s is not None]
     span_s, span_e = span.start.astimezone(UTC), span.end.astimezone(UTC)
@@ -199,9 +205,8 @@ def build(events: Iterable[Ev], span: Span, *, now: datetime, tz: tzinfo,
             if b.s >= a.e:
                 break
             conflicts.append({"event_ids": [a.ev.id, b.ev.id], "type": "overlap"})
-    in_person = [i for i in timed if i.ev.kind == "in_person"]
-    for a, b in zip(in_person, in_person[1:], strict=False):
-        got = (travel or {}).get(b.ev.id)
+    for a, b in zip(timed, timed[1:], strict=False):
+        got = (pairs or {}).get((a.ev.id, b.ev.id))
         if got is None or b.s < a.e or b.e <= b.s:
             continue
         if b.s - a.e < timedelta(minutes=got["duration_min"]):
@@ -237,8 +242,9 @@ def build(events: Iterable[Ev], span: Span, *, now: datetime, tz: tzinfo,
         "days": [{"date": d.isoformat(), "event_count": len(event_days[d]), "booked_hours": round(per_day_h[d], 2),
                   "events": event_days[d], "free_blocks": free_by_day[d]} for d in days],
         "conflicts": conflicts,
-        "due": [],
-        "sources_missing": [],
+        "due": sorted(({"id": d["id"], "title": d["title"], "due": d["due"], "source": d["source"]} for d in due),
+                      key=lambda d: (d["due"], d["id"])),
+        "sources_missing": list(missing),
         "computed_at": _at(now, tz),
     }
 
