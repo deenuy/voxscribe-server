@@ -23,6 +23,7 @@ _MONEY = r"(?:US\$|CA\$|C\$|A\$|\$|USD ?|CAD ?|£|€)\s?\d{2,3}(?:[,.]\d{3})*(?
 _PAY = re.compile(rf"{_MONEY}(?:\s*(?:-|–|—|to|and)\s*(?:{_MONEY}|\d{{2,3}}(?:,\d{{3}})*\s?[kK]?\b))?(?!\s?(?:m|mm|mn|million|b|bn|billion)\b)", re.I)
 _SHARE = r"\d+(?:\.\d+)?\s?%(?:\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s?%)?"
 _EQUITY_SHARE = re.compile(rf"({_SHARE})\s*(?:of\s+|in\s+)?(?:equity|ownership)|(?:equity|ownership)[^.\n%]{{0,40}}?({_SHARE})", re.I)
+_AT_THE_OFFICE = re.compile(r"\b(?:in[- ]person|on[- ]?site|in[- ]office|in (?:the|our) (?:\w+ )?office)\b(?!\s+(?:interview|visit|meeting|event|final|round|with (?:our |the )?(?:customer|client)))", re.I)
 _EQUITY = re.compile(r"\b(?:equity|stock options?|RSUs?|ownership stake)\b", re.I)
 _US = r"(?:u\.?s\.?a?\.?|united states|american)"
 _CITIZENS = re.compile(rf"\b{_US} citizens?(?:hip)?\b[^.\n]{{0,40}}\b(?:required|only|must)\b|\bmust be an? {_US} citizen\b|\b{_US} citizens only\b"
@@ -101,6 +102,14 @@ def visa(text: str) -> tuple[str, str]:
 def stage(text: str) -> str:
     m = _STAGE.search(text)
     return f"{_said(m[1])[:1].upper()}{_said(m[1])[1:]}" if m else f"stage {NOT_STATED}"
+
+
+def workplace(text: str) -> str:
+    """How one works there, from the words of a page that has no field for it: hybrid or on site. "": it does not say, or it says two things."""
+    here, away = _AT_THE_OFFICE.search(text) is not None, re.search(r"\bremote(?:ly)?\b", text, re.I) is not None
+    if re.search(r"(?<!no )\bhybrid\b(?! (?:search|cloud|model|retrieval|approach|infrastructure))", text, re.I):
+        return "" if away else "hybrid"
+    return "on site" if here and not away else ""
 
 
 def junior(title: str) -> bool:
