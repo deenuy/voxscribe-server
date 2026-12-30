@@ -32,6 +32,7 @@ CURRENT = {
     "note": "v1",       # what a conversation was about, when the person wants notes (app/local/notes/)
     "talk": "v1",       # an answer to something that was told and not asked (talk.py)
     "routine": "v1",    # what a routine looks for
+    "films": "v1",      # the titles a web search names as new this week, one line each (app/local/feeds/movies.py)
 }
 
 

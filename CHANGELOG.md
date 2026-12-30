@@ -1,5 +1,15 @@
 # Changelog
 
+## What's New in VoxScribe 0.25.0
+
+### New Features
+- Added feeds, off until they are switched on: the films and series that come out this week and next are fetched once a day and on Thursday evening, for Canada, the United States and India until you choose otherwise. "What movies are out this Friday?" is answered at once from what is kept: three by voice with one reason each, and the whole list in the chat.
+- Added films and series from TMDB when a key is set, with each country's own day and services. Without a key the titles come from a web search and have no days.
+- Added what Vox says while it looks something up: nothing for a quick lookup, a short line for a longer one, and for a long one a single question whose answer it then uses. You can set this to off, light or chatty, and "just tell me" ends the questions for a conversation.
+
+### UX Improvements
+- Improved the spoken reply model's setting: a model that was never downloaded is answered for by the usual one, and a model that thinks first no longer speaks its thinking.
+
 ## What's New in VoxScribe 0.24.0
 
 ### New Features

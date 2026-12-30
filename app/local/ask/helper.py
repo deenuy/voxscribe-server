@@ -42,6 +42,9 @@ from app.local.tools.network import product_mode
 log = logging.getLogger("app.local.ask.helper")
 
 ONLY_WEB = frozenset({web.SOURCE})
+# What is kept ready and told by rule, with no model and no search: (app, the question) -> the lines, or None when it is not theirs.
+# A feed adds itself when the engine starts (app/local/feeds/service.py).
+BY_RULE: list = []
 ACK_WEB = "On it. I'm looking this up on the web."
 ACK_ROUTINE = "Let me set out what I would do."
 RECALL_S = 0.6

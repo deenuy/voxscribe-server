@@ -107,6 +107,7 @@ class Spoken:
     asked: set[str] = field(default_factory=set)        # turns whose request the answer graph took: it keeps their row itself
     owed: str = ""                              # the request for a place near them, while it is asked where they live
     rows: dict[str, str] = field(default_factory=dict)      # turn -> its row in the conversation, for what was heard of it
+    longer: dict[str, str] = field(default_factory=dict)    # turn -> what its row holds beside what was said: a whole list, for one
     last: float = field(default_factory=time.monotonic)     # when it was last spoken in
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
@@ -217,6 +218,12 @@ def farewell(app, session_id: str, line: str) -> str:
 _TALK_CHECKS = {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}
 
 
+def more(app, session_id: str | None, turn: str | None, text: str) -> None:
+    """The turn's row in the chat holds this under what was said: the whole list of which the voice told three."""
+    if assembled.on(app) and turn and text:
+        _all(app).setdefault(session_id or "", Spoken()).longer = {turn: text}
+
+
 def keep_later(app, session_id: str, text: str, said: str, model: str, *, wanted: bool, turn: str | None = None) -> None:
     """The turn as a row of its conversation, written beside the turn: the person does not wait for it. Not for a turn that is
     no part of a conversation, such as "louder" or one that the gate answered, and not for one whose request the answer graph
@@ -244,7 +251,8 @@ async def _keep(app, session_id: str, text: str, said: str, model: str, turn: st
         if turn is not None:
             s.rows = {**dict(list(s.rows.items())[-ROWS_KEPT:]), turn: run}
         await store.way(run, aims.TALK, "")
-        await store.save(run, {"answer": warmth.bare(said), "sources": [], "steps": [], "checks": _TALK_CHECKS, "gaps": [], "notices": [], "ms": 0}, model)
+        longer = s.longer.pop(turn, "") if turn is not None else ""
+        await store.save(run, {"answer": warmth.bare(said) + (f"\n\n{longer}" if longer else ""), "sources": [], "steps": [], "checks": _TALK_CHECKS, "gaps": [], "notices": [], "ms": 0}, model)
     except Exception as exc:  # noqa: BLE001 - see above
         log.warning("one: a spoken turn was not added to its conversation error=%s", type(exc).__name__)
 
