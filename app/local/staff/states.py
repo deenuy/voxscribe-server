@@ -85,6 +85,9 @@ class Approval:
     read_back: str
     args_digest: str
     expires_at: datetime
+    side_effect: str = ""                       # with `confirm`: whether a second step is asked for before the yes
+    confirm: str = ""
+    tainted: bool = False                       # something from outside was read before it was asked
 
 
 @dataclass(frozen=True)

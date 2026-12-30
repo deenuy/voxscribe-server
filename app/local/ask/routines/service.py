@@ -234,6 +234,7 @@ async def _research(app, r: s.Routine, number: int) -> Next | None:
         _tell(r.id, r.state)
         return await _onward(app, r, number, due)
     _start(app, key, _research_time(app, r, number, began[0], due, began[1]))
+    _tell(r.id, r.state)                        # it works now
     return Next(POLL_S, number)
 
 
@@ -340,6 +341,7 @@ async def _do(app, r: s.Routine, number: int, *, emit: Callable[[dict], None] | 
         await store.end(r.id, number, now_of(app), s.NETWORK_OFF)
         return {"outcome": s.NETWORK_OFF}      # told in its history, and not tried again before its next time
     seen = await store.seen(r.id)
+    _tell(r.id, r.state)                        # it works now
     asked = graph.Question(r.title, r.thread_id, routine=r, seen=seen, **({"id": question.id} if question else {}))
     try:
         result = await graph.ask(app, asked, emit or (lambda _: None))

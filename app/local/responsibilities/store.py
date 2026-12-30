@@ -189,8 +189,8 @@ class Store:
         return await self.get(watch_id, conn)
 
     async def set(self, watch_id: str, now: datetime, conn=None, **values) -> Watch | None:
-        """every_s, wakes, feed, next_look, next_look_at, good_at, asked_at."""
-        assert set(values) <= {"every_s", "wakes", "feed", "next_look", "next_look_at", "good_at", "asked_at"}
+        """every_s, wakes, feed, next_look, next_look_at, good_at, asked_at, until_at."""
+        assert set(values) <= {"every_s", "wakes", "feed", "next_look", "next_look_at", "good_at", "asked_at", "until_at"}
         found = await self._rows(f"UPDATE responsibilities SET {', '.join(f'{k} = %s' for k in values)}, changed_at = %s WHERE id = %s RETURNING {_WATCH}",
                                  (*values.values(), now, watch_id), conn)
         return Watch(*found[0]) if found else None
@@ -207,6 +207,11 @@ class Store:
         """(whether that look was made, in how many seconds it wanted the next one)."""
         row = await self._rows("SELECT again_s FROM responsibility_attempts WHERE responsibility_id = %s AND number = %s", (watch_id, number), conn)
         return (True, row[0][0]) if row else (False, None)
+
+    async def last_looks(self, watch_id: str, most: int) -> list[dict]:
+        """The newest first: {number, started_at, ended_at, outcome, found}."""
+        rows = await self._rows("SELECT number, started_at, ended_at, outcome, found FROM responsibility_attempts WHERE responsibility_id = %s ORDER BY number DESC LIMIT %s", (watch_id, most))
+        return [dict(zip(("number", "started_at", "ended_at", "outcome", "found"), row, strict=True)) for row in rows]
 
     async def looks(self, watch_id: str) -> Looks:
         row = (await self._rows("SELECT count(*) FILTER (WHERE outcome = 'looked'), count(*) FILTER (WHERE outcome <> 'looked'),"
