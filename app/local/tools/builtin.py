@@ -512,7 +512,7 @@ FIRST_PARTY: tuple[dict, ...] = (
             "refused": "I can't change memory here.",
             "invalid": "I couldn't tell what to forget.",
         },
-        "audit": {"store": [], "hash": ["what"]},
+        "audit": {"store": ["history"], "hash": ["what"]},
         "untrusted_result": False,
         "private_result": False,
         "sends_composed_text": False,
