@@ -87,7 +87,8 @@ def stage(said: str) -> str:
 def line(fields: Mapping[str, str], *, tn: bool = False, jobs: bool = True) -> str:
     money, share = pay(fields.get("pay", "")), equity(fields.get("equity", ""))
     first = f"{money} plus {share}" if money and share else money or (f"{share} offered" if share == "equity" else share)
-    parts = [first, builds(fields.get("builds", "")), stage(fields.get("stage", "")), place(fields.get("location", "")), visa(fields.get("visa", ""), tn) if jobs else ""]
+    new_grads = "welcomes new grads, so likely more hands-on than senior" if re.search(r"new grad", fields.get("experience") or "", re.I) else ""
+    parts = [first, builds(fields.get("builds", "")), stage(fields.get("stage", "")), place(fields.get("location", "")), new_grads, visa(fields.get("visa", ""), tn) if jobs else ""]
     return ", ".join(x for x in parts if x)
 
 
