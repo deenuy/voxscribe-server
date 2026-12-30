@@ -233,9 +233,7 @@ def speaking_s(text: str) -> float:
     return len(text.split()) / WORDS_PER_S
 
 
-async def _each(sentences) -> AsyncIterator[str]:
-    for sentence in sentences:
-        yield sentence
+_each = one.given           # without a long dash
 
 
 def client_sessions(app) -> ClientSessions:

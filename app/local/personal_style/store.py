@@ -66,6 +66,15 @@ class Styles:
         return row[0], row[1]
 
 
+async def at_length(app) -> bool:
+    """Whether the person asked for long answers."""
+    try:
+        return (await Styles.for_app(app).read()).length == 2
+    except Exception as exc:  # noqa: BLE001 - then they are as they usually are
+        log.warning("personal_style: the length could not be read error=%s", type(exc).__name__)
+        return False
+
+
 def switched_on(app) -> bool:
     """The engine's switch for the opener and the closer (VOXSCRIBE_WARMTH), in the personal product only."""
     return bool(getattr(app.state.settings, "warmth", False)) and product_mode(app) == "personal"

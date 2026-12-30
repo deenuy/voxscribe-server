@@ -1,6 +1,6 @@
 """Plain code after the model has written: what of a reply may be said.
 
-    identity(...)   the first line for "who am I?", "do you know me?", "what's my name?". Code writes it, so it is there each time and at once
+    identity(...)   a line for "who am I?", "do you know me?", "what's my name?", for the voice at once and for a reply that may not be said
     fine(...)       whether a reply about the person says only what is known of them; empty, or a code for what is wrong
     tidy / stream   questions, repeats, the name and "I'm here" in keeping with the plan; `stream` sentence by sentence, for the voice
     copied(...)     whether a reply is one of the examples and nothing of its own
@@ -8,19 +8,26 @@
 """
 from __future__ import annotations
 
+import random
 import re
 from collections.abc import AsyncIterator
 
-from app.local import assembled
+from app.local import assembled, dashes
 from app.local.companion.planner import DISTRESS, Plan
 from app.local.companion.state import NAME_EVERY, State, grams, on, sentences, state
 
 _I = re.IGNORECASE
 MOST = 3                        # sentences of a reply that is only talk
-# All of them hold the name, what they are to Vox, and that Vox is their companion.
-LINES = ("You're {name}, my {rel}, and I'm your companion.", "{name}. My {rel}. And I'm your companion.", "That's easy: you're {name}, my {rel}, and I'm your companion.",
-         "You're my {rel}, {name}, and I'm your companion.", "{name}, obviously. You're my {rel} and I'm your companion.")
-BARE = ("You're {name}, and I'm your companion.", "{name}, of course. And I'm your companion.")
+# Who they are, said by code: at once, and never wrong. A small model that was asked for wit here was odd more often than funny. One of many
+# each time, and none twice in a conversation.
+LINES = ("You're {name}, my {rel}, and I'm your companion.", "{name}. My {rel}, and I'm the sidekick.", "That's easy. You're {name}, my {rel}.", "You're my {rel}, {name}. I'm the small one with the ears for detail.",
+         "{name}, obviously. My {rel}, whether you like it or not.", "You're {name}. I'm your companion, and we go way back. Well, a few days.", "{name}, my {rel}. I'd recognise that typing anywhere.",
+         "You're {name}, and I'm your sidekick. Best job on this desktop.")
+BARE = ("You're {name}, and I'm your companion.", "{name}, of course. I'm your sidekick, remember?", "You're {name}. And I'm the one who never forgets it.")
+AGAIN = ("Again? You're {name}. I haven't forgotten in the last ten seconds.", "Still {name}. Still not a trick question.", "{name}. Same as a minute ago, I checked twice.", "Is this a test, {name}? Because I'm passing.",
+         "{name}, last I looked. Did something change?", "{name}. You know, most people write it on a sticky note.", "It's {name}. Ask me something hard for once.", "{name}, and yes, I'll still know tomorrow.")
+AGAIN_NAMELESS = ("Of course I do. You're testing me again, aren't you?", "Better than most people know their own phone number.", "I do. I even know what you'll ask next.", "Same person as a minute ago, as far as I can tell.",
+                  "Yes. Should I be worried that you keep checking?", "I do, and I'm a little hurt you had to ask.", "Know you? I practically live on your desktop.", "Very well. Next you'll ask me your name.")
 
 _HERE = re.compile(r"\bi(?:'m| am) (?:right |always |still )?(?:here|around)\b(?: (?:for you|if|to help|to listen|whenever|when))?|\bi(?:'ve| have) got you\b|\byou're not alone\b|\bhelp you through\b", _I)
 # "Do you want to talk, or should we ...?": the first half is the question.
@@ -36,17 +43,39 @@ _ORDINARY = frozenset("""i i'm i'd i'll i've vox ai you you're your you've and b
 _STOP = frozenset("the and for with that this your you're you are was were have has had from into about what when where which who how why not but our out own too very just been being than then them they their there here also only more most some such can will would could should did does done over".split())
 
 
+_PLAIN = frozenset(w[:6] for w in "sounds rough want talk what wore worst that's yeah anyone evening afternoon quiet easy sorry right here take time tell much little mean said again back calls meetings long done good great first really something still another everything happened need part hours".split())
+
+
 def denies(text: str) -> bool:
     return _DENIES.search(text.replace("’", "'")) is not None
 
 
-def identity(name: str, relationship: str) -> str:
-    """The line itself, another one each time."""
+def identity(name: str, relationship: str, *, again: bool = False, named: bool = True) -> str:
+    """A line for who they are, another one each time. `again`: they asked before in this conversation, so the repeat is taken up and nothing is
+    said twice. `named`: they asked for their name."""
     s, rel = state(), re.sub(r"^(?:my|your|a|the)\s+", "", relationship.strip().rstrip("."), flags=_I)
-    pool = LINES if rel else BARE
-    n = next((i for i in range(len(pool)) if i not in s.lines), 0)
-    s.lines.append(n)
-    return pool[n].format(name=name, rel=rel)
+    pool = (AGAIN if named else AGAIN_NAMELESS) if again else LINES if rel else BARE
+    line = random.choice([x for x in pool if x not in s.lines] or list(pool))
+    s.lines.append(line)
+    return line.format(name=name, rel=rel)
+
+
+_BOND = re.compile(r"\b(?:friend|buddy|pal|companion|sidekick|partner in crime|mate|my (?:favou?rite )?(?:human|person))\b", _I)
+
+
+def bonded(reply: str) -> bool:
+    """Whether it says, in whatever words, what the two are to each other."""
+    return _BOND.search(reply) is not None
+
+
+def misnamed(reply: str, name: str) -> bool:
+    return any(m[1].casefold() != name.casefold() for m in re.finditer(r"\b(?:[Yy]ou're|[Yy]ou are|[Yy]our name is) ([A-Z][a-z]+)\b", reply.replace("\u2019", "'")))
+
+
+def repeats(reply: str) -> bool:
+    """Whether it is nearly what was said lately."""
+    mine = grams(reply)
+    return bool(mine) and len(mine & set(state().phrases)) > 0.35 * len(mine)
 
 
 def _terms(text: str) -> list[str]:
@@ -83,6 +112,12 @@ def fine(reply: str, *, known: str, asked: str, name: str, most: int, named: boo
     return ""
 
 
+def borrowed(reply: str, like: tuple[str, ...], known: str) -> bool:
+    """Whether the reply took something out of the examples as if it were the person's: two words of theirs that nothing else holds."""
+    theirs = set(_terms(" ".join(like))) - set(_terms(known)) - _PLAIN
+    return len(theirs & set(_terms(reply))) >= 3
+
+
 def copied(reply: str, like: tuple[str, ...]) -> bool:
     mine = grams(reply)
     return bool(mine) and any(len(mine & theirs) >= 0.5 * min(len(mine), len(theirs)) for x in like if (theirs := grams(x)))
@@ -105,6 +140,7 @@ class _Said:
         p, s, text = self.plan, state(), " ".join(sentence.split())
         if p is None or not text:
             return text or None
+        text = dashes.plain(text)
         if len(self.out) >= MOST:
             return None
         if text.endswith("?"):
@@ -133,6 +169,7 @@ def _remember(reply: str, called: str = "") -> None:
     s: State = state()
     s.questions = s.questions + 1 if reply.rstrip().endswith("?") else 0
     s.phrases.extend(grams(reply))
+    s.used |= {w.casefold() for w in re.findall(r"(?<=\s)[A-Z][\w-]{3,}", reply)}
     s.openers.append(" ".join(reply.split()[:3]).rstrip(".,!?"))
     s.here |= _HERE.search(reply) is not None
     s.since_name = 1 if called and called in reply else s.since_name + 1

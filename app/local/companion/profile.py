@@ -51,7 +51,7 @@ class AboutMe:
     lately: tuple[str, ...] = ()                # what they said in the last two days, oldest first
     now: datetime | None = None
 
-    def lines(self, kind: str) -> str:
+    def lines(self, kind: str, used: frozenset[str] = frozenset()) -> str:
         """FACTS, for the model: what bears on this question and nothing else, so that nothing of another matter is woven in."""
         said = [f'- "{x}"' for x in self.lately]
         if kind == TALKED:
@@ -61,8 +61,12 @@ class AboutMe:
         rule = OF_WORK if kind == WORK else OF_ROLES if kind == ROLES else None
         rule = OF_WORK if kind == IDENTITY else rule                        # who they are is said already: only what a joke may be about
         told = [x for x in self.facts if rule is None or rule.search(x)]
+        if kind == IDENTITY:                    # who they are, and nothing of what they do: that is another question
+            return "\n".join(x for x in (f"Their name: {self.name}." if self.name else "", "What they said to you lately, oldest first:" if said else "", *said[-2:]) if x)
+        if kind == KNOWN and (fresh := [x for x in told if not any(n in x.casefold() for n in used)]):
+            told = fresh                        # nothing of theirs that was said already in this conversation
         whole = kind in (SUMMARY, TRAIT)
-        out = [f"Their name: {self.name}." if self.name and kind not in (IDENTITY, KNOWN, WORK, ROLES) else "", f"They live in {self.town}." if self.town and whole else ""]
+        out = [f"Their name: {self.name}." if self.name and kind not in (WORK, ROLES) else "", f"They live in {self.town}." if self.town and whole else ""]
         if self.about and (whole or kind == KNOWN or not told):
             out.append(f"About them, in their words: {self.about if whole else _YEARS.sub('', self.about)}")
         out += [f'They told you: "{x}"' for x in told]
@@ -83,15 +87,17 @@ def kind_of(text: str) -> str | None:
     return found[0] if found else None
 
 
-def shape(kind: str, *, aloud: bool, tease: bool, times: int) -> str:
+def shape(kind: str, *, aloud: bool, tease: bool, times: int, named: bool = True, rel: str = "") -> str:
     """How much of an answer the question wants, for the model."""
+    if kind in (IDENTITY, KNOWN) and times > 1:
+        return (f"They asked you who they are, or something like it, {times} times in this conversation. Take that up lightly instead of saying it again, in one or two short sentences. "
+                + ("Say their name. " if named else "Their name was just said, so leave it out. ") + "At most 20 words. Do not say what they build or look for, and use no phrase that you said before.")
     if kind == IDENTITY:
-        again = f" They asked you something like this {times} times in this conversation: you may notice that." if times > 1 else ""
-        return (f"Who they are is said already, right before your words. Add ONE more short sentence of at most 14 words that follows on from it like an afterthought. Do not say their name, who they are, what they build one by one, or that you are their companion.{again} "
-                + ("Tease them a little about a project, about testing you, or about what they said lately." if tease else "Say one small thing about what they are building."))
+        return (f"Answer in one or two short sentences: their name, and in your own words what you two are to each other. They are your {rel or 'friend'}, and you are their companion, or sidekick. "
+                + ("Then tease them a little, in a few words. " if tease else "") + "At most 20 words, and nothing about what they build or look for.")
     if kind == KNOWN:
-        return ("Who they are is said already, right before your words. Add one or two short sentences, the way a friend sums somebody up: at most two things, first what they are building, then what they are after. "
-                "Begin with \"You're\", without their name. No list, no skills, no number of years, and do not say again who they are.")
+        return (f"Answer in two or three short sentences, the way a friend sums somebody up. First their name, and in your own words what you two are to each other: they are your {rel or 'friend'}, and you are their companion, or sidekick. "
+                "Then at most two things: what they are building, and what they are after. No list, no skills, no number of years.")
     if kind == SUMMARY:
         return f"Give a proper summary in {'three' if aloud else 'three or four'} full sentences: what they are and for how long, their fields, what they are building, and what they are looking for. Begin with \"You're\"."
     if kind == TALKED:
@@ -121,8 +127,6 @@ def by_code(me: AboutMe, kind: str, asked: str, to_them) -> str:
     if kind == WORK or kind == ROLES:
         rule = OF_WORK if kind == WORK else OF_ROLES
         return " ".join([told(x) for x in me.facts if rule.search(x)][:1]) or "You haven't told me that yet. What is it?"
-    if kind == IDENTITY:
-        return ""
-    if kind == KNOWN:
+    if kind in (IDENTITY, KNOWN):
         return " ".join([told(x) for rule in (OF_WORK, OF_ROLES) for x in me.facts if rule.search(x)][:2])
     return " ".join([x for x in (f"You're {me.name}." if me.name else "", *(told(s) for s in wrote[:1]), *(told(x) for x in me.facts)) if x][:4]) or "You haven't told me anything about yourself yet. Where shall we start?"

@@ -23,7 +23,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field, replace
 
-from app.local import about_me, assembled, companion, epoch
+from app.local import about_me, assembled, companion, dashes, epoch
 from app.local.ask import aims, nearby
 from app.local.ask.store import SPOKEN, AskStore
 from app.local.cards import Progress
@@ -223,16 +223,16 @@ async def given(sentences) -> AsyncIterator[str]:
     """A list of sentences, or some that are still being made (about_me.speak)."""
     if isinstance(sentences, (list, tuple)):
         for sentence in sentences:
-            yield sentence
+            yield dashes.plain(sentence)
     else:
         async for sentence in sentences:
-            yield sentence
+            yield dashes.plain(sentence)
 
 
 def suited(app, sentences: AsyncIterator[str], source: str) -> AsyncIterator[str]:
     """What is said, in keeping with its plan. What code wrote stands as it is, and is only remembered: read-backs, refusals, facts."""
     plan, app.state.companion_plan = getattr(app.state, "companion_plan", None), None
-    return companion.stream(sentences, plan if source in ("llm", "pre_stream") else None) if companion.on(app) else sentences
+    return given(companion.stream(sentences, plan if source in ("llm", "pre_stream") else None) if companion.on(app) else sentences)
 
 
 def folded(app, history: list[dict] | None) -> str | None:

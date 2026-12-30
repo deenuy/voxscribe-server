@@ -68,6 +68,8 @@ class Plan:
     part: str = ""                      # morning, afternoon, evening: a small model takes noon for bedtime
     like: tuple[str, ...] = ()
     brief: bool = False                 # Focus: a lighter touch
+    rel: str = ""                       # what they are to Vox
+    used: tuple[str, ...] = ()          # names that came up already in this conversation
 
     def note(self) -> str:
         """What the writer of the reply is told of it."""
@@ -82,6 +84,10 @@ class Plan:
             out.append(f"Call them {self.called} once." if self.name else "Leave their name out this time.")
         if not self.here:
             out.append("Do not say again that you are here for them.")
+        if self.rel:
+            out.append(f"They are your {self.rel} and you are their companion. Let it be felt, and do not announce it.")
+        if self.used:
+            out.append("Mentioned already, so leave it out unless they bring it up: " + ", ".join(self.used) + ".")
         if self.before:
             out.append("Begin in other words than: " + "; ".join(f'"{x}"' for x in self.before) + ".")
         if self.like:
@@ -117,7 +123,7 @@ def eased(text: str) -> str | None:
     return None
 
 
-def plan(app, text: str, *, name: str = "", teasing: str = CHEEKY, focus: bool = False, serious: bool = False) -> Plan:
+def plan(app, text: str, *, name: str = "", teasing: str = CHEEKY, focus: bool = False, serious: bool = False, rel: str = "") -> Plan:
     """`teasing`: the setting. `focus`: the mood of work. `serious`: money, health, the law, or a task with tools."""
     s, kind, said = state(), situation_of(text), " ".join(text.replace("’", "'").split())
     s.at = time.monotonic()
@@ -133,10 +139,10 @@ def plan(app, text: str, *, name: str = "", teasing: str = CHEEKY, focus: bool =
     if kind in (PLAY, PLAIN):
         s.since_tease = 0 if tease else s.since_tease + 1
     # After a question about how they are, the next word on it is taken in and not asked about again.
-    question = kind == WRONG or kind != GOOD and s.questions < (1 if kind in (STRESS, DISTRESS) else ROW)
+    question = kind == WRONG or kind != GOOD and s.questions < ROW and not (kind in (STRESS, DISTRESS) and s.questions and s.moves and s.moves[-1] in (STRESS, DISTRESS))
     pool = "tease" if tease and kind == PLAIN else "low_quiet" if kind == STRESS and not question else _LIKE[kind]
     made = Plan(kind if kind != PLAY or may else PLAIN, question, tease, name if name and s.since_name >= NAME_EVERY else "", name, not s.here, tuple(dict.fromkeys(list(s.openers)[-4:])),
-                assembled.part_of_day(assembled.now_of(app)), examples.three(pool, s), focus)
+                assembled.part_of_day(assembled.now_of(app)), examples.three(pool, s), focus, rel, tuple(x for x in sorted(s.used) if x not in said.casefold() and x != name.casefold())[:6])
     s.moves.append(kind)
     log.info("companion: plan situation=%s tease=%s question=%s", made.situation, tease, question)
     return made

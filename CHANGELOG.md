@@ -1,5 +1,16 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.3
+
+### Improvements
+- Improved "who am I?", "do you know me?" and "what's my name?": each gets another line, at once, and asked again Vox takes up the repeat instead of saying it over.
+- Improved answers from your books, notes and lists: the answer first in one or two sentences, then at most four short points. With Length on Detailed they are as long as before.
+- Improved "is my week too packed?": only what has a set time counts, the next thing is named, and there is always one offer that Vox can keep.
+
+### Bug Fixes
+- Fixed a long dash in what Vox writes and says: a comma, a full stop or "to" stands there now, also in the results of routines ("$220K to $300K").
+- Fixed Vox taking a project out of its own instructions for one of yours.
+
 ## What's New in VoxScribe 0.38.2
 
 ### New Features

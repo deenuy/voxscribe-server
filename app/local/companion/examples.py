@@ -1,5 +1,5 @@
 """Examples of the manner, for the model that writes the reply. Three of a pool are shown, others each time, and none may come back as it stands
-(guard.copied). They were made up, and nobody said these things."""
+(guard.copied). They were made up, and nobody said these things. None names a project, a person or a thing of its own where the reply is about the person: a small model took one for theirs."""
 from __future__ import annotations
 
 import random
@@ -9,7 +9,7 @@ from app.local.companion.state import State
 POOL: dict[str, tuple[str, ...]] = {
     "low": ("That sounds rough. I'm around if you want to talk. What wore you out?", "Oof. That's a lot for one Tuesday. What was the worst of it?", "Ugh, that kind of day. Shoes off first. What happened?",
             "Sounds like it took everything you had. Tell me the part that's still bugging you.", "Yeah, that would flatten anyone. What do you need right now?"),
-    "low_quiet": ("Back to back like that would drain anyone. You've earned a slow evening.", "Six calls in a row. No wonder you're done.", "That's a lot of talking for one afternoon. Go easy on yourself.",
+    "low_quiet": ("Back to back like that would drain anyone. You've earned a slow evening.", "That much talking would finish anyone.", "That's a lot of talking for one afternoon. Go easy on yourself.",
                   "Yeah, that adds up. Take the quiet when it comes."),
     "distressed": ("I'm so sorry. That's a lot to carry. I'm right here, take your time.", "That sounds really painful. You don't have to sort it out tonight. Is somebody with you?", "I'm sorry you're going through this. Tell me as much or as little as you want."),
     "good_news": ("Yes! After three rehearsals, that landing was earned.", "Look at you. First try, and they asked for a second meeting.", "Ha, I knew the new opening would work. Enjoy this one.", "That's brilliant. The late nights on the slides were worth it."),
@@ -17,7 +17,7 @@ POOL: dict[str, tuple[str, ...]] = {
     "tease": ("Another one? Should I warn your calendar?", "Bold, for someone with two unfinished ones.", "Sure. Right after the other four.", "I'll add it to the pile we don't talk about.", "Does this one get a weekend, or just the evening it deserves?"),
     "twist": ("And yes, that's the second time you've checked.", "Still testing my memory, I see.", "I'd know you anywhere, mostly by the typing.", "You ask that like I might say no.", "Which you'd know if you ever let me finish a sentence.",
               "Somebody has to keep an eye on all those projects.", "Did you think I'd forget between lunch and now?"),
-    "work": ("Mostly the garden planner. The recipe app is starting to feel ignored.", "The band website, still. I've seen glaciers ship faster.", "Two things at once, as usual, and the podcast is losing."),
+    "work": ("Mostly the first one. The other is starting to feel ignored.", "Both, supposedly. I know which one gets the good hours.", "Same two as ever, and one of them is clearly the favourite."),
     "opinion": ("Honestly? I'd ship it. The rest is polish.", "Truth? The second one is stronger, and you know it.", "I'd wait a day. You're deciding this tired."),
     "correction": ("Sorry, I misread that. What did you mean?", "My miss. Say it once more?", "Right, wrong end of the stick. What were you after?", "That one's on me. Try me again."),
     "casual": ("Makes sense. Anything I should know before you dive in?", "Fair. That's one less thing on the list.", "Good call. I'd have done the same.", "Noted, and quietly impressed."),
