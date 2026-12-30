@@ -1,5 +1,14 @@
 # Changelog
 
+## What's New in VoxScribe 0.30.1
+
+### Bug Fixes
+- Fixed "did you find it?": after a lookup it broke, and before one it could read out a result from days ago. It now means what you asked in this conversation or within the last hour.
+- Fixed "what movies are out this Friday?": the titles for streaming count too, and when nothing that is kept fits, the web is asked instead of a guess.
+- Fixed a corrected fact leaving the old one behind: "my mascot is a heron" replaces "my mascot is a walrus", and forgetting it brings nothing back. About people both are kept unless you say "now".
+- Fixed "what is my name?": Vox answers with the name it calls you.
+- Fixed the spoken answer about places near you: it names places, and says when you are free without reading out your calendar.
+
 ## What's New in VoxScribe 0.30.0
 
 ### New Features

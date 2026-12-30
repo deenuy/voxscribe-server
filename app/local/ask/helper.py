@@ -45,6 +45,8 @@ ONLY_WEB = frozenset({web.SOURCE})
 # What is kept ready and told by rule, with no model and no search: (app, the question) -> the lines, or None when it is not theirs.
 # A feed adds itself when the engine starts (app/local/feeds/service.py).
 BY_RULE: list = []
+# (app, text) -> whether the web answers these words and nothing the person keeps does. Whoever knows such questions adds a rule.
+TO_WEB: list = []
 ACK_WEB = "On it. I'm looking this up on the web."
 ACK_ROUTINE = "Let me set out what I would do."
 RECALL_S = 0.6
@@ -171,6 +173,8 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.LOOKUP)
     if narrowed:
         return Way(aims.RESEARCH, ACK_WEB) if set(narrowed) == ONLY_WEB else Way(aims.LOOKUP)
+    if not names_own and any(rule(app, text) for rule in TO_WEB):
+        return Way(aims.RESEARCH, ACK_WEB)
     if (not names_own or talking.feels(text)) and talking.fits(text, went_on=talk.last_intent == aims.TALK):
         return Way(aims.TALK)                   # something is told: it is answered, and not looked up
     if rules.lists(text) is not None:           # "what else is on my list?" has a list for its answer

@@ -53,7 +53,7 @@ _FRIDAY = re.compile(r"\bfriday\b", re.I)
 _SERIES = re.compile(r"\b(?:series|shows?|tv)\b", re.I)
 _FILMS = re.compile(r"\b(?:movies?|films?)\b", re.I)
 _HOME = re.compile(r"\b(?:ott|stream\w*|netflix|prime|disney|hotstar|online|at home)\b", re.I)
-_CINEMA = re.compile(r"\b(?:theat\w+|cinemas?|friday|big screen)\b", re.I)
+_CINEMA = re.compile(r"\b(?:theat\w+|cinemas?|big screen)\b", re.I)            # a Friday is the day for services too
 _MOODS = {
     "light": ("comedy", "family", "animation", "romance"), "funny": ("comedy",), "comedy": ("comedy",), "thriller": ("thriller", "crime", "mystery"),
     "action": ("action", "adventure"), "drama": ("drama",), "scary": ("horror",), "horror": ("horror",), "romantic": ("romance",), "romance": ("romance",),
@@ -115,6 +115,11 @@ def asks(text: str, today: date) -> Asked | None:
     else:
         kinds = ("theatrical", "digital", "tv")
     return Asked(monday, monday + timedelta(days=6), label, kinds)
+
+
+def wants_web(app, text: str) -> bool:
+    """A question about what is new to watch, which nothing that is kept answers: the web is asked, and no model from its memory."""
+    return on(app) and asks(text, today_of(app)) is not None
 
 
 def today_of(app, now: datetime | None = None) -> date:

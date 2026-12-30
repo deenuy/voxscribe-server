@@ -323,6 +323,28 @@ def other_value(a: str, b: str) -> bool:
     return alike and all(values) and values[0] != values[1]
 
 
+# "My mascot is a heron" says what the mascot is, and it is one thing at a time. A person is many things at once, a nurse and a mother, so for
+# somebody only a word such as "now" says that the older one is over.
+_IS_A = re.compile(r"^(?:my|our)\s+(?P<what>[^,;.?!]{2,60}?)\s+(?:is|are)\s+(?:now\s+)?(?P<value>(?:a|an|the|called|named)\s+\S.*?)[\s.!]*$", re.I)
+_SOMEBODY = re.compile(r"\b(?:sisters?|brothers?|mother|father|mum|mom|dad|parents?|sons?|daughters?|wife|husband|partner|boyfriend|girlfriend|uncle|aunt|cousins?|nephew|niece"
+                       r"|grand\w+|friends?|neighbou?rs?|boss|colleagues?|doctor|dentist|teacher|coach|kids?|child(?:ren)?|dogs?|cats?|pets?)$", re.I)
+_CHANGED = re.compile(r"\b(?:now|these days|instead|no longer|any ?more)\b", re.I)
+
+
+def says_what_it_is(content: str) -> bool:
+    return _IS_A.match(content) is not None
+
+
+def replaces(new: str, old: str) -> bool:
+    """Whether the person's newer sentence says that the same thing of theirs is something else."""
+    a, b = _IS_A.match(new), _IS_A.match(old)
+    if a is None or b is None or a["what"].casefold() != b["what"].casefold():
+        return False
+    if _SOMEBODY.search(a["what"]) and not _CHANGED.search(new):
+        return False
+    return _CHANGED.sub("", a["value"]).split() != _CHANGED.sub("", b["value"]).split()
+
+
 def same_words(a: str, b: str) -> bool:
     """One sentence and a copy of it that differs in small words: found without an embedding."""
     x, y = (frozenset(re.findall(r"\w+", t.casefold())) - _LITTLE for t in (a, b))

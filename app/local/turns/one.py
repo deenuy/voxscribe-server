@@ -31,7 +31,7 @@ from app.local.checkins import schedule as checkins
 from app.local.memory_store import jobs, profile
 from app.local.moods import service as moods
 from app.local.personal_style import warmth
-from app.local.tools import web_search
+from app.local.tool_graphs.web_search import NOT_CLEAR
 
 log = logging.getLogger("app.local.turns.one")
 
@@ -338,7 +338,7 @@ def left(app, task) -> Progress:
 
 def again(task, lead: str, sentences: list[str], topic: str) -> tuple[list[str], bool]:
     """(what is said of a lookup that was told before, whether it is offered once more). For "were you able to find it?"."""
-    if task.error is None and (task.result or "").strip() not in ("", web_search.NOT_CLEAR, NOTHING):
+    if task.error is None and (task.result or "").strip() not in ("", NOT_CLEAR, NOTHING):
         return [lead, *sentences], False
     return [NOT_FOUND.format(topic=topic)], True
 

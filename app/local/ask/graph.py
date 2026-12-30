@@ -291,7 +291,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 state, more = {**state, **known_by_heart}, {**more, "blocks": [], "followUps": []}
             ms, answer = int((time.monotonic() - start) * 1000), state["answer"]
             if free_time and to_web:            # beside the places: when they are free in the time they said, from their calendar, by code. Spoken, it comes first
-                answer = f"{answer}\n\n{free_time}" if question.modality == TYPED else f"{free_time}\n\n{answer}"
+                answer = f"{answer}\n\n{free_time}" if question.modality == TYPED else f"{nearby.free_said(free_time)}\n\n{answer}"
             if picture is not None and not state["checks"].get("byCode"):       # what code read out of a list is left as it stands there
                 answer = assembled.name_once(answer, picture.name, said=bool(picture.name) and picture.name in (way.ack or ""))
             cited = {r for c in split_claims(answer) for r in c["refs"]}
