@@ -13,6 +13,7 @@ import re
 from collections.abc import Sequence
 from datetime import datetime
 
+from app.local.memory_store import forgetting
 from app.local.memory_store import records as r
 from app.local.memory_store.store import MemoryStore, _rows
 
@@ -71,13 +72,14 @@ class Noticed(MemoryStore):
             ((count,),) = await _rows(conn, "SELECT count(*) FROM memory_items WHERE scope = 'person' AND source_kind = %s AND created_at >= %s", (r.SOURCE_SESSION, start))
         return count
 
-    async def propose(self, runs: Sequence[str], items: Sequence[r.NewItem]) -> int:
+    async def propose(self, runs: Sequence[str], items: Sequence[r.NewItem], only_if: int | None = None) -> int:
         """Marks these questions read and keeps the proposals, together, so that a stop in between repeats nothing. Nothing is
         kept when the person turned it off meanwhile, or deleted the conversation. Left out is what is known, waits already,
         or was refused before. Returns how many were kept."""
         now, made, kept = self._clock(), [], []
         async with self._pool.connection() as conn, conn.transaction():
             await self._lock(conn)
+            await self._still(conn, only_if)
             since = await _rows(conn, "SELECT learns_since, saves_itself FROM memory_settings WHERE learns FOR SHARE")
             if not since:
                 return 0
@@ -91,6 +93,7 @@ class Noticed(MemoryStore):
                 if r.digest_of(new.content) in refused or any(r.same_words(i.content, new.content) for i in known):
                     continue
                 item, _, stored = await self._keep(conn, new, True, now)        # held back like what the scan flags: it needs their word
+                await self._came_from(conn, item, [str(i) for (i,) in read])
                 if stored:
                     known.append(item)
                     made.append(item.id)
@@ -102,6 +105,12 @@ class Noticed(MemoryStore):
         for item_id in made:
             self._changed(item_id)
         return len(made)
+
+    async def _came_from(self, conn, item: r.Item, runs: list[str]) -> None:
+        """The questions of the conversation that hold it are where it came from."""
+        for t in await forgetting.telling(conn, [item.content]):
+            await conn.execute("INSERT INTO memory_lineage (item_id, turn_id, relation) SELECT %(item)s::uuid, id::text, 'source' FROM ask_runs WHERE id = ANY(%(runs)s::uuid[]) AND "
+                               + forgetting._held("question", "false") + " ON CONFLICT DO NOTHING", {**t.params(), "item": item.id, "runs": runs})
 
     async def let_go(self, thread: str) -> None:
         """The conversation is deleted, and with it what was proposed from it and has no answer yet. That is no no."""

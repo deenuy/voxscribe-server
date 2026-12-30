@@ -71,8 +71,7 @@ from app.local.agents import rules
 from app.local.agents import turns as runs
 from app.local.agents.approval_dialog import ApprovalDialog
 from app.local.agents.library import recent
-from app.local.ask.routines.prompt import ROUTE as ROUTINE
-from app.local.ask.routines.prompt import PromptDialog
+from app.local.ask.routines import prompt as routine_prompt
 from app.local.feeds import movies
 from app.local.memory_store import recall
 from app.local.observability import trace as traces
@@ -85,7 +84,7 @@ from app.local.tools.builtin import APPLE_EVENTS, MEMORY_RECALL, WEB_SEARCH
 from app.local.tools.network import product_mode
 from app.local.tools.runtime import CallContext
 from app.local.turns import about as page_of
-from app.local.turns import background, bridge, closer, local_tools, one
+from app.local.turns import background, bridge, closer, live, local_tools, one
 from app.local.voice import delegate_lane as dl
 from app.local.voice import expression, opening, remind_me, spare
 from app.local.voice import reminder_store as rs
@@ -192,7 +191,7 @@ class TurnRouter:
         self.approvals = ApprovalDialog(app, clock=clock)
         self.occasion = OccasionDialog(app)
         self.watch = WatchDialog.of(app)
-        self.routine = PromptDialog(app)
+        self.routine = routine_prompt.PromptDialog(app)
         self.recall = recall.RecallDialog(app)
         self.tools = ToolDesk(app)
 
@@ -212,10 +211,20 @@ class TurnRouter:
                     history: Sequence[dict] | None = None, speculation=None,
                     system_note: str | None = None,
                     system_prefix: str | None = None, screen: bool = False, about: str | None = None) -> ReplyStream:
+        """The answer, given only while nothing was forgotten since it was begun (turns/live.py)."""
+        return await live.answer(self._app, self, turn_text, session_id, turn_id=turn_id, history=history, speculation=speculation,
+                                 more={"system_note": system_note, "system_prefix": system_prefix, "screen": screen, "about": about})
+
+    async def route_reply(self, turn_text: str, session_id: str, *, turn_id: str | None, history: Sequence[dict] | None, speculation,
+                          system_note: str | None, system_prefix: str | None, screen: bool, about: str | None) -> ReplyStream:
         """`screen`: the answer is read there and not heard, so a long one is given whole.
         `about`: the tool whose page the words were typed on (turns/about.py). Nothing else answers them."""
         text = turn_text.strip()
         hist = await one.history(self._app, session_id, self.closer.without(history))
+        beside = one.beside(self._app, session_id)
+        if speculation is not None and getattr(speculation, "beside", beside) != beside:
+            speculation.cancel()                # it was begun without what they typed a moment ago
+            speculation = None
         self.handed, self._cut = None, False
         trace, started = traces.current(), traces.now_ms()
 
@@ -236,13 +245,11 @@ class TurnRouter:
                 trace.routed(CALENDAR, since_ms=started)
             return ReplyStream(sentences=_each(rest), source=CALENDAR, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
         text = self.rest.whole(session_id, text)
-
         if (told := await self.routine.answered(text)) is not None:        # yes, "read them" or "later" to "want to look?" (ask/routines/prompt.py)
-            if (cancel := getattr(speculation, "cancel", None)) is not None:
-                cancel()
+            getattr(speculation, "cancel", lambda: None)()
             if trace is not None:
-                trace.routed(ROUTINE, since_ms=started)
-            return ReplyStream(sentences=_each(told), source=ROUTINE, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
+                trace.routed(routine_prompt.ROUTE, since_ms=started)
+            return ReplyStream(sentences=_each(told), source=routine_prompt.ROUTE, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
 
         if not any(d.has_pending(session_id) for d in (*self._asking, self.watch)):
             said = await self.occasion.handle(text, session_id=session_id, turn_id=turn_id)
@@ -322,6 +329,7 @@ class TurnRouter:
             text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id), screen=screen)
         if fixed is None:
             remembered = await recall.for_reply(self._app, text, turn_id)
+            one.prompted(self._app, turn_id)
             persona, anew = one.persona(self._app, session_persona())
             persona, system_note, moved = one.mooded(self._app, persona, text, system_note)
             anew = anew or moved
@@ -685,26 +693,29 @@ class TurnRouter:
         self._writes.add(write)
         write.add_done_callback(self._writes.discard)
 
+    def forgotten(self) -> None:
+        """The person had something forgotten: a lookup that was begun with it, its result, and what was offered or read out go."""
+        for task in [*self.lane.active(), *self.lane.get_pending()]:
+            self.lane.cancel(task.task_id)
+        self._contexts.clear()
+        self._shown.clear()
+        self._offered = None
+        self.closer.forget()
+        self.recall.forget()
+
     def forget(self) -> None:
         """The device now listens for someone else: nothing held here for the person before may
         reach them. Open tasks are cancelled, waiting results and the stale offer are dropped.
         The host calls this inside the previous person's scope, so the rows it updates are theirs."""
-        lane = self.lane
-        for task in [*lane.active(), *lane.get_pending()]:
-            lane.cancel(task.task_id)
-        self._contexts.clear()
-        self._shown.clear()
-        self._offered = None
+        self.forgotten()
         self.reminders.forget()
         self.apple.forget()
         self.rest.forget()
-        self.closer.forget()
         self.things.forget()
         self.approvals.forget()
         self.occasion.forget()
         self.watch.forget()
         self.routine.forget()
-        self.recall.forget()
         self.tools.forget()
         with contextlib.suppress(RuntimeError):         # no running loop: nothing runs either
             ending = asyncio.get_running_loop().create_task(runs.forget(self._app), name="runs-forget")
@@ -742,6 +753,7 @@ class TurnRouter:
         self.recall.session_closed(session_id)
         self.tools.session_closed(session_id)
         one.closed(self._app, session_id)
+        live.closed(self._app, session_id)
 
 
 async def _prepend_then(prefix: list[str],

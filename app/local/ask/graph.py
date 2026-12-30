@@ -21,7 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
-from app.local import answer_blocks, assembled, graph_library
+from app.local import answer_blocks, assembled, epoch, graph_library
 from app.local.ask import (
     aims,
     cards,
@@ -54,7 +54,7 @@ from app.local.ask.tools.base import Look
 from app.local.checkins import quiet
 from app.local.context import device_zone, zone
 from app.local.graph_library import STOP
-from app.local.memory_store import uses
+from app.local.memory_store import forgetting, profile, uses
 from app.local.moods import service as moods
 from app.local.observability import trace as traces
 from app.local.personal_style import store as personal_style
@@ -64,6 +64,7 @@ from app.local.tools import builtin, listing
 from app.local.voice.adapters.gate_policy import passes
 
 REFUSED = "I can't help with that."
+FORGOTTEN_MEANWHILE = "Something was forgotten while I was answering, so I left this answer. Ask me again, and I'll answer without it."
 BLOCKS = "blocks"           # Config.answer_mode; the other one is "prose"
 _DOING = {aims.GOAL: "Thinking about how to help", aims.DRAFT: "Writing a first version", aims.ROUTINE: "Working out what to look for", aims.WORK: "Getting ready", aims.ACTION: "Getting it ready for your yes", aims.RESEARCH: "Choosing what to search for", aims.TALK: "Thinking"}
 MAX_ROUNDS = 2      # extra research rounds after the first
@@ -189,6 +190,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         # What the person asks to have remembered or forgotten is done first, by rule. The rest is the question.
         by_itself = question.act is not None or question.routine is not None       # words of ours, not a message of theirs
         asks, kept = (question.text, []) if by_itself else await remember.first(app, project, thread, question.text)
+        await epoch.settled()
+        at_epoch = epoch.now()          # after what this question itself had forgotten
         look = Look(app, asks or question.text, thread, now, only=frozenset(question.sources), project=project, files=question.files, routine=question.routine, seen=question.seen,
                     names=await web.names_of(app))
         waiting: list[dict] = []        # steps that come after the answer was stored
@@ -197,7 +200,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             if event["type"] == "step":
                 event = {**event, "ms": int((time.monotonic() - start) * 1000)}
                 (waiting if result else steps).append(event)
-            emit(event)
+            if event["type"] != "token" or epoch.now() == at_epoch:        # what was forgotten meanwhile is in those words
+                emit(event)
 
         for done in kept:
             say({"type": "step", "name": "remember", "text": done.line})
@@ -221,12 +225,14 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             _style, note, _held = moods.turn(app, mood, question.text)
             models.manner = f"{models.manner}\n\n{_style or mood}{' ' + note if note else ''}"       # how Vox speaks at this hour, and what this question changes about it
         picture = await assembled.assemble(app, assembled.TEXT, recent_min=assembled.RECENT_MIN, but=thread) if question.routine is None and assembled.on(app) else None
+        if picture is not None and (known_now := profile.held(app)) is not None:
+            uses.seen(rid, known_now.ids(), forgetting.USED_IN)
         if picture is not None:
             models.manner = f"\n\n{picture.written()}{models.manner}"         # who they are, the time, and what was said aloud a moment ago: as a spoken turn has it
         on_map = None                           # an answer from Google Maps, of which only the ids are kept
         ask_where, free_time = False, ""        # a place near them is asked for: where they live is not known; when they are free in the time they said
         if asks and question.routine is None:
-            talk = helper.talk_of([r for r in await store.thread(thread) if r["id"] != rid])
+            talk = helper.talk_of([r for r in await store.context(thread) if r["id"] != rid])
             if question.act is None and (clear := rules.meant(asks, talk.last, look.now)) != asks:
                 asks, look = clear, replace(look, question=clear)          # "the day after", with the day it speaks of
             asked_skill = None if question.act is not None else await helper.skill_of(app, asks, talk, agent)
@@ -290,6 +296,9 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 return
             if may_know and not state["checks"]["answered"] and (known_by_heart := await by_heart()) is not None:
                 state, more = {**state, **known_by_heart}, {**more, "blocks": [], "followUps": []}
+            await epoch.settled()
+            if epoch.now() != at_epoch and not state["checks"].get("byCode"):
+                state, more = {**state, "answer": FORGOTTEN_MEANWHILE, "evidence": [], "gaps": [], "checks": {"answered": False, "claims": 0, "unsupported": [], "byCode": True}}, {**more, "blocks": [], "followUps": []}
             ms, answer = int((time.monotonic() - start) * 1000), state["answer"]
             if free_time and to_web:            # beside the places: when they are free in the time they said, from their calendar, by code. Spoken, it comes first
                 answer = f"{answer}\n\n{free_time}" if question.modality == TYPED else f"{nearby.free_said(free_time)}\n\n{answer}"
@@ -305,8 +314,14 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             if on_map is not None:              # what Google says is shown and not kept: only the ids of the places are
                 row |= {"answer": answer.replace(on_map.text, on_map.kept), "blocks": [on_map.kept_block.model_dump(mode="json") if b["type"] == "map_places" else b for b in result["blocks"]]}
             await store.save(rid, row, desk.models.writer)
+            if question.modality == TYPED:
+                assembled.wrote(app)        # a spoken conversation that is open knows it from its next turn on
             remembered = [x for x in sources if x["kind"] in ("memory", "project_memory")]
             used = tuple(x["ref"]["itemId"] for x in remembered if x["cited"])
+            uses.seen(rid, [x["ref"]["itemId"] for x in remembered], forgetting.USED_IN)
+            uses.seen(rid, used, forgetting.MENTIONS)
+            uses.seen(rid, [done.item for done in kept if done.item], forgetting.SOURCE)
+            await uses.link(app.state.store.pool, rid)
             await uses.note(app.state.store.pool, uses.Use(uses.CITED if used else uses.KEPT, thread, run_id=rid, found=len(remembered), item_ids=used,
                                                            kept_ids=tuple(done.item for done in kept if done.item)))
             log.info("ask: finished run=%s ms=%d steps=%d places=%d outcome=%s", rid, ms, len(steps), len(sources),
@@ -343,10 +358,10 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
 
         if (made := await helper.answer(app, way, look, known, models, talk, asks, run=rid, say=say, fine=lambda line: passes(app, line))) is not None:
             text = made.answer if made.by_code or passes(app, made.answer) else REFUSED
-            began = {"workId": made.work} | ({"blocks": answer_blocks.dumped([made.block])} if made.block is not None else {})
+            with_it = {"workId": made.work} | ({"blocks": answer_blocks.dumped([made.block])} if made.block is not None else {})
             if made.work:
                 await store.works(rid, made.work)
-            await save({"answer": text, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": made.by_code}}, **began)
+            await save({"answer": text, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": made.by_code}}, **with_it)
             await ask_back(made.card if text is made.answer else None)
             return result
         if may_know and suggest and (heart := await by_heart()) is not None:

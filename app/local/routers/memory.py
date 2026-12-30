@@ -218,8 +218,9 @@ async def confirm_item(request: Request, item_id: str) -> MemoryItem:
 
 
 @router.delete("/{item_id}", status_code=204, dependencies=[Depends(may_change)])
-async def delete_item(request: Request, item_id: str) -> Response:
-    """Forget an item and every version of it, now."""
-    if not await MemoryStore.for_app(request.app).delete(item_id):
+async def delete_item(request: Request, item_id: str, history: bool = False) -> Response:
+    """Forget an item and every version of it, now: also for the conversations that are open. The turns that held it stay in the chat
+    history and are not read again; with `history` their words are removed there too."""
+    if not await MemoryStore.for_app(request.app).delete(item_id, history=history):
         raise NotFoundError("there is no remembered item with that id")
     return Response(status_code=204)

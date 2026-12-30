@@ -2,7 +2,8 @@
 
     words in    a misheard name of the assistant is the name (heard_name); nobody is corrected for how they say it
     who         the picture of the person and the moment that writing uses (app/local/assembled.py), read once for a session
-    before      the last typed or spoken turns of the last hour go along as the conversation so far (history)
+    before      the last typed or spoken turns of the last hour go along as the conversation so far (history). What is typed
+                while a spoken session is open is there from its next turn on
     after       a spoken session is a conversation of its own in the chat history, each turn marked as spoken (keep_later).
                 It is written beside the turn, so nobody waits for it
     tools       a request that one search does not answer, or that asks for a place near the person, goes to the answer graph of
@@ -22,17 +23,19 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field, replace
 
-from app.local import assembled
+from app.local import assembled, epoch
 from app.local.ask import aims, nearby
 from app.local.ask.store import SPOKEN, AskStore
 from app.local.cards import Progress
 from app.local.checkins import quiet
 from app.local.checkins import schedule as checkins
-from app.local.memory_store import jobs, profile
+from app.local.memory_store import forgetting, jobs, profile, uses
+from app.local.memory_store import voice as remembering
 from app.local.moods import service as moods
 from app.local.personal_style import warmth
 from app.local.places import service as places
 from app.local.tool_graphs.web_search import NOT_CLEAR
+from app.local.voice.host import current_session
 
 log = logging.getLogger("app.local.turns.one")
 
@@ -106,6 +109,9 @@ class Spoken:
     """What one spoken session shares with writing."""
     thread: str | None = None                   # its conversation in the chat history, once a turn of it was kept
     known: assembled.Assembled | None = None    # read once, so that no turn waits for the profile
+    typed: int = 0                              # how much had been typed when the last turns were read (assembled.typed)
+    fresh: tuple[tuple[str, str], ...] = ()     # what was typed since the session began
+    fresh_at: int | None = None                 # after how many messages of the session that was
     begun: int = 0                              # lookups that were begun: each says so in other words
     still: set[str] = field(default_factory=set)        # lookups of which it was said once that they still run
     asked: set[str] = field(default_factory=set)        # turns whose request the answer graph took: it keeps their row itself
@@ -124,6 +130,21 @@ def _all(app) -> dict[str, Spoken]:
     return found
 
 
+def of(app, session_id: str) -> Spoken | None:
+    return _all(app).get(session_id)
+
+
+def let_go(s: Spoken) -> None:
+    """Something was forgotten: what this session holds of the person and of other conversations is read again at its next turn."""
+    s.known, s.fresh, s.fresh_at, s.owed, s.longer = None, (), None, "", {}
+
+
+def prompted(app, turn_id: str | None) -> None:
+    """The reply model is about to be given the person's profile: the items in it are noted for this answer."""
+    if (now := profile.held(app)) is not None:
+        uses.seen(turn_id, now.ids(), forgetting.USED_IN)
+
+
 async def session(app, session_id: str) -> Spoken:
     """The session's picture of the person, and the turns that came before it: read once."""
     every = _all(app)
@@ -132,8 +153,13 @@ async def session(app, session_id: str) -> Spoken:
     for other in [k for k, v in every.items() if s.last - v.last > IDLE_S]:       # one that nobody closed
         closed(app, other)
     async with s.lock:
+        now = assembled.typed(app)
         if s.known is None:
-            s.known = await assembled.assemble(app, assembled.VOICE, recent_min=assembled.RECENT_MIN)
+            s.known, s.typed = await assembled.assemble(app, assembled.VOICE, recent_min=assembled.RECENT_MIN, but=s.thread), now
+        elif s.typed != now and (turns := await assembled.last_turns(app, s.thread)) is not None:
+            before = s.known.turns              # one that is not there any more was forgotten, or is too old
+            s.known, s.typed = replace(s.known, turns=tuple(t for t in before if t in turns)), now
+            s.fresh, s.fresh_at = tuple(t for t in turns if t not in before), None
     return s
 
 
@@ -221,11 +247,20 @@ async def _cut_row(app, s: Spoken, turn: str, heard: str) -> None:
 
 
 async def history(app, session_id: str, own: list[dict] | None) -> list[dict] | None:
-    """What the reply model is given as the conversation so far: the last typed or spoken turns before this session, then its own."""
+    """What the reply model is given as the conversation so far: the last typed or spoken turns before this session, then its own,
+    with what was typed meanwhile where it was typed."""
     if not assembled.on(app):
         return own
-    earlier = (await session(app, session_id)).known.earlier()
-    return [*earlier, *(own or [])] or None
+    s, own = await session(app, session_id), own or []
+    if s.fresh_at is None:
+        s.fresh_at = len(own)
+    return [*s.known.earlier(), *own[:s.fresh_at], *assembled.as_messages(s.fresh), *own[s.fresh_at:]] or None
+
+
+def beside(app, session_id: str | None) -> tuple[tuple[str, str], ...]:
+    """The turns of other conversations that go along in this session, as they are held: no database."""
+    s = _all(app).get(session_id or "") if assembled.on(app) else None
+    return () if s is None or s.known is None else (*s.known.turns, *s.fresh)
 
 
 def farewell(app, session_id: str, line: str) -> str:
@@ -259,24 +294,36 @@ def keep_later(app, session_id: str, text: str, said: str, model: str, *, wanted
     held = getattr(app.state, "one_vox_jobs", None)
     if held is None:
         held = app.state.one_vox_jobs = set()
-    job = asyncio.get_running_loop().create_task(_keep(app, session_id, text, said, model, turn), name="one-vox-keep")
+    began = _began(session_id)
+    job = asyncio.get_running_loop().create_task(_keep(app, session_id, text, said, model, turn, began), name="one-vox-keep")
     held.add(job)
     job.add_done_callback(held.discard)
 
 
-async def _keep(app, session_id: str, text: str, said: str, model: str, turn: str | None = None) -> None:
-    """A fault here costs the history one line and never the turn."""
+def _began(session_id: str) -> int:
+    """The epoch at which the turn that ends now was begun. One in which something was forgotten holds it, if only in the request."""
+    ctx = current_session()
+    return -1 if ctx is not None and ctx.session_id == session_id and getattr(ctx.history, "closed", False) else epoch.now()
+
+
+async def _keep(app, session_id: str, text: str, said: str, model: str, turn: str | None = None, began: int | None = None) -> None:
+    """A fault here costs the history one line and never the turn. A turn in which something was forgotten, or that was begun before
+    it, is in the history and is not read again."""
     try:
         s = _all(app).setdefault(session_id, Spoken())
         store, run = AskStore(app.state.store.pool), str(uuid.uuid4())
         async with s.lock:              # one turn after the other, so that the second finds the conversation of the first
-            thread, _, _ = await store.begin(run, text, s.thread, (), modality=SPOKEN)
+            thread, _, _ = await store.begin(run, remembering.as_kept(text), s.thread, (), modality=SPOKEN)
             s.thread = s.thread or thread
         if turn is not None:
             s.rows = {**dict(list(s.rows.items())[-ROWS_KEPT:]), turn: run}
+            if turn is not None:
+                await store.of_turn(run, turn, left_out=began == -1)
         await store.way(run, aims.TALK, "")
         longer = s.longer.pop(turn, "") if turn is not None else ""
         await store.save(run, {"answer": warmth.bare(said) + (f"\n\n{longer}" if longer else ""), "sources": [], "steps": [], "checks": _TALK_CHECKS, "gaps": [], "notices": [], "ms": 0}, model)
+        if turn is not None and began is not None and began != epoch.now():
+            await store.of_turn(run, turn, left_out=True)
     except Exception as exc:  # noqa: BLE001 - see above
         log.warning("one: a spoken turn was not added to its conversation error=%s", type(exc).__name__)
 
@@ -404,6 +451,8 @@ async def think(app, request: str, session_id: str | None, turn_id: str | None) 
     def emit(event: dict) -> None:
         if event.get("type") == "started":      # its row is there: the conversation is known from here on
             s.thread = s.thread or event.get("threadId")
+            if turn_id and event.get("id"):
+                _beside(app, AskStore(app.state.store.pool).of_turn(event["id"], turn_id))
             begun_row.set()
 
     job = None

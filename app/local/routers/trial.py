@@ -16,6 +16,7 @@ import logging
 from fastapi import APIRouter, Request, Response
 
 from app.local import tenancy
+from app.local.memory_store import profile, uses
 from app.local.turns.client_sessions import client_sessions
 
 log = logging.getLogger("app.local.trial")
@@ -31,6 +32,9 @@ async def end_trial(request: Request) -> Response:
         sessions._end(s, "the trial is over")
     if jobs := list(sessions._jobs):
         await asyncio.wait(jobs, timeout=10)
+    with tenancy.tenant_scope(tenancy.TRIAL):
+        profile.drop()                      # what the engine holds of it goes as well
+        uses.forget(tenancy.TRIAL)
     pool.trial_open = False                 # work that is still under way does not make it again
     await pool.provisioner.drop(tenancy.TRIAL)
     log.info("trial: dropped")

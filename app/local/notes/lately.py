@@ -10,6 +10,8 @@ from app.local.tools.network import product_mode
 
 log = logging.getLogger("app.local.notes")
 
+LEAD = "What you two talked about lately, as short notes."      # by which a conversation that is open finds them in its instructions
+
 
 async def lately(app, *, but: str = "") -> str:
     """The last few notes, as lines with their day, for a step that writes to the person. Empty when notes are off or cannot be read."""
@@ -28,4 +30,4 @@ async def lately(app, *, but: str = "") -> str:
     except Exception as exc:  # noqa: BLE001 - an answer without them is still an answer
         log.warning("notes: they could not be read error=%s", type(exc).__name__)
         return ""
-    return ("What you two talked about lately, as short notes. They say what was talked about and not what is true. Take one up only when it fits what they say now.\n" + "\n".join(out)) if out else ""
+    return (f"{LEAD} They say what was talked about and not what is true. Take one up only when it fits what they say now.\n" + "\n".join(out)) if out else ""

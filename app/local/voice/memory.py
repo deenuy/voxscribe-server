@@ -4,13 +4,15 @@ Facts are extracted from user speech by regex patterns; they are retrieved befor
 reply as a [Memory] block prepended to the system prompt.  No persistence across sessions:
 MemoryStore is created at session start and discarded on session close.
 
-No ML; no LLM; no database (session scope only).
+No ML; no LLM; no database (session scope only). After a forgetting (app/local/epoch.py) what was noted before it is not used.
 """
 from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+from app.local import epoch
 
 log = logging.getLogger("app.local.voice.memory")
 
@@ -23,6 +25,7 @@ class Memory:
     value: str          # extracted value, e.g. "Alex"
     turn_n: int         # which turn the fact was extracted from
     forgotten: bool = False
+    epoch: int = field(default_factory=epoch.now)       # said before something was forgotten: not used any more, whatever it is
 
 
 # ---------------------------------------------------------------------------
@@ -167,7 +170,7 @@ class MemoryStore:
     def retrieve(self) -> list[Memory]:
         """Return all non-forgotten memories, sorted by key for a stable prompt block."""
         return sorted(
-            (m for m in self._facts.values() if not m.forgotten),
+            (m for m in self._facts.values() if not m.forgotten and m.epoch == epoch.now()),
             key=lambda m: m.key,
         )
 

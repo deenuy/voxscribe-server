@@ -6,6 +6,7 @@ it is replaced.
 """
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import hashlib
 import json
@@ -27,7 +28,8 @@ KEY_HEADER = "x-goog-api-key"
 A_DAY = 100                     # calls in a day, for everybody on this engine
 FARTHEST_M = 50_000
 WAIT_S = 300.0
-NO_KEY, REFUSED, OVER = "no_secret", "credential_refused", "allowance_used"
+A_CHECK = "public library in Toronto"       # what is asked to see whether a key works: nothing of the person's
+NO_KEY, REFUSED, OVER, CHECKING = "no_secret", "credential_refused", "allowance_used", "not_started"
 
 MAPS_RECORD = {
     "name": MAPS_SEARCH,
@@ -104,11 +106,45 @@ async def state(app) -> str | None:
     if _refused(app, value):
         return REFUSED
     try:
-        row = await _count(app, "SELECT calls FROM map_calls WHERE day = %s", (datetime.now(UTC).date(),))
-        return OVER if row is not None and row[0] >= A_DAY else None
+        return OVER if await used_today(app) >= A_DAY else None
     except Exception as exc:  # noqa: BLE001 - the list of tools is shown without the count
         log.warning("maps: the count was not read error=%s", type(exc).__name__)
         return None
+
+
+def worked(app, value: str) -> None:
+    app.state.maps_worked = _digest(value)
+
+
+async def _check(app) -> None:
+    from app.local.tools import runtime  # lazy: no import cycle
+
+    async def look(args: dict) -> runtime.ToolResult:
+        try:
+            found = await ask(app, {"text_query": args["query"], "page_size": 1})
+        except MapsFailed as exc:
+            raise runtime.ToolFailed(exc.code) from None
+        return runtime.ToolResult(fields={"result_count": len(found.get("places") or []) if isinstance(found, Mapping) else 0})
+    await runtime.call(app, MAPS_SEARCH, {"query": A_CHECK, "within_m": 5_000}, runtime.CallContext(session_id=None, turn_id=None), look)
+
+
+async def shown(app) -> str | None:
+    """The same for the list of tools, where a key counts only after Google answered with it. One real search is made beside the list,
+    once for each key and start of the engine; until it is back the list says that it is being looked at."""
+    if (why := await state(app)) is not None:
+        return why
+    digest = _digest(await key(app))
+    if getattr(app.state, "maps_worked", "") == digest:
+        return None
+    under_way = getattr(app.state, "maps_checking", None)
+    if under_way is None or under_way[0] != digest:
+        app.state.maps_checking = under_way = (digest, asyncio.get_running_loop().create_task(_check(app), name="maps-check"))
+    return CHECKING if not under_way[1].done() else "unreachable"
+
+
+async def used_today(app) -> int:
+    row = await _count(app, "SELECT calls FROM map_calls WHERE day = %s", (datetime.now(UTC).date(),))
+    return row[0] if row else 0
 
 
 async def tell(app, again_days: int) -> bool:
@@ -138,6 +174,7 @@ async def ask(app, arguments: Mapping[str, object]) -> object:
         raise MapsFailed(problem or "unreachable") from None
     if failed:
         raise MapsFailed("tool_error")
+    worked(app, value)
     if isinstance(found, Mapping):
         return found
     try:

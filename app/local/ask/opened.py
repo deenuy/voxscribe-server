@@ -41,7 +41,7 @@ async def opened(app, run: dict, n: int) -> dict | None:
         text = web.best(await web.read(source["ref"]["url"]), run["question"], 3)
         text, problem = "\n\n".join(text), None if text else "This page could not be read again here. Open it in your browser."
     elif source["kind"] == web.TOLD:
-        text = web.said_in(await AskStore(app.state.store.pool).thread(run["threadId"]))
+        text = web.said_in(await AskStore(app.state.store.pool).context(run["threadId"]))
     else:
         text = await _own(look, source)
         problem = None if text else _GONE if source["kind"] not in _LISTS else "This could not be read again now."
@@ -57,7 +57,7 @@ _READ = {
     "prd": ("SELECT markdown FROM idea_prds WHERE idea_id = %s", "ideaId"),
     "project_memory": ("SELECT content FROM memory_items WHERE id = %s AND scope = 'project' AND deleted_at IS NULL", "itemId"),
     "project": ("SELECT description FROM projects WHERE id = %s", "projectId"),
-    "conversation": ("SELECT string_agg(user_text, E'\\n' ORDER BY turn_n) FROM turns WHERE meeting_id = %s", "meetingId"),
+    "conversation": ("SELECT string_agg(user_text, E'\\n' ORDER BY turn_n) FROM turns WHERE NOT left_out AND meeting_id = %s", "meetingId"),
 }
 
 

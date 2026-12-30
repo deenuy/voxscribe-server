@@ -13,7 +13,7 @@ async def run(c: Call, look: Look) -> Found:
     async with look.pool.connection() as conn:
         past = await (await conn.execute(
             "SELECT r.question, r.answer, r.created_at::date FROM ask_runs r, websearch_to_tsquery('english', %s) tq"
-            " WHERE (r.checks->>'answered')::boolean AND coalesce(r.good, true)"
+            " WHERE (r.checks->>'answered')::boolean AND coalesce(r.good, true) AND NOT r.left_out AND NOT r.answer_left_out"
             " AND to_tsvector('english', r.question || ' ' || r.answer) @@ tq"
             " AND r.project_id IS NOT DISTINCT FROM %s"
             " ORDER BY ts_rank_cd(to_tsvector('english', r.question || ' ' || r.answer), tq) DESC, r.created_at DESC LIMIT 3", (words, look.project.id if look.project else None))).fetchall()

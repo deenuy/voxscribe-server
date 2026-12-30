@@ -1,6 +1,6 @@
 # Changelog
 
-## What's New in VoxScribe 0.33.0
+## What's New in VoxScribe 0.34.0
 
 ### New Features
 - Added routines that research: on chosen weekdays at a time of day, in a time zone of its own, Vox searches the web and the job boards Ashby, Greenhouse and Lever, opens every find to see that it is still open, and tells only what is new. Pay, equity, stage and visa are copied from the page or written as "not stated". Off until switched on.
@@ -11,6 +11,34 @@
 ### Improvements
 - Improved a routine that fails: it is tried three times, and you are told once, not again each day.
 - Improved what is read: opening a result anywhere marks it read everywhere.
+
+## What's New in VoxScribe 0.32.2
+
+### UX Improvements
+- Improved the Google Maps key under Tools: its first and last four characters are shown, so you know which key it is, and the page calls it ready only after Google answered with it.
+
+### Bug Fixes
+- Fixed the voice saying "Google Maps" after the name of every place.
+
+## What's New in VoxScribe 0.32.1
+
+### Bug Fixes
+- Fixed answers in the chat to something you tell Vox being replaced by "Something was forgotten while I was answering", although nothing was.
+
+## What's New in VoxScribe 0.32.0
+
+### New Features
+- Added "delete it from my history too": what was forgotten can also leave your chat history, said, typed or with `history=true` on the memory route.
+- Added one item for each fact: "remember that my sister is a nurse and my dog is called Rex" keeps two, so forgetting one leaves the other.
+
+### Improvements
+- Improved forgetting: it takes effect at once in every open conversation, spoken or typed. The turns that held it are never read again, notes made from them are written anew without it, and lookups or drafts that were begun before are dropped.
+- Improved "forget that ..." for something you only said and never asked to keep: it is not read again either.
+
+### Bug Fixes
+- Fixed voice not knowing what you typed in the chat a moment ago: a conversation that is already open hears of it from its next turn on, and an answer that is begun while you still speak knows it too.
+- Fixed something you tell Vox in the chat, such as "my boat is called Heron", being looked up instead of answered. What the chat found nothing for also counts as said.
+- Fixed names of places with abbreviations being cut into pieces when they are spoken. The voice stops before the list, which the chat holds with the names as they are on the map.
 
 ## What's New in VoxScribe 0.31.0
 

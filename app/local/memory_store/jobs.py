@@ -8,6 +8,9 @@ VOX-AGT-024 items 9 and 14).
 
 A piece of work with a key is one row however often it is asked for. Done, its row is gone. Failed, it waits and is tried again,
 MOST_TRIES times; then it stays as failed, where it is counted. What a row holds is identifiers: never a remembered word.
+
+Each kind of work reads the epoch before it reads a turn, and keeps its result only when it is still the same (store.Outdated). So work
+during which something was forgotten keeps nothing, and is done again from the turns that are left.
 """
 from __future__ import annotations
 
@@ -39,7 +42,7 @@ async def put(app, kind: str, payload: dict | None = None, *, key: str | None = 
     try:
         async with app.state.store.pool.connection() as conn, conn.transaction():
             await conn.execute(
-                "INSERT INTO memory_jobs (type, payload, dedupe_key, run_after) VALUES (%s, %s::jsonb, %s, now() + make_interval(secs => %s))"
+                "INSERT INTO memory_jobs (type, payload, dedupe_key, run_after, epoch) VALUES (%s, %s::jsonb, %s, now() + make_interval(secs => %s), coalesce((SELECT epoch FROM memory_state), 0))"
                 " ON CONFLICT (dedupe_key) DO NOTHING", (kind, json.dumps(payload or {}), key, after_s))
         return True
     except Exception as exc:  # noqa: BLE001 - see above

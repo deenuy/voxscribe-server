@@ -21,6 +21,7 @@ KEPT = "Saved to this project's memory."
 WAITS = "Saved to this project's memory, but not used until you confirm it under Memory."
 CONFLICT = "Saved to this project's memory, but it does not match something that is already there. You can settle it under Memory."
 GONE = "Removed from this project's memory."
+GONE_EVERYWHERE = "Removed from this project's memory, and from your chat history."
 NOT_ONE = "I did not find one item in this project's memory with those words. You can remove it under Memory."
 NOT_KEPT = "I could not save that."
 
@@ -49,7 +50,7 @@ async def first(app, project: Project | None, thread: str, text: str) -> tuple[s
         if (args := voice.match_remember(head)) is not None:
             said.append(await _remember(app, project, thread, args["what"]) if project else await _outside(app, thread, builtin.MEMORY_REMEMBER, args))
         elif (args := voice.match_forget(head)) is not None:
-            said.append(await _forget(app, project, args["what"]) if project else await _outside(app, thread, builtin.MEMORY_FORGET, args))
+            said.append(await _forget(app, project, args) if project and args["what"] != voice.THE_LAST else await _outside(app, thread, builtin.MEMORY_FORGET, args))
         else:
             break
         rest = tail.strip()
@@ -63,8 +64,11 @@ async def _outside(app, thread: str, tool: str, args: dict) -> Done:
     return Done(outcome.line, outcome.receipt.result_ref if outcome.receipt is not None and tool == builtin.MEMORY_REMEMBER else None)
 
 
-async def _forget(app, project: Project, what: str) -> Done:
-    return Done(GONE if await ProjectMemory.for_app(app).delete_matching(what, project.id) else NOT_ONE)
+async def _forget(app, project: Project, args: dict) -> Done:
+    history = bool(args.get("history"))
+    if not await ProjectMemory.for_app(app).delete_matching(args["what"], project.id, history=history):
+        return Done(NOT_ONE)
+    return Done(GONE_EVERYWHERE if history else GONE)
 
 
 def _sentence(text: str) -> tuple[str, str, str]:

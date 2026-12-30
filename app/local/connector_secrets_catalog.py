@@ -19,6 +19,7 @@ class Connector:
     id: str
     needs: Needs
     unavailable: str | None = None   # None: a secret can be stored for it
+    shows_ends: bool = False         # its first and last four characters are shown, so that the person knows which key it is
 
 
 CONNECTORS: tuple[Connector, ...] = (
@@ -26,7 +27,7 @@ CONNECTORS: tuple[Connector, ...] = (
     Connector("icloud_reminders", "account_and_password", NOT_CONFIRMED),
     Connector("google_gmail", "consent", NOT_CONFIRMED),
     Connector("google_calendar", "consent", NOT_CONFIRMED),
-    Connector("google_maps", "api_key"),       # app/local/tools/google_maps.py
+    Connector("google_maps", "api_key", shows_ends=True),       # app/local/tools/google_maps.py
     Connector("weather", "api_key", NO_PROVIDER),
     Connector("books", "api_key"),       # Bookhound's own connector, on this machine (VOX-TLS-016)
 )
