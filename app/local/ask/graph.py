@@ -51,6 +51,7 @@ from app.local.ask.store import TYPED, AskStore
 from app.local.ask.survey import Source, Survey, named_own, survey
 from app.local.ask.tools import TOOLS
 from app.local.ask.tools.base import Look
+from app.local.checkins import quiet
 from app.local.context import device_zone, zone
 from app.local.graph_library import STOP
 from app.local.memory_store import uses
@@ -204,7 +205,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         if told is None and asks and not by_itself:
             told = clock.told(asks, now)
             told = None if told is None else [told]
-            for kept_ready in () if told is not None else (moods.typed, *helper.BY_RULE):      # "work mode", "back to auto": the mood, changed by the person's words
+            for kept_ready in () if told is not None else (moods.typed, quiet.typed, *helper.BY_RULE):      # "work mode", "back to auto": the mood, changed by the person's words
                 if (told := await kept_ready(app, asks)) is not None:
                     break
         if told is not None:

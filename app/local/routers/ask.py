@@ -223,6 +223,7 @@ class RecentItem(BaseModel):
     projectId: str | None = None    # the project a conversation was held in
     projectName: str | None = None
     agentId: str | None = None
+    spoken: bool = False            # it was begun by voice
 
 
 class RecentList(BaseModel):

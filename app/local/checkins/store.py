@@ -21,6 +21,18 @@ class Settings:
     next_due_at: datetime | None = None
     slowed_on: date | None = None
     strained_on: date | None = None
+    quiet_weekdays: tuple[int, ...] = ()        # Monday is 0
+    back_on: date | None = None
+
+
+@dataclass(frozen=True)
+class Stretch:
+    """Quiet days, both ends in it."""
+
+    id: str
+    from_day: date
+    to_day: date
+    label: str
 
 
 @dataclass(frozen=True)
@@ -33,7 +45,7 @@ class Checkin:
     reply: str
 
 
-_SETTINGS = "enabled, interval_min, from_hour, to_hour, spoken, snoozed_until, next_due_at, slowed_on, strained_on"
+_SETTINGS = "enabled, interval_min, from_hour, to_hour, spoken, snoozed_until, next_due_at, slowed_on, strained_on, quiet_weekdays, back_on"
 _ROW = "id, made_at, text, style, state, reply"
 
 
@@ -62,7 +74,7 @@ class Checkins:
 
     async def settings(self) -> Settings:
         row = await self._one(f"SELECT {_SETTINGS} FROM checkin_settings")
-        return Settings(*row) if row else Settings()
+        return Settings(*row[:9], tuple(row[9]), row[10]) if row else Settings()
 
     async def save(self, *, enabled: bool, interval_min: int, from_hour: int, to_hour: int, spoken: bool) -> Settings:
         """What the person chose. A change begins the count anew: the next one is due an interval from now."""
@@ -73,12 +85,32 @@ class Checkins:
         return await self.settings()
 
     async def set(self, **columns) -> None:
-        """One or more of next_due_at, snoozed_until, slowed_on, strained_on."""
-        assert set(columns) <= {"next_due_at", "snoozed_until", "slowed_on", "strained_on"}
+        """One or more of the columns that the person's own settings are not."""
+        assert set(columns) <= {"next_due_at", "snoozed_until", "slowed_on", "strained_on", "quiet_weekdays", "back_on"}
         names = list(columns)
         await self._do(
             f"INSERT INTO checkin_settings (only_row, {', '.join(names)}) VALUES (TRUE, {', '.join(['%s'] * len(names))})"
             f" ON CONFLICT (only_row) DO UPDATE SET {', '.join(f'{n} = EXCLUDED.{n}' for n in names)}", tuple(columns[n] for n in names))
+
+    # ── quiet days ───────────────────────────────────────────────────────────
+
+    async def stretches(self) -> list[Stretch]:
+        """Those that are not over since yesterday, the soonest first."""
+        async with self._pool.connection() as conn:
+            rows = await (await conn.execute("SELECT id, from_day, to_day, label FROM quiet_days WHERE to_day >= current_date - 1 ORDER BY from_day, to_day")).fetchall()
+        return [Stretch(str(r[0]), *r[1:]) for r in rows]
+
+    async def add_stretch(self, from_day: date, to_day: date, label: str) -> None:
+        await self._do("INSERT INTO quiet_days (id, from_day, to_day, label) VALUES (%s, %s, %s, %s)", (str(uuid.uuid4()), from_day, to_day, label))
+
+    async def drop_stretch(self, stretch_id: str) -> bool:
+        return is_id(stretch_id) and await self._one("DELETE FROM quiet_days WHERE id = %s RETURNING id", (stretch_id,)) is not None
+
+    async def end_stretches(self, today: date) -> None:
+        """One that holds today ended yesterday; one that began today is gone."""
+        async with self._pool.connection() as conn, conn.transaction():
+            await conn.execute("DELETE FROM quiet_days WHERE from_day = %s", (today,))
+            await conn.execute("UPDATE quiet_days SET to_day = %s::date - 1 WHERE from_day < %s AND to_day >= %s", (today, today, today))
 
     # ── each one ─────────────────────────────────────────────────────────────
 

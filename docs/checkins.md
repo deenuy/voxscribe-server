@@ -37,3 +37,12 @@ person. A line with a digit, a word about health, money or mail, guilt, pressure
 ## Logs and events
 
 Identifiers, the manner, who wrote it (model or pool) and the reason it stayed away, as codes. No word of a check-in.
+
+## Quiet days
+
+`app/local/checkins/quiet.py`, migration 066. A day is quiet when it is in a stretch the person set (`quiet_days`) or on a weekday they keep
+free (`quiet_weekdays`), unless they said that day that they are back (`back_on`). Days are on the engine's clock (`VOX_TIMEZONE`, else the
+machine's).
+
+The gate asks this first and notes `reason=quiet_day`. The next try is then the first hour of the first day that is not quiet, so nothing
+piles up. Only check-ins stay away: reminders, the brief, watches and routines are what the person set, and come as before.

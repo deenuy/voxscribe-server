@@ -26,6 +26,7 @@ from app.local import assembled
 from app.local.ask import aims, nearby
 from app.local.ask.store import SPOKEN, AskStore
 from app.local.cards import Progress
+from app.local.checkins import quiet
 from app.local.checkins import schedule as checkins
 from app.local.memory_store import jobs, profile
 from app.local.moods import service as moods
@@ -166,6 +167,12 @@ def persona(app, settings):
     style = getattr(settings, "style", "") if settings is not None else ""
     now = profile.restyled(app, style) if style else None
     return (settings, False) if now is None else (replace(settings, style=now), True)
+
+
+async def by_words(app, text: str) -> str | None:
+    """What the person changes about Vox by saying so: its mood ("work mode") and its quiet days ("take the day off"). Vox's answer, or None."""
+    changed = await moods.said(app, text)
+    return changed if changed is not None else await quiet.said(app, text)
 
 
 def mooded(app, settings, text: str, note: str | None):

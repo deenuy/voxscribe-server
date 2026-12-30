@@ -3061,6 +3061,34 @@
             "title": "On",
             "type": "boolean"
           },
+          "quietDays": {
+            "items": {
+              "$ref": "#/components/schemas/QuietDays"
+            },
+            "title": "Quietdays",
+            "type": "array"
+          },
+          "quietUntil": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last of the quiet days that run now. Null: today is not quiet.",
+            "title": "Quietuntil"
+          },
+          "quietWeekdays": {
+            "description": "Always quiet. Monday is 0.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Quietweekdays",
+            "type": "array"
+          },
           "snoozedUntil": {
             "anyOf": [
               {
@@ -3090,7 +3118,10 @@
           "toHour",
           "spoken",
           "snoozedUntil",
-          "nextDueAt"
+          "nextDueAt",
+          "quietUntil",
+          "quietDays",
+          "quietWeekdays"
         ],
         "title": "CheckinSettings",
         "type": "object"
@@ -11980,6 +12011,91 @@
         "title": "ProviderStatus",
         "type": "object"
       },
+      "QuietDays": {
+        "properties": {
+          "fromDay": {
+            "format": "date",
+            "title": "Fromday",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "toDay": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "fromDay",
+          "toDay",
+          "label"
+        ],
+        "title": "QuietDays",
+        "type": "object"
+      },
+      "QuietDaysIn": {
+        "properties": {
+          "fromDay": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Not said: today.",
+            "title": "Fromday"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Label",
+            "type": "string"
+          },
+          "toDay": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Not said: the same day.",
+            "title": "Today"
+          }
+        },
+        "title": "QuietDaysIn",
+        "type": "object"
+      },
+      "QuietWeekdays": {
+        "properties": {
+          "weekdays": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "title": "Weekdays",
+            "type": "array"
+          }
+        },
+        "required": [
+          "weekdays"
+        ],
+        "title": "QuietWeekdays",
+        "type": "object"
+      },
       "Receipt": {
         "properties": {
           "channel": {
@@ -12092,6 +12208,11 @@
               }
             ],
             "title": "Projectname"
+          },
+          "spoken": {
+            "default": false,
+            "title": "Spoken",
+            "type": "boolean"
           },
           "text": {
             "title": "Text",
@@ -18507,7 +18628,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.28.0"
+    "version": "0.29.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -20292,6 +20413,27 @@
         ]
       }
     },
+    "/v1/checkins/back": {
+      "post": {
+        "operationId": "back_v1_checkins_back_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "The person is back",
+        "tags": [
+          "checkins"
+        ]
+      }
+    },
     "/v1/checkins/preview": {
       "post": {
         "operationId": "preview_v1_checkins_preview_post",
@@ -20308,6 +20450,137 @@
           }
         },
         "summary": "One check-in, to see what they are like",
+        "tags": [
+          "checkins"
+        ]
+      }
+    },
+    "/v1/checkins/quiet": {
+      "post": {
+        "operationId": "add_quiet_v1_checkins_quiet_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/QuietDaysIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quiet days",
+        "tags": [
+          "checkins"
+        ]
+      }
+    },
+    "/v1/checkins/quiet-weekdays": {
+      "put": {
+        "operationId": "quiet_weekdays_v1_checkins_quiet_weekdays_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuietWeekdays"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Weekdays that are always quiet",
+        "tags": [
+          "checkins"
+        ]
+      }
+    },
+    "/v1/checkins/quiet/{quiet_id}": {
+      "delete": {
+        "operationId": "drop_quiet_v1_checkins_quiet__quiet_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quiet_id",
+            "required": true,
+            "schema": {
+              "title": "Quiet Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Take quiet days back",
         "tags": [
           "checkins"
         ]

@@ -21,10 +21,10 @@ import logging
 import random
 import re
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from app.local import assembled, events
-from app.local.checkins import compose
+from app.local.checkins import compose, quiet
 from app.local.checkins import store as s
 from app.local.context import device_zone, zone
 from app.local.moods import service as moods
@@ -37,6 +37,7 @@ DUE_EVENT = "checkin.due"
 JITTER_MIN = 10
 RETRY = timedelta(minutes=15)
 LATER = timedelta(hours=2)
+QUIET_DAY = "quiet_day"
 QUIET_BEFORE = timedelta(minutes=30)
 BEFORE_ENTRY = timedelta(minutes=10)
 _STRAIN = re.compile(r"\b(?:i'?m|i am|i feel|feeling)\s+(?:so |really |very |a bit |pretty |quite |kind of )?(?:stressed|overwhelmed|exhausted|anxious|worn out|burn(?:ed|t) out|swamped)\b", re.I)
@@ -64,6 +65,8 @@ def in_hours(settings: s.Settings, local: datetime) -> bool:
 
 async def blocked_by(app, store: s.Checkins, settings: s.Settings, now: datetime) -> str | None:
     """The first reason why none may come now, as a code, or None."""
+    if await quiet.until(app, store, settings, now) is not None:
+        return QUIET_DAY
     if not in_hours(settings, _local(app, now)):
         return "outside_hours"
     if settings.snoozed_until is not None and settings.snoozed_until > now:
@@ -109,13 +112,18 @@ class Keeper:
         settings = await store.settings()
         mood = await moods.for_checkin(self._app)
         if (why := await blocked_by(self._app, store, settings, now) or (None if mood.enabled else "mood")) is not None:
-            await store.set(next_due_at=now + RETRY)
+            await store.set(next_due_at=await self._after_quiet(store, settings, now) if why == QUIET_DAY else now + RETRY)
             log.info("checkins: not now reason=%s", why)
             return
         made = await make(self._app, store, settings, now, self._rng, mood=mood)
         await store.set(next_due_at=after(settings, now, _local(self._app, now), self._rng, mood.every))
         events.publish(DUE_EVENT, {"checkinId": made, "spoken": settings.spoken and mood.aloud})
         log.info("checkins: made id=%s", made)
+
+    async def _after_quiet(self, store: s.Checkins, settings: s.Settings, now: datetime) -> datetime:
+        """The first hour of the first day that is not quiet: nothing is tried, and nothing piles up, until then."""
+        last = await quiet.until(self._app, store, settings, now) or _local(self._app, now).date()
+        return datetime.combine(last + timedelta(days=1), time(settings.from_hour), _local(self._app, now).tzinfo)
 
     async def _settle(self, store: s.Checkins, now: datetime) -> None:
         """What became of the earlier ones. Two unanswered in a row today: half as often for the rest of the day."""

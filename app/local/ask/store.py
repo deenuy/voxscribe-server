@@ -146,8 +146,8 @@ class AskStore:
         rows = await self._all(
             "SELECT * FROM (SELECT 'ask' AS kind, r.id::text, r.question AS text, r.pinned,"
             "  (SELECT max(created_at) FROM ask_runs x WHERE x.thread_id = r.thread_id) AS at,"
-            "  r.project_id AS \"projectId\", p.name AS \"projectName\", r.agent_id::text AS \"agentId\" FROM ask_runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.id = r.thread_id"
-            " UNION ALL SELECT 'search', id::text, query, pinned, created_at, NULL, NULL, NULL FROM ask_searches) items ORDER BY pinned DESC, at DESC LIMIT %s", (RECENT,))
+            "  r.project_id AS \"projectId\", p.name AS \"projectName\", r.agent_id::text AS \"agentId\", r.modality = 'voice' AS spoken FROM ask_runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.id = r.thread_id"
+            " UNION ALL SELECT 'search', id::text, query, pinned, created_at, NULL, NULL, NULL, false FROM ask_searches) items ORDER BY pinned DESC, at DESC LIMIT %s", (RECENT,))
         return [{**r, "at": iso_z(r["at"])} for r in rows]
 
     async def pin(self, kind: str, item: str, pinned: bool) -> bool:

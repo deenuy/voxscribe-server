@@ -492,7 +492,7 @@ class TurnRouter:
         lane = self.lane
         if self._bridged is not None and (took := await self._answered(text, submit, ctx)) is not None:
             return took, "delegate", True
-        if (changed := await one.moods.said(self._app, text)) is not None:          # "work mode", "back to auto": the mood, by the person's words
+        if (changed := await one.by_words(self._app, text)) is not None:            # "work mode", "take the day off": the mood, and quiet days
             return [changed], "delegate", False
         if offered is not None and dl.is_affirmative(text):
             refusal = await submit(offered.request)

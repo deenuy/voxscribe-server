@@ -5,6 +5,10 @@
     POST   /v1/checkins/preview         one, written now and kept nowhere, to see what they are like
     POST   /v1/checkins/snooze          put them off for some minutes
     DELETE /v1/checkins/snooze          no longer put off
+    POST   /v1/checkins/quiet           quiet days: today when no day is named, or a stretch. No check-in comes, reminders still do
+    DELETE /v1/checkins/quiet/{id}      a stretch is taken back
+    PUT    /v1/checkins/quiet-weekdays  the weekdays that are always quiet
+    POST   /v1/checkins/back            the person is back: the quiet ends today
     POST   /v1/checkins/{id}/shown      a device asks for the one that is due. The first has it, with its words; 409 for every other.
                                         When the person chose to hear them, the voice client is asked to say them, and listens for an answer
     POST   /v1/checkins/{id}/blocked    the device cannot show it now (a code says why): the next try is a quarter of an hour later
@@ -15,14 +19,14 @@ The event `checkin.due` carries the identifier and no word. Personal product onl
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
 from app.local import assembled, events
-from app.local.checkins import schedule
+from app.local.checkins import quiet, schedule
 from app.local.checkins import store as s
 from app.local.errors import EngineError
 from app.local.moods import service as moods
@@ -34,6 +38,23 @@ HELP_ASKED = "I could use a hand."
 HELP_ANSWER = "I'm here. Tell me what you need."
 
 
+class QuietDays(BaseModel):
+    id: str
+    fromDay: date
+    toDay: date
+    label: str
+
+
+class QuietDaysIn(BaseModel):
+    fromDay: date | None = Field(None, description="Not said: today.")
+    toDay: date | None = Field(None, description="Not said: the same day.")
+    label: str = Field("", max_length=40)
+
+
+class QuietWeekdays(BaseModel):
+    weekdays: list[int] = Field(max_length=7)
+
+
 class CheckinSettings(BaseModel):
     on: bool = Field(description="Whether this engine makes check-ins at all (VOXSCRIBE_CHECKINS).")
     enabled: bool
@@ -43,6 +64,9 @@ class CheckinSettings(BaseModel):
     spoken: bool
     snoozedUntil: datetime | None
     nextDueAt: datetime | None
+    quietUntil: date | None = Field(description="The last of the quiet days that run now. Null: today is not quiet.")
+    quietDays: list[QuietDays]
+    quietWeekdays: list[int] = Field(description="Always quiet. Monday is 0.")
 
 
 class CheckinSettingsIn(BaseModel):
@@ -83,9 +107,13 @@ class Replied(BaseModel):
     threadId: str | None = Field(None, description="For help: the conversation that begins with the check-in.")
 
 
-def _view(request: Request, settings: s.Settings) -> CheckinSettings:
+async def _view(request: Request, settings: s.Settings) -> CheckinSettings:
+    stretches = await s.Checkins.for_app(request.app).stretches()
+    today = quiet.today_of(request.app)
     return CheckinSettings(on=schedule.on(request.app), enabled=settings.enabled, intervalMin=settings.interval_min, fromHour=settings.from_hour,
-                           toHour=settings.to_hour, spoken=settings.spoken, snoozedUntil=settings.snoozed_until, nextDueAt=settings.next_due_at)
+                           toHour=settings.to_hour, spoken=settings.spoken, snoozedUntil=settings.snoozed_until, nextDueAt=settings.next_due_at,
+                           quietUntil=quiet.last_day(today, settings, stretches), quietWeekdays=sorted(settings.quiet_weekdays),
+                           quietDays=[QuietDays(id=q.id, fromDay=q.from_day, toDay=q.to_day, label=q.label) for q in stretches if q.to_day >= today])
 
 
 def _replan(request: Request) -> None:
@@ -107,7 +135,7 @@ def _known(checkin_id: str) -> str:
 
 @router.get("/settings", response_model=CheckinSettings, summary="How Vox checks in")
 async def read_settings(request: Request) -> CheckinSettings:
-    return _view(request, await s.Checkins.for_app(request.app).settings())
+    return await _view(request, await s.Checkins.for_app(request.app).settings())
 
 
 @router.put("/settings", response_model=CheckinSettings, summary="Change how Vox checks in", dependencies=[Depends(may_change)])
@@ -117,7 +145,7 @@ async def write_settings(request: Request, body: CheckinSettingsIn) -> CheckinSe
     kept = await s.Checkins.for_app(request.app).save(enabled=body.enabled, interval_min=body.intervalMin, from_hour=body.fromHour,
                                                        to_hour=body.toHour, spoken=body.spoken)
     _replan(request)
-    return _view(request, kept)
+    return await _view(request, kept)
 
 
 @router.post("/preview", response_model=Preview, summary="One check-in, to see what they are like", dependencies=[Depends(may_change)])
@@ -130,14 +158,51 @@ async def preview(request: Request) -> Preview:
 async def snooze(request: Request, body: Snooze) -> CheckinSettings:
     store = s.Checkins.for_app(request.app)
     await store.set(snoozed_until=assembled.now_of(request.app) + timedelta(minutes=body.minutes))
-    return _view(request, await store.settings())
+    return await _view(request, await store.settings())
 
 
 @router.delete("/snooze", response_model=CheckinSettings, summary="No longer put off", dependencies=[Depends(may_change)])
 async def unsnooze(request: Request) -> CheckinSettings:
     store = s.Checkins.for_app(request.app)
     await store.set(snoozed_until=None)
-    return _view(request, await store.settings())
+    return await _view(request, await store.settings())
+
+
+@router.post("/quiet", response_model=CheckinSettings, summary="Quiet days", dependencies=[Depends(may_change)])
+async def add_quiet(request: Request, body: QuietDaysIn | None = None) -> CheckinSettings:
+    body, today, store = body or QuietDaysIn(), quiet.today_of(request.app), s.Checkins.for_app(request.app)
+    first = body.fromDay or today
+    last = body.toDay or first
+    if last < first or last < today or (last - first).days > quiet.LONGEST or (first - today).days > 2 * quiet.LONGEST:
+        raise EngineError("invalid_request", "the last day has to be after the first and not over, within a year", 400)
+    if len(await store.stretches()) >= quiet.MOST_STRETCHES:
+        raise EngineError("too_many", "there are too many stretches of quiet days already", 409)
+    await quiet.add(request.app, first, last, " ".join(body.label.split()))
+    return await _view(request, await store.settings())
+
+
+@router.delete("/quiet/{quiet_id}", response_model=CheckinSettings, summary="Take quiet days back", dependencies=[Depends(may_change)])
+async def drop_quiet(request: Request, quiet_id: str) -> CheckinSettings:
+    store = s.Checkins.for_app(request.app)
+    if not await store.drop_stretch(quiet_id):
+        raise EngineError("not_found", "there are no such quiet days", 404)
+    await quiet.changed(request.app)
+    return await _view(request, await store.settings())
+
+
+@router.put("/quiet-weekdays", response_model=CheckinSettings, summary="Weekdays that are always quiet", dependencies=[Depends(may_change)])
+async def quiet_weekdays(request: Request, body: QuietWeekdays) -> CheckinSettings:
+    days = sorted(set(body.weekdays))
+    if any(d < 0 or d > 6 for d in days) or len(days) > 6:
+        raise EngineError("invalid_request", "weekdays are 0 to 6, and one of them is not quiet: to have no check-ins at all, turn them off", 400)
+    await quiet.changed(request.app, quiet_weekdays=days)
+    return await _view(request, await s.Checkins.for_app(request.app).settings())
+
+
+@router.post("/back", response_model=CheckinSettings, summary="The person is back", dependencies=[Depends(may_change)])
+async def back(request: Request) -> CheckinSettings:
+    await quiet.back(request.app)
+    return await _view(request, await s.Checkins.for_app(request.app).settings())
 
 
 @router.post("/{checkin_id}/shown", response_model=Shown, summary="A device takes the check-in that is due", dependencies=[Depends(may_change)])
