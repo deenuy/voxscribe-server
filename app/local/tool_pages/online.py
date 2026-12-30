@@ -9,6 +9,7 @@ from app.local.chief_of_staff.store import ChiefStore
 from app.local.connectors import executor
 from app.local.people import People
 from app.local.places import maps
+from app.local.places.saved import HOME, SavedPlaces
 from app.local.tool_graphs import weather as weather_graph
 from app.local.tool_graphs import web_search as search_graph
 from app.local.tool_pages.contracts import (
@@ -56,7 +57,9 @@ async def _ask_the_weather(app) -> list[Verified]:
 
 
 async def _maps_settings(app) -> list[Setting]:
-    return [Setting("Your town", await _town(app)), Setting("Searches today", f"{await google_maps.used_today(app)} of {google_maps.A_DAY}")]
+    places = await SavedPlaces.for_app(app).all()
+    return [Setting("Home address", "Saved" if any(p.kind == HOME for p in places) else None), Setting("Saved places", str(len(places)) if places else None), Setting("Your town", await _town(app)),
+            Setting("Ways this month", f"{await google_maps.ways_this_month(app):,} of {google_maps.WAYS_A_MONTH:,}"), Setting("Searches today", f"{await google_maps.used_today(app)} of {google_maps.A_DAY}")]
 
 
 async def _ask_the_map(app) -> list[Verified]:
@@ -96,9 +99,11 @@ PROFILES = (
             connection=lambda _app: Connection("mcp", "stdio", "voxscribe-weather", None, "Open-Meteo", "engine"),
             settings=_weather_settings, steps=lambda: weather_graph.GRAPH.edges, now=_weather_now, verify=_ask_the_weather, asks="The weather in Toronto today",
             placeholder="Ask about the weather..."),
-    Profile("google_maps", {google_maps.MAPS_SEARCH: "Find places near you"},
-            "Vox sends what you look for, the time you want and the middle of your town. It cannot see bookings. Google's rules let it keep only the links, not the names.",
-            (Example("Find a pharmacy near me", icon="web"), Example("A massage therapist within 5 km, free 4 to 8 pm", icon="web")),
+    Profile("google_maps", {google_maps.MAPS_SEARCH: "Find places near you", google_maps.MAPS_ROUTE: "Say how long a way takes, with the traffic", google_maps.MAPS_WEATHER: "Say the weather at your home"},
+            "Vox sends what you look for, the time you want, and your town or an address you saved. It cannot see bookings. Google's rules let it keep only the links.",
+            (Example("Show me Starbucks near me", icon="web"), Example("How long does it take to Kitchener?", icon="clock"), Example("Find a pharmacy near me", icon="web"),
+             Example("How far is the airport from home?", icon="web"), Example("How long is the walk to the nearest train station?", icon="clock"),
+             Example("A massage therapist within 5 km, free 4 to 8 pm", icon="web"), Example("What is my home address?", icon="person")),
             connection=lambda _app: Connection("mcp", "https", "Maps Experience agent tools", host(google_maps.ADDRESS), "Google Maps", "nobody"),
             settings=_maps_settings, verify=_ask_the_map, asks="A public library in Toronto", placeholder="Ask for a place near you..."),
     Profile("web_search", {builtin.WEB_SEARCH: "Look something up"},

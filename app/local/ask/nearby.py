@@ -21,6 +21,7 @@ from app.local import assembled
 from app.local.ask import remember
 from app.local.ask.tools import read_calendar
 from app.local.ask.tools.base import Look
+from app.local.places import saved
 
 log = logging.getLogger("app.local.ask.nearby")
 
@@ -175,5 +176,7 @@ async def prepare(app, places: Places, look: Look, thread: str, town: str = "") 
             log.info("nearby: the place was not kept reason=%s", getattr(exc, "code", type(exc).__name__))
     town = town or await assembled.place_of(app)
     if not town:
-        return None, "", kept
+        if await saved.home(app) is None:
+            return None, "", kept
+        return places.what, await free(look, places), kept      # their address is known to code and is no word of a search
     return request(places, town), await free(look, places), kept

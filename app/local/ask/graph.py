@@ -58,6 +58,7 @@ from app.local.memory_store import forgetting, profile, uses
 from app.local.moods import service as moods
 from app.local.observability import trace as traces
 from app.local.personal_style import store as personal_style
+from app.local.places import maps, where
 from app.local.places import service as places
 from app.local.responsibilities.dialog import WatchDialog
 from app.local.tools import builtin, listing
@@ -206,10 +207,13 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         for done in kept:
             say({"type": "step", "name": "remember", "text": done.line})
         # What Vox does by itself is told from rows, by rule (VOX-WCH-007): no model and no search.
+        on_map = None                   # an answer from Google Maps, of which only the ids are kept
         told = await WatchDialog.of(app).handle(asks, session_id=f"ask:{thread}", turn_id=rid) if asks and not by_itself else None
         if told is None and asks and not by_itself:
             told = clock.told(asks, now)
             told = None if told is None else [told]
+            if told is None and (found := await where.told(app, asks)) is not None:       # the way somewhere, or a place they saved
+                on_map, told = found if found.block is not None else None, [found.text]
             for kept_ready in () if told is not None else (moods.typed, quiet.typed, *helper.BY_RULE):      # "work mode", "back to auto": the mood, changed by the person's words
                 if (told := await kept_ready(app, asks)) is not None:
                     break
@@ -229,7 +233,6 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             uses.seen(rid, known_now.ids(), forgetting.USED_IN)
         if picture is not None:
             models.manner = f"\n\n{picture.written()}{models.manner}"         # who they are, the time, and what was said aloud a moment ago: as a spoken turn has it
-        on_map = None                           # an answer from Google Maps, of which only the ids are kept
         ask_where, free_time = False, ""        # a place near them is asked for: where they live is not known; when they are free in the time they said
         if asks and question.routine is None:
             talk = helper.talk_of([r for r in await store.context(thread) if r["id"] != rid])
@@ -334,13 +337,13 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
 
         if not asks:                    # there is nothing to look up: what happened is the answer
             await save({"answer": " ".join(dict.fromkeys([*(done.line for done in kept), *(told or ())])), "evidence": [],
-                        "checks": {"answered": told is not None, "claims": 0, "unsupported": [], "byCode": told is not None}})
+                        "checks": {"answered": told is not None, "claims": 0, "unsupported": [], "byCode": told is not None}}, **({"blocks": answer_blocks.dumped([on_map.block]), "followUps": []} if on_map is not None else {}))
             return result
         if ask_where:                   # asked once: the answer to it is kept, and the question is then answered (helper.decide)
             await save({"answer": nearby.WHICH_PLACE, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}})
             return result
 
-        if to_web and way.places is not None and (found := await places.on_google(app, way.places, way.town or await assembled.place_of(app), spoken=question.modality != TYPED)) is not None and passes(app, found.text):
+        if to_web and way.places is not None and (found := await places.on_google(app, way.places, way.town or await assembled.place_of(app) or maps.HOME, spoken=question.modality != TYPED)) is not None and passes(app, found.text):
             on_map = found
             beside = [answer_blocks.Summary(text=free_time[:600])] if free_time else []
             await save({"answer": found.text, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}},

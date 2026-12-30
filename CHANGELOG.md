@@ -1,5 +1,15 @@
 # Changelog
 
+## What's New in VoxScribe 0.34.0
+
+### New Features
+- Added home, work and favourite places to your account, picked from Google Maps. Vox knows them by name in voice and in the chat.
+- Added "how long does it take to Kitchener?": the time from your home address with the traffic now, by car, on foot, by bike or by public transport, up to 5,000 a month.
+- Added the weather from Google Maps for now, today and tomorrow, at your home address or in a town you name. The source before it answers for a week and when Google does not.
+
+### Bug Fixes
+- Fixed the page of Google Maps answering "I can't answer that" to its own example questions.
+
 ## What's New in VoxScribe 0.33.0
 
 ### New Features

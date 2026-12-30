@@ -19,11 +19,14 @@ from app.local.chief_of_staff.store import ChiefStore
 from app.local.connectors import executor as connectors
 from app.local.memory_store.store import MemoryStore
 from app.local.people import People
+from app.local.places import saved
+from app.local.places import weather as google
 from app.local.tool_graphs.shape import ASK, CHECK, DO, END, SAY, UNDERSTAND, Graph, Talk
 from app.local.tools import builtin
 from app.local.tools.runtime import ToolOutcome
 
 ROUTE = "weather"
+AT_HOME = "your home"
 WHICH_PLACE = "For which town or city?"
 NO_SUCH_PLACE = "I don't know a place by that name. Try it with its region, like Paris, Ontario."
 LATE = "I couldn't get the weather in time."
@@ -126,9 +129,10 @@ home_of = _home         # for whoever else needs the place: one way of knowing i
 async def understand(talk: Talk) -> str:
     if talk.asked and not talk.args.get("place"):
         talk.args["place"] = _place_alone(talk.words)
-    place = talk.args.get("place") or await _home(talk.app)
+    place = talk.args.get("place") or await _home(talk.app) or (AT_HOME if await saved.home(talk.app) is not None else None)
     if place is None:
         return ASK
+    talk.args["at_home"] = not talk.args.get("place")
     talk.args["place"] = place
     return DO
 
@@ -151,6 +155,11 @@ async def do(talk: Talk) -> str:
     place = _other_ways(talk.args["place"])[talk.tries]
     talk.tries += 1
     when = talk.args["when"]
+    if (found := await google.report(talk.app, None if talk.args.get("at_home") else place, when, talk.ctx)) is not None:
+        talk.outcome = found
+        return CHECK
+    if place == AT_HOME:                # only their address is known, and that goes to no other source
+        return ASK
     talk.outcome = await connectors.run(
         talk.app, builtin.WEATHER, {"place": place, "period": when if when in ("today", "tomorrow") else "week"}, talk.ctx)
     return CHECK

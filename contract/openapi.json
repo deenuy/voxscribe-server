@@ -11122,6 +11122,61 @@
         "title": "PipelineStep",
         "type": "object"
       },
+      "Place": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "home",
+              "work",
+              "favourite"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "placeId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placeid"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "address"
+        ],
+        "title": "Place",
+        "type": "object"
+      },
       "PlaceCited": {
         "properties": {
           "cited": {
@@ -11186,6 +11241,151 @@
           "ref"
         ],
         "title": "PlaceCited",
+        "type": "object"
+      },
+      "PlaceFound": {
+        "properties": {
+          "placeId": {
+            "title": "Placeid",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "placeId",
+          "title",
+          "url"
+        ],
+        "title": "PlaceFound",
+        "type": "object"
+      },
+      "PlaceList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Place"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PlaceList",
+        "type": "object"
+      },
+      "PlaceSave": {
+        "description": "`id`: the one to change. Without it a new one, and for home and work the one there is.",
+        "properties": {
+          "address": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Address",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "kind": {
+            "enum": [
+              "home",
+              "work",
+              "favourite"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Label",
+            "type": "string"
+          },
+          "placeId": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[\\w-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placeid"
+          }
+        },
+        "required": [
+          "kind",
+          "address"
+        ],
+        "title": "PlaceSave",
+        "type": "object"
+      },
+      "PlaceWords": {
+        "properties": {
+          "text": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "PlaceWords",
+        "type": "object"
+      },
+      "PlacesFound": {
+        "description": "`reasonCode` says why there are none: no_secret, credential_refused, allowance_used, unreachable, nothing.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceFound"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "source": {
+            "const": "Google Maps",
+            "default": "Google Maps",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PlacesFound",
         "type": "object"
       },
       "PowerEvent": {
@@ -19429,7 +19629,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.33.0"
+    "version": "0.34.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -23485,6 +23685,143 @@
           }
         },
         "summary": "Put Picture",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/places": {
+      "get": {
+        "operationId": "get_places_v1_me_places_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Places",
+        "tags": [
+          "me"
+        ]
+      },
+      "put": {
+        "operationId": "save_place_v1_me_places_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Place"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Place",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/places/find": {
+      "post": {
+        "description": "For a person who presses \"Find\": not while they type, since each counts as a search.",
+        "operationId": "find_place_v1_me_places_find_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceWords"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacesFound"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Find Place",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/places/{place_id}": {
+      "delete": {
+        "operationId": "remove_place_v1_me_places__place_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "place_id",
+            "required": true,
+            "schema": {
+              "title": "Place Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Place",
         "tags": [
           "me"
         ]

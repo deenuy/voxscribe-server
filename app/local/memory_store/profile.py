@@ -48,13 +48,14 @@ class Held:
     name: str = ""
     place: str = ""
     about: str = ""
+    saved: str = ""
     facts: tuple[tuple[str, str], ...] = ()         # (the item, its line)
     made: float = 0.0
     built_at: datetime | None = None
     stale: bool = False
 
     def parts(self) -> dict:
-        return {"name": self.name, "place": self.place, "about": self.about, "facts": tuple(line for _, line in self.facts)}
+        return {"name": self.name, "place": self.place, "about": self.about, "saved": self.saved, "facts": tuple(line for _, line in self.facts)}
 
     def block(self, modality: str) -> str:
         return assembled.Assembled(modality, datetime.now(UTC), **self.parts()).stable()
@@ -136,7 +137,7 @@ async def build(app) -> Held | None:
     then = await store.epoch()
     found = await assembled.parts(app)
     now = Held(version=1, facts=_lines(await store.facts()), made=time.monotonic(), built_at=datetime.now(UTC),
-               **{k: found.get(k, "") for k in ("name", "place", "about")})
+               **{k: found.get(k, "") for k in ("name", "place", "about", "saved")})
     if epoch.now() != began:            # what was read may hold what was forgotten meanwhile: it is never held, not even for a moment
         return await build(app)
     before = _HELD.get(tenant)

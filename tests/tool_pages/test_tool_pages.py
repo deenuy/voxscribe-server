@@ -21,7 +21,7 @@ from tests.test_client_turns import engine, model, rows, said  # noqa: E402, F40
 from tests.voice.unit.apple_fakes import FakeHelper, event, reminder  # noqa: E402
 
 APPLE = "/v1/tools/apple-calendar-and-reminders"
-ROUTES = {"calculator": "calculator", "weather": "weather", "web_search": "delegate", "reminders": "reminder", "timers": "reminder",
+ROUTES = {"calculator": "calculator", "weather": "weather", "google_maps": "maps", "web_search": "delegate", "reminders": "reminder", "timers": "reminder",
           "memory": "remember recall", "commitments": "commitment", "morning_brief": "brief", "book_library": "delegate",
           "apple-calendar-and-reminders": "apple", "things": "things", "news_watch": "watch"}
 

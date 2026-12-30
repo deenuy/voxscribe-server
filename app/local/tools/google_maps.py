@@ -1,6 +1,6 @@
-"""Google Maps as a tool: its record, its key, the day's limit, and one call of `search_places` over MCP (docs/tools/google_maps.md).
+"""Google Maps as a tool: its records, its key, the limits, and one call of a tool of Google's over MCP (docs/tools/google_maps.md).
 
-Code calls it (app/local/places/maps.py); no model sees its definition or writes its words. The key is the one saved under Tools, else
+Code calls it (app/local/places/: maps.py for places, where.py for a way, weather.py); no model sees its definition or writes its words. The key is the one saved under Tools, else
 VOXSCRIBE_GOOGLE_MAPS_KEY. It goes in one header, and never to a log. A key that was refused is not tried again for five minutes, unless
 it is replaced.
 """
@@ -20,12 +20,16 @@ from app.local import tenancy
 log = logging.getLogger("app.local.tools.google_maps")
 
 MAPS_SEARCH = "maps.search_places"
-MAPS_SENDS = "What you look for, the time you want and the middle of your town, to Google"
+MAPS_ROUTE = "maps.way"
+MAPS_WEATHER = "maps.weather"
+MAPS_SENDS = "What you look for, the time you want, and your town or a saved address, to Google"
 CONNECTOR = "google_maps"
 ADDRESS = "https://mapstools.googleapis.com/mcp"
 TOOL = "search_places"
 KEY_HEADER = "x-goog-api-key"
-A_DAY = 100                     # calls in a day, for everybody on this engine
+A_DAY = 100                     # searches and forecasts in a day, for everybody on this engine
+WAYS = "compute_routes"
+WAYS_A_MONTH = 5_000            # with traffic a way is of the dearer kind; so many are free in a month
 FARTHEST_M = 50_000
 WAIT_S = 300.0
 A_CHECK = "public library in Toronto"       # what is asked to see whether a key works: nothing of the person's
@@ -57,6 +61,30 @@ MAPS_RECORD = {
     "private_result": False,
     "sends_composed_text": True,
 }
+
+
+MAPS_RECORDS = (
+    MAPS_RECORD,
+    MAPS_RECORD | {
+        "name": MAPS_ROUTE,
+        "summary": "Find how long a way takes, with the traffic.",
+        "args": {"type": "object", "additionalProperties": False, "required": ["mode"], "properties": {
+            "mode": {"type": "string", "maxLength": 12, "enum": ["DRIVE", "WALK", "BICYCLE", "TRANSIT"]}}},
+        "templates": MAPS_RECORD["templates"] | {"success": "I looked up the way on Google Maps.", "invalid": "I need to know where to."},
+        "audit": {"store": ["mode"], "hash": []},
+    },
+    MAPS_RECORD | {
+        "name": MAPS_WEATHER,
+        "summary": "The weather now, today or tomorrow, at home or in a town.",
+        "args": {"type": "object", "additionalProperties": False, "required": ["period"], "properties": {
+            "period": {"type": "string", "maxLength": 8, "enum": ["today", "tomorrow"]}}},
+        "result": {"type": "object", "additionalProperties": False, "required": ["summary", "source", "result_count"], "properties": {
+            "summary": {"type": "string", "maxLength": 1_000}, "source": {"type": "string", "maxLength": 100}, "forecast": {"type": "string", "maxLength": 2_000},
+            "result_count": {"type": "integer", "minimum": 0, "maximum": 100}}},
+        "templates": MAPS_RECORD["templates"] | {"success": "{summary}", "invalid": "I need a town for the weather."},
+        "audit": {"store": ["period"], "hash": []},
+    },
+)
 
 
 class MapsFailed(Exception):
@@ -153,19 +181,33 @@ async def tell(app, again_days: int) -> bool:
                         (datetime.now(UTC).date(), again_days)) is not None
 
 
-async def ask(app, arguments: Mapping[str, object]) -> object:
+async def ways_this_month(app) -> int:
+    ((n,),) = [await _count(app, "SELECT coalesce(sum(ways), 0)::int FROM map_calls WHERE day >= %s", (datetime.now(UTC).date().replace(day=1),))]
+    return n
+
+
+async def _counted(app, tool: str) -> bool:
+    """Whether it may be asked once more. Counted before it is made, so that a call that fails counts too."""
+    today = datetime.now(UTC).date()
+    if tool == WAYS:
+        return await _count(app, "INSERT INTO map_calls AS m (day, ways) SELECT %s, 1 WHERE (SELECT coalesce(sum(ways), 0) FROM map_calls WHERE day >= %s) < %s"
+                                 " ON CONFLICT (day) DO UPDATE SET ways = m.ways + 1 RETURNING ways", (today, today.replace(day=1), WAYS_A_MONTH)) is not None
+    return await _count(app, "INSERT INTO map_calls AS m (day, calls) VALUES (%s, 1) ON CONFLICT (day) DO UPDATE SET calls = m.calls + 1 WHERE m.calls < %s RETURNING calls",
+                        (today, A_DAY)) is not None
+
+
+async def ask(app, arguments: Mapping[str, object], tool: str = TOOL) -> object:
     """One call, counted before it is made. Raises MapsFailed; what Google says about a refusal is not read or logged."""
     from app.local.connectors.client import open_hosted  # lazy: no import cycle
 
     value = await key(app)
     if not value or _refused(app, value):
         raise MapsFailed(REFUSED if value else NO_KEY)
-    if await _count(app, "INSERT INTO map_calls AS m (day, calls) VALUES (%s, 1) ON CONFLICT (day) DO UPDATE SET calls = m.calls + 1 WHERE m.calls < %s RETURNING calls",
-                    (datetime.now(UTC).date(), A_DAY)) is None:
+    if not await _counted(app, tool):
         raise MapsFailed(OVER)
     try:
         async with open_hosted(ADDRESS, value, header=KEY_HEADER) as session:
-            failed, found, text = await session.call(TOOL, arguments)
+            failed, found, text = await session.call(tool, arguments)
     except Exception as exc:
         problem = getattr(getattr(exc, "process", None), "problem", None)
         if problem in ("refused", REFUSED):

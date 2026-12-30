@@ -76,6 +76,7 @@ from app.local.feeds import movies
 from app.local.memory_store import recall
 from app.local.observability import trace as traces
 from app.local.occasions.answers import OccasionDialog
+from app.local.places import where
 from app.local.responsibilities.dialog import ROUTE as WATCH
 from app.local.responsibilities.dialog import WatchDialog
 from app.local.tool_graphs import added as added_graph
@@ -84,7 +85,7 @@ from app.local.tools.builtin import APPLE_EVENTS, MEMORY_RECALL, WEB_SEARCH
 from app.local.tools.network import product_mode
 from app.local.tools.runtime import CallContext
 from app.local.turns import about as page_of
-from app.local.turns import background, bridge, closer, live, local_tools, one
+from app.local.turns import background, bridge, closer, live, local_tools, map_page, one
 from app.local.voice import delegate_lane as dl
 from app.local.voice import expression, opening, remind_me, spare
 from app.local.voice import reminder_store as rs
@@ -229,8 +230,7 @@ class TurnRouter:
         trace, started = traces.current(), traces.now_ms()
 
         if (wanted := self.closer.answered(session_id, text, _waited())) is not None:      # a yes or a no to what the last answer ended with
-            if (cancel := getattr(speculation, "cancel", None)) is not None:
-                cancel()
+            _stop(speculation)
             line = (await self._submitter(wanted, session_id, turn_id, hist)(wanted) or self._begun(session_id)) if wanted else closer.ENDED_LINE
             route = "delegate" if wanted else closer.ROUTE
             if trace is not None:
@@ -239,8 +239,7 @@ class TurnRouter:
             return ReplyStream(sentences=self._closed(own, session_id, turn_id, wanted, route, screen), source=route, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
 
         if (rest := self.rest.answered(session_id, text, _waited())) is not None:
-            if (cancel := getattr(speculation, "cancel", None)) is not None:
-                cancel()
+            _stop(speculation)
             if trace is not None:
                 trace.routed(CALENDAR, since_ms=started)
             return ReplyStream(sentences=_each(rest), source=CALENDAR, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
@@ -254,19 +253,21 @@ class TurnRouter:
         if not any(d.has_pending(session_id) for d in (*self._asking, self.watch)):
             said = await self.occasion.handle(text, session_id=session_id, turn_id=turn_id)
             if said is not None:
-                if (cancel := getattr(speculation, "cancel", None)) is not None:
-                    cancel()
+                _stop(speculation)
                 if trace is not None:
                     trace.routed(said.route, since_ms=started)
                 return ReplyStream(sentences=_each(said.sentences), source=said.route, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
+
+        if about is None and not self.awaiting_answer(session_id) and (found := await where.told(self._app, text)) is not None:       # the way somewhere, a saved place
+            _stop(speculation)
+            return ReplyStream(sentences=_each([where.spoken(found)]), source=where.ROUTE, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
 
         # A watch is taken here, before a search or a reminder can have its words, and what Vox does by itself is told
         # from rows and never by the reply model, which made it up (VOX-WCH-001, 007).
         if about in (None, "news_watch") and not any(d.has_pending(session_id) for d in (*self._asking, self.occasion)):
             busy = [task.request for task in self.lane.active()]
             if (told := await self.watch.handle(text, session_id=session_id, turn_id=turn_id, busy_with=busy)) is not None:
-                if speculation is not None:
-                    speculation.cancel()
+                _stop(speculation)
                 if trace is not None:
                     trace.routed(WATCH, since_ms=started)
                 return ReplyStream(sentences=_each(told) if isinstance(told, list) else told, source=WATCH, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
@@ -277,9 +278,7 @@ class TurnRouter:
         if (product_mode(self._app) == "personal" and not self.awaiting_answer(session_id) and not reminded_of(text)
                 and (asked := remind_me.told(text)) is not None):
             text = asked
-            if speculation is not None:         # it was asked with the words before
-                speculation.cancel()
-                speculation = None
+            speculation = _stop(speculation)    # it was asked with the words before
 
         if about is not None:
             sentences, source = await self._only(about, text, session_id, turn_id, hist, system_prefix, screen=screen)
@@ -303,9 +302,7 @@ class TurnRouter:
             if not handled.answer_normally:
                 if trace is not None:
                     trace.routed(handled.route, since_ms=started)
-                cancel = getattr(speculation, "cancel", None)
-                if cancel is not None:
-                    cancel()
+                _stop(speculation)
                 return ReplyStream(
                     sentences=_each(prefix),
                     source=handled.route,
@@ -315,8 +312,7 @@ class TurnRouter:
 
         elif (known := await self.recall.handle(text, session_id=session_id, turn_id=turn_id, history=hist,
                                                 facts=system_prefix)) is not None:
-            if (cancel := getattr(speculation, "cancel", None)) is not None:
-                cancel()
+            _stop(speculation)
             log.info("voice delegate: route=%s session_id=%s", recall.ROUTE, session_id)
             return ReplyStream(sentences=_each(known), source=recall.ROUTE, cue=_cue(text),
                                fallback=reply_chain.FALLBACK_PHRASE)
@@ -353,9 +349,7 @@ class TurnRouter:
             first = ask(helper=True)
             own, source = self._talk(text, first, lambda: ask(helper=False), submit, session_id), first.source
         else:
-            cancel = getattr(speculation, "cancel", None)
-            if cancel is not None:
-                cancel()
+            _stop(speculation)
             own = _each(fixed) if isinstance(fixed, list) else fixed
         if trace is not None:
             trace.routed("llm" if source == "pre_stream" else source, since_ms=started)
@@ -444,6 +438,8 @@ class TurnRouter:
         if (added := await page_of.connector(self._app, about)) is not None and product_mode(self._app) == "personal":
             found = Found(added_graph.GRAPH, added_graph.match(text, [added]) or {"connector": added, "words": text})
             return self._first_then(found, text, ctx), added_graph.GRAPH.route
+        if about == "google_maps":
+            return await map_page.answer(self._app, text) or page_of.cannot(about), where.ROUTE
         if owns(WEB_SEARCH) or rules.plan(text, recent=recent.here(), about=about) is not None:
             refusal = await self._submitter(text, session_id, turn_id, hist, about)(text)
             return [refusal or self._begun(session_id)], "delegate"
@@ -754,6 +750,12 @@ class TurnRouter:
         self.tools.session_closed(session_id)
         one.closed(self._app, session_id)
         live.closed(self._app, session_id)
+
+
+def _stop(speculation) -> None:
+    """An answer that was begun early, and is not needed."""
+    if (cancel := getattr(speculation, "cancel", None)) is not None:
+        cancel()
 
 
 async def _prepend_then(prefix: list[str],

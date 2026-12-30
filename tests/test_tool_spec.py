@@ -10,6 +10,7 @@ import copy
 import pytest
 
 from app.local.tools import builtin
+from app.local.tools.google_maps import MAPS_RECORDS
 from app.local.tools.network import decide
 from app.local.tools.registry import (
     REASON_MODE_NOT_ALLOWED,
@@ -45,7 +46,7 @@ def test_every_first_party_record_validates_with_its_own_version():
                      builtin.TIMER_CANCEL, builtin.MEMORY_REMEMBER, builtin.MEMORY_FORGET,
                      builtin.MEMORY_RECALL, builtin.MEMORY_CORRECT,
                      builtin.COMMITMENT_NOTE, builtin.COMMITMENT_LIST, builtin.COMMITMENT_CLOSE,
-                     builtin.BRIEF_READ, builtin.CALC, builtin.WEATHER, builtin.ADDED_CALL, *builtin.BOOKS_TOOLS,
+                     builtin.BRIEF_READ, builtin.CALC, builtin.WEATHER, *(r["name"] for r in MAPS_RECORDS), builtin.ADDED_CALL, *builtin.BOOKS_TOOLS,
                      *builtin.APPLE_TOOLS, builtin.THINGS_LIST, builtin.THINGS_FIND, builtin.THINGS_ADD,
                      WATCH_START, WATCH_STOP, WATCH_CHANGE, WATCH_LOOK]
     versions = [s.version for s in registry.specs()]
