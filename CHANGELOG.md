@@ -1,5 +1,11 @@
 # Changelog
 
+## What's New in VoxScribe 0.35.2
+
+### Bug Fixes
+- Fixed "how long to the doctor?" being answered with a made-up place when you saved no doctor: Vox asks for the name.
+- Fixed "the airport" meaning a private terminal nearby.
+
 ## What's New in VoxScribe 0.35.1
 
 ### Bug Fixes

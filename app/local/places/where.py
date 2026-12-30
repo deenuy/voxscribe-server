@@ -49,6 +49,7 @@ _KNOWN = re.compile(r"(?:the |my )?(?:nearest |closest )?(?:airport|train statio
 _LEAVE = re.compile(r"\b(?:at|around|by) (\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b", re.I)
 _HI = re.compile(r"^(?:(?:hey|hi|ok|okay|so|and|please|vox|tell me|can you tell me|do you (?:know|remember))[\s,]+)*(?:what(?:'s| is| was)\s+)?", re.I)
 _ADDRESS = re.compile(r"^(?:my (?:(?P<a>home|work|office) )?address|(?:the |my )?(?P<d>home|work|office) address|(?:the )?address of (?:my )?(?P<b>.+)|where(?: is|'s) (?:my )?(?P<c>home|house|office|work))$", re.I)
+_SOME = re.compile(r"(?:the|my|our) (?!(?:end|start|beginning|week|weekend|day|year|month|next|first|last|holidays?|deadline|meeting|game|match|movie|show|launch|release|new year|moon|sun)\b)\w", re.I)
 _NO_PLACE = re.compile(r"(?:bed|sleep|rest|eat|leave|sea)\b", re.I)
 _LIST = re.compile(r"^(?:my |which |the )?(?:saved|favou?rite) (?:places|locations)(?: (?:do i have|are saved|have i saved))?$", re.I)
 
@@ -59,6 +60,7 @@ class Trip:
     start: str = ""                 # empty: from home
     mode: str = _DRIVE
     leave: tuple[int, int, int] | None = None       # hour, minute, days from today
+    which: bool = False             # "to the doctor", and no such place is saved: the person is asked for its name
 
 
 def asks(text: str, places: list[SavedPlace] | None = None) -> Trip | None:
@@ -78,8 +80,13 @@ def asks(text: str, places: list[SavedPlace] | None = None) -> Trip | None:
     else:
         return None
     to = to.strip(" ,")
-    if not to or len(to) > 120 or _NO_PLACE.match(to) or not (sure or re.match(r"[A-Z\d]", to) or _KNOWN.match(to) or meant(places or [], to)):
+    if not to or len(to) > 120 or _NO_PLACE.match(to):
         return None
+    if not (re.match(r"[A-Z\d]", to) or _KNOWN.match(to) or meant(places or [], to)):
+        if _SOME.match(to):
+            return Trip(to, which=True)
+        if not sure:
+            return None
     how = said.casefold()
     mode = (_WALK if re.search(r"\bwalk|on foot", how) else _BIKE if re.search(r"\b(?:bike|cycl|bicycle)", how)
             else _TRANSIT if re.search(r"\b(?:bus|train|transit|subway|metro|tram|public transport)\b(?! station)", how) else _DRIVE)
@@ -136,7 +143,8 @@ async def _named(app, words: str, lives: SavedPlace | None) -> tuple[dict, str, 
     """A place in the person's words. "The airport" and "the nearest station" name none by themselves: the first near their home is meant."""
     if _KNOWN.match(words) is None or lives is None or (point := await point_of(app, lives)) is None:
         return _end(None, words)
-    _out, spots, _about = await maps.search(app, re.sub(r"^(?:the|my) ", "", words, flags=re.I), point, google_maps.FARTHEST_M)
+    looked_for = re.sub(r"\bairport\b", "international airport", re.sub(r"^(?:the|my) ", "", words, flags=re.I), flags=re.I)       # and not a private terminal
+    _out, spots, _about = await maps.search(app, looked_for, point, google_maps.FARTHEST_M)
     return ({"placeId": spots[0].id}, maps.for_the_ear(spots[0].name), spots[0].name) if spots else _end(None, words)
 
 
@@ -189,6 +197,8 @@ async def _told(app, text: str) -> maps.Answer | None:
         return _plain(NO_HOME) if re.fullmatch(r"home|house", words, re.I) else None
     if (trip := asks(text, places)) is None:
         return None
+    if trip.which:
+        return _plain(f"I don't know which place you mean by {re.sub(r'^my ', 'your ', trip.to, flags=re.I)}. Say its name, or save it under Account, Home and favourite places.")
     if (why := await google_maps.state(app)) is not None:
         return _plain(NOT_NOW.get(why, "I can't look up ways now."))
     ends_at, starts_at = meant(places, trip.to), meant(places, trip.start) if trip.start else []
