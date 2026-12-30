@@ -13,7 +13,14 @@ from datetime import datetime, tzinfo
 from app.local.outbox import store as o
 
 NEWS = "There is news about something you asked me to look out for."
+# What a phone or a locked screen says of a nudge: its kind, which stands in the key of its row ("nudge:<kind>:..."), and nothing more.
+NUDGES = {"meeting_soon": "A meeting starts soon.", "time_to_leave": "It is almost time to leave.", "conflict": "Two things in your calendar overlap.",
+          "commitment_due": "Something you promised is due."}
 ASK_FROM_MINUTES = 10           # nearer than this nobody is asked whether they are prepared
+
+
+def _nudge(notice: o.Notice) -> str:
+    return NUDGES.get(notice.key.split(":")[1], "Vox has something for you.")
 
 
 def _in(minutes: int) -> str:
@@ -37,6 +44,8 @@ def words(notice: o.Notice, now: datetime, tz: tzinfo) -> tuple[str, str]:
     if notice.kind == o.WATCH:
         first, _, rest = (notice.text or NEWS).partition(". ")
         return first.strip(".") + ".", rest or "Open it to see what was found."
+    if notice.kind == o.NUDGE:
+        return "Vox", notice.text or _nudge(notice)
     title = f"{'Interview' if notice.kind == o.INTERVIEW else notice.text or 'Appointment'} at {at}"
     if minutes < 1:
         return title, "It begins now."
@@ -44,6 +53,8 @@ def words(notice: o.Notice, now: datetime, tz: tzinfo) -> tuple[str, str]:
 
 
 def neutral(notice: o.Notice, tz: tzinfo) -> tuple[str, str]:
+    if notice.kind == o.NUDGE:
+        return "VoxScribe", _nudge(notice)
     at = notice.about_at.astimezone(tz).strftime("%H:%M")
     return "VoxScribe", {o.REMINDER: f"A reminder for {at}.", o.TIMER: "A timer has ended.",
                          o.BRIEF: "Your brief is ready.", o.WATCH: NEWS, o.ROUTINE: "Something you asked for is ready."}.get(notice.kind, f"An appointment at {at}.")

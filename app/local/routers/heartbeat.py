@@ -27,7 +27,7 @@ MOST_DUE, MOST_FAILURES, MOST_STARTS = 12, 10, 10
 # What the scheduler asks, by the module it comes from, and what the screen calls it.
 ASKED = {
     "chief_of_staff.schedule": "brief", "occasions.look": "calendar", "occasions.tell": "calendar_reminder", "responsibilities.service": "watch",
-    "responsibilities.tell": "watch_result", "routines.service": "routine", "work.lane": "long_work", "checkins.schedule": "checkin",
+    "responsibilities.tell": "watch_result", "routines.service": "routine", "work.lane": "long_work", "checkins.schedule": "checkin", "nudges.schedule": "nudge",
 }
 
 

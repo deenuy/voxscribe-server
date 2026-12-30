@@ -1,5 +1,15 @@
 # Changelog
 
+## What's New in VoxScribe 0.39.0
+
+### New Features
+- Added nudges: Vox notices a meeting that starts in ten minutes, when it is time to leave for something at a saved place, two entries that overlap in the next two days, and a promise that is due or late, and offers one next step. Off until switched on (`VOXSCRIBE_NUDGES`), and each kind has a switch of its own.
+- Added answers to a nudge, on its card or aloud: do it, "later", "dismiss" and "never". After three dismissals in a row that kind comes half as often.
+- Added a sample of each kind for the settings. It is told the way the real ones are, counts for no limit and teaches nothing.
+
+### Improvements
+- Improved how often Vox comes by itself: with nudges on, they and the check-ins share four a day, an hour apart, and at most two of the four are check-ins.
+
 ## What's New in VoxScribe 0.37.0
 
 ### New Features

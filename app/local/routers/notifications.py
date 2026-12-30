@@ -26,6 +26,7 @@ from app.local.checkins import schedule as checkins
 from app.local.checkins.store import Checkins
 from app.local.context import device_zone, zone
 from app.local.errors import ConflictError, NotFoundError
+from app.local.nudges.schedule import NudgeTeller
 from app.local.occasions.tell import Teller
 from app.local.outbox import banner
 from app.local.outbox import store as o
@@ -37,7 +38,7 @@ from app.local.voice.adapters.gate_policy import passes
 
 router = APIRouter(prefix="/v1/notifications", tags=["notifications"])
 
-Kind = Literal["reminder", "timer", "brief", "interview", "appointment", "watch", "routine", "work"]
+Kind = Literal["reminder", "timer", "brief", "interview", "appointment", "watch", "routine", "work", "nudge"]
 State = Literal["open", "taken", "told", "seen", "withdrawn", "missed"]
 
 
@@ -135,9 +136,9 @@ async def notification_line(request: Request, notification_id: str) -> Notificat
         sentence = await due.decided_line(app, notification_id, line, None)
         if sentence is not None:
             return NotificationLine(sentences=[SpokenSentence.of(sentence)], notificationId=notification_id, listen=False)
-    watch = notice is not None and notice.kind == o.WATCH
-    teller = WatchTeller(app) if watch else Teller(app)
-    opening = (await teller.opening(notice) if watch else await teller.opening(notification_id)) if notice is not None else None
+    own = {o.WATCH: WatchTeller, o.NUDGE: NudgeTeller}.get(notice.kind) if notice is not None else None
+    teller = own(app) if own else Teller(app)
+    opening = (await teller.opening(notice) if own else await teller.opening(notification_id)) if notice is not None else None
     if opening is None:
         raise ConflictError("there is nothing to say")
     sentence = await due.decided_line(app, notification_id, opening.line, opening.neutral)
@@ -158,7 +159,7 @@ async def take_receipt(request: Request, notification_id: str, body: Receipt) ->
     if found.kind == o.ROUTINE and body.state == o.SEEN:        # opened here: read everywhere (VOX-GOL-005)
         await routines.seen(app, found.ref)
     scheduler = getattr(app.state, "due_scheduler", None)
-    if scheduler is not None and found.waits:           # not told there: the next way is tried
+    if scheduler is not None and (found.waits or found.kind == o.NUDGE):           # not told there: the next way is tried
         scheduler.notify()
     return _item(found)
 

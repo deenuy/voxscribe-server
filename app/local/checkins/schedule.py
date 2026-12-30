@@ -10,6 +10,7 @@ The gate, the cheapest question first. All must hold:
     it is not put off
     nobody speaks with Vox, and nobody did in the last half hour, by voice or in writing
     nothing in the calendar runs now or begins within ten minutes
+    with nudges switched on: the day's four, which both share, are not used up (budget.py)
 
 When one does not hold, the next try is a quarter of an hour later. The device then asks itself what only it can know (the
 screen is locked, the person is away, another app has the microphone) and says so when it cannot show it (routes of
@@ -24,7 +25,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, time, timedelta
 
 from app.local import assembled, events
-from app.local.checkins import compose, quiet
+from app.local.checkins import budget, compose, quiet
 from app.local.checkins import store as s
 from app.local.context import device_zone, zone
 from app.local.moods import service as moods
@@ -111,7 +112,7 @@ class Keeper:
         await self._settle(store, now)
         settings = await store.settings()
         mood = await moods.for_checkin(self._app)
-        if (why := await blocked_by(self._app, store, settings, now) or (None if mood.enabled else "mood")) is not None:
+        if (why := await blocked_by(self._app, store, settings, now) or (None if mood.enabled else "mood") or await budget.full(self._app, now, checkin=True)) is not None:
             await store.set(next_due_at=await self._after_quiet(store, settings, now) if why == QUIET_DAY else now + RETRY)
             log.info("checkins: not now reason=%s", why)
             return
