@@ -202,6 +202,9 @@ def _forgotten(item: r.Item) -> None:
 async def _without(app, content: str) -> None:
     try:
         words = [w for w in await MemoryStore.for_app(app).lexemes(content) if w not in recalling.COMMON]
+        from app.local.ask.store import AskStore
+
+        await AskStore(app.state.store.pool).leave_out(words)       # and what was said a moment ago no longer brings it back
         gone = await Notes.for_app(app).without(words)
         log.info("memory: notes that held a forgotten item notes=%d", gone)
     except Exception as exc:  # noqa: BLE001 - the item itself is gone; said so that it is seen

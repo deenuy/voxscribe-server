@@ -1,5 +1,11 @@
 # Changelog
 
+## What's New in VoxScribe 0.30.2
+
+### Bug Fixes
+- Fixed spoken answers that hold a number such as "0.3 km": everything before the point was left out, and with it the names of the places.
+- Fixed something forgotten coming back from what was said a moment ago: the turns that held it no longer go along with later questions. They stay in your chat history until you delete them.
+
 ## What's New in VoxScribe 0.30.1
 
 ### Bug Fixes
