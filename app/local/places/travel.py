@@ -41,6 +41,7 @@ _GOOGLE = {DRIVE: "DRIVE", WALK: "WALK", CYCLE: "BICYCLE", TRANSIT: "TRANSIT"}
 _LINK = {DRIVE: "driving", WALK: "walking", CYCLE: "bicycling", TRANSIT: "transit"}
 ROUTED = 2                      # of the other places that fit, for so many the way is worked out too
 OTHERS = 4
+SAME_AIRPORT_KM = 3.0
 APART_KM = 0.3                  # nearer to each other than this is one place
 NOTICED_MIN, NOTICED = 3, 0.15  # how much longer or shorter than usual counts as another traffic
 SURE_MIN = 10                   # a departure that was worked out from a time so wrong is worked out once more
@@ -49,6 +50,7 @@ GENERIC = re.compile(r"(?:the |my )?(?:nearest |closest )?(?P<what>airport|train
 OF_THEIRS = re.compile(r"(?:the |my )?(?:work|office|workplace|job)$", re.I)
 HERE = re.compile(r"(?:my |our )?(?:home|house|place)|here|my (?:current )?location|", re.I)
 _PART = re.compile(r"\b(?:gas|fuel|pharmacy|tire|optical|parking|entrance|exit|platform|terminal|atm|pick ?up|car wash|food court|hearing aid|tunnel|shuttle)\b", re.I)
+_AROUND = re.compile(r"\b(?:shuttle|parking|hotel|inn|suites|car rental|rent a car|limo|taxi|tunnel|station)\b", re.I)      # beside an airport, or only on the way to it
 _CITY = re.compile(r",\s*([A-ZÀ-Þ][\w .'’-]{1,40}?),\s*[A-Z]{2,3}\b")
 _STREET = re.compile(r"^\d+\w?\s+\w+")
 
@@ -166,15 +168,31 @@ def _nearest(ends: Sequence[End], near: tuple[float, float] | None) -> list[End]
     return list(ends) if near is None else sorted(ends, key=lambda e: straight_km(*near, *e.point) if e.point else 1e9)
 
 
+def _airport(ends: list[End], near: tuple[float, float] | None) -> list[End]:
+    """The one that "the airport" means: the nearest international one that is near enough to drive to, before a small one and before one far
+    away. What Google calls it can be the name of something in it, so of those at the same airport one that is called so itself counts."""
+    def named(e: End, *words: str) -> bool:
+        return all(w in e.name.casefold() for w in words)
+    here = [e for e in ends if near is None or e.point is None or straight_km(*near, *e.point) * 1000 <= google_maps.FARTHEST_M]
+    tiers = ([e for e in here if named(e, "international", "airport") and not _AROUND.search(e.name)], [e for e in here if named(e, "international", "airport")],
+             [e for e in here if named(e, "airport")], [e for e in ends if named(e, "airport")], ends)
+    found = _nearest(next((t for t in tiers if t), []), near)
+    if not found:
+        return []
+    same = [e for e in found if e is found[0] or e.point and found[0].point and straight_km(*e.point, *found[0].point) <= SAME_AIRPORT_KM]
+    best = next((e for e in same if " - " not in e.name and e.name.casefold().endswith("airport")), found[0])
+    return [replace(best, name=next((part for part in best.name.split(" - ") if "airport" in part.casefold()), best.name))]
+
+
 def pick(ends: list[End], wanted: str, area: str, near: tuple[float, float] | None) -> list[End]:
     """Those that the words mean, the nearest first. `ends` come in Google's order, which counts when nobody knows where the way starts."""
     if area and any(e.area and _like(area, e.area) for e in ends):
         ends = [e for e in ends if e.area is None or _like(area, e.area)]
     if (generic := GENERIC.match(wanted)) is not None:
         word = generic["what"].split()[-1].casefold()
-        ends = [e for e in ends if e.name.casefold().endswith(word) and " - " not in e.name] or [e for e in ends if word in e.name.casefold()] or ends      # not the desk of an airline in it
-        if word == "airport":           # an international one before a small one; the flight goes from one, so no other is named
-            ends = _nearest([e for e in ends if "international" in e.name.casefold()] or ends, near)[:1]
+        if word == "airport":           # the flight goes from one, so no other is named
+            return _airport(ends, near)
+        ends = [e for e in ends if word in e.name.casefold()] or ends
     elif ends:
         said = _bare(re.sub(r"^(?:(?:the|a|an|my|any|nearest|closest)\s+)+|\s+(?:near me|nearby|near here)$", "", wanted, flags=re.I))
         same, begin, within = ([e for e in ends if fits(_bare(e.name))] for fits in (said.__eq__, lambda n: n.startswith(said), lambda n: said in n))

@@ -365,7 +365,7 @@ class TurnRouter:
     async def _closed(self, own: AsyncIterator[str], session_id: str, turn_id: str | None, asked: str, source: str, screen: bool) -> AsyncIterator[str]:
         """The answer, and then its warm close when one suits it (turns/closer.py). Nothing is looked up for it before the answer has been given."""
         said = []
-        async for sentence in own:
+        async for sentence in one.suited(self._app, own, source):
             said.append(sentence)
             yield sentence
         handed = self.handed                    # work that still goes on, or that failed, has no close
@@ -563,7 +563,7 @@ class TurnRouter:
         if local is not None:
             tool, args = local
             said = await local_tools.answer(self._app, tool, args, ctx, text)
-            if tool.tool == APPLE_EVENTS:
+            if tool.route == CALENDAR and tool.tool == APPLE_EVENTS:
                 said = self.rest.told(ctx.session_id, said, screen=screen)
             return said, tool.route, not self.rest.has_pending(ctx.session_id)     # nothing is told after an offer
         if (route is not None or about_films or dl.delegation_signal(text) or one.starts(self._app, text, ctx.session_id)

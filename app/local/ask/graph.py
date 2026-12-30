@@ -21,7 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
-from app.local import answer_blocks, assembled, epoch, graph_library
+from app.local import about_me, answer_blocks, assembled, companion, epoch, graph_library
 from app.local.ask import (
     aims,
     cards,
@@ -63,6 +63,7 @@ from app.local.places import service as places
 from app.local.responsibilities.dialog import WatchDialog
 from app.local.tools import builtin, listing
 from app.local.voice.adapters.gate_policy import passes
+from app.local.week import chat as week_chat
 
 REFUSED = "I can't help with that."
 FORGOTTEN_MEANWHILE = "Something was forgotten while I was answering, so I left this answer. Ask me again, and I'll answer without it."
@@ -208,8 +209,10 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             say({"type": "step", "name": "remember", "text": done.line})
         # What Vox does by itself is told from rows, by rule (VOX-WCH-007): no model and no search.
         on_map = None                   # an answer from Google Maps, of which only the ids are kept
-        told = await WatchDialog.of(app).handle(asks, session_id=f"ask:{thread}", turn_id=rid) if asks and not by_itself else None
-        if told is None and asks and not by_itself:
+        week_blocks: list[dict] = []    # the week in chat: a markdown block made by code (VOX-ANS-008)
+        by_rule = bool(asks) and not by_itself and not (about_me.on(app) and project is None and about_me.kind_of(asks))        # a question about themselves has a way of its own (about_me.py)
+        told = await WatchDialog.of(app).handle(asks, session_id=f"ask:{thread}", turn_id=rid) if by_rule else None
+        if told is None and by_rule:
             told = clock.told(asks, now)
             told = None if told is None else [told]
             if told is None and (found := await where.told(app, asks, f"ask:{thread}")) is not None:       # the way somewhere, or a place they saved
@@ -217,6 +220,10 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             for kept_ready in () if told is not None else (moods.typed, quiet.typed, *helper.BY_RULE):      # "work mode", "back to auto": the mood, changed by the person's words
                 if (told := await kept_ready(app, asks)) is not None:
                     break
+        if told is not None and asks and not by_itself:
+            week_chat.forget(app, f"ask:{thread}")      # an earlier rule answered: the week is no longer held here
+        if told is None and asks and not by_itself and (week_said := await week_chat.answer(app, asks, f"ask:{thread}")) is not None:
+            told, week_blocks = week_said.lines, week_said.blocks
         if told is not None:
             told = [line for line in (told if isinstance(told, list) else [line async for line in told]) if passes(app, line)]
             asks = ""
@@ -255,7 +262,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 way, ask_where = helper.Way(aims.LOOKUP), True
         if asks and question.routine is None and way.intent in (aims.LOOKUP, aims.RESEARCH):       # written from sources: how it is said, and nothing about the person
             style = await personal_style.told(app, sources=True)
-            models.manner = (f"\n\n{style}" if style else "") + getattr(models, "of_agent", "")
+            who = f"\n\n{picture.stable()}\nIt is no source: cite nothing for it, and speak of it only when their question is about themselves." if picture is not None and helper.of_theirs(asks) else ""
+            models.manner = who + (f"\n\n{style}" if style else "") + getattr(models, "of_agent", "")
         to_web, web_only, no_web = way.intent == aims.RESEARCH, None, False
         if asks and to_web:
             web_only = await survey(app, helper.ONLY_WEB)
@@ -299,6 +307,12 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 return
             if may_know and not state["checks"]["answered"] and (known_by_heart := await by_heart()) is not None:
                 state, more = {**state, **known_by_heart}, {**more, "blocks": [], "followUps": []}
+            if picture is not None and picture.name and project is None and not state["checks"].get("byCode") and about_me.denies(state["answer"]):
+                log.warning("about_me: an answer was about to say that it does not know them run=%s intent=%s", rid, way.intent)
+                emit({"type": "reset"})
+                state = {**state, "answer": await about_me.answer(app, asks, about_me.kind_of(asks) or about_me.KNOWN, passes=lambda line: passes(app, line)), "evidence": [], "gaps": [],
+                         "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}}
+                more = {**more, "blocks": [], "followUps": []}
             await epoch.settled()
             if epoch.now() != at_epoch and not state["checks"].get("byCode"):
                 state, more = {**state, "answer": FORGOTTEN_MEANWHILE, "evidence": [], "gaps": [], "checks": {"answered": False, "claims": 0, "unsupported": [], "byCode": True}}, {**more, "blocks": [], "followUps": []}
@@ -335,9 +349,11 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 emit({"type": "follow_ups", "followUps": result["followUps"]})
             emit({"type": "done", **result})
 
+        if told and picture is not None:
+            companion.passed(" ".join(told))
         if not asks:                    # there is nothing to look up: what happened is the answer
             await save({"answer": " ".join(dict.fromkeys([*(done.line for done in kept), *(told or ())])), "evidence": [],
-                        "checks": {"answered": told is not None, "claims": 0, "unsupported": [], "byCode": told is not None}}, **({"blocks": answer_blocks.dumped([on_map.block]), "followUps": []} if on_map is not None else {}))
+                        "checks": {"answered": told is not None, "claims": 0, "unsupported": [], "byCode": told is not None}}, **({"blocks": answer_blocks.dumped([on_map.block]), "followUps": []} if on_map is not None else {"blocks": week_blocks, "followUps": []} if week_blocks else {}))
             return result
         if ask_where:                   # asked once: the answer to it is kept, and the question is then answered (helper.decide)
             await save({"answer": nearby.WHICH_PLACE, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}})

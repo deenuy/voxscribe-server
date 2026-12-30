@@ -192,6 +192,12 @@ class Event:
     start: datetime | date
     end: datetime | date
     all_day: bool
+    # Optional clues from the helper (an older helper sends none): a plain place, a meeting link in
+    # the entry (the link itself is never sent), a repeat, and a tentative answer.
+    place: str | None = None
+    online: bool = False
+    recurring: bool = False
+    tentative: bool = False
 
 
 @dataclass(frozen=True)
@@ -243,7 +249,10 @@ def _event(row: Mapping) -> Event:
             raise ValueError
     except (ValueError, OverflowError):
         raise ToolFailed(BAD_ANSWER) from None
-    return Event(row["id"], clean(row.get("title")), clean(row.get("calendar")), start, end, all_day)
+    place = clean(row["place"]) if isinstance(row.get("place"), str) else ""
+    return Event(row["id"], clean(row.get("title")), clean(row.get("calendar")), start, end, all_day,
+                 place=place or None, online=row.get("online") is True,
+                 recurring=row.get("recurring") is True, tentative=row.get("tentative") is True)
 
 
 def _reminder(row: Mapping) -> Reminder:

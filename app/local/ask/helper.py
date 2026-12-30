@@ -21,7 +21,7 @@ from dataclasses import dataclass, field, replace
 
 from pydantic import BaseModel
 
-from app.local import assembled
+from app.local import about_me, assembled, companion
 from app.local.ask import aims, cards, draft, nearby, offer, person, rules, web
 from app.local.ask import talk as talking
 from app.local.ask.answer import actions
@@ -64,6 +64,7 @@ class Way:
     skill: skills.Found | None = None   # what they want done as a skill says
     places: nearby.Places | None = None     # a place near them is asked for (ask/nearby.py): the web is asked, with their town
     town: str = ""                      # the town they just said, when it was asked for
+    about: str = ""                     # a question of theirs about themselves: which kind (about_me.py). Nothing is looked up for it
 
 
 @dataclass
@@ -159,6 +160,8 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.LOOKUP)
     if talking.in_danger(text):
         return Way(aims.TALK)
+    if not inside and about_me.on(app) and (about := about_me.kind_of(text)) is not None:
+        return Way(aims.TALK, about=about)
     if skill is not None and skill.named:
         return Way(aims.WORK, skill=skill)
     if actions.wanted(text) is not None:
@@ -176,7 +179,7 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.RESEARCH, ACK_WEB) if set(narrowed) == ONLY_WEB else Way(aims.LOOKUP)
     if not names_own and any(rule(app, text) for rule in TO_WEB):
         return Way(aims.RESEARCH, ACK_WEB)
-    if (not names_own or talking.feels(text)) and talking.fits(text, went_on=talk.last_intent == aims.TALK):
+    if (not names_own or talking.feels(text) or companion.is_told(text)) and talking.fits(text, went_on=talk.last_intent == aims.TALK):
         return Way(aims.TALK)                   # something is told: it is answered, and not looked up
     if rules.lists(text) is not None:           # "what else is on my list?" has a list for its answer
         return Way(aims.LOOKUP)
@@ -232,8 +235,13 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
             return Told(body, by_code=True)
         _token(say)(f"\n\n{draft.END}")
         return Told(f"{body}\n\n{draft.END}")
+    if way.about:
+        said = await about_me.answer(app, text, way.about, before="\n".join(x.removeprefix("You: ") for x in talk.lines.splitlines() if x.startswith("You: ")), passes=fine)
+        _token(say)(said)
+        companion.passed(said)
+        return Told(said)
     if way.intent == aims.TALK:
-        body, by_code = await talking.write(models, text, talk.lines, "\n\n".join(filter(None, (await _remembered(look, survey, f"{text} about me", say, run), await notes.lately(app, but=look.thread)))), _token(say), fine)
+        body, by_code = await talking.write(models, text, talk.lines, "\n\n".join(filter(None, (await _remembered(look, survey, f"{text} about me", say, run), await notes.lately(app, but=look.thread)))), _token(say), fine, companion.plan(app, text) if companion.on(app) else None)
         return Told(body, by_code=by_code)
     if way.intent == aims.ACTION:
         said, card = await actions.prepare(app, way.request, run=run, thread=look.thread, now=look.now)

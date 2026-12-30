@@ -18,7 +18,8 @@ HOME = saved.SavedPlace("1", "home", "Home", "12 Secret Lane, Barrowford", "home
 PLACES = {      # id -> name, latitude, longitude, town
     "home_place": ("12 Secret Lane", 10.0, 20.0, "Barrowford"), "lumen_far": ("Lumen Cinema", 10.2, 20.0, "Norwick"), "lumen_near": ("Lumen Cinema", 10.09, 20.0, "Norwick"),
     "lumen_parking": ("Lumen Cinema Parking", 10.05, 20.0, "Norwick"), "lumen_other": ("Lumen Cinema", 10.01, 20.0, "Tilbrook"), "garnet_hall": ("Garnet Hall", 10.02, 20.01, "Barrowford"),
-    "small_airport": ("Barrowford Airfield Airport", 10.01, 20.0, "Barrowford"), "airline_desk": ("Skylark Air - Barrowford International Airport", 10.099, 20.1, "Tilbrook"), "large_airport": ("Barrowford International Airport", 10.1, 20.1, "Tilbrook")}
+    "small_airport": ("Barrowford Airfield Airport", 10.01, 20.0, "Barrowford"), "airline_desk": ("Skylark Air - Barrowford International Airport", 10.099, 20.1, "Tilbrook"), "far_airport": ("Norwick International Airport", 11.7, 20.0, "Norwick"),
+    "airport_shuttle": ("Barrowford International Airport Shuttle", 10.005, 20.0, "Barrowford"), "large_airport": ("Barrowford International Airport", 10.1, 20.1, "Tilbrook")}
 KNOWS = {"lu ?men.*norw": ("lumen_far", "lumen_other", "lumen_parking", "lumen_near"), "garnet": ("garnet_hall",), "airport": ("small_airport", "airline_desk", "large_airport")}
 
 
@@ -153,6 +154,17 @@ async def test_no_time_is_made_up(monkeypatch):
 async def test_the_airport_is_the_international_one(monkeypatch):
     world = World(monkeypatch)
     assert (await travel.find(world.app, "the airport")).estimate.destination.place_id == "large_airport"
+
+
+@pytest.mark.parametrize(("known", "place", "name"), [
+    (("far_airport", "airline_desk", "small_airport"), "airline_desk", "Barrowford International Airport"),         # the far one has the cleaner name
+    (("far_airport", "airport_shuttle", "airline_desk", "large_airport"), "large_airport", "Barrowford International Airport"),
+    (("far_airport", "small_airport"), "small_airport", "Barrowford Airfield Airport"),
+    (("far_airport",), "far_airport", "Norwick International Airport")])
+async def test_the_airport_is_never_a_far_one_when_there_is_one_near(monkeypatch, known, place, name):
+    monkeypatch.setitem(KNOWS, "airport", known)
+    to = (await travel.find(World(monkeypatch).app, "the airport")).estimate.destination
+    assert (to.place_id, to.name) == (place, name)
 
 
 async def test_what_is_said_is_in_the_answer_and_is_not_written_down(monkeypatch):
