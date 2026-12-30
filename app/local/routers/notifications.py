@@ -20,6 +20,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, StringConstraints
 
+from app.local.checkins import schedule as checkins
+from app.local.checkins.store import Checkins
 from app.local.context import device_zone, zone
 from app.local.errors import ConflictError, NotFoundError
 from app.local.occasions.tell import Teller
@@ -118,6 +120,11 @@ async def list_banners(request: Request) -> BannerList:
 async def notification_line(request: Request, notification_id: str) -> NotificationLine:
     app = request.app
     notice = await o.Outbox.for_app(app).get(notification_id) if _is_id(notification_id) else None
+    if notice is None and _is_id(notification_id) and checkins.on(app):         # a check-in that the person chose to hear
+        said = await Checkins.for_app(app).say(notification_id)
+        sentence = await due.decided_line(app, notification_id, said, None) if said is not None else None
+        if sentence is not None:        # decided by the gate and on record, as every line that Vox says by itself
+            return NotificationLine(sentences=[SpokenSentence.of(sentence)], notificationId=notification_id, listen=True)
     watch = notice is not None and notice.kind == o.WATCH
     teller = WatchTeller(app) if watch else Teller(app)
     opening = (await teller.opening(notice) if watch else await teller.opening(notification_id)) if notice is not None else None

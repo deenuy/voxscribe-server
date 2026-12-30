@@ -110,9 +110,18 @@ class Checkins:
             (state, reply, checkin_id, list(only_from))) if is_id(checkin_id) else None
         return row is not None
 
+    async def say(self, checkin_id: str) -> str | None:
+        """Its words, to be said aloud: once, and only for one that a device is showing now."""
+        row = await self._one(
+            "UPDATE checkins SET spoken_at = now() WHERE id = %s AND state = 'shown' AND spoken_at IS NULL AND made_at > now() - interval '5 minutes' RETURNING text",
+            (checkin_id,)) if is_id(checkin_id) else None
+        return row[0] if row else None
+
     async def lapse(self) -> None:
-        """What nobody showed in time was blocked; what was shown and not answered was ignored."""
+        """What nobody showed in time was blocked. What was shown: answered when the person wrote or spoke to Vox afterwards, otherwise ignored."""
         async with self._pool.connection() as conn:
+            await conn.execute("UPDATE checkins c SET state = 'replied', settled_at = now() WHERE state = 'shown'"
+                               " AND EXISTS (SELECT 1 FROM ask_runs r WHERE r.created_at > c.made_at AND r.created_at < c.made_at + interval '15 minutes')")
             await conn.execute("UPDATE checkins SET state = 'blocked', settled_at = now() WHERE state = 'made' AND made_at < now() - interval '3 minutes'")
             await conn.execute("UPDATE checkins SET state = 'ignored', settled_at = now() WHERE state = 'shown' AND made_at < now() - interval '4 minutes'")
 

@@ -3,7 +3,8 @@
 --                      `next_due_at` is kept so that a restart makes no second one. `slowed_on`: two went unanswered in a row that day, and
 --                      the rest of it they come half as often. `strained_on`: the person said that day that they were under strain
 --   checkins           each one that was made: Vox's own words, in which manner, and what became of it. The person's answer is one of three
---                      buttons, kept as a code. `shown_by` is the one device that showed it
+--                      buttons, kept as a code. `shown_by` is the one device that showed it,
+--                      and `spoken_at` when its words were given to be said aloud, which happens once
 CREATE TABLE IF NOT EXISTS checkin_settings (
     only_row      BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (only_row),
     enabled       BOOLEAN NOT NULL DEFAULT FALSE,
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS checkins (
     state      TEXT NOT NULL DEFAULT 'made' CHECK (state IN ('made', 'shown', 'replied', 'snoozed', 'ignored', 'blocked')),
     reply      TEXT NOT NULL DEFAULT '' CHECK (reply IN ('', 'good', 'help', 'later')),
     shown_by   TEXT NOT NULL DEFAULT '',
+    spoken_at  TIMESTAMPTZ,
     settled_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS checkins_made ON checkins (made_at DESC);
