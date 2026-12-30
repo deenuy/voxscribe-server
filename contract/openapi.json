@@ -8055,7 +8055,32 @@
         "title": "MapPlaces",
         "type": "object"
       },
-      "Mark": {
+      "Mark-Input": {
+        "properties": {
+          "key": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "mark": {
+            "enum": [
+              "save",
+              "skip",
+              "clear"
+            ],
+            "title": "Mark",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "mark"
+        ],
+        "title": "Mark",
+        "type": "object"
+      },
+      "Mark-Output": {
         "properties": {
           "end": {
             "title": "End",
@@ -10165,7 +10190,7 @@
           "mark": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Mark"
+                "$ref": "#/components/schemas/Mark-Output"
               },
               {
                 "type": "null"
@@ -13986,6 +14011,21 @@
             "title": "Fields",
             "type": "object"
           },
+          "key": {
+            "default": "",
+            "title": "Key",
+            "type": "string"
+          },
+          "saved": {
+            "default": false,
+            "title": "Saved",
+            "type": "boolean"
+          },
+          "skipped": {
+            "default": false,
+            "title": "Skipped",
+            "type": "boolean"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -14139,6 +14179,11 @@
       },
       "RoutineRun": {
         "properties": {
+          "announce": {
+            "default": false,
+            "title": "Announce",
+            "type": "boolean"
+          },
           "attempts": {
             "default": 0,
             "title": "Attempts",
@@ -14484,6 +14529,17 @@
           "nextCursor"
         ],
         "title": "RunList",
+        "type": "object"
+      },
+      "RunNow": {
+        "properties": {
+          "announce": {
+            "default": false,
+            "title": "Announce",
+            "type": "boolean"
+          }
+        },
+        "title": "RunNow",
         "type": "object"
       },
       "RunRequest": {
@@ -19706,7 +19762,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.35.2"
+    "version": "0.36.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -28990,6 +29046,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RunNow"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "202": {
             "content": {
@@ -29056,6 +29129,71 @@
           }
         },
         "summary": "Routine Runs",
+        "tags": [
+          "routines"
+        ]
+      }
+    },
+    "/v1/routines/{routine}/runs/{number}/mark": {
+      "post": {
+        "description": "The person saves or skips a find of that time (the one takes the other back), or clears the mark. Said to Vox, it is the same.",
+        "operationId": "mark_find_v1_routines__routine__runs__number__mark_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "routine",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Routine",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "number",
+            "required": true,
+            "schema": {
+              "maximum": 2000000000,
+              "minimum": 1,
+              "title": "Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mark-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Find",
         "tags": [
           "routines"
         ]

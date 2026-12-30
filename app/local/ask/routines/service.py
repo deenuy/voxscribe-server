@@ -35,6 +35,7 @@ SHOWN_FOR = timedelta(days=2)
 CHANGED = "routine.changed"
 FULL = "full"
 POLL_S = 60                             # how often the timing asks whether research has ended
+INTERRUPTED = "interrupted"             # the error of a time that a stop of the engine cut off and that is not begun again
 
 
 def now_of(app) -> datetime:
@@ -46,6 +47,12 @@ def timing(app) -> LeasedTiming:
     if found is None:
         found = app.state.routine_timing = LeasedTiming(app, partial(work, app), table="routine_alarms", lease=LEASE, at_once=1)
     return found
+
+
+async def tell(app, routine: str) -> None:
+    """Something of a routine's finds changed: the screens read it again."""
+    if (r := await store_of(app).get(routine)) is not None:
+        _tell(routine, r.state)
 
 
 def _tell(routine: str, state: str) -> None:
@@ -246,9 +253,10 @@ async def _research_time(app, r: s.Routine, number: int, run: str, due: datetime
     _tell(r.id, now_is.state if now_is is not None else "deleted")
 
 
-async def research_now(app, routine: str) -> int:
+async def research_now(app, routine: str, *, announce: bool = False) -> int:
     """Because the person asked for it (POST /v1/routines/{id}/run): the number of the time that was begun. It is told in its conversation
-    and in the list, without a banner. It replaces a time of today that failed and waits to be tried again."""
+    and in the list, without a banner; with `announce` Vox also says aloud that it is in. It replaces a time of today that failed and waits
+    to be tried again."""
     store, now = store_of(app), now_of(app)
     r = await store.get(routine)
     if r is None:
@@ -259,7 +267,7 @@ async def research_now(app, routine: str) -> int:
         raise ConflictError("it is working now")
     number = r.next_number
     then = None if r.state != s.ACTIVE else r.next_at if r.next_at is not None and r.next_at > now else r.after(now)
-    began = await store.try_once(r.id, number, now, now, manual=True)
+    began = await store.try_once(r.id, number, now, now, manual=True, announce=announce)
     changed = await store.set(r.id, now, next_number=number + 1, next_at=then)
     if changed is not None:
         await _set_time(app, changed)
@@ -368,3 +376,32 @@ class Keeper:
             if r.state == s.ACTIVE and r.id not in known:
                 await _set_time(self._app, r)
                 log.info("routine: its time was put back id=%s", r.id)
+        await take_up(self._app)
+
+
+async def take_up(app) -> None:
+    """After a start of the engine: a time of research without an end was cut off by the stop. The newest such time of a routine is begun
+    again, once, also one that the person had started, unless a later time of the routine has ended since. It goes on where it was: what
+    it had kept is only told, and nothing is told twice (research.once). Every other one gets its end: it was interrupted."""
+    store, met = store_of(app), set()
+    for x in await store.unended():             # of each routine the newest first
+        key, newest = (tenancy.current_tenant(), x["routine"], x["number"]), x["routine"] not in met
+        met.add(x["routine"])
+        if (task := _under_way(app).get(key)) is not None and not task.done():
+            continue
+        r = await store.get(x["routine"])
+        again = newest and not x["overtaken"] and x["attempts"] < 2 and r is not None and research.on(app)
+        if again and not x["manual"] and r.state == s.ACTIVE and x["number"] == r.next_number:
+            log.info("routine: cut off, its alarm begins it again id=%s number=%d", x["routine"], x["number"])
+            continue                            # work() is asked for it within the minute, and begins it (_research)
+        if again and x["manual"] and (began := await store.try_once(r.id, x["number"], x["due_at"], now_of(app), manual=True)) is not None:
+            _start(app, key, _research_time(app, r, x["number"], began[0], x["due_at"], research.MOST_TRIES, manual=True))
+            log.info("routine: cut off, begun again id=%s number=%d", x["routine"], x["number"])
+            continue
+        if r is not None and newest and not x["overtaken"]:
+            await research.gave_up(app, r, x["number"], INTERRUPTED, manual=x["manual"] or x["number"] != r.next_number)
+        else:                                   # an old one, beside a later time that ended: its end, and no word about it
+            await store.note(x["routine"], x["number"], error=INTERRUPTED)
+            await store.end(x["routine"], x["number"], now_of(app), s.FAILED)
+        log.info("routine: cut off, ended as interrupted id=%s number=%d", x["routine"], x["number"])
+        _tell(x["routine"], r.state if r is not None else "deleted")

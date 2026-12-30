@@ -1,5 +1,22 @@
 # Changelog
 
+## What's New in VoxScribe 0.36.0
+
+### New Features
+- Added talking to Vox about what a routine found: after the first three were said, "tell me more about the second one", "skip that" and "save it" work on those finds, and what you saved or skipped is kept with them.
+- Added asking Vox about your routines: "what routines do I have?", "did my job search run?", "tell me the results of my job routine", and "pause my job routine", which is read back and paused only after your yes.
+- Added "announce" to a run that you start yourself, so that Vox says aloud that the result is in as soon as nobody speaks.
+
+### Improvements
+- Improved what is said aloud: the first three finds in about half a minute, money as one says it ("220 to 290 thousand dollars"), and no address or symbol.
+- Improved a run that a restart cut off: it is begun again once, also one that you started, it goes on where it was, and nothing is told twice. An older one is ended as interrupted.
+- Improved the place of a posting: hybrid, on site or remote as its board says it, with its other places.
+- Improved the date of a posting: one of another year is told with its year, and the result says between which times the links were opened.
+
+### Bug Fixes
+- Fixed a posting that says it sponsors visas in other words ("visa sponsoring", "help with visas", "visa support") being told as "visa not stated". A page that says yes in one place and no in another is still told as not stated.
+- Fixed postings from another place being told when the routine asks for one region, and remote ones when it does not allow remote.
+- Fixed postings older than 90 days being told as new when the routine asks for recent ones.
 ## What's New in VoxScribe 0.35.2
 
 ### Bug Fixes

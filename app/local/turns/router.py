@@ -71,7 +71,7 @@ from app.local.agents import rules
 from app.local.agents import turns as runs
 from app.local.agents.approval_dialog import ApprovalDialog
 from app.local.agents.library import recent
-from app.local.ask.routines import prompt as routine_prompt
+from app.local.ask.routines import dialog as routine_prompt
 from app.local.feeds import movies
 from app.local.memory_store import recall
 from app.local.observability import trace as traces

@@ -12,7 +12,6 @@ three times in all. Nothing here holds a word of the person in a log or an event
 from __future__ import annotations
 
 import logging
-import re
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -20,12 +19,12 @@ from datetime import datetime, timedelta
 from functools import partial
 
 from app.local import assembled, events, tenancy
-from app.local.ask.routines import facts, research, service
+from app.local.ask.routines import research, service, spoken
 from app.local.ask.routines import store as s
 from app.local.checkins import schedule as checkins
 from app.local.checkins.store import Checkins
 from app.local.context import device_zone, zone
-from app.local.voice import spoken_time as st
+from app.local.voice import replying
 
 log = logging.getLogger("app.local.ask.routines.prompt")
 
@@ -36,12 +35,7 @@ NOT_NOW = timedelta(minutes=5)          # after the gate said no, before it is a
 MOST_ASKS = 3
 FETCH = timedelta(minutes=1)            # for a voice client to fetch the line
 ANSWER = timedelta(minutes=2)
-READ_OUT = 3
-_NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
-_READ = re.compile(r"\b(?:read|tell me|say them|hear)\b", re.I)
-_LATER = re.compile(r"\b(?:later|not now|another time|afterwards|in a bit|not yet)\b", re.I)
-_LOOK = re.compile(r"\b(?:show|open|look|let's see|go ahead)\b", re.I)
-OPENED, WAITS, NOTHING = "It's open in the app.", "All right. It waits for you.", "There is nothing to read out any more."
+SILENCE_S = 4.0                         # nobody spoke for this long, before a result that was asked for is announced
 
 
 @dataclass(frozen=True)
@@ -69,9 +63,7 @@ def line_of(name: str, title: str, shown: int, delivery: dict, local: datetime) 
     """The one sentence, from the hour, the name Vox calls the person, the routine's name and a count. Nothing of what was found."""
     hello = "Morning" if local.hour < 12 else "Afternoon" if local.hour < 18 else "Evening"
     called = str(delivery.get("spoken_name") or "").strip() or title
-    count = _NUMBERS[shown] if 0 < shown < len(_NUMBERS) else str(shown)
-    word = str(delivery.get("item_word") or "").strip()
-    return f"{hello}{f', {name}' if name else ''}. Your {called} is in, {count} new{f' {word}' if word else ''}. Want to look?"
+    return f"{hello}{f', {name}' if name else ''}. Your {called} is in, {spoken.counted(shown, str(delivery.get('item_word') or ''))}. Want to look?"
 
 
 class Prompter:
@@ -94,7 +86,10 @@ class Prompter:
     async def _ask(self, x: dict) -> None:
         app, now = self._app, _now(self._app)
         book = Checkins.for_app(app)
-        if (why := await checkins.blocked_by(app, book, await book.settings(), now)) is not None:
+        # A time that the person asked to hear about is said as soon as nobody speaks. Any other waits for the gate of the check-ins:
+        # the person's hours, no quiet day, nothing in the calendar, and nobody who talked to Vox a moment ago.
+        why = (None if await replying.quiet(app, for_s=SILENCE_S, at_most_s=0) else "speaking") if x["announce"] else await checkins.blocked_by(app, book, await book.settings(), now)
+        if why is not None:
             _held(app, "routine_not_before")[tenancy.current_tenant()] = now + NOT_NOW
             log.info("routine: not said now reason=%s", why)
             return
@@ -120,51 +115,3 @@ async def fetch(app, ident: str) -> str | None:
     await s.Store.for_app(app).note(asked.routine, asked.number, prompted_at=_now(app))
     _held(app, "routine_asked")[asked.tenant] = _Asked(asked.tenant, asked.routine, asked.number, "", _now(app))
     return asked.line
-
-
-class PromptDialog:
-    """The turn after the question. Rules only, asked before any model, and only while a question of ours waits."""
-
-    def __init__(self, app) -> None:
-        self._app = app
-
-    def _waits(self) -> _Asked | None:
-        asked = _held(self._app, "routine_asked").get(tenancy.current_tenant())
-        return asked if asked is not None and _now(self._app) - asked.at <= ANSWER else None
-
-    def has_pending(self, _session_id: str) -> bool:
-        return self._waits() is not None
-
-    def forget(self) -> None:
-        for name in ("routine_asked", "routine_lines", "routine_not_before"):
-            _held(self._app, name).clear()
-
-    async def answered(self, text: str) -> list[str] | None:
-        """The sentences, or None when no question of ours waits or the words are no answer to it."""
-        asked = self._waits()
-        if asked is None:
-            return None
-        _held(self._app, "routine_asked").pop(asked.tenant, None)
-        kind, more = st.classify_reply(text)
-        if _READ.search(text):
-            return await self._read(asked)
-        if _LATER.search(text) or kind is st.ReplyKind.NO and not more:
-            log.info("routine: answered=later id=%s", asked.routine)
-            return [WAITS]
-        if kind is st.ReplyKind.YES and not more or _LOOK.search(text):
-            events.publish(OPEN_EVENT, {"routineId": asked.routine, "number": asked.number})
-            log.info("routine: answered=open id=%s", asked.routine)
-            return [OPENED]
-        return None
-
-    async def _read(self, asked: _Asked) -> list[str]:
-        store = s.Store.for_app(self._app)
-        run = await store.run(asked.routine, asked.number)
-        found = (await store.items(asked.routine)).get(run["id"], []) if run else []
-        if not found:
-            return [NOTHING]
-        said = [facts.by_ear({"title": x["title"], **x["fields"]}) for x in found[:READ_OUT]]
-        await service.seen(self._app, asked.routine, asked.number)
-        log.info("routine: answered=read id=%s said=%d", asked.routine, len(said))
-        opening = "Here it is." if len(found) == 1 else f"Here are the first {_NUMBERS[len(said)]}." if len(found) > len(said) else "Here they are."
-        return [opening, *said, *(["The rest is in the app."] if len(found) > len(said) else [])]
