@@ -54,6 +54,7 @@ _ABOUT_VOX = re.compile(r"\b(?:who|what) (?:are|r) you\b|\bwhat do you look like
 _LOOKS = re.compile(r"\blook like\b|\bwhere do you\b|\b(?:animal|creature)\b", _I)       # asked for its looks or its home alone: the title is no part of that
 _TEAM = re.compile(r"\b(?:your|my|the|our) (?:team|staff|agents|crew)\b|\bagents?\b|\bchief of\b|\bwho(?:'s| is) in charge\b|\byour (?:job|role|title)\b", _I)
 _THANKS = re.compile(r"^(?:(?:hey|ok|okay|well|oh|vox)[, ]+)*(?:thanks|thank you|cheers|(?:nice|good|great|well) (?:one|job|done|work)|you(?:'re| are) the best|proud of you|i (?:like|love) you)\b", _I)
+_OF_VOX = re.compile(r"^(?:(?:hey|ok|okay|well|so|oh|vox|honestly)[, ]+)*(?:do|did|are|were|have|can|could|would|will|don't|aren't) you (?:ever |even |really |also |actually |still |always )*(?:get|like|love|hate|sleep|dream|eat|feel|miss|mind|have|bored|lonely|tired|happy|comfortable|comfy|enjoy|want|wish|nap|watch|see|hear)\b", _I)
 _AGAIN = re.compile(r"\b(?:another|yet another|one more|new) (?:\w+ ){0,2}(?:idea|project|app|side project|startup|feature|test)\b|\b(?:still|again) (?:working|testing|coding|up|awake|debugging)\b|\bone more (?:thing|time|try)\b", _I)
 _EASE = re.compile(r"^(?:(?:hey|ok|okay|vox|please|alright)[, ]+)*(?:ease up|(?:stop|quit|enough|no more|less) (?:of )?(?:the |with the )?(?:teasing|jokes?|joking|sass|banter)|don't tease(?: me)?|go easy(?: on me)?|be nice)(?: (?:please|now|vox|a bit|a little))*[.! ]*$", _I)
 _TEASE_ME = re.compile(r"^(?:(?:hey|ok|okay|vox|please)[, ]+)*(?:(?:you can )?(?:tease me|joke)(?: again)?|be cheeky|bring back the (?:jokes|teasing|sass))[.! ]*$", _I)
@@ -101,6 +102,8 @@ def _as_itself(kind: str, card: SelfCard, heard: str) -> str:
     said = []
     if _THANKS.match(" ".join(heard.split())):
         said.append(f"They thank or praise you. Take it gladly in one short, dry line as the {card.kind} you are, and ask nothing about it.")
+    if _OF_VOX.match(" ".join(heard.split())):
+        said.append(f"They ask about your own life. Answer it as the {card.kind} on their desktop, with one small detail from your corner of the screen, and do not turn the question back to them.")
     if card.title and _TEAM.search(heard):
         said.append(f"Among their agents you are the {card.title}: you run the team for them. Say so only if it answers what they said.")
     if re.search(rf"\b{re.escape(card.product)}\b", heard, _I):
@@ -197,7 +200,7 @@ def plan(app, text: str, *, name: str = "", teasing: str = CHEEKY, focus: bool =
     if kind in (PLAY, PLAIN):
         s.since_tease = 0 if tease else s.since_tease + 1
     # After a question about how they are, the next word on it is taken in and not asked about again.
-    question = kind == WRONG or kind not in (GOOD, SELF, PLAY) and not _THANKS.match(said) and s.questions < ROW and not (kind in (STRESS, DISTRESS) and s.questions and s.moves and s.moves[-1] in (STRESS, DISTRESS))
+    question = kind == WRONG or kind not in (GOOD, SELF, PLAY) and not _THANKS.match(said) and not _OF_VOX.match(said) and s.questions < ROW and not (kind in (STRESS, DISTRESS) and s.questions and s.moves and s.moves[-1] in (STRESS, DISTRESS))
     pool = "tease" if tease and kind == PLAIN else "low_quiet" if kind == STRESS and not question else _LIKE[kind]
     if kind == GOOD and card is not None and _as_itself(GOOD, card, said):
         pool = ""               # its own win: the examples are glad for somebody else, and a small model says them after

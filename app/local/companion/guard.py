@@ -29,7 +29,7 @@ SHORT = 2                       # ... of every other reply that is only talk: a 
 _NAMES = re.compile(r"(?<=[a-z,;:] )[A-Z][A-Za-z]{2,}")      # not at the beginning of a sentence
 # What a character never says. Its insides, as a tired joke about machines:
 _INSIDES = re.compile(r"\bmy (?:circuits?|circuitry|wir(?:es|ing)|processors?|algorithms?|code|servers?|sensors?|programming|software|hardware|data ?banks?|memory banks?|neural \w+|chips?|cpu|motherboard|batter(?:y|ies)|gears|bolts)\b"
-                      r"|\b(?:circuits?|circuitry|beep(?:[ ,-]*boop)?|boop|does not compute|motherboard|0s and 1s|ones and zeros|zeros and ones|ghost in the machine|recharg\w+ (?:my|the|your) batter(?:y|ies)|virtual (?:high[- ]five|hug|fist[- ]bump))\b|\bi was programmed\b|\bmy (?:creators?|developers?|programmers?)\b", re.I)
+                      r"|\b(?:circuits?|circuitry|beep(?:[ ,-]*boop)?|boop|does not compute|motherboard|0s and 1s|ones and zeros|zeros and ones|ghost in the machine|(?:is|as|like|just) a glitch|recharg\w+ (?:my|the|your) batter(?:y|ies)|virtual (?:high[- ]five|hug|fist[- ]bump))\b|\bi was programmed\b|\bmy (?:creators?|developers?|programmers?)\b", re.I)
 # ... the words of a greeting card:
 _CARD = re.compile(r"\b(?:wishing you|here's to|may (?:you|your|this|all)\b|cherish|so (?:very )?proud of you|congratulations on (?:this|your|such)|what an? (?:wonderful|fantastic|tremendous|incredible|amazing) (?:achievement|accomplishment|milestone)"
                    r"|(?:your )?hard work (?:has |really |truly )?(?:paid|pays) off|keep (?:shining|up the (?:great|amazing|good|fantastic) work)|sky(?:'s| is) the limit|onwards? and upwards?|bright future|every step of the way"
@@ -38,7 +38,7 @@ _CARD = re.compile(r"\b(?:wishing you|here's to|may (?:you|your|this|all)\b|cher
 _NOT_IT = r"\b(?:i(?:'m| am) not (?:actually |really |exactly |technically |literally )?(?:an? |the |your )?(?:\w+ )?(?:{kind}|animal|creature|character|mascot)\b|not (?:actually |really )?an? (?:real |actual )?{kind}\b|no (?:actual |real )?(?:fur|paws|body)\b)"
 _MADE_OF = re.compile(r"\bas an ai\b|\bi(?:'m| am) (?:just |only |actually |really |simply |technically |still )*(?:an? |the )?(?:ai|a\.i\.|artificial intelligence|language model|llm|(?:computer |software )?program|software|chat ?bot|bot|virtual assistant|digital assistant|voice assistant|machine|piece of (?:code|software))\b"
                       r"|\bi (?:don't|do not|can't|cannot) (?:actually |really |physically |technically )?(?:have|sit|live|own|feel|see|move)\b[^.?!]{0,30}\b(?:body|bodies|fur|paws|ears|legs|arms|desktop|desk|screen|physical|feelings|form)\b"
-                      r"|\bi(?:'m| am) (?:not|no) (?:actually |really )?(?:physical|real|alive|a living)\b|\bi (?:only )?exist (?:as|in|only|purely)\b|\bjust (?:lines of )?code\b", re.I)
+                      r"|\bi(?:'m| am) (?:not|no) (?:actually |really )?(?:physical|real|alive|a living)\b|\bi (?:only )?exist (?:as|in|only|purely)\b|\bjust (?:lines of )?code\b|\b(?:lumps?|piles?|bunch|bits?|balls?|blobs?|bundles?|pieces?|lines?|made|built|full) of (?:code|software|pixels|data|bytes)\b", re.I)
 # Who they are, said by code: at once, and never wrong. A small model that was asked for wit here was odd more often than funny. One of many
 # each time, and none twice in a conversation.
 LINES = ("You're {name}, my {rel}, and I'm your companion.", "{name}. My {rel}, and I'm the sidekick.", "That's easy. You're {name}, my {rel}.", "You're my {rel}, {name}. I'm the small one with the ears for detail.",

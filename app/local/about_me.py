@@ -185,13 +185,16 @@ async def _worded(app, me: AboutMe, text: str, kind: str, *, said: str, tease: b
     ask = (f"WHO YOU ARE\n{me_too.lines()}\nEND OF WHO YOU ARE\n\nFACTS\n{known}\nEND OF FACTS\n\n{wants}{' It is heard and not read.' if aloud else ''} {dashes.TOLD}"
            + (f"\nThe manner only; these were said to somebody else, so none of their words may come back: {' / '.join(like)}" if like else "")
            + (f"\nSaid right before your words: {said}" if said else "") + (f"\nBegin in other words than: {before}" if before else "") + f"\nThey ask:\n{text}")
-    for _ in range(1 if aloud else 2):
+    for again in range(1 if aloud else 2):
         try:
-            reply = "".join([w async for w in models.stream("about_me", f"{prompts.get('about_me')}{TASK}{ask}", timeout_s=VOICE_S if aloud else CHAT_S, most=160, temperature=WARM, patient=False)])
+            once_more = "\nYour last try could not be said: it was too long, or it used words that are not yours. One short sentence of your own this time." if again else ""
+            reply = "".join([w async for w in models.stream("about_me", f"{prompts.get('about_me')}{TASK}{ask}{once_more}", timeout_s=VOICE_S if aloud else CHAT_S, most=160, temperature=WARM, patient=False)])
         except ModelFailed as exc:
             why = exc.code
             break
         reply = " ".join(companion.state_sentences(dashes.plain(reply).replace("**", "").strip().strip('"'))[:most])      # it likes to go on
+        if kind == IDENTITY and len(reply.split()) > MOST_WORDS:
+            reply = companion.state_sentences(reply)[0]         # it went on after the answer: the answer alone is kept
         why = guard.fine(reply, known=f"{known} {said} {me.relationship} {me_too.name} {me_too.product} {me_too.kind} {me_too.look}", asked=text, name=me.name, most=most, joking=tease, named=named and not said and kind in (IDENTITY, KNOWN))
         why = why or guard.broke(reply, companion.Plan(companion.PLAIN, False, heard=text, card=me_too)) or ("long" if kind == IDENTITY and len(reply.split()) > MOST_WORDS else "wrong_name" if me.name and guard.misnamed(reply, me.name) else "no_bond" if kind in (IDENTITY, KNOWN) and times < 2 and not said and not guard.bonded(reply)
                       else "again" if kind not in (SUMMARY, TALKED) and guard.repeats(reply) else "twice" if said and me.name in reply
