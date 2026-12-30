@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.1
+
+### Improvements
+- Improved the answers about yourself: each question gets what it asks for, in new words each time, and no fact is mixed with another.
+
 ## What's New in VoxScribe 0.38.0
 
 ### New Features

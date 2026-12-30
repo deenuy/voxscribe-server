@@ -236,7 +236,7 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
         _token(say)(f"\n\n{draft.END}")
         return Told(f"{body}\n\n{draft.END}")
     if way.about:
-        said = await about_me.answer(app, text, way.about, manner=models.manner, before="\n".join(x.removeprefix("You: ") for x in talk.lines.splitlines() if x.startswith("You: ")), passes=fine, models=models)
+        said = await about_me.answer(app, text, way.about, before="\n".join(x.removeprefix("You: ") for x in talk.lines.splitlines() if x.startswith("You: ")), passes=fine)
         _token(say)(said)
         companion.passed(said)
         return Told(said)

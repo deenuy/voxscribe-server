@@ -29,6 +29,7 @@ LATELY_MIN, LATELY = 2 * 24 * 60, 6         # what was said in the last two days
 SAID_CHARS = 160
 CHAT_S, VOICE_S = 20.0, 2.6     # for the wording. By voice code speaks when the model is not there in time
 CHAT_MOST, VOICE_MOST = 4, 3    # sentences
+WARM = 0.4                      # so that the same question does not get the same words
 
 _I = re.IGNORECASE
 _ME = r"(?:me|myself)"
@@ -50,10 +51,12 @@ _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 # What names a place where they keep things, or a job for somebody else: these want that place, and not this.
 _ELSEWHERE = re.compile(r"\b(?:books?|library|documents?|files?|recordings?|transcripts?|notes?|e-?mails?|inbox|calendar|agenda|lists?|to-?dos?|reminders?|web|internet|online|google|article|paper)\b", _I)
 _DENIES = re.compile(r"\b(?:i )?(?:don't|do not|can't|cannot|couldn't|could not) (?:actually |really |currently )?(?:know|have|find|see|tell|recall|identify)\b[^.?!]{0,60}\b(?:your name|who you are|(?:details|information|anything|data|much) about you|personal (?:information|details))\b", _I)
-_INSIDE = re.compile(r"\b(?:texts?|passages?|documents?|databases?|context|prompts?|provided|sources?|facts?|according to|instructions?|profile says|records?)\b", _I)
+_INSIDE = re.compile(r"\b(?:texts?|passages?|documents?|databases?|context|prompts?|provided|sources?|facts?|according to|instructions?|profile says|records?|on file|notes?)\b", _I)
 _ADMITS = re.compile(r"\b(?:haven't|have not|didn't|did not|never|not yet|don't know|do not know|no idea)\b", _I)
 _ORDINARY = frozenset("""i i'm i'd i'll i've vox ai you you're your you've and but so well hey hi of the a an it it's that that's what when where who how today yesterday tomorrow
     monday tuesday wednesday thursday friday saturday sunday morning afternoon evening tonight then after before earlier now also or not no yes ok okay sure course right""".split())
+_OF_WORK = re.compile(r"\b(?:build|project|working on|making|develop)", _I)
+_OF_ROLES = re.compile(r"\b(?:roles?|jobs?|positions?|looking for|goals?|want to become|career)\b", _I)
 _FIGURE = re.compile(r"\d+(?:[.,]\d+)*")
 _COUNT = re.compile(r"\b(?:ten|eleven|twelve|thirteen|fifteen|twenty|thirty|forty|fifty|hundred|decades?)\b", _I)
 
@@ -71,16 +74,19 @@ class AboutMe:
     now: datetime | None = None
 
     def lines(self, kind: str) -> str:
-        """FACTS, for the model: what bears on this question."""
-        out = [f"Their name: {self.name}." if self.name else "", f"They live in {self.town}." if self.town else ""]
-        if kind != TALKED:
-            out.append(f"About them, in their words: {self.about}" if self.about else "")
-            out += [f'They told you: "{x}"' for x in self.facts]
+        """FACTS, for the model: what bears on this question and nothing else, so that nothing of another matter is woven in."""
+        if kind == TALKED:
+            return "\n".join(["What they said to you lately, oldest first:", *(f'- "{they}"' for they, _ in self.lately)])
         if kind == STYLE:
-            out.append(f"How they want you to talk with them: {self.style}" if self.style else "")
-        if self.lately and kind in (TALKED, WORK, KNOWN):
-            out.append("What you two said lately, oldest first:")
-            out += [f'- They: "{they}"' + (f' You: "{you}"' if kind == TALKED and you else "") for they, you in self.lately]
+            return f"How they want you to talk with them: {self.style}" if self.style else ""
+        rule = _OF_WORK if kind == WORK else _OF_ROLES if kind == ROLES else None
+        told = [x for x in self.facts if rule is None or rule.search(x)]
+        out = [f"Their name: {self.name}." if self.name else "", f"They live in {self.town}." if self.town and kind in (KNOWN, WHERE, TRAIT) else ""]
+        if rule is None or not told:
+            out.append(f"About them, in their words: {self.about}" if self.about else "")
+        out += [f'They told you: "{x}"' for x in told]
+        if self.lately and kind == WORK:
+            out += ["What they said to you lately, oldest first:", *(f'- "{they}"' for they, _ in self.lately)]
         return "\n".join(x for x in out if x)
 
 
@@ -96,6 +102,37 @@ def kind_of(text: str) -> str | None:
     if KNOWN in found or NAME in found and len(found) > 1 and TALKED not in found:
         return KNOWN                    # "what's my name, and what do you know about me?" wants both
     return found[0] if found else None
+
+
+def _shape(kind: str, asked: str, most: int) -> str:
+    """How much of an answer the question wants."""
+    said = asked.replace("’", "'")
+    if kind == KNOWN and re.search(r"\bdo you (?:even |really |actually )?(?:know|remember|recogni[sz]e) (?:me|who i am)\b", said, _I):
+        return "Answer in one or two short sentences: warm and a little playful, with their name and one thing about them. No list of what they did."
+    if kind == KNOWN and re.search(r"\bwho (?:am i|i am)\b", said, _I):
+        return "Answer in one or two short sentences: their name, and in a few words what they do and make."
+    if kind == KNOWN:
+        return f"Answer in two to {'three' if most == VOICE_MOST else 'four'} short sentences: their name and what they are first, then what they are building, then what they are after."
+    if kind == TALKED:
+        return "Tell in one or two short sentences the last two or three things that they said or asked, in that order, beginning with \"You\". Say nothing about who they are. End there: no offer and no question."
+    if kind == WORK:
+        return "Answer in one or two short sentences, without their name: the projects by name. Add something they said lately only when it is about one of these projects."
+    if kind == STYLE:
+        return "Answer in one or two short sentences, without their name, from how they want you to talk with them and from nothing else."
+    if kind == ROLES:
+        return "Answer in one short sentence, without their name: the roles, the companies and the place."
+    if kind == TRAIT:
+        return "Answer in one short sentence, without their name. When it does not stand in FACTS, say that they have not told you yet and ask what it is."
+    return "Answer in one or two short sentences."
+
+
+def _again(reply: str, before: str) -> bool:
+    """Whether most of it was said before in this conversation."""
+    def grams(text: str) -> set[tuple[str, ...]]:
+        w = re.findall(r"[\w']+", text.casefold())
+        return {tuple(w[i:i + 4]) for i in range(len(w) - 3)}
+    new = grams(reply)
+    return bool(new) and len(new & grams(before)) > 0.4 * len(new)
 
 
 def denies(text: str) -> bool:
@@ -216,34 +253,39 @@ def by_code(me: AboutMe, kind: str, asked: str, most: int) -> str:
     if kind == TRAIT:
         return _to_them(wrote[0])
     if kind in (WORK, ROLES):
-        word = re.compile(r"\b(?:build|project|work|making|develop)" if kind == WORK else r"\b(?:role|job|position|looking|goal|founding)", _I)
+        word = _OF_WORK if kind == WORK else _OF_ROLES
         return " ".join([x for x in told if word.search(x)][:2]) or "You haven't told me that yet. What is it?"
+    if me.name and told and re.search(r"\bdo you (?:even |really |actually )?(?:know|remember|recogni[sz]e)\b", asked, _I):
+        return f"Of course, {me.name}. {told[0]}"
+    if me.name and wrote and re.search(r"\bwho (?:am i|i am)\b", asked, _I):
+        return f"{hello} {_to_them(wrote[0])}"
     return " ".join([x for x in (hello, *(_to_them(s) for s in wrote[:1]), *told) if x][:most]) or "You haven't told me anything about yourself yet. Where shall we start?"
 
 
-async def answer(app, text: str, kind: str, *, aloud: bool = False, manner: str = "", before: str = "", passes: Callable[[str], bool] = lambda _line: True, models=None) -> str:
+async def answer(app, text: str, kind: str, *, aloud: bool = False, before: str = "", passes: Callable[[str], bool] = lambda _line: True, models=None) -> str:
     """The reply to a question about the person. `before`: what Vox said already in this conversation. `passes`: the gate."""
     from app.local.agents.models import ModelFailed
     from app.local.ask import prompts
     from app.local.ask.models import TASK, Models
 
     most = VOICE_MOST if aloud else CHAT_MOST
-    me = await load(app, lately=kind in (TALKED, WORK, KNOWN))
+    me = await load(app, lately=kind in (TALKED, WORK))
     plain = by_code(me, kind, text, most)
     models = models or Models(app)
     if kind == NAME and aloud or kind == WHERE or models.offline:
         return plain
     told = f"FACTS\n{me.lines(kind)}\nEND OF FACTS\n\n" + (f"You said already:\n{before}\n\n" if before else "")
-    ask = f"{told}At most {most} short sentences{', to be heard and not read' if aloud else ''}.\nThey ask:\n{text}"
+    ask = f"{told}{_shape(kind, text, most)}{' It is heard and not read.' if aloud else ''}\nThey ask:\n{text}"
     why = ""
     for _ in range(1 if aloud else 2):
         try:
-            reply = await models.ask("about_me", f"{prompts.get('about_me')}{manner}{TASK}{ask}", timeout_s=VOICE_S if aloud else CHAT_S, most=160, patient=False)
+            reply = "".join([w async for w in models.stream("about_me", f"{prompts.get('about_me')}{TASK}{ask}", timeout_s=VOICE_S if aloud else CHAT_S, most=160, temperature=WARM, patient=False)])
         except ModelFailed as exc:
             why = exc.code
             break
         reply = " ".join(reply.replace("**", "").split()).strip('"')
-        if not (why := fine(reply, me, kind, text, most)) and passes(reply):
+        why = fine(reply, me, kind, text, most) or ("again" if before and kind == KNOWN and _again(reply, before) else "no_question" if kind == TRAIT and _ADMITS.search(reply) and "?" not in reply else "")
+        if not why and passes(reply):
             log.info("about_me: answered kind=%s by=model", kind)
             return reply
     log.info("about_me: answered kind=%s by=code why=%s", kind, why or "gate")
