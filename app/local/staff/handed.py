@@ -41,20 +41,22 @@ class LongWork:
         return [self._one(w, agent, rows.get(f"{self.kind}:{w.id}")) for w, agent in await ws.Store.for_app(self._app).lately(since)]
 
     def _one(self, w: ws.Work, agent: str | None, row: Assignment | None) -> Assignment:
-        state, ends = _WORK[w.state], row.expires_at if row is not None and row.open else None
+        state, ends, ended = _WORK[w.state], row.expires_at if row is not None and row.open else None, w.ended_at or w.created_at
         if w.state == ws.ASKING:
             ends = max(w.ended_at + WAITS_FOR, ends or w.ended_at)
         elif state in st.OPEN:
             ends = ends or datetime.now(UTC) + st.MISSION_FOR
         else:                                   # its end came, or the person wanted no choice made: the row says which
-            state, ends = row.state if row is not None and not row.open else state, None
+            ends = None
+            if row is not None and not row.open:
+                state, ended = row.state, row.closed_at
         done = sum(1 for x in w.steps if x["state"] == "done")
         counted = w.state == ws.RUNNING and bool(w.steps)
         can = (st.CANCEL,) if state in st.OPEN else ()
         return Assignment(
             self.kind, w.id, st.MISSION, w.title, state, owner_id=agent or st.VOX, goal=w.request, doing=w.doing if w.state == ws.RUNNING else "", step=min(done + 1, len(w.steps)) if counted else None,
             steps=len(w.steps) if counted else None, wake_on="answer" if w.state == ws.ASKING else "", state_reason="your_choice" if w.state == ws.ASKING else "", expires_at=ends,
-            created_at=w.created_at, updated_at=w.ended_at or w.started_at or w.created_at, closed_at=(w.ended_at or w.created_at) if state in st.CLOSED else None,
+            created_at=w.created_at, updated_at=w.ended_at or w.started_at or w.created_at, closed_at=ended if state in st.CLOSED else None,
             last_outcome=_OUTCOME.get(state, ""), last_at=w.ended_at, opens=("thread", w.thread_id), actions=(st.EXTEND, *can) if can else (), trouble=state == st.FAILED)
 
     async def history(self, source_id: str) -> History | None:
