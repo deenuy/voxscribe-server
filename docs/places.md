@@ -24,7 +24,8 @@ curl -s -X POST "http://127.0.0.1:8710/v1/me/places/travel" -H "Authorization: B
 | `no_home` / `not_found` / `unavailable` | no home address is saved / Google knows no such place / Google could not be asked |
 
 **The next question.** The last way of a conversation is held in memory for half an hour, so "what about walking?", "and the other one?" and "when should I leave to get there by 7?" go on from it. It is
-held before anything is looked up, so an answer that was interrupted counts too. "The other one" and "what about at 3?" mean a way only right after one. It is never written down, and it is gone after a restart or when something was forgotten.
+held before anything is looked up, so an answer that was interrupted counts too. "The other one" and "what about at 3?" mean a way only right after one.
+A spoken session ends after a silence: the next one goes on from the last spoken way when it says how or when ("by bike?"). A chat goes on only from its own. It is never written down, and it is gone after a restart or when something was forgotten.
 
 **The home address** goes to Google and stands in no answer, link, spoken word or log of a way; nor do its id or its coordinates. The link opens the way to the place, and Google Maps asks where it starts.
 Only "what is my home address?" reads it out.
