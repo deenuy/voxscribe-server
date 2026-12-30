@@ -40,11 +40,11 @@ _UNDO = re.compile(r"\b(?:undo|unsave|unskip|take that back)\b", re.I)
 _THAT = re.compile(r"\b(?:that|it|this|that one|this one)\b", re.I)
 _WHICH = {**{w: n for n, w in enumerate(spoken.ORDINALS)}, **{w: n - 1 for n, w in enumerate(spoken.NUMBERS) if n}, "1": 0, "2": 1, "3": 2, "4": 3, "5": 4}
 _ROUTINE = re.compile(r"\broutines?\b", re.I)
+_ITS_WORK = re.compile(r"\b(?:search|roundup|round up|digest)\b", re.I)
 _LIST = re.compile(r"\b(?:what|which) routines\b|\b(?:list|tell me|what are|show me) my routines\b|\bdo i have (?:any )?routines\b", re.I)
 _RAN = re.compile(r"^(?:did|has|have|is|when did)\b.*\b(?:run|ran|running|finish(?:ed)?|work(?:ed)?|done)\b", re.I)
 _PAUSE = re.compile(r"^(?:(?:please|vox|hey vox|can you|could you|would you)[\s,]+)*(?:pause|stop|suspend|hold|turn off|switch off)\b", re.I)
 _RESULTS = re.compile(r"\b(?:results?|finds?|findings)\b|\bwhat did\b.*\bfind\b|\bwhat(?:'s| is) new\b.*\b(?:from|in|with)\b", re.I)
-_PLAIN = frozenset("routine routines search roundup run ran running result results find finds my the job jobs of for from did has pause stop tell me what".split()) - {"job", "jobs"}
 _WHY = {"search_unavailable": "The search did not answer.", "search_empty": "The search found nothing at all.", "interrupted": "A restart of the engine cut it off.",
         "missed": "The engine was off at that time.", "cut_off": "It was cut off before it ended."}
 
@@ -64,13 +64,14 @@ def _terms(text: str) -> set[str]:
     return {w[:-1] if w.endswith("s") and len(w) > 3 else w for w in offline.terms(text)}
 
 
-def _meant(routines: list[s.Routine], text: str) -> s.Routine | None:
-    """The routine whose name shares most words with what was said. None: no one does, or two do as well."""
+def _meant(routines: list[s.Routine], text: str, loose: bool = False) -> s.Routine | None:
+    """The routine whose name shares most words with what was said. None: no one does, or two do as well. With one routine only, the word
+    "routine" means it, and for a question (`loose`) "search" or "roundup" does too."""
     said = _terms(text)
     scored = sorted(((len(said & _terms(f"{r.title} {r.delivery.get('spoken_name') or ''} {r.delivery.get('item_word') or ''}")), r) for r in routines), key=lambda x: -x[0])
     if scored and scored[0][0] and (len(scored) == 1 or scored[0][0] > scored[1][0]):
         return scored[0][1]
-    return routines[0] if len(routines) == 1 and _ROUTINE.search(text) else None
+    return routines[0] if len(routines) == 1 and (_ROUTINE.search(text) or loose and _ITS_WORK.search(text)) else None
 
 
 def _day(at: datetime, now: datetime, tz) -> str:
@@ -191,7 +192,7 @@ class PromptDialog:
                 return ["You have no routines yet. You can set one up in the chat."]
             told = [f"{_called(r)}, {words.When(r.days, r.at_minute)}{'' if r.state == s.ACTIVE else ', paused'}." for r in routines[:4]]
             return [f"You have {spoken.count(len(routines))} routine{'' if len(routines) == 1 else 's'}.", *told]
-        r = _meant(routines, text)
+        r = _meant(routines, text, loose=asks in ("ran", "results"))
         if r is None:
             if not _ROUTINE.search(text):
                 return None                     # "pause the music", "did the build run": not ours
