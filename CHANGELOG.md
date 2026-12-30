@@ -1,5 +1,13 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.13
+
+### Improvements
+- Improved how Vox takes good news about itself: it says "we" and no longer explains that the product is Vox, and the reply comes sooner because nothing has to be written twice.
+- Improved banter: Vox agrees with what you call it and gives it a turn of its own, instead of taking it back ("I'm not sitting..."), and it ends on a statement. Asked whether it is something that it is not, it says what you see on your desktop.
+- Improved thanks and praise: they get one short line and no question back.
+- Improved what counts as good news ("we got it running", "it is finally out") and as a tease ("you're such a ...").
+
 ## What's New in VoxScribe 0.38.12
 
 ### Improvements

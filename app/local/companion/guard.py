@@ -19,7 +19,7 @@ from collections.abc import AsyncIterator
 from app.local import assembled, dashes
 from app.local.companion import examples
 from app.local.companion.planner import DISTRESS, GOOD, MAKER, PLAY, SELF, SINCERE, Plan, about_vox
-from app.local.companion.selfcard import SelfCard
+from app.local.companion.selfcard import LOOKS, SelfCard
 from app.local.companion.state import NAME_EVERY, State, counted, grams, on, sentences, state
 
 log = logging.getLogger("app.local.companion")
@@ -85,6 +85,12 @@ def broke(sentence: str, plan: Plan | None) -> str:
         return "denial"
     if _MADE_OF.search(said) and not asked:
         return "denial"
+    if plan.situation == PLAY and (m := re.match(r"\W*(?:no,? )?i(?:(?:'m| am) not| do not| don't| never| did not| didn't) (?:\w+ )?(\w{3})", said, _I)) and re.search(rf"\b{m.group(1)}", plan.heard, _I):
+        return "denial"             # "I'm not sitting, I'm ...": what they said of it is taken back
+    if (m := re.search(rf"\bi(?:'m| am) (?:an? |the |your )(?:[\w-]+ ){{0,3}}?({'|'.join(k for k, _ in LOOKS.values() if ' ' not in k)})\b", said, _I)) and m.group(1).lower() not in card.kind.split():
+        return "denial"             # "you bet I'm a robot", said by the one who is a bear
+    if not asked and re.search(rf"\b{re.escape(card.product)} is (?:me|who i am|what i am)\b|\bi(?:'m| am) {re.escape(card.product)}\b", said, _I):
+        return "explained"          # they know who it is: a reply that explains it is no reply of a friend
     if re.search(rf"\b{re.escape(card.product)}\b", said) and not re.search(r"\b(?:we|we're|we've|we'll|we'd|our|ours|us|i|i'm|i've|i'll|i'd|me|my|mine|myself)\b", said, _I):
         return "stranger"           # "the VoxScribe demo sounds impressive": its own demo, told like news of somebody else
     if (re.search(rf"\b(?:the|a|an|this|that|your) (?:\w+ ){{0,3}}{re.escape(card.kind)}\b(?: \w+){{0,4}}? (?:is|was|feels|thinks|loves|likes|says|wants|will|would|has|did)\b", said, _I)
@@ -101,6 +107,7 @@ _ONCE_MORE = {
     "insides": "Your last try joked about machines. Say it as a friend would, with nothing about what is inside you.",
     "card": "Your last try sounded like a greeting card. Say it shorter and drier, the way a friend would.",
     "length": "Your last try was too long. Two short sentences at most.",
+    "explained": "Your last try explained who you are. They know. Just say \"we\" and go on.",
     "third": "Your last try spoke of yourself as of somebody else. Say \"I\".",
     "aside": "Your last try spoke about them as if they were not there. Speak to them, as \"you\".",
 }
@@ -126,7 +133,7 @@ def spare(plan: Plan) -> str:
     elif plan.situation == SELF:
         pool = (f"I'm {card.name}, the {card.kind} on your desktop.", f"{card.name}. Small, {card.kind}-shaped, and on your side.")
     elif plan.situation == GOOD:
-        pool = examples.POOL["good_news"]
+        pool = ("We did that. I'm taking half the credit.", "That one is ours. Mostly yours, but ours.") if re.search(rf"\b{re.escape(card.product)}\b", plan.heard, _I) else examples.POOL["good_news"]
     elif plan.situation == PLAY:
         pool = ("Fair. I walked into that one.", "I'll allow it.", "Noted. I'm keeping score, you know.")
     elif plan.situation == DISTRESS:
