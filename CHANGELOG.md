@@ -7,6 +7,24 @@
 - Added follow-ups to the week: "what about Thursday?", "when am I free?" and "and the week after?". Vox cannot move or change an event, and says so.
 - Added the week in chat, grouped by day, with clashes and free times marked. Travel from home is worked out for in-person events once the calendar helper sends their places.
 
+## What's New in VoxScribe 0.37.0
+
+### New Features
+- Added travel questions as you would ask them: "how far to reach the cinema in Norwick?", also when a word was misheard. Vox finds the place in that town, takes the nearest when there are several and tells you that there is another one.
+- Added going on from the last answer: "what about walking?", "how long by transit?", "and the other one?", "from the station?".
+- Added "when should I leave to get there by 7?", worked out for the traffic of that hour.
+- Added one form for a way, for voice, chat and API (`POST /v1/me/places/travel`): the place, the distance, the time now and usually, the traffic, and when to leave and arrive.
+
+### Improvements
+- Improved how a way is said: the time first, then the place and the distance, in at most two sentences and in whole words.
+- Improved the chat: the way with a link to Google Maps, the usual time beside the time now, and the other places that fit.
+- Improved "the airport": the international one is meant.
+
+### Bug Fixes
+- Fixed made-up times for a question that went on from a way, such as "what about walking?".
+- Fixed a time to a place that does not exist: Vox says that it did not find it.
+- Fixed your home address standing in the link to Google Maps of an answer, and of the list of your places.
+
 ## What's New in VoxScribe 0.36.1
 
 ### Improvements
