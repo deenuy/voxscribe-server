@@ -264,6 +264,12 @@ def plan(app, text: str) -> tuple[str, Span] | None:
     return (MODE_FREE if kind == "free" else MODE_WEEK), ranges.named(now, tz)[label]
 
 
+def only_words(app, text: str) -> bool:
+    """An opinion, help, or a no: said in words, without the list of the whole week under it."""
+    words = _words(text)
+    return _HONEST.search(words) is not None or _YES.match(words) is not None or _change(words)
+
+
 def match(app, text: str) -> dict | None:
     """The arguments of apple.calendar_events for the span the words ask about. Any other question clears the
     memory of the week."""

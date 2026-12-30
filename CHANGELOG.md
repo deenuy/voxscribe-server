@@ -1,5 +1,20 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.2
+
+### New Features
+- Added Vox as a companion: "who am I?" and "do you know me?" are answered with who you are to Vox, in words that you set under Personalize, and with a line that is new each time.
+- Added teasing: off, light or cheeky. Vox teases about your projects, your testing and your meetings, never about looks, family, health, faith, origin or money, and never when you are upset or at work. "Ease up" stops it for the session.
+- Added "give me a proper summary of my background" for the full version. Otherwise Vox says at most two things about you, as a friend would.
+
+### Improvements
+- Improved the chat's answer about the weather: it comes from the weather source at once, and no longer from a web search.
+- Improved the week in the chat: the verdict in words first, days without a set time on one line, and the hours as one says them.
+
+### Bug Fixes
+- Fixed Vox speaking of bedtime at noon.
+- Fixed the same phrase coming back in one conversation.
+
 ## What's New in VoxScribe 0.38.1
 
 ### Improvements

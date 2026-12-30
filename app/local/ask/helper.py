@@ -236,12 +236,12 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
         _token(say)(f"\n\n{draft.END}")
         return Told(f"{body}\n\n{draft.END}")
     if way.about:
-        said = await about_me.answer(app, text, way.about, before="\n".join(x.removeprefix("You: ") for x in talk.lines.splitlines() if x.startswith("You: ")), passes=fine)
+        said = await about_me.answer(app, text, way.about, passes=fine)
         _token(say)(said)
         companion.passed(said)
         return Told(said)
     if way.intent == aims.TALK:
-        body, by_code = await talking.write(models, text, talk.lines, "\n\n".join(filter(None, (await _remembered(look, survey, f"{text} about me", say, run), await notes.lately(app, but=look.thread)))), _token(say), fine, companion.plan(app, text) if companion.on(app) else None)
+        body, by_code = await talking.write(models, text, talk.lines, "\n\n".join(filter(None, (await _remembered(look, survey, f"{text} about me", say, run), await notes.lately(app, but=look.thread)))), _token(say), fine, about_me.plan(app, text) if companion.on(app) and await about_me.settings(app) else None)
         return Told(body, by_code=by_code)
     if way.intent == aims.ACTION:
         said, card = await actions.prepare(app, way.request, run=run, thread=look.thread, now=look.now)

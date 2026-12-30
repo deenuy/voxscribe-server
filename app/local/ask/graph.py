@@ -35,6 +35,7 @@ from app.local.ask import (
     remember,
     rules,
     warm,
+    weather,
     web,
     yes,
 )
@@ -58,6 +59,7 @@ from app.local.memory_store import forgetting, profile, uses
 from app.local.moods import service as moods
 from app.local.observability import trace as traces
 from app.local.personal_style import store as personal_style
+from app.local.places import kept as google_kept
 from app.local.places import maps, where
 from app.local.places import service as places
 from app.local.responsibilities.dialog import WatchDialog
@@ -217,7 +219,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             told = None if told is None else [told]
             if told is None and (found := await where.told(app, asks, f"ask:{thread}")) is not None:       # the way somewhere, or a place they saved
                 on_map, told = found if found.block is not None else None, [found.text]
-            for kept_ready in () if told is not None else (moods.typed, quiet.typed, *helper.BY_RULE):      # "work mode", "back to auto": the mood, changed by the person's words
+            for kept_ready in () if told is not None else (moods.typed, quiet.typed, about_me.eased, weather.typed, *helper.BY_RULE):      # "work mode", "back to auto": the mood, changed by the person's words
                 if (told := await kept_ready(app, asks)) is not None:
                     break
         if told is not None and asks and not by_itself:
@@ -327,7 +329,10 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             result.update({"workId": None, "pages": []} | shown | more, id=rid, threadId=thread, question=question.text, answer=answer, sources=sources, steps=list(steps),
                           projectId=project.id if project else None, agentId=agent.id if agent else None, checks=state["checks"], gaps=state.get("gaps", []) if state["checks"]["answered"] and not to_web else [], notices=[n.as_dict() for n in desk.notices.values()], ms=ms,
                           intent=way.intent, ack=way.ack or None, card=None, routineId=question.routine.id if question.routine else None)
+            if picture is not None and result["blocks"] and result["blocks"][0].get("type") == "summary" and rules.day(question.text):
+                result["blocks"][0] = result["blocks"][0] | {"text": about_me.addressed(app, result["blocks"][0]["text"])}
             row = result | {"blocks": shape.kept(result["blocks"], state["checks"])}
+            row["answer"] = google_kept.unsaid(row["answer"])        # a forecast of Google Maps is shown and not kept
             if on_map is not None:              # what Google says is shown and not kept: only the ids of the places are
                 row |= {"answer": answer.replace(on_map.text, on_map.kept), "blocks": [on_map.kept_block.model_dump(mode="json") if b["type"] == "map_places" else b for b in result["blocks"]]}
             await store.save(rid, row, desk.models.writer)

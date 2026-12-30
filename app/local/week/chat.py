@@ -24,7 +24,14 @@ class Said:
 
 
 def _hhmm(iso: str) -> str:
-    return datetime.fromisoformat(iso).strftime("%H:%M")
+    at = datetime.fromisoformat(iso)
+    return f"{at:%-I}{f':{at:%M}' if at.minute else ''} {at:%p}"
+
+
+def _span(start: str, end: str) -> str:
+    """"7 to 9 PM", "11 AM to 1 PM"."""
+    a, b = _hhmm(start), _hhmm(end)
+    return f"{a.rsplit(' ', 1)[0]} to {b}" if a[-2:] == b[-2:] else f"{a} to {b}"
 
 
 def _heading(day: date) -> str:
@@ -35,15 +42,21 @@ def grouped(overview: dict) -> str:
     """The week by day, in markdown: entries and free times in order, clashes and trips marked."""
     clashed = {event_id for c in overview["conflicts"] for event_id in c["event_ids"]}
     out: list[str] = []
+    quiet: list[str] = []
     if overview["status"] == "partial":
         out.append("*Part of the calendar could not be read, so this may be incomplete.*")
     if overview["status"] == "unavailable":
         return "I can't reach your calendar right now."
     for day in overview["days"]:
+        timed = [e for e in day["events"] if not e["all_day"]]
+        if not timed:                           # one line for a day that asks for nothing
+            whole = ", ".join(e["title"] for e in day["events"])
+            quiet.append(f"{date.fromisoformat(day['date']):%A}{f' ({whole})' if whole else ''}")
+            continue
         out.append(_heading(date.fromisoformat(day["date"])))
         rows: list[tuple[str, str]] = []
         for event in day["events"]:
-            when = "All day" if event["all_day"] else f"{_hhmm(event['start'])} to {_hhmm(event['end'])}"
+            when = "All day" if event["all_day"] else _span(event["start"], event["end"])
             note = " (clash)" if event["event_id"] in clashed else ""
             if event.get("tentative"):
                 note += " (tentative)"
@@ -52,11 +65,10 @@ def grouped(overview: dict) -> str:
                 note += f" ({trip['duration_min']} min from home, leave by {_hhmm(trip['leave_by'])})"
             rows.append((event["start"] if not event["all_day"] else "", f"- {when}: {event['title']}{note}"))
         for block in day["free_blocks"]:
-            rows.append((block["start"], f"- Free {_hhmm(block['start'])} to {_hhmm(block['end'])}"))
-        if not rows:
-            out.append("Nothing booked.")
-            continue
+            rows.append((block["start"], f"- Free {_span(block['start'], block['end'])}"))
         out.extend(line for _, line in sorted(rows, key=lambda r: r[0]))
+    if quiet:
+        out.append(f"### Nothing at a set time\n{', '.join(quiet)}")
     if overview["due"]:
         out.append("### Due")
         out.extend(f"- {_due_when(item['due'])}: {item['title']}" for item in overview["due"])
@@ -98,7 +110,8 @@ async def _answer(app, text: str) -> Said | None:
     if outcome.executed and outcome.items and isinstance(outcome.items[0], route.Read):
         read = outcome.items[0]
         await routing.wait(read.tasks)          # the chat may wait a little for the trips; voice does not
-        blocks = answer_blocks.dumped([answer_blocks.Markdown(text=grouped(route.overview_of(app, read)))])
+        said = answer_blocks.Summary(text=" ".join(lines)[:600])
+        blocks = answer_blocks.dumped([said] if route.only_words(app, text) else [said, answer_blocks.Markdown(text=grouped(route.overview_of(app, read)))])
     return Said(lines=lines, blocks=blocks)
 
 
