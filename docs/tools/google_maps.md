@@ -43,7 +43,8 @@ under the results, unchanged. The voice says that answers can come from Google M
 
 ## Settings and secrets
 
-- The key: in the app, Tools, Google Maps. It is encrypted, never shown again and never in a log. Or the setting
+- The key: in the app, Tools, Google Maps. It is encrypted and never in a log. Afterwards only its first and last four characters are
+  shown, to tell which key it is. A new key is tried with one search before the page calls it ready. Or the setting
   `VOXSCRIBE_GOOGLE_MAPS_KEY`, which counts when none was saved in the app.
 - In Google Cloud: billing on, the service `mapstools.googleapis.com` enabled for the project, the key restricted to that service.
 

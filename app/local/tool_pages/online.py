@@ -56,12 +56,12 @@ async def _ask_the_weather(app) -> list[Verified]:
 
 
 async def _maps_settings(app) -> list[Setting]:
-    return [Setting("Your town", await _town(app)), Setting("Searches in a day, at most", str(google_maps.A_DAY))]
+    return [Setting("Your town", await _town(app)), Setting("Searches today", f"{await google_maps.used_today(app)} of {google_maps.A_DAY}")]
 
 
 async def _ask_the_map(app) -> list[Verified]:
     async def call() -> ToolOutcome:
-        return (await maps.search(app, "public library in Toronto", None, 5_000))[0]
+        return (await maps.search(app, google_maps.A_CHECK, None, 5_000))[0]
     return [await used("Google Maps", call(), lambda out: f"{out.result['result_count']} places")]
 
 

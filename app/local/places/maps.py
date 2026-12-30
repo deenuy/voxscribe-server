@@ -38,6 +38,7 @@ KEPT_NOTE = "Google's rules let me keep only the links."
 NOTICE = "Answers can include information from Google Maps."
 TOLD = "Some of what I tell you comes from Google Maps, and the sources are in the chat."
 NO_TIMES = "I can't see their bookings, so ask them for a time."
+_CREDIT = re.compile(r"\s*[-–|·]\s*Google Maps\s*$")          # Google ends a title with its name; under a link it stays, aloud it is said once
 _POINT = re.compile(r"(?<=\w)\.(?=\s|$)|[!?;]+(?=\s|$)")
 _LEADS = re.compile(r"^(?:(?:find|show|get|give|tell|look(?:ing)? (?:up|for)|search(?: for)?|recommend|suggest|where(?:'s| is| are)|what(?:'s| is| are)|is there|are there|i(?:'m| am) looking for|i need|i want)\s+(?:me\s+|us\s+)?)+", re.I)
 
@@ -129,14 +130,14 @@ def _away(spot: Spot) -> str:
 
 def for_the_ear(name: str) -> str:
     """No point that would end the sentence in which the name stands."""
-    return " ".join(_POINT.sub("", name).split()) or name
+    return " ".join(_POINT.sub("", _CREDIT.sub("", name)).split()) or name
 
 
 def written(spots: list[Spot], about: str, query: str, town: str, *, times: bool, tell: bool) -> Answer:
     first = [f"{for_the_ear(s.name)}{_away(s)}" for s in spots[:SPOKEN]]
     lead = LEAD + ("; ".join(first[:-1]) + f"; and {first[-1]}" if len(first) > 1 else first[0]) + "."
     after = " ".join(filter(None, (NO_TIMES if times else "", TOLD if tell else "")))
-    rows = "\n".join(f"- **{s.name}**{_away(s)}" for s in spots)
+    rows = "\n".join(f"- **{_CREDIT.sub('', s.name)}**{_away(s)}" for s in spots)
     notes = [f"Distances are from the middle of {town}." if any(s.km is not None for s in spots) else "", NOTICE, NO_TIMES if times else ""]
     note = " ".join(filter(None, notes))
     text = f"{lead}{f' {after}' if after else ''}\n\n{rows}" + (f"\n\n{about}" if about else "") + f"\n\n{NAME}\n\n{note}"

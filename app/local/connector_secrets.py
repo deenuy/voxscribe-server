@@ -117,6 +117,23 @@ class ConnectorState(BaseModel):
     # Why it is not available: product, not_confirmed, no_provider, no_key.
     # Why it is in error: key_lost (enter the secret again), keychain_unavailable, no_keychain, key_unreadable.
     reason: str | None = None
+    # The first and the last four characters of a long key, for the few connectors whose catalog entry says so. Never more of it.
+    ends: list[str] | None = None
+
+
+LONG = 24                       # of a shorter one, eight characters would give too much away
+
+
+def ends_of(secret: str) -> list[str] | None:
+    return [secret[:4], secret[-4:]] if len(secret) >= LONG else None
+
+
+async def _ends(app, conn, connector: catalog.Connector) -> list[str] | None:
+    try:
+        held = await open_secret(conn, app.state.secret_keys, connector.id)
+    except (SecretUnreadable, KeychainUnavailable):
+        return None
+    return ends_of(held.secret) if held is not None else None
 
 
 def unavailable_reason(app, connector: catalog.Connector) -> str | None:
@@ -129,6 +146,7 @@ async def connector_states(app) -> tuple[list[ConnectorState], str | None]:
     """Every connector's state, and why the key cannot be reached (None when it can)."""
     async with app.state.store.pool.connection() as conn:
         saved = await stored(conn)
+        ends = {c.id: await _ends(app, conn, c) for c in catalog.CONNECTORS if c.shows_ends and c.id in saved}
     current, problem = None, None
     try:
         key = await asyncio.to_thread(app.state.secret_keys.load)
@@ -144,7 +162,7 @@ async def connector_states(app) -> tuple[list[ConnectorState], str | None]:
             return ConnectorState(id=c.id, needs=c.needs, state="not_set_up")
         wrong = problem or (None if row.key_id == current else "key_lost")
         return ConnectorState(id=c.id, needs=c.needs, state="error" if wrong else "saved",
-                              savedAt=iso_z(row.saved_at), reason=wrong)
+                              savedAt=iso_z(row.saved_at), reason=wrong, ends=None if wrong else ends.get(c.id))
 
     return [state(c) for c in catalog.CONNECTORS], problem
 

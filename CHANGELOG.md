@@ -1,5 +1,13 @@
 # Changelog
 
+## What's New in VoxScribe 0.32.2
+
+### UX Improvements
+- Improved the Google Maps key under Tools: its first and last four characters are shown, so you know which key it is, and the page calls it ready only after Google answered with it.
+
+### Bug Fixes
+- Fixed the voice saying "Google Maps" after the name of every place.
+
 ## What's New in VoxScribe 0.32.1
 
 ### Bug Fixes
