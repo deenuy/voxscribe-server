@@ -112,6 +112,7 @@ class Spoken:
     rows: dict[str, str] = field(default_factory=dict)      # turn -> its row in the conversation, for what was heard of it
     longer: dict[str, str] = field(default_factory=dict)    # turn -> what its row holds beside what was said: a whole list, for one
     last: float = field(default_factory=time.monotonic)     # when it was last spoken in
+    by_code: set[str] = field(default_factory=set)          # turns whose looked-up answer code wrote, and no model
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -336,6 +337,12 @@ def left(app, task) -> Progress:
     return Progress(LEFT_IN_CHAT if s is not None and task.turn_id in s.asked else LEFT)
 
 
+def by_code(app, task) -> bool:
+    """Whether code wrote the result, such as a list of places. It is as long as it is meant to be: the limit for a model's reply is not for it."""
+    s = _all(app).get(task.session_id or "")
+    return s is not None and task.turn_id in s.by_code
+
+
 def again(task, lead: str, sentences: list[str], topic: str) -> tuple[list[str], bool]:
     """(what is said of a lookup that was told before, whether it is offered once more). For "were you able to find it?"."""
     if task.error is None and (task.result or "").strip() not in ("", NOT_CLEAR, NOTHING):
@@ -408,4 +415,6 @@ async def think(app, request: str, session_id: str | None, turn_id: str | None) 
         raise
     answer = result.get("answer") or ""
     s.owed = request if answer == nearby.WHICH_PLACE else ""
+    if turn_id and (result.get("checks") or {}).get("byCode"):
+        s.by_code.add(turn_id)
     return answer if s.owed else spoken_of(answer) or NOTHING

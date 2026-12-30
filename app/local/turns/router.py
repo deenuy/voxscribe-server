@@ -644,7 +644,7 @@ class TurnRouter:
             if task.error is None and task is not asked:
                 yield dl.DELIVERY_LEAD.format(topic=dl.request_topic(task.request))
             found = _each(reply_chain.split_sentences(task.result or ""))
-            if task.error is None and _natural():
+            if task.error is None and _natural() and not one.by_code(self._app, task):
                 # The thinker's summary is the reply model's words: the register's rules, with
                 # no reaction, since it follows the scripted lead.
                 found = _shaped(found, reaction_allowed=False)
