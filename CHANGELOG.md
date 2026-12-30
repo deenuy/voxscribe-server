@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.8
+
+### Bug Fixes
+- Fixed the note about a draft showing at the end of an answer.
+
 ## What's New in VoxScribe 0.38.7
 
 ### Bug Fixes

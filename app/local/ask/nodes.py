@@ -144,9 +144,18 @@ def _taken(evidence: list[dict]) -> int:
     return sum("beside" not in e for e in evidence)
 
 
+_FIX = "These statements are not supported by their citations. Fix or remove them, and write the whole answer again without a word about this note:"
+_NOTE = re.compile(r"\n?[^\n]*(?:these statements are not supported by|your draft:|fix or remove them).*", re.I | re.S)
+
+
+def without_note(text: str) -> str:
+    """A small model sometimes writes the note about its draft at the end of the answer. It is ours, and nobody reads it."""
+    return text[:m.start()].rstrip() if (m := _NOTE.search(text)) else text
+
+
 # "What do my books say about memory?": the writer cannot see whose the passages are, and once said that they were not from the person's books.
 THEIRS = re.compile(r"\bmy (?:own )?(books?|library|documents?|files|recordings|notes)\b", re.I)
-_FROM_THEIRS = ("\nEvery numbered passage was found in the person's own {0}: what the passages say is what their {0} say. Tell it directly, name the title it is from where that helps, "
+_FROM_THEIRS = ("\nEvery numbered passage was found in the person's own {0}: what the passages say is what their {0} say. Tell the subject directly, as in \"Memory comes in three stages\", not how many {0} there are; name the title it is from where that helps, "
                 "and never write that the texts, the sources or the {0} lack it or are somebody else's.")
 
 
@@ -547,7 +556,7 @@ async def write(d: Desk, s: State) -> State:
     elif len(s["parts"]) > 1:
         prompt += "\n\nIts parts:\n" + "\n".join(f"{i}. {p}" for i, p in enumerate(s["parts"], 1)) + f"\n{_LAST_LINE}"
     if critique:
-        prompt += f"\n\nYour draft:\n{s['answer']}\n\nThese statements are not supported by their citations. Fix or remove them:\n" + "\n".join(f"- {c['text']} ({c['reason']})" for c in critique)
+        prompt += f"\n\nYour draft:\n{s['answer']}\n\n{_FIX}\n" + "\n".join(f"- {c['text']} ({c['reason']})" for c in critique)
     if still:
         prompt += f"\n\n{still}"
     text, shown, cut = "", 0, False
@@ -557,7 +566,7 @@ async def write(d: Desk, s: State) -> State:
         async for t in d.models.stream(step, _task(step, prompt), passages=d.read(s["evidence"]), timeout_s=max(FEWEST_S, d.left(s, CHECK_S)),
                                        most=web_steps.WEB_ANSWER_TOKENS if quick else ANSWER_TOKENS):
             text += t
-            if len(now := claims.showable(text, a_subject=subject)) > shown:
+            if len(now := claims.showable(without_note(text), a_subject=subject)) > shown:
                 d.emit({"type": "token", "text": now[shown:]})
                 shown = len(now)
     except ModelFailed as exc:
@@ -567,6 +576,7 @@ async def write(d: Desk, s: State) -> State:
             raise
         cut = True
         d.tell(Notice("time", reasons.OUT_OF_TIME))
+    text = without_note(text)
     if d.look.web:
         if quick and d.models.stopped_by_limit:          # cut by the token limit: the sentence it was in is left out
             text = claims.whole_sentences(text)
