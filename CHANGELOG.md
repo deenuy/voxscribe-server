@@ -1,5 +1,48 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.15
+
+### Bug Fixes
+- Fixed small talk in unusual words being looked up instead of answered: good news told with an exclamation mark, a tease about where it comes from, and questions about the life of Vox itself.
+- Fixed an answer to "who am I?" that spoke about you instead of to you.
+
+## What's New in VoxScribe 0.38.14
+
+### Improvements
+- Improved "who am I?" in the chat: when the model's answer runs on, its first sentence is kept, and a second attempt is told why the first could not be said. The fixed lines are needed less often.
+- Improved questions about Vox's own life ("do you ever get bored in that corner?"): it answers from its corner of the screen and does not turn the question back.
+
+### Bug Fixes
+- Fixed Vox calling itself a lump of code in banter.
+
+## What's New in VoxScribe 0.38.13
+
+### Improvements
+- Improved how Vox takes good news about itself: it says "we" and no longer explains that the product is Vox, and the reply comes sooner because nothing has to be written twice.
+- Improved banter: Vox agrees with what you call it and gives it a turn of its own, instead of taking it back ("I'm not sitting..."), and it ends on a statement. Asked whether it is something that it is not, it says what you see on your desktop.
+- Improved thanks and praise: they get one short line and no question back.
+- Improved what counts as good news ("we got it running", "it is finally out") and as a tease ("you're such a ...").
+
+## What's New in VoxScribe 0.38.12
+
+### Improvements
+- Improved Vox in conversation: it is one character on every turn, typed or spoken. It knows its name, the product it is, who built it, the avatar it wears and where it lives (a SelfCard, given to every reply), so its own demo is "we" and not somebody else's news, and it plays along when you call it what you see on your desktop. The card follows the avatar: choose another one, and the next reply knows it.
+- Improved the answers to "who am I?", "do you know me?" and "what's my name?" in the chat: a model words them each time, and the fixed lines are only what is left when a reply may not be said. How often that happens is in the log as counts.
+- Improved times in the chat: figures ("1:00 PM to 4:00 PM") where a spoken answer says words ("one to four this afternoon"). Free time is told to the quarter of an hour, and "from now until 4:00 PM" when it has begun; the time of an entry is never rounded.
+- Improved a yes to an offer: "want me to point out your best free stretch?" gets that stretch and nothing else, with one of your own projects that it would suit. The open offer is kept with the conversation's state.
+- Improved long calendar titles in a sentence: they end at their first break instead of after six words.
+- Improved casual replies: two sentences at most, no jokes about machines, no greeting-card phrases. A reply that steps out of character is written once more in the chat, and loses that sentence when spoken.
+
+### Bug Fixes
+- Fixed "what do you look like?", a tease that is no question and a greeting with a pet name being looked up instead of answered.
+
+## What's New in VoxScribe 0.38.11
+
+### New Features
+- Added an avatar for each of your agents (`avatar` in `/v1/personal-agents`): one of the app's avatars in the agent's colour, or its simple face. Migration 079 only adds a column.
+- Added which agent a routine belongs to (`agentId` in `/v1/routines`): the one of the chat that it was begun in, or none for Vox itself.
+- Added how the last answer begins to each conversation in the history (`preview` in `/v1/ask/recent`, `closing` in `/v1/meetings`).
+
 ## What's New in VoxScribe 0.38.10
 
 ### New Features

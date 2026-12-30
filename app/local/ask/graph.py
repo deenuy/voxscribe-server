@@ -275,7 +275,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         if asks and question.routine is None and way.intent in (aims.LOOKUP, aims.RESEARCH):       # written from sources: how it is said, and nothing about the person
             style = await personal_style.told(app, sources=True)
             who = f"\n\n{picture.stable()}\nIt is no source: cite nothing for it, and speak of it only when their question is about themselves." if picture is not None and helper.of_theirs(asks) and not nodes.THEIRS.search(asks) else ""
-            models.manner = who + (f"\n\n{style}" if style else "") + getattr(models, "of_agent", "")
+            mine = f"\n\n{picture.card().brief()}" if picture is not None and picture.avatar and not who and agent is None else ""        # who Vox is, in one sentence: the same card as in a conversation
+            models.manner = who + mine + (f"\n\n{style}" if style else "") + getattr(models, "of_agent", "")
         models.manner = f"{models.manner}\n\n{dashes.TOLD}"
         if asks and question.routine is None and way.intent in (aims.LOOKUP, aims.RESEARCH) and not await personal_style.at_length(app):
             models.manner += SHORT
