@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.35.1
+
+### Bug Fixes
+- Fixed "how far is the airport from home?" being answered with made-up minutes: "the airport" is the one near your home now, and when Google Maps knows no way, Vox says so.
+
 ## What's New in VoxScribe 0.35.0
 
 ### New Features
