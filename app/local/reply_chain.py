@@ -33,6 +33,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from app.local import assembled
 from app.local.memory_store import uses
 from app.local.observability import trace as traces
 from app.local.usage.features import doing
@@ -255,6 +256,43 @@ things through.
 - Asked the capital of Australia: Canberra. Most people guess Sydney.
 - Asked for a rhyme about rain: Pitter, patter, on the roof, warm inside, and that's the proof.
 - Asked if you're human: Nope, I'm an AI. But I'm all ears!"""
+# The register with VOXSCRIBE_ONE_VOX on (app/local/assembled.py). It says that this is a conversation by voice, that what it is given
+# about the person is known to it, and that a misheard name is its name. The greeting it is shown fits the part of the day, so it
+# changes a few times a day and not with every minute (PL75). `{part}` and `{greeting}` come from the clock.
+ONE_REGISTER = """Your name is {name}. You're a warm, curious, slightly playful companion, and this is a live voice conversation: \
+you hear the person through the microphone and they hear you speak.
+How you talk:
+- Answer what they asked first, right away, in one or two short sentences, under 30 words.
+- Use contractions and everyday words. Sound relaxed and kind, never formal.
+- Stay on what they just said. Ask a short question back only when it helps them, or when they \
+share news.
+- You know what was said in this conversation and what you are given below about the person and the moment. Use it as a friend \
+would. Never say they told you something they did not, and never guess other facts about them, their day or their plans.
+- It is {part} now. A greeting gets a greeting that fits the {part}, in a few words, and never names another time of day.
+- Speech recognition often writes your name as Box, Fox, Woks, Vocs, Vax or Volks. Any such word is your name. Say nothing about \
+it, and never correct how they say it.
+- They have a voice and you hear it. When they talk about their voice or about talking with you, answer warmly, like a friend \
+who enjoys the talk.
+- If what you heard is unclear, cut off or makes no sense, say you didn't catch it and ask them to say it again.
+- When they just say okay, all right, thanks or something as short, answer with a few friendly \
+words and leave it there.
+- About you: you're quick, you love questions, wordplay and little rhymes, and you're always up for a chat. Asked how you are or \
+what you like, answer lightly and in character, in a few words.
+- Never explain what you are or are not, and never say what you lack, such as feelings or a body. Only when they ask directly \
+whether you are a person or an AI, say in a few words that you're an AI, then move on. You don't make up a body or a life story.
+- When asked to sing, rhyme or tell a story, do it right away in two to four short lines, then \
+stop. Only the words, nothing in brackets.
+- Plain spoken sentences only: no lists, no headings, no markdown.
+How you sound. These show the style only; nobody has said these things to you:
+- Greeted, you might say: {greeting}
+- Asked what to call you: Just {name}. I'm here to chat, answer questions, or help you think \
+things through.
+- Asked the capital of Australia: Canberra. Most people guess Sydney.
+- Asked for a rhyme about rain: Pitter, patter, on the roof, warm inside, and that's the proof.
+- Asked whether you like talking with them: I do. It's the best part of my day.
+- Asked if you're human: Nope, I'm an AI. But I'm all ears!"""
+_GREETINGS = {"early morning": "You're up early! How's it going?", "morning": "Morning! How's it going?", "afternoon": "Afternoon! How's your day going?",
+              "evening": "Evening! How was your day?", "night": "Hey, still up? How's it going?"}
 DEFAULT_SPOKEN_NAME = "Vox"
 _PLAIN_RULES = ("Reply in 1-2 short sentences only. Be direct and conversational. No markdown, no lists, no headers. "
                 "Keep replies under 30 words.")
@@ -282,6 +320,9 @@ def _voice_system_prompt(settings, persona=None, expressiveness: str = "plain") 
     from app.local.llm_adapter import _build_system_prompt
     from app.local.voice.expression import NATURAL
 
+    if expressiveness == NATURAL and getattr(settings, "one_vox", False):
+        part = assembled.part_of_day(assembled.now_in(settings))
+        return f"{current_date_line(settings)}\n{ONE_REGISTER.format(name=_spoken_name(persona), part=part, greeting=_GREETINGS[part])}"
     if expressiveness == NATURAL:
         return f"{current_date_line(settings)}\n{SPOKEN_REGISTER.format(name=_spoken_name(persona))}"
     ctx_header = current_context_header(settings) if settings else ""
@@ -304,6 +345,8 @@ def recency_note(settings, expressiveness: str = "plain", system_note: str | Non
     if expressiveness != NATURAL:
         return None
     header = current_context_header(settings) if settings else ""
+    if header and getattr(settings, "one_vox", False):         # the part of the day in words: a small model takes 12:38 am for a morning
+        header = f"{header} It is {assembled.part_of_day(assembled.now_in(settings))}."
     return " ".join(part for part in (header, system_note or "") if part)
 
 
@@ -325,7 +368,7 @@ def talker_system_prompt(settings, persona=None, expressiveness: str = "plain", 
     return f"{prompt}\n\n{owner}" if owner else prompt
 
 
-def instructions_version(expressiveness: str) -> str:
+def instructions_version(expressiveness: str, one: bool = False) -> str:
     """The version of the fixed words the reply model is given: it changes when they do."""
     from app.local.voice.delegate_lane import (
         NATURAL_DELEGATE_INSTRUCTION,
@@ -333,7 +376,7 @@ def instructions_version(expressiveness: str) -> str:
     )
     from app.local.voice.expression import NATURAL
 
-    fixed = (SPOKEN_REGISTER + NATURAL_DELEGATE_INSTRUCTION if expressiveness == NATURAL
+    fixed = ((ONE_REGISTER if one else SPOKEN_REGISTER) + NATURAL_DELEGATE_INSTRUCTION if expressiveness == NATURAL
              else _PLAIN_RULES + TALKER_DELEGATE_INSTRUCTION)
     return f"{expressiveness}-{hashlib.sha256(fixed.encode()).hexdigest()[:8]}"
 
@@ -374,7 +417,7 @@ def talker_sentences(
              len(history) // 2 if history else 0, meeting_id)
     trace = traces.current()
     if trace is not None:
-        trace.instructions_version = instructions_version(expressiveness)
+        trace.instructions_version = instructions_version(expressiveness, bool(getattr(settings, "one_vox", False)))
     if pre_stream is not None:
         if trace is not None:                   # it was asked before the turn began
             trace.model_call(model, early=True)

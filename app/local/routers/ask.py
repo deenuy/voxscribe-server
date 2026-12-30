@@ -192,6 +192,7 @@ class AskRun(BaseModel):
     blocks: list[Block] = []                # what the answer is made of when it is more than text (app/local/answer_blocks.py); empty: show `answer`
     followUps: list[FollowUp] = []
     closer: str | None = None       # the offer after the answer, when a card stands behind it (VOX-PSN-006)
+    modality: Literal["text", "voice"] = "text"     # voice: a turn of a spoken conversation, kept so that it shows here
 
 
 class ActionChanges(BaseModel):

@@ -307,6 +307,11 @@ class Config:
     quality_dashboard: bool = False
     # The choice of an avatar (VOX-PSN). Off until switched on (VOXSCRIBE_AVATARS).
     avatars: bool = False
+    # One Vox behind voice and writing (app/local/assembled.py, turns/one.py): the same picture of the person, one conversation, and the
+    # answer graph of Ask behind a spoken request. Off until switched on (VOXSCRIBE_ONE_VOX). With it off nothing is said or kept that was not before.
+    one_vox: bool = False
+    # A warm word about once an hour (app/local/checkins/). Off until switched on (VOXSCRIBE_CHECKINS), and then only when the person turned it on.
+    checkins: bool = False
 
     # What the AI models were used for (docs/usage.md). Single calls are kept this long, then only the sums of their
     # days (VOXSCRIBE_USAGE_RETENTION_DAYS, VOXSCRIBE_USAGE_SUMS_RETENTION_DAYS). The first is at least 62: this month
@@ -613,7 +618,7 @@ class Config:
                 config_dict[field] = given
         for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause"),
                                 ("VOXSCRIBE_QUALITY_DASHBOARD", "quality_dashboard"), ("VOXSCRIBE_WARMTH", "warmth"),
-                                ("VOXSCRIBE_AVATARS", "avatars")):
+                                ("VOXSCRIBE_AVATARS", "avatars"), ("VOXSCRIBE_ONE_VOX", "one_vox"), ("VOXSCRIBE_CHECKINS", "checkins")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
         for env_name, field, choices in (("VOXSCRIBE_TURN_HINT", "turn_hint", ("off", "watch", "on")), ("VOXSCRIBE_ANSWER_MODE", "answer_mode", ("blocks", "prose")),

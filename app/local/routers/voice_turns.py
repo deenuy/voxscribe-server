@@ -68,6 +68,7 @@ from pydantic import BaseModel, Field
 from app.local.cards import AnyCard, Progress
 from app.local.errors import InvalidRequestError
 from app.local.turns import heard as hearing
+from app.local.turns import one
 from app.local.turns.client_sessions import Done, RunningTurn, client_sessions
 from app.local.turns.text_reply import Late, Sentence
 
@@ -223,7 +224,7 @@ async def _frames(turn: RunningTurn, request: Request) -> AsyncIterator[str]:
 async def voice_turn(request: Request, body: VoiceTurnRequest):
     """The reply to one heard turn, as gate-approved sentences ready to speak in order. With `show`, the event stream begins
     with `look`: who answers, how many milliseconds the first sentence took, and the answer's cards, if it has any."""
-    heard = body.text.strip()
+    heard = one.name_in(request.app, body.text.strip(), typed=body.screen)
     if not heard:
         raise InvalidRequestError("the words heard are empty")
 
@@ -256,7 +257,7 @@ async def voice_heard(request: Request, turn_id: UUID, body: HeardReply):
 async def voice_draft(request: Request, body: DraftRequest):
     """Start the reply model on words that may still change. Nothing is answered or kept here."""
     started = await client_sessions(request.app).draft(
-        body.text.strip(), session_id=body.sessionId, tenant=getattr(request.state, "tenant", None), revision=body.revision,
+        one.name_in(request.app, body.text.strip()), session_id=body.sessionId, tenant=getattr(request.state, "tenant", None), revision=body.revision,
         utterance=str(body.utteranceId) if body.utteranceId else None,
         identity=getattr(request.state, "identity", None)) if body.text.strip() else False
     return DraftStarted(started=started)

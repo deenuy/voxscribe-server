@@ -21,7 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
-from app.local import answer_blocks, graph_library
+from app.local import answer_blocks, assembled, graph_library
 from app.local.ask import (
     aims,
     cards,
@@ -209,6 +209,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             models.manner = models.of_agent = agent.told
         if question.routine is None and (style := await personal_style.told(app)):
             models.manner = f"\n\n{style}{models.manner}"         # the manner of the agent comes last, and so it counts more
+        if question.routine is None and (known := await assembled.for_text(app, recent_min=assembled.RECENT_MIN, but=thread)):
+            models.manner = f"\n\n{known}{models.manner}"         # who they are, the time, and what was said aloud a moment ago: as a spoken turn has it
         if asks and question.routine is None:
             talk = helper.talk_of([r for r in await store.thread(thread) if r["id"] != rid])
             if question.act is None and (clear := rules.meant(asks, talk.last, look.now)) != asks:
