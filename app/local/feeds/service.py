@@ -16,13 +16,9 @@ def start(app) -> None:
     if movies.typed not in helper.BY_RULE:
         helper.BY_RULE.append(movies.typed)         # a typed question is answered from what is kept, like a spoken one
     app.state.feeds = Refresher(app)
-    app.state.feeds.start()
     log.info("feeds: started key=%s", "set" if getattr(app.state.settings, "tmdb_key", "") else "none")
 
 
 async def stop(app) -> None:
-    worker = getattr(app.state, "feeds", None)
-    if worker is not None:
-        await worker.stop()
     for job in list(getattr(app.state, "feed_jobs", ())):
         job.cancel()

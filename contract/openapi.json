@@ -4481,7 +4481,7 @@
             "type": "array"
           },
           "health": {
-            "$ref": "#/components/schemas/Health"
+            "$ref": "#/components/schemas/app__local__routers__dashboard__Health"
           },
           "period": {
             "enum": [
@@ -4945,6 +4945,52 @@
         "title": "DraftWithdrawn",
         "type": "object"
       },
+      "Due": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "attempts": {
+            "default": 0,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "lastError": {
+            "default": "",
+            "title": "Lasterror",
+            "type": "string"
+          },
+          "lastOkAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastokat"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "running": {
+            "default": false,
+            "title": "Running",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "at"
+        ],
+        "title": "Due",
+        "type": "object"
+      },
       "EditEnhancedRequest": {
         "properties": {
           "text": {
@@ -5013,6 +5059,30 @@
           }
         },
         "title": "EnhanceRequest",
+        "type": "object"
+      },
+      "Entry": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "name"
+        ],
+        "title": "Entry",
         "type": "object"
       },
       "Event": {
@@ -5974,70 +6044,6 @@
         "title": "HandoffIdeaRequest",
         "type": "object"
       },
-      "Health": {
-        "properties": {
-          "backup": {
-            "$ref": "#/components/schemas/BackupHealth"
-          },
-          "connectors": {
-            "items": {
-              "$ref": "#/components/schemas/ConnectorHealth"
-            },
-            "title": "Connectors",
-            "type": "array"
-          },
-          "engine": {
-            "const": "ok",
-            "title": "Engine",
-            "type": "string"
-          },
-          "missingModels": {
-            "items": {
-              "$ref": "#/components/schemas/MissingModel"
-            },
-            "title": "Missingmodels",
-            "type": "array"
-          },
-          "models": {
-            "enum": [
-              "ok",
-              "degraded",
-              "unavailable"
-            ],
-            "title": "Models",
-            "type": "string"
-          },
-          "search": {
-            "enum": [
-              "ok",
-              "unavailable",
-              "off"
-            ],
-            "title": "Search",
-            "type": "string"
-          },
-          "traceViewer": {
-            "enum": [
-              "running",
-              "stopped",
-              "not_configured"
-            ],
-            "title": "Traceviewer",
-            "type": "string"
-          }
-        },
-        "required": [
-          "engine",
-          "models",
-          "missingModels",
-          "search",
-          "connectors",
-          "traceViewer",
-          "backup"
-        ],
-        "title": "Health",
-        "type": "object"
-      },
       "HealthResponse": {
         "properties": {
           "capabilities": {
@@ -6371,6 +6377,118 @@
           "clauses"
         ],
         "title": "HeardReply",
+        "type": "object"
+      },
+      "HeartbeatView": {
+        "properties": {
+          "due": {
+            "description": "What comes next, the soonest first: the engine's own work, and what the person set.",
+            "items": {
+              "$ref": "#/components/schemas/Due"
+            },
+            "title": "Due",
+            "type": "array"
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
+          "lastError": {
+            "title": "Lasterror",
+            "type": "string"
+          },
+          "lastErrorAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lasterrorat"
+          },
+          "lastFired": {
+            "title": "Lastfired",
+            "type": "string"
+          },
+          "lastFiredAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastfiredat"
+          },
+          "lastTickAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lasttickat"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "restartsToday": {
+            "description": "Starts in the last 24 hours after a crash or by the watchdog.",
+            "title": "Restartstoday",
+            "type": "integer"
+          },
+          "staleAfterS": {
+            "title": "Staleafters",
+            "type": "integer"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "starts": {
+            "description": "name: start, restart, watchdog (it did not answer and was started again) or crash (it ended by itself).",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            },
+            "title": "Starts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ok",
+          "staleAfterS",
+          "startedAt",
+          "lastTickAt",
+          "lastFiredAt",
+          "lastFired",
+          "lastErrorAt",
+          "lastError",
+          "due",
+          "failures",
+          "starts",
+          "restartsToday"
+        ],
+        "title": "HeartbeatView",
         "type": "object"
       },
       "HintCounts": {
@@ -17991,6 +18109,120 @@
         "title": "Preview",
         "type": "object"
       },
+      "app__local__routers__dashboard__Health": {
+        "properties": {
+          "backup": {
+            "$ref": "#/components/schemas/BackupHealth"
+          },
+          "connectors": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorHealth"
+            },
+            "title": "Connectors",
+            "type": "array"
+          },
+          "engine": {
+            "const": "ok",
+            "title": "Engine",
+            "type": "string"
+          },
+          "missingModels": {
+            "items": {
+              "$ref": "#/components/schemas/MissingModel"
+            },
+            "title": "Missingmodels",
+            "type": "array"
+          },
+          "models": {
+            "enum": [
+              "ok",
+              "degraded",
+              "unavailable"
+            ],
+            "title": "Models",
+            "type": "string"
+          },
+          "search": {
+            "enum": [
+              "ok",
+              "unavailable",
+              "off"
+            ],
+            "title": "Search",
+            "type": "string"
+          },
+          "traceViewer": {
+            "enum": [
+              "running",
+              "stopped",
+              "not_configured"
+            ],
+            "title": "Traceviewer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine",
+          "models",
+          "missingModels",
+          "search",
+          "connectors",
+          "traceViewer",
+          "backup"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
+      "app__local__routers__heartbeat__Health": {
+        "properties": {
+          "ageS": {
+            "description": "Seconds since the scheduler last ended a pass, or since the start when it has not ended one.",
+            "title": "Ages",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "unhealthy"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "ageS"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
       "app__local__routers__known__Switch": {
         "properties": {
           "on": {
@@ -18275,10 +18507,41 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.27.0"
+    "version": "0.28.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/health": {
+      "get": {
+        "operationId": "get_health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__local__routers__heartbeat__Health"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__local__routers__heartbeat__Health"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Get Health",
+        "tags": [
+          "heartbeat"
+        ]
+      }
+    },
     "/v1/added-connectors": {
       "get": {
         "operationId": "list_added_v1_added_connectors_get",
@@ -21255,6 +21518,27 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/v1/heartbeat": {
+      "get": {
+        "operationId": "get_heartbeat_v1_heartbeat_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeartbeatView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Heartbeat",
+        "tags": [
+          "heartbeat"
+        ]
       }
     },
     "/v1/ideas": {

@@ -1,5 +1,16 @@
 # Changelog
 
+## What's New in VoxScribe 0.28.0
+
+### New Features
+- Added a recorded heartbeat: each pass of the scheduler notes when it ended, what it last fired and its last trouble. `GET /health` answers without the database or a model, and says so when no pass ended for three minutes.
+- Added `GET /v1/heartbeat` for the Monitoring page: the last pass, what is due next, recent failures, and each start of the engine with its reason.
+
+### Bug Fixes
+- Fixed work that comes round being reset by a restart: memory upkeep, the nightly facts, retention, learning from projects, the work memory owes and the feeds have a row each, with the next time, a lease and the tries. Nightly work that was missed is done once when the engine is there again.
+- Fixed one failing piece of such work holding up others: it is tried again, later each time, and its trouble is noted.
+- Fixed reminders, briefs and check-ins waiting for a person's first request after the engine started: everyone whose data is there is served from the first pass.
+
 ## What's New in VoxScribe 0.27.0
 
 ### New Features

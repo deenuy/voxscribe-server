@@ -36,6 +36,8 @@ log = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     """FastAPI lifespan context manager."""
     log.info("engine startup: initializing components")
+    from app.local.heartbeat import service as heartbeat
+    await heartbeat.start_beat(app)
 
     # Start AudioEngine (single mic + speaker stream) when wake is enabled.
     if getattr(app.state, "wake_enabled", False):
@@ -119,6 +121,12 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         log.warning("recovery: unfinished meetings could not be recovered: %s", exc)
 
+    # Everyone whose data is here is served from the first pass on, and not from their first request.
+    try:
+        await heartbeat.open_everyone(app)
+    except Exception as exc:
+        log.error("heartbeat: nobody's data could be opened error=%s", type(exc).__name__)
+
     # Reminders and timers fire on time with or without a session open (PL46). With a voice
     # host the device says them; without one the tenant's app is still sent the event.
     try:
@@ -177,24 +185,10 @@ async def lifespan(app: FastAPI):
         for role, tag in missing or ():
             log.error("models: %s, the model for %s, is not installed. Install it with: ollama pull %s", tag, role, tag)
 
-    # Retention sweep: start the loop after everything else is initialised so the pool is ready.
-    _retention_task = None
-    try:
-        from app.local.retention import start_retention_loop
-        _retention_task = start_retention_loop(app)
-        log.info("retention-sweep: loop started")
-    except Exception as exc:
-        log.warning("retention-sweep: could not start loop: %s", exc)
-
-    # Shared memory: expiry, missing embeddings and the nightly consolidation.
-    from app.local.memory_store import upkeep as memory_upkeep
-    _memory_task = memory_upkeep.start(app)
-
     # What a session of a project leaves in the project's memory, and what one outside leaves to ask the person about.
     from app.local.projects import conversation_notes, noticing
     from app.local.projects.learning import Learner
     app.state.project_learner = Learner(app, (noticing.round_for_tenant, conversation_notes.round_for_tenant))
-    app.state.project_learner.start()
 
     # One memory behind voice and writing: the profile held ready, and the work that memory owes. Nothing with its switch off.
     from app.local import memory_service
@@ -204,20 +198,22 @@ async def lifespan(app: FastAPI):
     from app.local.feeds import service as feeds
     feeds.start(app)
 
+    # Memory upkeep, retention, learning and what else comes round, on rows that a restart does not reset.
+    heartbeat.start_jobs(app)
+
     log.info("engine startup: ready")
     yield
 
     # Shutdown
+    if getattr(app.state, "periodic", None) is not None:
+        await app.state.periodic.stop()
     await feeds.stop(app)
     await memory_service.stop(app)
     await app.state.project_learner.stop()
-    memory_tasks = [_memory_task, *getattr(app.state, "memory_tasks", ())]
+    memory_tasks = [*getattr(app.state, "memory_tasks", ())]
     for task in memory_tasks:
         task.cancel()
     await asyncio.gather(*memory_tasks, return_exceptions=True)
-    if _retention_task is not None:
-        _retention_task.cancel()
-        await asyncio.gather(_retention_task, return_exceptions=True)
     log.info("engine shutdown: stopping components")
     from app.local import speed_test
     await speed_test.stop(app)
@@ -249,6 +245,7 @@ async def lifespan(app: FastAPI):
         if hasattr(app.state, keeper):
             await getattr(app.state, keeper).stop()
     if hasattr(app.state, "store"):
+        await app.state.beat.stopped()
         await app.state.store.close()
     log.info("engine shutdown: complete")
 
@@ -666,7 +663,8 @@ async def create_app(
             tts_health = voice_provider.health(settings)
 
         needed = all(models[role]["ok"] for role in ("reply", "main", "embedding"))
-        status = "ok" if (db_ok and asr_ok and needed) else "degraded"
+        beat = getattr(app.state, "beat", None)         # none in an app that was made and not started
+        status = "ok" if (db_ok and asr_ok and needed and (beat is None or beat.ok)) else "degraded"
 
         from app.local.connectors import executor as connectors
         from app.local.live_support import speech_activity_capability
@@ -674,6 +672,7 @@ async def create_app(
 
         result = {
             "status": status,
+            "heartbeat": beat.state() if beat is not None else None,
             "version": engine_version(),
             "profile": getattr(getattr(app.state, "profile", None), "mode", "unknown"),
             # The list is what clients test with `includes`; the detail of a capability sits beside it under its own

@@ -1,11 +1,10 @@
 """Brings every feed up to date by itself: once a day, and on Thursday evening for the films of Friday.
 
-One task for the engine. It looks every quarter of an hour at when each person's feed was last brought, and brings what is
+Every quarter of an hour (app/local/heartbeat/ says when) it looks at when each person's feed was last brought, and brings what is
 due. A feed that could not be brought is tried again an hour later, and what was kept before is told meanwhile, with its age.
 """
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import logging
 from collections.abc import Awaitable, Callable
@@ -18,8 +17,6 @@ from app.local.feeds.items import Items, State
 
 log = logging.getLogger(__name__)
 
-LOOK_S = 900.0
-FIRST_S = 45.0              # after the engine started: models and connectors are up by then
 AGAIN_S = 3600.0            # after a try that brought nothing
 THURSDAY, EVENING = 3, 18
 
@@ -40,24 +37,6 @@ def due(state: State, ttl_s: float, now: datetime, tz) -> bool:
 class Refresher:
     def __init__(self, app) -> None:
         self._app = app
-        self._loop: asyncio.Task | None = None
-
-    def start(self) -> None:
-        self._loop = asyncio.get_running_loop().create_task(self._run(), name="feeds")
-
-    async def stop(self) -> None:
-        if self._loop is not None:
-            self._loop.cancel()
-            await asyncio.gather(self._loop, return_exceptions=True)
-
-    async def _run(self) -> None:
-        await asyncio.sleep(FIRST_S)
-        while True:
-            try:
-                await self.round()
-            except Exception as exc:  # noqa: BLE001 - the next round tries again
-                log.warning("feeds: a round failed error=%s", type(exc).__name__)
-            await asyncio.sleep(LOOK_S)
 
     async def round(self, now: datetime | None = None) -> int:
         """What is due, for each person. How many rows were kept."""
