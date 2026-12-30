@@ -109,8 +109,8 @@ def _served(row: dict[str, str]) -> tuple[str, str | None]:
 
 
 async def _maps(app) -> tuple[str, str | None]:
-    why = await google_maps.state(app)
-    return (READY if why is None else DEGRADED if why == google_maps.OVER else NEEDS_SETUP), why
+    why = await google_maps.shown(app)
+    return (READY if why is None else NEEDS_SETUP if why in (google_maps.NO_KEY, google_maps.REFUSED) else DEGRADED), why
 
 
 def _things(app) -> tuple[str, str | None]:

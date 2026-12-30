@@ -3762,6 +3762,20 @@
       },
       "ConnectorState": {
         "properties": {
+          "ends": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -18726,7 +18740,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.32.1"
+    "version": "0.32.2"
   },
   "openapi": "3.1.0",
   "paths": {
