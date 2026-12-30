@@ -179,7 +179,7 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.RESEARCH, ACK_WEB) if set(narrowed) == ONLY_WEB else Way(aims.LOOKUP)
     if not names_own and any(rule(app, text) for rule in TO_WEB):
         return Way(aims.RESEARCH, ACK_WEB)
-    if (not names_own or talking.feels(text)) and talking.fits(text, went_on=talk.last_intent == aims.TALK):
+    if (not names_own or talking.feels(text) or companion.is_told(text)) and talking.fits(text, went_on=talk.last_intent == aims.TALK):
         return Way(aims.TALK)                   # something is told: it is answered, and not looked up
     if rules.lists(text) is not None:           # "what else is on my list?" has a list for its answer
         return Way(aims.LOOKUP)

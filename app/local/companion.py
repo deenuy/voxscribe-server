@@ -125,6 +125,11 @@ def situation_of(text: str) -> str:
     return PLAIN
 
 
+def is_told(text: str) -> bool:
+    """Good news, a hard day, or that Vox got it wrong: told and not asked, so it is answered and nothing is looked up for it."""
+    return "?" not in text and len(text.split()) <= 25 and situation_of(text) in (GOOD, STRESS, WRONG)
+
+
 def _name(app) -> str:
     from app.local.memory_store import profile
 

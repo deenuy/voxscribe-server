@@ -1,5 +1,23 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.0
+
+### New Features
+- Added answers about yourself: "what's my name, and what do you know about me?", "what am I working on?", "what did we talk about earlier?" are answered from what you told Vox, in the chat, in the small chat and by voice. No book or page is searched for it, and what you have not told is asked for and never made up.
+- Added one manner for writing and speaking: Vox takes in what you say first, asks at most one question, never two in a row about how you feel, does not say the same phrase twice, and uses your name now and then. It holds for two hours in memory and is kept nowhere.
+- Added an honest answer to "is my week too packed?", from your calendar, and "yes, help me" after it: the clash to solve first, the fullest day and the longest free time.
+
+### Improvements
+- Added a week overview: ask how the upcoming week looks, what next week or this week looks like, or whether you are busy. Vox says the count, the load, the busiest day, a clash, a free time or the first thing, from the calendar it reads.
+- Added follow-ups to the week: "what about Thursday?", "when am I free?" and "and the week after?". Vox cannot move or change an event, and says so.
+- Added the week in chat, grouped by day, with clashes and free times marked. Travel from home is worked out for in-person events once the calendar helper sends their places.
+- Added reminders due in the week: VoxScribe's own reminders and the open Apple Reminders that fall in the range, named aloud in one clause and listed in chat.
+- Improved small talk: a remark to Vox is answered and no longer looked up on the web.
+
+### Bug Fixes
+- Fixed Vox saying that it does not know your name while your profile has it.
+- Fixed Vox saying how full your week is without having looked at your calendar.
+
 ## What's New in VoxScribe 0.37.4
 
 ### Bug Fixes

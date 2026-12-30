@@ -73,7 +73,7 @@ to, such as iCloud, so an entry that is added goes there as it would from the Ca
 The helper's folder, token and socket can be opened by this user only, and both sides check it. Another program of the
 same user could still read the token: that risk is accepted for now (TC11 in the requirements).
 
-Notes, places and attendees never leave the helper. Titles are private and untrusted: the audit row of a read keeps the
+Notes, attendees and meeting links never leave the helper. An entry carries its place only when the place is plain text: a link or a phone number is left out. It also carries three flags the calendar holds: `online` (a meeting link is in the entry), `recurring` and `tentative`. Titles are private and untrusted: the audit row of a read keeps the
 times and a count, that of a write a digest of the title. The helper logs operations, codes and counts.
 
 On an engine with sign-in, the helper still holds the calendars of one person, so everybody is refused until the

@@ -64,6 +64,8 @@ def fits(text: str, *, went_on: bool = False) -> bool:
     if len(said) > 1_200:
         return False
     asks = "?" in said
+    if companion.is_told(said) and not _WANTS.search(said):
+        return True
     if _TO_VOX.match(said) and not _KEPT.search(said) and not re.search(r"\b(?:find|search|show|look up|remind|schedule|write|draft|send)\b", said, _I) and len(said.split()) <= 25:
         return True
     if (_TOLD.match(said) or _MINE.match(said) and not _KEPT.search(said)) and not asks and not _WANTS.search(said):

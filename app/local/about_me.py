@@ -33,7 +33,7 @@ CHAT_MOST, VOICE_MOST = 4, 3    # sentences
 _I = re.IGNORECASE
 _ME = r"(?:me|myself)"
 _RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
-    (TALKED, re.compile(r"\bwhat (?:did|were|was|have|had) (?:we|i|you and i) (?:just |been |even |last )?(?:talk\w*|chat\w*|speak\w*|discuss\w*|ask\w*|say\w*|tell\w*)\b|\bwhere (?:were|did) we (?:leave off|stop)?\b|\bwhat was (?:i|our last|the last|my last) (?:just )?(?:saying|asking|conversation|chat|question)\b"
+    (TALKED, re.compile(r"\bwhat (?:did|were|was|have|had) (?:we|i|you and i) (?:just |been |even |last )?(?:talk\w*|chat\w*|speak\w*|discuss\w*|ask\w*|say\w*|tell\w*)\b|\bwhere (?:were we|did we (?:leave off|stop))\b|\bwhat was (?:i|our last|the last|my last) (?:just )?(?:saying|asking|conversation|chat|question)\b"
                         r"|\b(?:remind me|recap|sum up|summari[sz]e) (?:what|our|this|the) (?:we|i|chat|conversation|talk)\b", _I)),
     (KNOWN, re.compile(rf"\b(?:what|how much|anything|everything|something|things?)\b[^.?!]{{0,40}}\byou (?:actually |really |already )?(?:know|remember|learned|learnt|have|got|can say|can tell)\b[^.?!]{{0,20}}\b(?:about|of|on) {_ME}\b"
                        rf"|\bwho (?:am i|i am|do you think i am)\b|\bdo you (?:even |really |actually )?(?:know|remember|recogni[sz]e) (?:me|who i am)\b(?! (?:to|when|that|if))|\b(?:tell me about|describe|introduce|sum up|summari[sz]e) (?:me|myself)\b"
@@ -211,8 +211,10 @@ def by_code(me: AboutMe, kind: str, asked: str, most: int) -> str:
         return f"You like it like this: {me.style}" if me.style else "You haven't told me yet how you like to be spoken with. How should I talk?"
     wrote = [s for s in _sentences(me.about) if me.name.casefold() not in s.casefold()] if me.name else _sentences(me.about)
     told = [_to_them(x) for x in me.facts]
-    if kind == TRAIT:
+    if kind == TRAIT and (not wrote or re.search(r"\b(?:job|profession|occupation|role|title|background|experience|expertise|speciali|field|industry|for a living|for work|how long|how many years)", asked, _I) is None):
         return "You haven't told me that yet. What is it?"
+    if kind == TRAIT:
+        return _to_them(wrote[0])
     if kind in (WORK, ROLES):
         word = re.compile(r"\b(?:build|project|work|making|develop)" if kind == WORK else r"\b(?:role|job|position|looking|goal|founding)", _I)
         return " ".join([x for x in told if word.search(x)][:2]) or "You haven't told me that yet. What is it?"

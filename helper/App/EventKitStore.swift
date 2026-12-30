@@ -62,8 +62,14 @@ final class EventKitStore: Store {
             guard event.status != .canceled, let start = event.startDate, let end = event.endDate,
                   !(event.attendees ?? []).contains(where: { $0.isCurrentUser && $0.participantStatus == .declined })
             else { return nil }
+            // The location, link and notes are read only to find a place and a meeting link: none of them is sent.
+            let tentative = event.availability == .tentative
+                || (event.attendees ?? []).contains { $0.isCurrentUser && $0.participantStatus == .tentative }
             return EventInfo(id: event.eventIdentifier ?? event.calendarItemIdentifier, title: event.title ?? "",
-                             start: start, end: end, allDay: event.isAllDay, calendar: event.calendar?.title ?? "")
+                             start: start, end: end, allDay: event.isAllDay, calendar: event.calendar?.title ?? "",
+                             place: Clues.place(event.location),
+                             online: Clues.online([event.location, event.url?.absoluteString, event.notes]),
+                             recurring: event.hasRecurrenceRules, tentative: tentative)
         }
     }
 
