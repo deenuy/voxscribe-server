@@ -628,6 +628,18 @@
       },
       "AgentText": {
         "properties": {
+          "avatar": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{0,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar"
+          },
           "colour": {
             "default": "blue",
             "enum": [
@@ -8136,6 +8148,17 @@
             ],
             "title": "Calendareventid"
           },
+          "closing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing"
+          },
           "context": {
             "anyOf": [
               {
@@ -11254,6 +11277,18 @@
       },
       "PersonalAgent": {
         "properties": {
+          "avatar": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{0,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar"
+          },
           "colour": {
             "default": "blue",
             "enum": [
@@ -12084,6 +12119,18 @@
       },
       "Preset": {
         "properties": {
+          "avatar": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{0,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar"
+          },
           "colour": {
             "default": "blue",
             "enum": [
@@ -13255,6 +13302,11 @@
             "title": "Pinned",
             "type": "boolean"
           },
+          "preview": {
+            "default": "",
+            "title": "Preview",
+            "type": "string"
+          },
           "projectId": {
             "anyOf": [
               {
@@ -14037,6 +14089,17 @@
             "title": "Active",
             "type": "boolean"
           },
+          "agentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
+          },
           "budget": {
             "$ref": "#/components/schemas/BudgetOut"
           },
@@ -14455,6 +14518,17 @@
           "active": {
             "title": "Active",
             "type": "boolean"
+          },
+          "agentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
           },
           "budget": {
             "$ref": "#/components/schemas/BudgetOut"
@@ -20467,7 +20541,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.38.10"
+    "version": "0.38.11"
   },
   "openapi": "3.1.0",
   "paths": {
