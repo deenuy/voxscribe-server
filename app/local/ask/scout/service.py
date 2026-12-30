@@ -18,9 +18,9 @@ from app.local.ask.routines import service as routines
 from app.local.ask.routines import store as s
 from app.local.ask.scout import ID, handover, learning
 from app.local.ask.scout import profile as p
+from app.local.harness import board
 from app.local.harness import tasks as t
 from app.local.harness.presence import Beacon
-from app.local.staff import source
 from app.local.voice import replying
 
 log = logging.getLogger("app.local.ask.scout.service")
@@ -36,14 +36,17 @@ def busy(app) -> bool:
     return sessions is not None and any(x.turn is not None and x.turn.done is None for x in list(sessions._open.values()))
 
 
+async def _agent_id(app) -> str | None:
+    agent = await Agents.for_app(app).of_preset(ID)
+    return agent.id if agent else None
+
+
 async def start(app) -> None:
     if not scout.on(app):
         return
-    from app.local.ask.scout.board import Scouts  # lazy: only with the switch on
-
     app.state.scout_beacon = Beacon(app, lambda: busy(app))
     app.state.scout_beacon.start()
-    source.register(app, Scouts(app))
+    board.register(app, "scout", ID, lambda: _agent_id(app))
     if not getattr(app.state.store.pool, "enforced", False):       # with sign-in each person gets it when their agents are first read
         await Agents.for_app(app).all()
     log.info("scout: started version=%d", handover.SPEC.version)
@@ -84,7 +87,9 @@ async def shadow(app, routine: str) -> t.Task | None:
     rows = await store._all("SELECT key FROM routine_seen WHERE routine_id = %s AND (%s::timestamptz IS NULL OR at < %s)", (r.id, last["started_at"] if last else None, last["started_at"] if last else None))
     number = last["number"] if last else 0
     ident = str(uuid.uuid4())
-    return await t.Tasks.for_app(app).put(t.Delegate(ident, ID, r.title, {**handover.inputs_of(r, frozenset(x["key"] for x in rows), number), "against": number}, reply_to={}, key=f"shadow:{ident}", shadow=True), handover.SPEC.version)
+    made = await t.Tasks.for_app(app).put(t.Delegate(ident, ID, r.title, {**handover.inputs_of(r, frozenset(x["key"] for x in rows), number), "against": number}, reply_to={}, key=f"shadow:{ident}", shadow=True), handover.SPEC.version)
+    board.changed(app)
+    return made
 
 
 async def told(app) -> dict:

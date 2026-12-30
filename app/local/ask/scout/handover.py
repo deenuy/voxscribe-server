@@ -20,7 +20,7 @@ from app.local.ask import web
 from app.local.ask.routines import places, research, words
 from app.local.ask.routines import store as s
 from app.local.ask.scout import ID, learning
-from app.local.harness import spec
+from app.local.harness import board, spec
 from app.local.harness import tasks as t
 
 log = logging.getLogger("app.local.ask.scout.handover")
@@ -101,6 +101,7 @@ async def wait(app, task: str) -> t.Task | None:
         if (now.state, now.step, now.progress) != said:
             said = (now.state, now.step, now.progress)
             events.publish(EVENT, {"taskId": now.id, "agent": now.agent, "state": now.state, "step": now.step, "at": now.progress.get("at"), "of": now.progress.get("of")})
+            board.changed(app)
         if not now.open:
             return now
         here = await store.worker()

@@ -14,7 +14,6 @@ looked after by Vox as before.
       profile.py     what it looks for, in versions
       learning.py    what the person saves and skips changes the weights, a little at a time
       service.py     start and stop, who looks after a routine, a time in the shadow
-      board.py       its work on the staff board
 
 It writes to nothing of Vox: not to what Vox remembers, not to its manner. It sends nothing, applies nowhere and has no calendar.
 """

@@ -1,26 +1,36 @@
-"""Career Scout's work on the staff board (app/local/staff/source.py). Its routine is on the board anyway, as a routine whose owner it is. Here
-is what is no time of the routine's rhythm: a look that the person asked for with words of their own, and a time in the shadow."""
+"""A specialist's work on the staff board (app/local/staff/source.py). A routine that it looks after is on the board anyway, as a routine whose
+owner it is. Here is what is no time of the routine's rhythm: a look that the person asked for with words of their own, and a time in the shadow."""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime
 
-from app.local.ask.personal.store import Agents
-from app.local.ask.scout import ID
 from app.local.harness import states
 from app.local.harness import tasks as t
+from app.local.staff import source
 from app.local.staff.states import CANCEL, ONE_OFF, VOX, Assignment, Event, History, Run
 
 
-class Scouts:
-    kind = "scout"
+def register(app, kind: str, agent: str, owner: Callable[[], Awaitable[str | None]]) -> None:
+    """`agent`: the specialist's id in its file. `owner`: the id of the person's agent that it is."""
+    source.register(app, Work(app, kind, agent, owner))
 
-    def __init__(self, app) -> None:
-        self._app = app
+
+def changed(app) -> None:
+    """The board is another one now. Nothing without a board."""
+    # lazy: the chief reads routines, and a routine may be a specialist's
+    from app.local.staff import chief
+
+    chief.changed(app)
+
+
+class Work:
+    def __init__(self, app, kind: str, agent: str, owner: Callable[[], Awaitable[str | None]]) -> None:
+        self._app, self.kind, self._agent, self._owner = app, kind, agent, owner
 
     async def assignments(self, since: datetime) -> Sequence[Assignment]:
-        agent = await Agents.for_app(self._app).of_preset(ID)
-        return [self._one(x, agent.id if agent else VOX) for x in await t.Tasks.for_app(self._app).lately(ID, 50) if (x.shadow or x.inputs.get("goal")) and (x.open or x.ended_at and x.ended_at > since)]
+        owner = await self._owner() or VOX
+        return [self._one(x, owner) for x in await t.Tasks.for_app(self._app).lately(self._agent, 50) if (x.shadow or x.inputs.get("goal")) and (x.open or x.ended_at and x.ended_at > since)]
 
     def _one(self, x: t.Task, owner: str) -> Assignment:
         routine = x.reply_to.get("routine")
