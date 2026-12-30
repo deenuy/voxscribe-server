@@ -406,6 +406,10 @@ and the gate records, offline, and ends with an error when one does not hold.
 
 Errors return `{ error, detail }` with correct HTTP status. The database name, internal paths, and stack traces are never included.
 
+### Running it as a service
+
+Status, deploy, rollback, switches, backup and common problems: [docs/RUNBOOK.md](docs/RUNBOOK.md)
+
 ### Tools
 
 - `GET /v1/tools` lists what the assistant can use, with states and actions

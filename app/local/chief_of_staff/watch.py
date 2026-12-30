@@ -21,6 +21,7 @@ from app.local import tenancy
 log = logging.getLogger("app.local.chief_of_staff.watch")
 
 BRIEF, MEMORY, CALENDAR = "brief", "memory_upkeep", "look_ahead"
+NIGHT = "memory_night"          # kept so that a missed night is made up for; not watched on its own
 _DAY = timedelta(days=1)
 
 
@@ -70,6 +71,12 @@ async def done(app, name: str, ok: bool) -> None:
             (name, tenancy.current_tenant(), now if ok else None, None if ok else now))
     except Exception as exc:  # noqa: BLE001
         log.warning("watch: job=%s not noted error=%s", name, type(exc).__name__)
+
+
+async def last_done(app, name: str) -> datetime | None:
+    """When a job last ended well."""
+    rows = await _rows(app, "SELECT ran_at FROM scheduled_work WHERE name = %s", (name,))
+    return rows[0][0] if rows else None
 
 
 async def begin(app, name: str) -> None:

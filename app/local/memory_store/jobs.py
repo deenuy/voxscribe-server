@@ -3,14 +3,14 @@ VOX-AGT-024 items 9 and 14).
 
     put(app, kind, payload, key=..., after_s=...)   one row and nothing more: no turn waits for the work itself
     handler(kind, work)                             what does a kind of work. Whoever owns the work says so as the engine starts
-    Worker                                          one loop. It takes what is due while nobody speaks, and gives way to a reply
+    Worker                                          one round (app/local/heartbeat/ says when). It takes what is due while nobody speaks,
+                                                    and gives way to a reply
 
 A piece of work with a key is one row however often it is asked for. Done, its row is gone. Failed, it waits and is tried again,
 MOST_TRIES times; then it stays as failed, where it is counted. What a row holds is identifiers: never a remembered word.
 """
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import json
 import logging
@@ -22,7 +22,6 @@ from app.local.voice import replying
 log = logging.getLogger("app.local.memory")
 
 KINDS = ("extract", "summarize", "rebuild_profile", "purge")
-POLL_S = 20.0
 QUIET_S = 20.0                  # nobody said anything for this long
 AT_ONCE = 5
 MOST_TRIES = 5
@@ -58,24 +57,7 @@ async def waiting(app) -> dict[str, int]:
 class Worker:
     def __init__(self, app) -> None:
         self._app = app
-        self._loop: asyncio.Task | None = None
         self._recovered: set[str | None] = set()
-
-    def start(self) -> None:
-        self._loop = asyncio.get_running_loop().create_task(self._run(), name="memory-jobs")
-
-    async def stop(self) -> None:
-        if self._loop is not None:
-            self._loop.cancel()
-            await asyncio.gather(self._loop, return_exceptions=True)
-
-    async def _run(self) -> None:
-        while True:
-            await asyncio.sleep(POLL_S)
-            try:
-                await self.round()
-            except Exception as exc:  # noqa: BLE001 - the next round tries again
-                log.warning("memory: a round of work failed error=%s", type(exc).__name__)
 
     async def round(self) -> int:
         """What is due, for each person. How many pieces were done."""

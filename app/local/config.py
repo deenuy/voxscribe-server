@@ -320,6 +320,8 @@ class Config:
     tmdb_key: str = dataclasses.field(default="", repr=False)       # never in a log or a repr
     # A warm word about once an hour (app/local/checkins/). Off until switched on (VOXSCRIBE_CHECKINS), and then only when the person turned it on.
     checkins: bool = False
+    # How Vox speaks follows the person's day (app/local/moods/). Off until switched on (VOXSCRIBE_MOODS), and then the timetable only when the person turned it on.
+    moods: bool = False
 
     # What the AI models were used for (docs/usage.md). Single calls are kept this long, then only the sums of their
     # days (VOXSCRIBE_USAGE_RETENTION_DAYS, VOXSCRIBE_USAGE_SUMS_RETENTION_DAYS). The first is at least 62: this month
@@ -626,7 +628,7 @@ class Config:
                 config_dict[field] = given
         for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause"),
                                 ("VOXSCRIBE_QUALITY_DASHBOARD", "quality_dashboard"), ("VOXSCRIBE_WARMTH", "warmth"),
-                                ("VOXSCRIBE_AVATARS", "avatars"), ("VOXSCRIBE_ONE_VOX", "one_vox"), ("VOXSCRIBE_SHARED_MEMORY", "shared_memory"), ("VOXSCRIBE_FEEDS", "feeds"), ("VOXSCRIBE_CHECKINS", "checkins")):
+                                ("VOXSCRIBE_AVATARS", "avatars"), ("VOXSCRIBE_ONE_VOX", "one_vox"), ("VOXSCRIBE_SHARED_MEMORY", "shared_memory"), ("VOXSCRIBE_FEEDS", "feeds"), ("VOXSCRIBE_CHECKINS", "checkins"), ("VOXSCRIBE_MOODS", "moods")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
         if tmdb_key := env_vars.get("VOXSCRIBE_TMDB_KEY", "").strip():

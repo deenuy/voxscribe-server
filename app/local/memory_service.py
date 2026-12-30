@@ -239,14 +239,11 @@ def start(app) -> None:
     jobs.handler("extract", lambda app, _p: noticing.round_for_tenant(app, now=datetime.now(UTC) + noticing.QUIET))
     jobs.handler("purge", _purge)
     app.state.memory_worker = jobs.Worker(app)
-    app.state.memory_worker.start()
     log.info("memory: shared memory is on")
 
 
 async def stop(app) -> None:
-    if (worker := getattr(app.state, "memory_worker", None)) is not None:
-        await worker.stop()
-        app.state.memory_worker = None
+    app.state.memory_worker = None
     if _forgotten in stores.FORGOTTEN:
         stores.FORGOTTEN.remove(_forgotten)
     profile.stop()

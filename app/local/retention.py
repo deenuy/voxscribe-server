@@ -4,16 +4,8 @@ Trace records are always bounded, by age and by size, and so are single calls of
 before they go (app/local/usage/store.py). What the assistant told loses its words after 30 days and its rows after 90. For the others retention is off by default
 (days = 0 means keep forever). When a positive number is
 configured, the sweep deletes rows older than that many days. A file the person added is kept until they remove it; only a file
-without a source, left by a stop, is taken away (app/local/kept_files.py). The sweep runs once at
-startup and then on a fixed 24-hour interval using a plain asyncio loop so no scheduler
-dependency is needed.
-
-Usage (in app.py lifespan):
-    from app.local.retention import start_retention_loop
-    task = start_retention_loop(app)          # starts the loop, returns the task
-    # on shutdown:
-    task.cancel()
-    await asyncio.gather(task, return_exceptions=True)
+without a source, left by a stop, is taken away (app/local/kept_files.py). The sweep runs once a day
+(`sweep(app)`; app/local/heartbeat/ says when, and does a missed day once).
 
 The sweep can also be called directly:
     from app.local.retention import run_sweep_once
@@ -21,7 +13,6 @@ The sweep can also be called directly:
 """
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import TYPE_CHECKING
 
@@ -37,7 +28,6 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
-_SWEEP_INTERVAL_S = 24 * 60 * 60  # 24 hours
 
 
 async def sweep_tenant(conn, wake_days: int, tool_call_days: int, trace_days: int = 0,
@@ -78,11 +68,12 @@ async def sweep_tenant(conn, wake_days: int, tool_call_days: int, trace_days: in
 
 
 async def run_sweep_once(pool: TenantPool, wake_days: int, tool_call_days: int, trace_days: int = 0,
-                         trace_bytes: int = 0, **usage) -> None:
+                         trace_bytes: int = 0, **usage) -> bool:
     """Run the retention sweep across every tenant schema (or the shared schema when isolation is off). `usage`: the
-    limits of the ledger of AI usage, as sweep_tenant takes them."""
+    limits of the ledger of AI usage, as sweep_tenant takes them. Whether everything was swept."""
+    ok = True
     if not (wake_days or tool_call_days or trace_days or usage.get("usage_days") or usage.get("told")):
-        return
+        return True
 
     from app.local import tenancy
 
@@ -96,6 +87,7 @@ async def run_sweep_once(pool: TenantPool, wake_days: int, tool_call_days: int, 
                     if any(deleted.values()):
                         log.info("retention sweep tenant=%s deleted=%s", key, deleted)
                 except Exception:
+                    ok = False
                     log.warning("retention sweep failed for tenant=%s", key, exc_info=True)
     else:
         # Isolation off: one shared schema.
@@ -106,35 +98,29 @@ async def run_sweep_once(pool: TenantPool, wake_days: int, tool_call_days: int, 
                 if any(deleted.values()):
                     log.info("retention sweep (shared) deleted=%s", deleted)
             except Exception:
+                ok = False
                 log.warning("retention sweep failed (shared schema)", exc_info=True)
+    return ok
 
 
-def start_retention_loop(app) -> asyncio.Task:
-    """Start a background task that runs the sweep at startup and every 24 hours.
+class SweepFailed(Exception):
+    """Something was not swept. The log says for whom."""
 
-    Returns the task so the caller can cancel it on shutdown.
-    """
-    async def _loop():
-        while True:
-            settings = app.state.settings
-            pool = app.state.store.pool
-            try:
-                await run_sweep_once(
-                    pool,
-                    wake_days=settings.wake_candidate_retention_days,
-                    tool_call_days=settings.tool_call_retention_days,
-                    trace_days=settings.trace_retention_days,
-                    trace_bytes=settings.trace_max_mb * 1024 * 1024,
-                    usage_days=settings.usage_retention_days,
-                    usage_sums_days=settings.usage_sums_retention_days,
-                    zone=device_zone(settings),
-                    told=True,
-                )
-                await kept_files.sweep(app)
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                log.warning("retention loop: unexpected error in sweep", exc_info=True)
-            await asyncio.sleep(_SWEEP_INTERVAL_S)
 
-    return asyncio.create_task(_loop(), name="retention-sweep")
+async def sweep(app) -> None:
+    """Once a day (app/local/heartbeat/ says when)."""
+    settings = app.state.settings
+    ok = await run_sweep_once(
+        app.state.store.pool,
+        wake_days=settings.wake_candidate_retention_days,
+        tool_call_days=settings.tool_call_retention_days,
+        trace_days=settings.trace_retention_days,
+        trace_bytes=settings.trace_max_mb * 1024 * 1024,
+        usage_days=settings.usage_retention_days,
+        usage_sums_days=settings.usage_sums_retention_days,
+        zone=device_zone(settings),
+        told=True,
+    )
+    await kept_files.sweep(app)
+    if not ok:
+        raise SweepFailed

@@ -963,6 +963,31 @@
       "title": "Model",
       "type": "object"
     },
+    "MoodChanged": {
+      "additionalProperties": true,
+      "description": "Another mood holds for Vox from the next conversation on (VOX-PSN-009): which, why (schedule, override, none), and how lively the robot moves in it.",
+      "properties": {
+        "mood": {
+          "title": "Mood",
+          "type": "string"
+        },
+        "motionScale": {
+          "default": 1.0,
+          "title": "Motionscale",
+          "type": "number"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "mood",
+        "source"
+      ],
+      "title": "MoodChanged",
+      "type": "object"
+    },
     "NoteUpdated": {
       "additionalProperties": true,
       "properties": {
@@ -1874,6 +1899,7 @@
     "meeting.update": "#/$defs/Meeting",
     "memory.changed": "#/$defs/MemoryChanged",
     "model.progress": "#/$defs/Model",
+    "mood.changed": "#/$defs/MoodChanged",
     "notification.changed": "#/$defs/NotificationChanged",
     "notification.line": "#/$defs/NotificationLine",
     "occasion.changed": "#/$defs/OccasionChanged",

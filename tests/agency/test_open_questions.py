@@ -93,7 +93,6 @@ async def test_a_brief_that_a_stop_cut_off_is_made_after_the_restart(client, app
     assert await BriefSchedule(app, missed_window=window).due() is not None
 
 
-@still_open("the nightly work looks at the hour and not at when it last ran")
 async def test_nightly_work_missed_at_three_is_done_later_that_day(app, monkeypatch):
     nights = []
 

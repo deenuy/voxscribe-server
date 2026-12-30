@@ -47,7 +47,6 @@ log = logging.getLogger("app.local.projects.learning")
 
 MODES = ("personal", "ideascribe")
 QUIET = timedelta(minutes=10)       # without a question for so long, a session is over. A later question is read later
-INTERVAL_S = 60
 AWAY_S = 900                        # a model that did not answer is asked again after this
 SESSIONS_AT_ONCE = 5
 MODEL_TIMEOUT_S = 120
@@ -240,22 +239,19 @@ async def round_for_tenant(app, now: datetime | None = None, models: Models | No
 
 
 class Learner:
-    """One loop for the engine (`app.state.project_learner`). It gives way to a person who is talking. `also`: rounds that
+    """One round after the other (`app.state.project_learner`; app/local/heartbeat/ says when). It gives way to a person who is talking. `also`: rounds that
     follow the one for projects (noticing.py)."""
 
     def __init__(self, app, also: Sequence[Callable[[Any], Awaitable[int]]] = ()) -> None:
         self._app, self._also = app, also
-        self._loop: asyncio.Task | None = None
+        self.failed = 0                 # people whose sessions could not be read in the last round
         self._now: tuple[str | None, asyncio.Task] | None = None
         self._away: dict[str | None, float] = {}
 
-    def start(self) -> None:
-        self._loop = asyncio.create_task(self._run(), name="project-learning")
-
     async def stop(self) -> None:
-        for task in filter(None, (self._loop, self._now[1] if self._now else None)):
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
+        if self._now is not None:
+            self._now[1].cancel()
+            await asyncio.gather(self._now[1], return_exceptions=True)
 
     async def forget(self, tenant: str | None) -> None:
         """Their session that is being read is let go, before their data is erased."""
@@ -263,17 +259,11 @@ class Learner:
             self._now[1].cancel()
             await asyncio.gather(self._now[1], return_exceptions=True)
 
-    async def _run(self) -> None:
-        while True:
-            await asyncio.sleep(INTERVAL_S)
-            try:
-                await self.round()
-            except Exception as exc:  # noqa: BLE001 - the next round tries again
-                log.warning("learning: a round failed error=%s", type(exc).__name__)
-
-    async def round(self) -> None:
+    async def round(self) -> int:
+        """How many sessions were read."""
+        self.failed, read_now = 0, 0
         if not await replying.quiet(self._app, for_s=60, at_most_s=1):
-            return
+            return 0
         pool = self._app.state.store.pool
         for tenant in await pool.provisioner.known_tenants() if pool.enforced else [None]:
             if self._away.get(tenant, 0) > time.monotonic():
@@ -281,17 +271,24 @@ class Learner:
             self._now = (tenant, asyncio.create_task(self._tenant(tenant)))
             try:
                 await asyncio.wait([self._now[1]])
+                read_now += 0 if self._now[1].cancelled() else self._now[1].result()
             finally:
+                self._now[1].cancel()           # a round that ran out of time leaves nothing behind
                 self._now = None
+        return read_now
 
-    async def _tenant(self, tenant: str | None) -> None:
+    async def _tenant(self, tenant: str | None) -> int:
+        done = 0
         try:
             with tenancy.tenant_scope(tenant) if tenant is not None else contextlib.nullcontext():
-                await round_for_tenant(self._app)
+                done += await round_for_tenant(self._app) or 0
                 for more in self._also:
-                    await more(self._app)
+                    done += await more(self._app) or 0
         except ModelFailed as exc:
             self._away[tenant] = time.monotonic() + AWAY_S
+            self.failed += 1
             log.warning("learning: the model did not answer code=%s", exc.code)
         except Exception as exc:  # noqa: BLE001 - one person's trouble is not the next one's
+            self.failed += 1
             log.warning("learning: a session was not read error=%s", type(exc).__name__)
+        return done

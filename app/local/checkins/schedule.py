@@ -21,12 +21,13 @@ import logging
 import random
 import re
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 
 from app.local import assembled, events
-from app.local.checkins import compose
+from app.local.checkins import compose, quiet
 from app.local.checkins import store as s
 from app.local.context import device_zone, zone
+from app.local.moods import service as moods
 from app.local.tools.network import product_mode
 from app.local.voice import replying
 
@@ -36,6 +37,7 @@ DUE_EVENT = "checkin.due"
 JITTER_MIN = 10
 RETRY = timedelta(minutes=15)
 LATER = timedelta(hours=2)
+QUIET_DAY = "quiet_day"
 QUIET_BEFORE = timedelta(minutes=30)
 BEFORE_ENTRY = timedelta(minutes=10)
 _STRAIN = re.compile(r"\b(?:i'?m|i am|i feel|feeling)\s+(?:so |really |very |a bit |pretty |quite |kind of )?(?:stressed|overwhelmed|exhausted|anxious|worn out|burn(?:ed|t) out|swamped)\b", re.I)
@@ -50,9 +52,10 @@ def _local(app, now: datetime) -> datetime:
     return now.astimezone(zone(device_zone(getattr(app.state, "settings", None))))
 
 
-def after(settings: s.Settings, now: datetime, local: datetime, rng: random.Random) -> datetime:
-    """The next one: an interval from now, a few minutes more or less. Twice as long for the rest of a day on which two went unanswered."""
-    minutes = settings.interval_min * (2 if settings.slowed_on == local.date() else 1)
+def after(settings: s.Settings, now: datetime, local: datetime, rng: random.Random, every: float = 1.0) -> datetime:
+    """The next one: an interval from now, a few minutes more or less. Twice as long for the rest of a day on which two went unanswered,
+    and `every` times as long in a mood that wants fewer."""
+    minutes = int(settings.interval_min * (2 if settings.slowed_on == local.date() else 1) * every)
     return now + timedelta(minutes=max(5, minutes + rng.randint(-JITTER_MIN, JITTER_MIN)))
 
 
@@ -62,6 +65,8 @@ def in_hours(settings: s.Settings, local: datetime) -> bool:
 
 async def blocked_by(app, store: s.Checkins, settings: s.Settings, now: datetime) -> str | None:
     """The first reason why none may come now, as a code, or None."""
+    if await quiet.until(app, store, settings, now) is not None:
+        return QUIET_DAY
     if not in_hours(settings, _local(app, now)):
         return "outside_hours"
     if settings.snoozed_until is not None and settings.snoozed_until > now:
@@ -105,14 +110,20 @@ class Keeper:
         store, now = s.Checkins.for_app(self._app), assembled.now_of(self._app)
         await self._settle(store, now)
         settings = await store.settings()
-        if (why := await blocked_by(self._app, store, settings, now)) is not None:
-            await store.set(next_due_at=now + RETRY)
+        mood = await moods.for_checkin(self._app)
+        if (why := await blocked_by(self._app, store, settings, now) or (None if mood.enabled else "mood")) is not None:
+            await store.set(next_due_at=await self._after_quiet(store, settings, now) if why == QUIET_DAY else now + RETRY)
             log.info("checkins: not now reason=%s", why)
             return
-        made = await make(self._app, store, settings, now, self._rng)
-        await store.set(next_due_at=after(settings, now, _local(self._app, now), self._rng))
-        events.publish(DUE_EVENT, {"checkinId": made, "spoken": settings.spoken})
+        made = await make(self._app, store, settings, now, self._rng, mood=mood)
+        await store.set(next_due_at=after(settings, now, _local(self._app, now), self._rng, mood.every))
+        events.publish(DUE_EVENT, {"checkinId": made, "spoken": settings.spoken and mood.aloud})
         log.info("checkins: made id=%s", made)
+
+    async def _after_quiet(self, store: s.Checkins, settings: s.Settings, now: datetime) -> datetime:
+        """The first hour of the first day that is not quiet: nothing is tried, and nothing piles up, until then."""
+        last = await quiet.until(self._app, store, settings, now) or _local(self._app, now).date()
+        return datetime.combine(last + timedelta(days=1), time(settings.from_hour), _local(self._app, now).tzinfo)
 
     async def _settle(self, store: s.Checkins, now: datetime) -> None:
         """What became of the earlier ones. Two unanswered in a row today: half as often for the rest of the day."""
@@ -123,7 +134,7 @@ class Keeper:
             await store.set(slowed_on=today)
 
 
-async def make(app, store: s.Checkins, settings: s.Settings, now: datetime, rng: random.Random | None = None, *, keep: bool = True) -> str:
+async def make(app, store: s.Checkins, settings: s.Settings, now: datetime, rng: random.Random | None = None, *, keep: bool = True, mood=None) -> str:
     """Write one and keep it. Its identifier; with `keep` off, its words, kept nowhere (for "Preview one")."""
     local = _local(app, now)
     earlier = await store.last()
@@ -135,10 +146,11 @@ async def make(app, store: s.Checkins, settings: s.Settings, now: datetime, rng:
         day = await store.day_shape(now, now + timedelta(hours=max(1, 24 - local.hour)))
     except Exception:  # noqa: BLE001 - without the day, then
         day = ""
+    mood = mood or await moods.for_checkin(app)
     written = await compose.write(app, name=name, now=local, day=day, strained=settings.strained_on == local.date(),
-                                  earlier=[c.text for c in earlier], last_styles=[c.style for c in earlier], rng=rng)
-    log.info("checkins: written by=%s style=%s", written.by, written.style)
-    return await store.make(written.text, written.style) if keep else written.text
+                                  earlier=[c.text for c in earlier], last_styles=[c.style for c in earlier], rng=rng, manner=mood.persona, only=mood.styles)
+    log.info("checkins: written by=%s style=%s mood=%s", written.by, written.style, mood.mood or "none")
+    return await store.make(written.text, written.style, mood.mood, mood.source) if keep else written.text
 
 
 def heard(app, text: str) -> None:

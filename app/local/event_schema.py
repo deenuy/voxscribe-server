@@ -214,6 +214,14 @@ class CheckinDue(_Payload):
     spoken: bool = False
 
 
+class MoodChanged(_Payload):
+    """Another mood holds for Vox from the next conversation on (VOX-PSN-009): which, why (schedule, override, none), and how lively the robot moves in it."""
+
+    mood: str
+    source: str
+    motionScale: float = 1.0
+
+
 class AvatarChanged(_Payload):
     """The person chose another avatar for Vox, or another colour. Every window that shows Vox wears it from now on."""
 
@@ -339,6 +347,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "notification.changed": NotificationChanged,
     "notification.line": NotificationLine,
     "checkin.due": CheckinDue,
+    "mood.changed": MoodChanged,
     "avatar.changed": AvatarChanged,
     "occasion.changed": OccasionChanged,
     "responsibility.changed": ResponsibilityChanged,

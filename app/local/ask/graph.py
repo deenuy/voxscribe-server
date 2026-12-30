@@ -51,9 +51,11 @@ from app.local.ask.store import TYPED, AskStore
 from app.local.ask.survey import Source, Survey, named_own, survey
 from app.local.ask.tools import TOOLS
 from app.local.ask.tools.base import Look
+from app.local.checkins import quiet
 from app.local.context import device_zone, zone
 from app.local.graph_library import STOP
 from app.local.memory_store import uses
+from app.local.moods import service as moods
 from app.local.observability import trace as traces
 from app.local.personal_style import store as personal_style
 from app.local.responsibilities.dialog import WatchDialog
@@ -203,7 +205,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         if told is None and asks and not by_itself:
             told = clock.told(asks, now)
             told = None if told is None else [told]
-            for kept_ready in () if told is not None else helper.BY_RULE:
+            for kept_ready in () if told is not None else (moods.typed, quiet.typed, *helper.BY_RULE):      # "work mode", "back to auto": the mood, changed by the person's words
                 if (told := await kept_ready(app, asks)) is not None:
                     break
         if told is not None:
@@ -214,6 +216,9 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             models.manner = models.of_agent = agent.told
         if question.routine is None and (style := await personal_style.told(app)):
             models.manner = f"\n\n{style}{models.manner}"         # the manner of the agent comes last, and so it counts more
+        if question.routine is None and agent is None and (mood := await moods.told(app)):
+            _style, note, _held = moods.turn(app, mood, question.text)
+            models.manner = f"{models.manner}\n\n{_style or mood}{' ' + note if note else ''}"       # how Vox speaks at this hour, and what this question changes about it
         picture = await assembled.assemble(app, assembled.TEXT, recent_min=assembled.RECENT_MIN, but=thread) if question.routine is None and assembled.on(app) else None
         if picture is not None:
             models.manner = f"\n\n{picture.written()}{models.manner}"         # who they are, the time, and what was said aloud a moment ago: as a spoken turn has it

@@ -1980,6 +1980,25 @@
         "title": "Avatar",
         "type": "object"
       },
+      "AvatarIn": {
+        "properties": {
+          "motionScale": {
+            "anyOf": [
+              {
+                "maximum": 1.3,
+                "minimum": 0.4,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motionscale"
+          }
+        },
+        "title": "AvatarIn",
+        "type": "object"
+      },
       "AvatarOut": {
         "properties": {
           "available": {
@@ -2134,6 +2153,26 @@
           "offsetMs"
         ],
         "title": "Block",
+        "type": "object"
+      },
+      "BlockIn": {
+        "properties": {
+          "mood": {
+            "pattern": "^[a-z][a-z0-9-]{1,30}$",
+            "title": "Mood",
+            "type": "string"
+          },
+          "start": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "mood"
+        ],
+        "title": "BlockIn",
         "type": "object"
       },
       "Blocked": {
@@ -2946,6 +2985,51 @@
         "title": "CheckedPart",
         "type": "object"
       },
+      "CheckinIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "every": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.5,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Every"
+          },
+          "styles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 7,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Styles"
+          }
+        },
+        "title": "CheckinIn",
+        "type": "object"
+      },
       "CheckinSettings": {
         "properties": {
           "enabled": {
@@ -2977,6 +3061,34 @@
             "title": "On",
             "type": "boolean"
           },
+          "quietDays": {
+            "items": {
+              "$ref": "#/components/schemas/QuietDays"
+            },
+            "title": "Quietdays",
+            "type": "array"
+          },
+          "quietUntil": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last of the quiet days that run now. Null: today is not quiet.",
+            "title": "Quietuntil"
+          },
+          "quietWeekdays": {
+            "description": "Always quiet. Monday is 0.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Quietweekdays",
+            "type": "array"
+          },
           "snoozedUntil": {
             "anyOf": [
               {
@@ -3006,7 +3118,10 @@
           "toHour",
           "spoken",
           "snoozedUntil",
-          "nextDueAt"
+          "nextDueAt",
+          "quietUntil",
+          "quietDays",
+          "quietWeekdays"
         ],
         "title": "CheckinSettings",
         "type": "object"
@@ -4334,6 +4449,48 @@
         "title": "CreateThreadRequest",
         "type": "object"
       },
+      "Current": {
+        "properties": {
+          "mood": {
+            "description": "Empty: no mood holds, and Vox is as it always is.",
+            "title": "Mood",
+            "type": "string"
+          },
+          "motionScale": {
+            "title": "Motionscale",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "required": [
+          "mood",
+          "name",
+          "source",
+          "until",
+          "motionScale"
+        ],
+        "title": "Current",
+        "type": "object"
+      },
       "DashboardView": {
         "properties": {
           "activeRunId": {
@@ -4355,7 +4512,7 @@
             "type": "array"
           },
           "health": {
-            "$ref": "#/components/schemas/Health"
+            "$ref": "#/components/schemas/app__local__routers__dashboard__Health"
           },
           "period": {
             "enum": [
@@ -4642,6 +4799,90 @@
         "title": "DeviceRequests",
         "type": "object"
       },
+      "Dials": {
+        "properties": {
+          "energy": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy"
+          },
+          "flirt": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flirt"
+          },
+          "formality": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formality"
+          },
+          "playfulness": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playfulness"
+          },
+          "verbosity": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verbosity"
+          },
+          "warmth": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warmth"
+          }
+        },
+        "title": "Dials",
+        "type": "object"
+      },
       "DraftRequest": {
         "properties": {
           "revision": {
@@ -4735,6 +4976,52 @@
         "title": "DraftWithdrawn",
         "type": "object"
       },
+      "Due": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "attempts": {
+            "default": 0,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "lastError": {
+            "default": "",
+            "title": "Lasterror",
+            "type": "string"
+          },
+          "lastOkAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastokat"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "running": {
+            "default": false,
+            "title": "Running",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "at"
+        ],
+        "title": "Due",
+        "type": "object"
+      },
       "EditEnhancedRequest": {
         "properties": {
           "text": {
@@ -4803,6 +5090,30 @@
           }
         },
         "title": "EnhanceRequest",
+        "type": "object"
+      },
+      "Entry": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "name"
+        ],
+        "title": "Entry",
         "type": "object"
       },
       "Event": {
@@ -5764,70 +6075,6 @@
         "title": "HandoffIdeaRequest",
         "type": "object"
       },
-      "Health": {
-        "properties": {
-          "backup": {
-            "$ref": "#/components/schemas/BackupHealth"
-          },
-          "connectors": {
-            "items": {
-              "$ref": "#/components/schemas/ConnectorHealth"
-            },
-            "title": "Connectors",
-            "type": "array"
-          },
-          "engine": {
-            "const": "ok",
-            "title": "Engine",
-            "type": "string"
-          },
-          "missingModels": {
-            "items": {
-              "$ref": "#/components/schemas/MissingModel"
-            },
-            "title": "Missingmodels",
-            "type": "array"
-          },
-          "models": {
-            "enum": [
-              "ok",
-              "degraded",
-              "unavailable"
-            ],
-            "title": "Models",
-            "type": "string"
-          },
-          "search": {
-            "enum": [
-              "ok",
-              "unavailable",
-              "off"
-            ],
-            "title": "Search",
-            "type": "string"
-          },
-          "traceViewer": {
-            "enum": [
-              "running",
-              "stopped",
-              "not_configured"
-            ],
-            "title": "Traceviewer",
-            "type": "string"
-          }
-        },
-        "required": [
-          "engine",
-          "models",
-          "missingModels",
-          "search",
-          "connectors",
-          "traceViewer",
-          "backup"
-        ],
-        "title": "Health",
-        "type": "object"
-      },
       "HealthResponse": {
         "properties": {
           "capabilities": {
@@ -6161,6 +6408,118 @@
           "clauses"
         ],
         "title": "HeardReply",
+        "type": "object"
+      },
+      "HeartbeatView": {
+        "properties": {
+          "due": {
+            "description": "What comes next, the soonest first: the engine's own work, and what the person set.",
+            "items": {
+              "$ref": "#/components/schemas/Due"
+            },
+            "title": "Due",
+            "type": "array"
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
+          "lastError": {
+            "title": "Lasterror",
+            "type": "string"
+          },
+          "lastErrorAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lasterrorat"
+          },
+          "lastFired": {
+            "title": "Lastfired",
+            "type": "string"
+          },
+          "lastFiredAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastfiredat"
+          },
+          "lastTickAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lasttickat"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "restartsToday": {
+            "description": "Starts in the last 24 hours after a crash or by the watchdog.",
+            "title": "Restartstoday",
+            "type": "integer"
+          },
+          "staleAfterS": {
+            "title": "Staleafters",
+            "type": "integer"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "starts": {
+            "description": "name: start, restart, watchdog (it did not answer and was started again) or crash (it ended by itself).",
+            "items": {
+              "$ref": "#/components/schemas/Entry"
+            },
+            "title": "Starts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ok",
+          "staleAfterS",
+          "startedAt",
+          "lastTickAt",
+          "lastFiredAt",
+          "lastFired",
+          "lastErrorAt",
+          "lastError",
+          "due",
+          "failures",
+          "starts",
+          "restartsToday"
+        ],
+        "title": "HeartbeatView",
         "type": "object"
       },
       "HintCounts": {
@@ -8709,6 +9068,84 @@
         "title": "ModelView",
         "type": "object"
       },
+      "MoodsPage": {
+        "properties": {
+          "auto": {
+            "title": "Auto",
+            "type": "boolean"
+          },
+          "charm": {
+            "title": "Charm",
+            "type": "boolean"
+          },
+          "charmAloud": {
+            "title": "Charmaloud",
+            "type": "boolean"
+          },
+          "charmLevel": {
+            "title": "Charmlevel",
+            "type": "string"
+          },
+          "current": {
+            "$ref": "#/components/schemas/Current"
+          },
+          "discreet": {
+            "title": "Discreet",
+            "type": "boolean"
+          },
+          "moods": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Moods",
+            "type": "array"
+          },
+          "on": {
+            "description": "Whether this engine has moods at all (VOXSCRIBE_MOODS).",
+            "title": "On",
+            "type": "boolean"
+          },
+          "suggestions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
+          "weekday": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Weekday",
+            "type": "array"
+          },
+          "weekend": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Weekend",
+            "type": "array"
+          }
+        },
+        "required": [
+          "on",
+          "auto",
+          "charm",
+          "charmLevel",
+          "charmAloud",
+          "discreet",
+          "current",
+          "weekday",
+          "weekend",
+          "moods",
+          "suggestions"
+        ],
+        "title": "MoodsPage",
+        "type": "object"
+      },
       "NewCommitment": {
         "properties": {
           "direction": {
@@ -9643,6 +10080,24 @@
           "page"
         ],
         "title": "OutlineItem",
+        "type": "object"
+      },
+      "OverrideIn": {
+        "properties": {
+          "mood": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9-]{1,30}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mood"
+          }
+        },
+        "title": "OverrideIn",
         "type": "object"
       },
       "Page": {
@@ -10723,6 +11178,166 @@
         "title": "Previewed",
         "type": "object"
       },
+      "ProfileIn": {
+        "properties": {
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AvatarIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "avoid": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avoid"
+          },
+          "checkin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckinIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dials": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dials"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keywords": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keywords"
+          },
+          "like": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9-]{1,30}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a new mood: the one it is a copy of.",
+            "title": "Like"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "persona": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Persona"
+          },
+          "sampleLines": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Samplelines"
+          },
+          "topicsAvoid": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topicsavoid"
+          },
+          "topicsWelcome": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topicswelcome"
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoiceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ProfileIn",
+        "type": "object"
+      },
       "Project": {
         "properties": {
           "archivedAt": {
@@ -11396,6 +12011,91 @@
         "title": "ProviderStatus",
         "type": "object"
       },
+      "QuietDays": {
+        "properties": {
+          "fromDay": {
+            "format": "date",
+            "title": "Fromday",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "toDay": {
+            "format": "date",
+            "title": "Today",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "fromDay",
+          "toDay",
+          "label"
+        ],
+        "title": "QuietDays",
+        "type": "object"
+      },
+      "QuietDaysIn": {
+        "properties": {
+          "fromDay": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Not said: today.",
+            "title": "Fromday"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Label",
+            "type": "string"
+          },
+          "toDay": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Not said: the same day.",
+            "title": "Today"
+          }
+        },
+        "title": "QuietDaysIn",
+        "type": "object"
+      },
+      "QuietWeekdays": {
+        "properties": {
+          "weekdays": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "title": "Weekdays",
+            "type": "array"
+          }
+        },
+        "required": [
+          "weekdays"
+        ],
+        "title": "QuietWeekdays",
+        "type": "object"
+      },
       "Receipt": {
         "properties": {
           "channel": {
@@ -11508,6 +12208,11 @@
               }
             ],
             "title": "Projectname"
+          },
+          "spoken": {
+            "default": false,
+            "title": "Spoken",
+            "type": "boolean"
           },
           "text": {
             "title": "Text",
@@ -13152,6 +13857,104 @@
           "nextCursor"
         ],
         "title": "SessionList",
+        "type": "object"
+      },
+      "SettingsIn": {
+        "properties": {
+          "auto": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto"
+          },
+          "charm": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Charm"
+          },
+          "charmAloud": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Charmaloud"
+          },
+          "charmLevel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "subtle",
+                  "playful",
+                  "bold"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Charmlevel"
+          },
+          "discreet": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discreet"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BlockIn"
+                },
+                "maxItems": 12,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekday"
+          },
+          "weekend": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BlockIn"
+                },
+                "maxItems": 12,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekend"
+          }
+        },
+        "title": "SettingsIn",
         "type": "object"
       },
       "SetupDone": {
@@ -16049,6 +16852,38 @@
         "title": "Verdict",
         "type": "object"
       },
+      "VoiceIn": {
+        "properties": {
+          "energy": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "maximum": 1.15,
+                "minimum": 0.85,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          }
+        },
+        "title": "VoiceIn",
+        "type": "object"
+      },
       "VoiceTurnRequest": {
         "properties": {
           "about": {
@@ -17395,6 +18230,120 @@
         "title": "Preview",
         "type": "object"
       },
+      "app__local__routers__dashboard__Health": {
+        "properties": {
+          "backup": {
+            "$ref": "#/components/schemas/BackupHealth"
+          },
+          "connectors": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectorHealth"
+            },
+            "title": "Connectors",
+            "type": "array"
+          },
+          "engine": {
+            "const": "ok",
+            "title": "Engine",
+            "type": "string"
+          },
+          "missingModels": {
+            "items": {
+              "$ref": "#/components/schemas/MissingModel"
+            },
+            "title": "Missingmodels",
+            "type": "array"
+          },
+          "models": {
+            "enum": [
+              "ok",
+              "degraded",
+              "unavailable"
+            ],
+            "title": "Models",
+            "type": "string"
+          },
+          "search": {
+            "enum": [
+              "ok",
+              "unavailable",
+              "off"
+            ],
+            "title": "Search",
+            "type": "string"
+          },
+          "traceViewer": {
+            "enum": [
+              "running",
+              "stopped",
+              "not_configured"
+            ],
+            "title": "Traceviewer",
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine",
+          "models",
+          "missingModels",
+          "search",
+          "connectors",
+          "traceViewer",
+          "backup"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
+      "app__local__routers__heartbeat__Health": {
+        "properties": {
+          "ageS": {
+            "description": "Seconds since the scheduler last ended a pass, or since the start when it has not ended one.",
+            "title": "Ages",
+            "type": "integer"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "unhealthy"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "ageS"
+        ],
+        "title": "Health",
+        "type": "object"
+      },
       "app__local__routers__known__Switch": {
         "properties": {
           "on": {
@@ -17406,6 +18355,25 @@
           "on"
         ],
         "title": "Switch",
+        "type": "object"
+      },
+      "app__local__routers__moods__Preview": {
+        "properties": {
+          "spoken": {
+            "description": "Whether a voice client was asked to say it.",
+            "title": "Spoken",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "spoken"
+        ],
+        "title": "Preview",
         "type": "object"
       },
       "app__local__routers__notes__Switch": {
@@ -17660,10 +18628,41 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.26.0"
+    "version": "0.29.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/health": {
+      "get": {
+        "operationId": "get_health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__local__routers__heartbeat__Health"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__local__routers__heartbeat__Health"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Get Health",
+        "tags": [
+          "heartbeat"
+        ]
+      }
+    },
     "/v1/added-connectors": {
       "get": {
         "operationId": "list_added_v1_added_connectors_get",
@@ -19414,6 +20413,27 @@
         ]
       }
     },
+    "/v1/checkins/back": {
+      "post": {
+        "operationId": "back_v1_checkins_back_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "The person is back",
+        "tags": [
+          "checkins"
+        ]
+      }
+    },
     "/v1/checkins/preview": {
       "post": {
         "operationId": "preview_v1_checkins_preview_post",
@@ -19430,6 +20450,137 @@
           }
         },
         "summary": "One check-in, to see what they are like",
+        "tags": [
+          "checkins"
+        ]
+      }
+    },
+    "/v1/checkins/quiet": {
+      "post": {
+        "operationId": "add_quiet_v1_checkins_quiet_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/QuietDaysIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quiet days",
+        "tags": [
+          "checkins"
+        ]
+      }
+    },
+    "/v1/checkins/quiet-weekdays": {
+      "put": {
+        "operationId": "quiet_weekdays_v1_checkins_quiet_weekdays_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuietWeekdays"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Weekdays that are always quiet",
+        "tags": [
+          "checkins"
+        ]
+      }
+    },
+    "/v1/checkins/quiet/{quiet_id}": {
+      "delete": {
+        "operationId": "drop_quiet_v1_checkins_quiet__quiet_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "quiet_id",
+            "required": true,
+            "schema": {
+              "title": "Quiet Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckinSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Take quiet days back",
         "tags": [
           "checkins"
         ]
@@ -20640,6 +21791,27 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/v1/heartbeat": {
+      "get": {
+        "operationId": "get_heartbeat_v1_heartbeat_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeartbeatView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Heartbeat",
+        "tags": [
+          "heartbeat"
+        ]
       }
     },
     "/v1/ideas": {
@@ -23736,6 +24908,243 @@
         "summary": "Select Model",
         "tags": [
           "models"
+        ]
+      }
+    },
+    "/v1/moods": {
+      "get": {
+        "operationId": "read_moods_v1_moods_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoodsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "The moods, the timetables and what holds now",
+        "tags": [
+          "moods"
+        ]
+      }
+    },
+    "/v1/moods/override": {
+      "post": {
+        "operationId": "override_v1_moods_override_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverrideIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoodsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose a mood by hand, or go back to the timetable",
+        "tags": [
+          "moods"
+        ]
+      }
+    },
+    "/v1/moods/profiles/{mood_id}": {
+      "delete": {
+        "operationId": "drop_profile_v1_moods_profiles__mood_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mood_id",
+            "required": true,
+            "schema": {
+              "title": "Mood Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoodsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "A mood as it came, or one of your own removed",
+        "tags": [
+          "moods"
+        ]
+      },
+      "put": {
+        "operationId": "write_profile_v1_moods_profiles__mood_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mood_id",
+            "required": true,
+            "schema": {
+              "title": "Mood Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoodsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change a mood, or make one",
+        "tags": [
+          "moods"
+        ]
+      }
+    },
+    "/v1/moods/settings": {
+      "put": {
+        "operationId": "write_settings_v1_moods_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoodsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change the settings of the moods",
+        "tags": [
+          "moods"
+        ]
+      }
+    },
+    "/v1/moods/{mood_id}/preview": {
+      "post": {
+        "operationId": "preview_v1_moods__mood_id__preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mood_id",
+            "required": true,
+            "schema": {
+              "title": "Mood Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__local__routers__moods__Preview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "An example line of a mood",
+        "tags": [
+          "moods"
         ]
       }
     },

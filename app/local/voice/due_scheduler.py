@@ -134,6 +134,11 @@ class Delivery:
     payload: dict
 
 
+def _name_of(work) -> str:
+    """What a piece of work is called in the log: the module it comes from, such as checkins.schedule."""
+    return ".".join((getattr(getattr(work, "func", work), "__module__", None) or "work").split(".")[-2:])
+
+
 def _publish(kind: str, payload: dict) -> None:
     from app.local import events
 
@@ -183,6 +188,32 @@ class DueScheduler:
         """A row changed: re-plan the next wake."""
         self._changed.set()
 
+    # ── the heartbeat, and work that comes round (app/local/heartbeat/). Neither is there in every engine. ──
+
+    @property
+    def _beat(self):
+        return getattr(getattr(self._app, "state", None), "beat", None)
+
+    def _fired(self, name: str) -> None:
+        if self._beat is not None:
+            self._beat.fired(name)
+
+    def _failed(self, name: str, exc: BaseException) -> None:
+        if self._beat is not None:
+            self._beat.failed(name, exc)
+
+    async def _periodic(self, question: str, *args):
+        """fire(now) or next_at() of the work that comes round. Its trouble never keeps a reminder waiting."""
+        periodic = getattr(getattr(self._app, "state", None), "periodic", None)
+        if periodic is None:
+            return None
+        try:
+            return await getattr(periodic, question)(*args)
+        except Exception as exc:
+            log.exception("due scheduler: the work that comes round was not %s", question)
+            self._failed("periodic", exc)
+            return None
+
     async def run(self) -> None:
         self.started_at = self.clock.now()
         log.info("due scheduler: started")
@@ -193,10 +224,16 @@ class DueScheduler:
                     await self.recover(self.started_at)
                     await self.fire_due(self.clock.now())
                     until = await self.next_due()
+                await self._periodic("fire", self.clock.now())     # the engine's own work, and nobody's: beside what the people have due
+                own = await self._periodic("next_at")
+                until = min((at for at in (until, own) if at is not None), default=None)
+                if self._beat is not None:
+                    await self._beat.tick()
             except asyncio.CancelledError:
                 raise
-            except Exception:
+            except Exception as exc:
                 log.exception("due scheduler: a pass failed; trying again at the next change")
+                self._failed("scheduler", exc)
                 until = None
             await self.clock.wait(self._changed, until)
 
@@ -289,6 +326,10 @@ class DueScheduler:
                                                 context=contextvars.Context()), tenant)
         return count
 
+    async def next_reminder(self) -> datetime | None:
+        """The earliest reminder or timer of the person in scope."""
+        return await self._store().next_due_at()
+
     async def next_due(self) -> datetime | None:
         times = []
         for tenant in await self._tenants():
@@ -313,13 +354,17 @@ class DueScheduler:
         return found
 
     async def _do(self, work: Callable[[], Awaitable[None]], tenant: str | None) -> None:
+        name = _name_of(work)
+        self._fired(name)
         with self._scope(tenant):
             try:
                 await work()
-            except Exception:
+            except Exception as exc:
                 log.exception("due scheduler: scheduled work failed")
+                self._failed(name, exc)
 
     def _spawn(self, item: rs.Item, tenant: str | None, *, missed: bool) -> None:
+        self._fired(item.kind)
         self._track(asyncio.create_task(self._deliver(item, tenant, missed=missed),
                                         name="due-delivery", context=contextvars.Context()),
                     tenant)
