@@ -351,7 +351,7 @@ _HEAD = re.compile(r"^\s*#+\s*.*$", re.M)
 _MARK = re.compile(r"\s*\[\d+(?:,\s*\d+)*\]")
 _BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+", re.M)
 _LEAD_IN = re.compile(r"^\s*(?:short version|in short|summary)\s*:\s*", re.I)
-_SENTENCE = re.compile(r"[^.!?\n]+(?:[.!?]+(?=\s|$)|\n|$)")
+_SENTENCE = re.compile(r"(?:[^.!?\n]|[.!?]+(?![\s.!?]|$))+(?:[.!?]+|\n|$)")        # a point inside "0.3 km" ends nothing
 _LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)|https?://\S+")
 
 

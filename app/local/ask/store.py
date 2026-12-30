@@ -114,11 +114,22 @@ class AskStore:
 
     async def lately(self, minutes: int, limit: int, but: str | None = None) -> list[dict]:
         """The last answered turns of the person's own conversations, typed or spoken, oldest first: what was said a moment ago, for whoever
-        answers next. Not those of a project, a routine or a personal agent, and not those of the conversation `but`."""
+        answers next. Not those of a project, a routine or a personal agent, not those of the conversation `but`, and nothing that they asked to
+        have forgotten: neither the turns that held it nor the one in which they said so."""
         rows = await self._all(
             "SELECT question, answer, modality FROM ask_runs WHERE created_at > now() - make_interval(mins => %s) AND answer IS NOT NULL AND (checks->>'answered')::boolean"
+            " AND NOT left_out AND question !~* '^\\s*(hey vox[ ,]+)?(please[ ,]+)?forget\\s'"
             " AND project_id IS NULL AND routine_id IS NULL AND agent_id IS NULL AND (%s::uuid IS NULL OR thread_id <> %s::uuid) ORDER BY created_at DESC, id LIMIT %s", (minutes, but, but, limit))
         return rows[::-1]
+
+    async def leave_out(self, words: Sequence[str], minutes: int = 180) -> int:
+        """Something was forgotten: the late turns that hold most of its telling words do not go along any more. How many."""
+        if not words:
+            return 0
+        return await self._do(
+            "UPDATE ask_runs SET left_out = true WHERE created_at > now() - make_interval(mins => %s) AND NOT left_out AND"
+            " (SELECT count(*) FROM unnest(%s::text[]) w WHERE w = ANY (tsvector_to_array(to_tsvector('english', question || ' ' || coalesce(answer, ''))))) >= %s",
+            (minutes, list(words), max(1, -(-len(words) * 3 // 5))))
 
     async def run(self, run: str) -> dict | None:
         rows = await self._all("SELECT * FROM ask_runs WHERE id = %s", (run,))
