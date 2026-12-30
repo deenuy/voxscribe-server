@@ -76,7 +76,7 @@ def broke(sentence: str, plan: Plan | None) -> str:
         return "insides"
     if _CARD.search(said):
         return "card"
-    if plan.called and re.search(rf"\b{re.escape(plan.called)}(?:'s)? (?:built|made|created|designed|wrote|programmed|did|work|project|demo)\b", said):
+    if plan.called and re.search(rf"\b{re.escape(plan.called)}(?:'s)? (?:built|made|created|designed|wrote|programmed|did|is|was|has|does|work|project|demo)\b", said):
         return "aside"              # said about them and not to them
     if card is None:
         return ""

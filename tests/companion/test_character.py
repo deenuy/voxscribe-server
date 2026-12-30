@@ -58,6 +58,8 @@ def test_the_person_is_the_maker_only_when_they_said_that_they_build_it():
     ("Wishing you every success on this journey.", "We shipped it!", planner.GOOD, "card"),
     ("The blue bear on your screen is very proud.", "We shipped it!", planner.GOOD, "third"),
     ("Sam built me, so blame them.", "Who made you?", planner.SELF, "aside"),
+    ("Sam is your best friend, and I'm your companion.", "Who am I?", planner.PLAIN, "aside"),
+    ("Is this a test, Sam? Because I'm passing.", "Who am I?", planner.PLAIN, ""),
 ])
 def test_a_sentence_out_of_character_is_known(sentence, heard, situation, why):
     assert guard.broke(sentence, _plan(situation, heard)) == why
