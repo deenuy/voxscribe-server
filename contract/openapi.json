@@ -19549,6 +19549,10 @@
             "title": "Args Digest",
             "type": "string"
           },
+          "confirm": {
+            "title": "Confirm",
+            "type": "string"
+          },
           "expires_at": {
             "format": "date-time",
             "title": "Expires At",
@@ -19561,13 +19565,24 @@
           "read_back": {
             "title": "Read Back",
             "type": "string"
+          },
+          "side_effect": {
+            "title": "Side Effect",
+            "type": "string"
+          },
+          "tainted": {
+            "title": "Tainted",
+            "type": "boolean"
           }
         },
         "required": [
           "id",
           "read_back",
           "args_digest",
-          "expires_at"
+          "expires_at",
+          "side_effect",
+          "confirm",
+          "tainted"
         ],
         "title": "WaitingApproval",
         "type": "object"

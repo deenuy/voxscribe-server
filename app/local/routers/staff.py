@@ -40,6 +40,9 @@ class WaitingApproval(BaseModel):
     read_back: str
     args_digest: str
     expires_at: datetime
+    side_effect: str                # as in /v1/approvals: what cannot be undone takes a second step there
+    confirm: str
+    tainted: bool
 
 
 class StaffOpens(BaseModel):

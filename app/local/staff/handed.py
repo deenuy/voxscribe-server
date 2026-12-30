@@ -118,7 +118,7 @@ class Handed:
         waiting: dict[str, list[Approval]] = {}
         for p in await store.proposals(state=r.WAITING):
             if p.expires_at > now:
-                waiting.setdefault(p.run_id, []).append(Approval(p.id, p.read_back, p.args_digest, p.expires_at))
+                waiting.setdefault(p.run_id, []).append(Approval(p.id, p.read_back, p.args_digest, p.expires_at, p.side_effect, p.confirm, p.tainted))
         ended = [x for x in await store.runs(limit=30) if x.state not in r.OPEN_STATES and (x.finished_at or x.created_at) > since]
         return [self._one(x, tuple(waiting.get(x.id, ()))) for x in [*await store.open_runs(), *ended]]
 

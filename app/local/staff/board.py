@@ -100,7 +100,7 @@ def shown(a: Assignment) -> dict:
             "next_at": a.wake_at if a.open else None, "wake_on": a.wake_on, "expires_at": a.expires_at if a.open else None, "last_outcome": a.last_outcome or None, "last_at": a.last_at,
             "created_by": a.created_by, "created_at": a.created_at, "closed_at": a.closed_at, "actions": list(a.actions), "trouble": a.trouble,
             "opens": {"screen": a.opens[0], "id": a.opens[1]} if a.opens else None,
-            "approvals": [{"id": p.id, "read_back": p.read_back, "args_digest": p.args_digest, "expires_at": p.expires_at} for p in a.approvals]}
+            "approvals": [{"id": p.id, "read_back": p.read_back, "args_digest": p.args_digest, "expires_at": p.expires_at, "side_effect": p.side_effect, "confirm": p.confirm, "tainted": p.tainted} for p in a.approvals]}
 
 
 def _first(a: Assignment) -> tuple:

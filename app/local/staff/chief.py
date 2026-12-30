@@ -50,7 +50,8 @@ class Chief:
 
     def hear(self, kind: str) -> None:
         if kind in HEARD:
-            self.soon()
+            with contextlib.suppress(RuntimeError):         # told outside the loop: the next look finds it
+                self.soon()
 
     def soon(self) -> None:
         tenant = tenancy.current_tenant()
