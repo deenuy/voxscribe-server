@@ -11,6 +11,7 @@ An app shows `picture` when there is one, and else a circle with `initials`.
 """
 from __future__ import annotations
 
+import uuid
 from datetime import datetime
 from typing import Literal
 
@@ -20,7 +21,7 @@ from pydantic import BaseModel, Field
 from app.local import people
 from app.local.errors import EngineError, InvalidRequestError, NotFoundError
 from app.local.memory_store import profile
-from app.local.places import maps, saved
+from app.local.places import maps, saved, where
 from app.local.routers._control import may_change
 
 router = APIRouter(prefix="/v1/me", tags=["me"])
@@ -141,6 +142,9 @@ async def delete_picture(request: Request) -> Me:
 # ── home, work and favourite places ──────────────────────────────────────────
 
 
+Category = Literal["salon", "doctor", "gym", "school", "shopping", "food", "family", "work_travel", "vacation", "other"]
+
+
 class Place(BaseModel):
     id: str
     kind: Literal["home", "work", "favourite"]
@@ -148,6 +152,7 @@ class Place(BaseModel):
     address: str
     placeId: str | None = None          # Google's id, when it was picked from Google Maps
     url: str | None = None              # opens it there
+    category: Category = "other"        # what a favourite is for
 
 
 class PlaceList(BaseModel):
@@ -162,6 +167,16 @@ class PlaceSave(BaseModel):
     label: str = Field("", max_length=60)
     address: str = Field(min_length=3, max_length=300)
     placeId: str | None = Field(None, max_length=300, pattern=r"^[\w-]+$")
+    category: Category = "other"
+
+
+class Way(BaseModel):
+    """How long the way from home takes now. It is shown once and not kept."""
+
+    line: str | None
+    url: str                            # opens the way in Google Maps
+    source: Literal["Google Maps"] = "Google Maps"
+    reasonCode: str | None = None       # why there is no time: no_home, no_secret, allowance_used, nothing
 
 
 class PlaceWords(BaseModel):
@@ -183,7 +198,7 @@ class PlacesFound(BaseModel):
 
 
 def _place(p: saved.SavedPlace) -> Place:
-    return Place(id=p.id, kind=p.kind, label=p.label, address=p.address, placeId=p.place_id, url=maps.link(p.place_id, p.address) if p.place_id else None)
+    return Place(id=p.id, kind=p.kind, label=p.label, address=p.address, placeId=p.place_id, url=maps.link(p.place_id, p.address) if p.place_id else None, category=p.category)
 
 
 @router.get("/places", response_model=PlaceList)
@@ -196,7 +211,7 @@ async def save_place(request: Request, body: PlaceSave) -> Place:
     if body.kind == "favourite" and not body.label.strip():
         raise InvalidRequestError("label: a favourite place needs a name")
     try:
-        kept = await saved.SavedPlaces.for_app(request.app).save(kind=body.kind, label=body.label, address=body.address, place_id=body.placeId, place=body.id)
+        kept = await saved.SavedPlaces.for_app(request.app).save(kind=body.kind, label=body.label, address=body.address, place_id=body.placeId, place=body.id, category=body.category)
         profile.stale()                 # what Vox is told about them has the names of their places
         return _place(kept)
     except saved.PlaceRefused as exc:
@@ -209,6 +224,15 @@ async def remove_place(request: Request, place_id: str) -> Response:
         raise NotFoundError("there is no such place")
     profile.stale()
     return Response(status_code=204)
+
+
+@router.post("/places/{place_id}/way", response_model=Way, dependencies=[Depends(may_change)])
+async def way_to_place(request: Request, place_id: uuid.UUID) -> Way:
+    place = next((p for p in await saved.SavedPlaces.for_app(request.app).all() if p.id == str(place_id)), None)
+    if place is None:
+        raise NotFoundError("there is no such place")
+    line, url, why = await where.way_to(request.app, place)
+    return Way(line=line, url=url, reasonCode=why)
 
 
 @router.post("/places/find", response_model=PlacesFound, dependencies=[Depends(may_change)])

@@ -95,6 +95,14 @@ def _minutes(seconds: float) -> str:
     return f"{h} hour{'' if h == 1 else 's'}" + (f" and {m} minutes" if m else "")
 
 
+def _far(metres: int) -> str:
+    return f"{metres / 1000:.0f} km" if metres >= 10_000 else f"{metres / 1000:.1f} km"
+
+
+def _open(start: str, to: str, mode: str) -> str:
+    return "https://www.google.com/maps/dir/?" + urlencode({"api": 1, **({"origin": start} if start else {}), "destination": to, "travelmode": _LINK[mode]})
+
+
 async def _route(app, start: dict, to: dict, trip: Trip, now: datetime) -> tuple[float, int] | None:
     """(seconds, metres), or None."""
     args = {"origin": start, "destination": to, "travelMode": trip.mode}
@@ -127,6 +135,19 @@ def _end(place: SavedPlace | None, words: str) -> tuple[dict, str, str]:
     return (place.waypoint(), place.said, place.address) if place is not None else ({"address": words}, words, words)
 
 
+async def way_to(app, place: SavedPlace) -> tuple[str | None, str, str | None]:
+    """For the list of places: (how long the way from home takes, the address that opens it, why there is no time)."""
+    places = await SavedPlaces.for_app(app).all()
+    lives = next((p for p in places if p.kind == HOME), None)
+    url = _open(lives.address if lives is not None else "", place.address, _DRIVE)
+    if lives is None or lives.id == place.id:
+        return None, url, "no_home"
+    if (why := await google_maps.state(app)) is not None:
+        return None, url, why
+    found = await _route(app, lives.waypoint(), place.waypoint(), Trip(place.label), assembled.now_of(app))
+    return (None, url, "nothing") if found is None else (f"About {_minutes(found[0])} by car from home with the traffic now, {_far(found[1])}.", url, None)
+
+
 async def told(app, text: str) -> maps.Answer | None:
     if not on(app):
         return None
@@ -151,16 +172,19 @@ async def _told(app, text: str) -> maps.Answer | None:
         return _plain(f"You saved {', '.join(p.label for p in places)}." if places else "You have not saved a place yet. You can under Account, Home and favourite places.")
     if about_a_place is not None:
         words = about_a_place["a"] or about_a_place["d"] or about_a_place["b"] or about_a_place["c"] or "home"
-        if (place := meant(places, words)) is not None:
-            return _plain(f"{'Your home address is' if place.kind == HOME else f'{place.label} is at'} {place.address}.")
+        if found := meant(places, words):
+            return _plain(" ".join(f"{'Your home address is' if p.kind == HOME else f'{p.label} is at'} {p.address}." for p in found[:3]))
         return _plain(NO_HOME) if re.fullmatch(r"home|house", words, re.I) else None
     if (trip := asks(text, places)) is None or await google_maps.state(app) is not None:
         return None
-    start = meant(places, trip.start) if trip.start and not re.fullmatch(r"(?:here|my (?:current )?location)", trip.start, re.I) else next((p for p in places if p.kind == HOME), None)
+    ends_at, starts_at = meant(places, trip.to), meant(places, trip.start) if trip.start else []
+    if (several := next((x for x in (ends_at, starts_at) if len(x) > 1), None)) is not None:
+        return _plain(f"You saved {len(several)} of those: {' and '.join(p.label for p in several[:4])}. Ask me again with the name.")
+    start = (starts_at or [None])[0] if trip.start and not re.fullmatch(r"(?:here|my (?:current )?location)", trip.start, re.I) else next((p for p in places if p.kind == HOME), None)
     if start is None and not (trip.start and not re.fullmatch(r"(?:here|home|my (?:home|house|current location|location))", trip.start, re.I)):
         return _plain(NO_HOME)
     begins, from_said, from_link = _end(start, trip.start)
-    ends, to_said, to_link = _end(meant(places, trip.to), trip.to)
+    ends, to_said, to_link = _end((ends_at or [None])[0], trip.to)
     if ends == begins:
         return None
     now = assembled.now_of(app)
@@ -169,10 +193,9 @@ async def _told(app, text: str) -> maps.Answer | None:
     seconds, metres = found
     later = trip.leave is not None and now.replace(hour=trip.leave[0], minute=trip.leave[1]) + timedelta(days=trip.leave[2]) > now
     traffic = "" if trip.mode != _DRIVE else " with the traffic expected then" if later else " with the traffic now"
-    far = f"{metres / 1000:.0f} km" if metres >= 10_000 else f"{metres / 1000:.1f} km"
-    line = f"From {from_said} it takes about {_minutes(seconds)} {_BY[trip.mode]} to {to_said}{traffic}, {far}."
+    line = f"From {from_said} it takes about {_minutes(seconds)} {_BY[trip.mode]} to {to_said}{traffic}, {_far(metres)}."
     kept.mark(line, KEPT)
-    url = "https://www.google.com/maps/dir/?" + urlencode({"api": 1, "origin": from_link, "destination": to_link, "travelmode": _LINK[trip.mode]})
+    url = _open(from_link, to_link, trip.mode)
     title = f"{from_said[0].upper()}{from_said[1:]} to {to_said}"
     item = answer_blocks.MapPlace(id="way", title="Open the way in Google Maps", url=url)
     return maps.Answer(

@@ -1,5 +1,11 @@
 # Changelog
 
+## What's New in VoxScribe 0.35.0
+
+### New Features
+- Added what a favourite place is for: a salon, a doctor, a gym, a school, shopping, food, family, travel for work or a vacation. "How long does it take to the salon?" finds it without its name, and Vox asks when you saved more than one.
+- Added the time from home, with the traffic now, to each place in the list.
+
 ## What's New in VoxScribe 0.34.0
 
 ### New Features
