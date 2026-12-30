@@ -128,7 +128,7 @@ async def build(app) -> Held | None:
     held stays as it is."""
     if not on(app):
         return None
-    tenant = tenancy.current()
+    tenant = tenancy.current_tenant()
     changes = _CHANGES.get(tenant, 0)
     found = await assembled.parts(app)
     store = _Core.for_app(app)
@@ -151,7 +151,7 @@ async def get(app) -> Held | None:
     """The profile for a session that begins or an answer in writing. With the store away, what is held; None when nothing is."""
     if not on(app):
         return None
-    tenant = tenancy.current()
+    tenant = tenancy.current_tenant()
     held = _HELD.get(tenant)
     if held is not None and not held.stale and time.monotonic() - held.made < FRESH_S:
         return held
@@ -164,7 +164,7 @@ async def get(app) -> Held | None:
 
 def held(app) -> Held | None:
     """What is held, for a spoken turn. No database."""
-    return _HELD.get(tenancy.current()) if on(app) else None
+    return _HELD.get(tenancy.current_tenant()) if on(app) else None
 
 
 def restyled(app, style: str) -> str | None:
@@ -189,7 +189,7 @@ def used_soon(app, ids: list[str]) -> None:
 
 def stale(item_id: str | None = None) -> None:
     """Something about the person changed: a session that goes on sees it at its next turn, and the profile is made again."""
-    tenant = tenancy.current()
+    tenant = tenancy.current_tenant()
     _CHANGES[tenant] = _CHANGES.get(tenant, 0) + 1
     if (now := _HELD.get(tenant)) is not None:
         _HELD[tenant] = replace(now, stale=True)
@@ -206,7 +206,7 @@ def _changed(_item_id: str) -> None:
 
 def _forgotten(item: r.Item) -> None:
     """Out of what is held before the store's call returns: its line, and the place when that was it."""
-    tenant = tenancy.current()
+    tenant = tenancy.current_tenant()
     if (now := _HELD.get(tenant)) is not None:
         place = "" if now.place and now.place.casefold() in (item.content or "").casefold() else now.place
         facts = tuple(f for f in now.facts if f[0] != item.id)
