@@ -327,6 +327,9 @@ class Config:
     # Routines that research: job boards, each find opened and checked, a result in a fixed form (app/local/ask/routines/research.py). Off until
     # switched on (VOXSCRIBE_RESEARCH_ROUTINES). Off, a routine of that kind keeps its rows and its rhythm and looks for nothing.
     research_routines: bool = False
+    # Career Scout, an agent with a memory and a process of its own (app/local/ask/scout/, docs/career-scout.md). Off until switched on
+    # (VOXSCRIBE_SCOUT_AGENT_ENABLED). Off, its routine is Vox's again and works as before.
+    scout_agent_enabled: bool = False
     # The AI staff on one board, with Vox as the chief (app/local/staff/). Off until switched on (VOXSCRIBE_STAFF_BOARD). Off, there is no board, no end
     # is set for a watch that the person gave none, and nothing is looked after that was not before.
     staff_board: bool = False
@@ -644,7 +647,7 @@ class Config:
         for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause"),
                                 ("VOXSCRIBE_QUALITY_DASHBOARD", "quality_dashboard"), ("VOXSCRIBE_WARMTH", "warmth"),
                                 ("VOXSCRIBE_AVATARS", "avatars"), ("VOXSCRIBE_ONE_VOX", "one_vox"), ("VOXSCRIBE_SHARED_MEMORY", "shared_memory"), ("VOXSCRIBE_FEEDS", "feeds"), ("VOXSCRIBE_CHECKINS", "checkins"), ("VOXSCRIBE_MOODS", "moods"), ("VOXSCRIBE_PLACES", "places"),
-                                ("VOXSCRIBE_RESEARCH_ROUTINES", "research_routines"), ("VOXSCRIBE_STAFF_BOARD", "staff_board")):
+                                ("VOXSCRIBE_RESEARCH_ROUTINES", "research_routines"), ("VOXSCRIBE_SCOUT_AGENT_ENABLED", "scout_agent_enabled"), ("VOXSCRIBE_STAFF_BOARD", "staff_board")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
         for env_name, field in (("VOXSCRIBE_TMDB_KEY", "tmdb_key"), ("VOXSCRIBE_NTFY_URL", "ntfy_url"), ("VOXSCRIBE_NTFY_TOPIC", "ntfy_topic"), ("VOXSCRIBE_NTFY_TOKEN", "ntfy_token"),

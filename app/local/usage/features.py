@@ -24,6 +24,7 @@ FEATURES: Mapping[str, str] = {
     "background_run": "Work done by the agents",
     "ask": "Questions about your recordings and documents",
     "work": "Reports and other long work",
+    "scout": "Finding roles for you",
     "watch": "Reading what a watch of the news found",
     "live_help": "Help during a recording",
     "notes": "Writing out your notes",

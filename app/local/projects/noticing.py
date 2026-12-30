@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from app.local.ask import prompts
 from app.local.ask.models import TASK, Models
 from app.local.ask.offline import overlap
+from app.local.ask.personal.store import NOT_A_SPECIALIST
 from app.local.context import device_zone, zone
 from app.local.memory_store import records as r
 from app.local.memory_store import service
@@ -100,7 +101,7 @@ async def round_for_tenant(app, now: datetime | None = None, models: Models | No
     today = now.astimezone(zone(device_zone(app.state.settings))).replace(hour=0, minute=0, second=0, microsecond=0)
     left, done = AT_MOST_A_DAY - await store.made_since(today), 0
     # The whole session has to be quiet, and only its questions from after the switch count.
-    over = await learning.rows(app, "SELECT thread_id FROM ask_runs WHERE project_id IS NULL AND learned_at IS NULL AND NOT left_out AND created_at >= %s GROUP BY 1"
+    over = await learning.rows(app, f"SELECT thread_id FROM ask_runs WHERE project_id IS NULL AND learned_at IS NULL AND NOT left_out AND created_at >= %s AND {NOT_A_SPECIALIST.format('ask_runs')} GROUP BY 1"
                                     " HAVING max(greatest(created_at, finished_at)) < %s ORDER BY max(created_at) LIMIT %s", (since, now - QUIET, SESSIONS_AT_ONCE))
     for row in over:
         if left <= 0:

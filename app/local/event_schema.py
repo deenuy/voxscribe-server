@@ -257,6 +257,17 @@ class RoutineOpen(_Payload):
     number: int
 
 
+class AgentTask(_Payload):
+    """An agent with a process of its own took a step of its work (app/local/harness/). Codes and numbers only."""
+
+    taskId: str
+    agent: str
+    state: Literal["queued", "working", "done", "failed", "cancelled", "withdrawn"]
+    step: str
+    at: int | None = None
+    of: int | None = None
+
+
 class WorkChanged(_Payload):
     """Long work began, took a step or ended. GET /v1/works/{id} has it."""
 
@@ -369,6 +380,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "work.changed": WorkChanged,
     "staff.changed": StaffChanged,
     "agent.state": AgentStateChanged,
+    "agent.task": AgentTask,
     "run.state": RunStateChanged,
     "run.result": RunResultReady,
     "approval.waiting": ApprovalWaiting,

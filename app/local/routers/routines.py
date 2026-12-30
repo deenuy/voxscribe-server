@@ -373,9 +373,8 @@ async def routine_seen(request: Request, routine: uuid.UUID, number: Annotated[i
 @router.post("/{routine}/runs/{number}/mark", response_model=RoutineDetail, dependencies=_CHANGES)
 async def mark_find(request: Request, routine: uuid.UUID, number: Annotated[int, Path(ge=1, le=2_000_000_000)], body: Mark) -> RoutineDetail:
     """The person saves or skips a find of that time (the one takes the other back), or clears the mark. Said to Vox, it is the same."""
-    store = s.Store.for_app(request.app)
-    run = await store.run(str(routine), number)
-    if run is None or not await store.mark(run["id"], body.key, body.mark, service.now_of(request.app)):
+    run = await s.Store.for_app(request.app).run(str(routine), number)
+    if run is None or not await service.mark(request.app, str(routine), run["id"], body.key, body.mark):
         raise NotFoundError("there is no such find")
     await service.tell(request.app, str(routine))
     return await _one(request, str(routine))

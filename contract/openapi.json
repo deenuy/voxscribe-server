@@ -2894,6 +2894,70 @@
         "title": "CardOption",
         "type": "object"
       },
+      "CareerProfile": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "dealbreakers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dealbreakers",
+            "type": "array"
+          },
+          "mustHaves": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Musthaves",
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "begun",
+              "said",
+              "edited",
+              "learned",
+              "rolled_back"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "targets": {
+            "$ref": "#/components/schemas/Targets"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Weights",
+            "type": "object"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "targets",
+          "mustHaves",
+          "dealbreakers",
+          "weights",
+          "source",
+          "why",
+          "createdAt"
+        ],
+        "title": "CareerProfile",
+        "type": "object"
+      },
       "Change": {
         "description": "In percent, against the period before; null when there is nothing to compare with.",
         "properties": {
@@ -3825,6 +3889,52 @@
           "closedBy"
         ],
         "title": "CommitmentView",
+        "type": "object"
+      },
+      "Company": {
+        "properties": {
+          "ats": {
+            "title": "Ats",
+            "type": "string"
+          },
+          "boardUrl": {
+            "title": "Boardurl",
+            "type": "string"
+          },
+          "brought": {
+            "title": "Brought",
+            "type": "integer"
+          },
+          "company": {
+            "title": "Company",
+            "type": "string"
+          },
+          "lastChecked": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastchecked"
+          },
+          "saved": {
+            "title": "Saved",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "company",
+          "ats",
+          "boardUrl",
+          "saved",
+          "lastChecked",
+          "brought"
+        ],
+        "title": "Company",
         "type": "object"
       },
       "ConnectorHealth": {
@@ -6201,6 +6311,38 @@
           "sourceUrl"
         ],
         "title": "FeedTitle",
+        "type": "object"
+      },
+      "Feedback": {
+        "properties": {
+          "key": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Reason",
+            "type": "string"
+          },
+          "signal": {
+            "enum": [
+              "save",
+              "skip",
+              "applied",
+              "more_like_this"
+            ],
+            "title": "Signal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "signal"
+        ],
+        "title": "Feedback",
         "type": "object"
       },
       "Figures": {
@@ -11059,6 +11201,54 @@
         "title": "OverrideIn",
         "type": "object"
       },
+      "Owned": {
+        "properties": {
+          "owned": {
+            "title": "Owned",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "owned"
+        ],
+        "title": "Owned",
+        "type": "object"
+      },
+      "OwnedOut": {
+        "properties": {
+          "agentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
+          },
+          "owned": {
+            "title": "Owned",
+            "type": "boolean"
+          },
+          "routineId": {
+            "title": "Routineid",
+            "type": "string"
+          },
+          "threadId": {
+            "title": "Threadid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "routineId",
+          "agentId",
+          "owned",
+          "threadId"
+        ],
+        "title": "OwnedOut",
+        "type": "object"
+      },
       "Page": {
         "properties": {
           "blocks": {
@@ -12449,6 +12639,56 @@
           "answer"
         ],
         "title": "Previewed",
+        "type": "object"
+      },
+      "ProfileEdit": {
+        "properties": {
+          "base": {
+            "minimum": 0.0,
+            "title": "Base",
+            "type": "integer"
+          },
+          "dealbreakers": {
+            "default": [],
+            "items": {
+              "maxLength": 60,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Dealbreakers",
+            "type": "array"
+          },
+          "mustHaves": {
+            "default": [],
+            "items": {
+              "maxLength": 60,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Musthaves",
+            "type": "array"
+          },
+          "targets": {
+            "$ref": "#/components/schemas/Targets"
+          },
+          "weights": {
+            "additionalProperties": {
+              "maximum": 2.0,
+              "minimum": 0.5,
+              "type": "number"
+            },
+            "default": {},
+            "title": "Weights",
+            "type": "object"
+          }
+        },
+        "required": [
+          "base",
+          "targets"
+        ],
+        "title": "ProfileEdit",
         "type": "object"
       },
       "ProfileIn": {
@@ -14172,6 +14412,20 @@
         "title": "ResultSentence",
         "type": "object"
       },
+      "Rollback": {
+        "properties": {
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "Rollback",
+        "type": "object"
+      },
       "Roundup": {
         "additionalProperties": false,
         "description": "A word before, one line for each find, and what was left out (ask/routines/roundup.py).",
@@ -15616,6 +15870,499 @@
         "title": "ScheduleOut",
         "type": "object"
       },
+      "ScoutItem": {
+        "properties": {
+          "features": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "default": {},
+            "title": "Features",
+            "type": "object"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "quotes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Quotes",
+            "type": "object"
+          },
+          "score": {
+            "default": 0,
+            "title": "Score",
+            "type": "number"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "url",
+          "fields"
+        ],
+        "title": "ScoutItem",
+        "type": "object"
+      },
+      "ScoutPage": {
+        "properties": {
+          "agentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
+          },
+          "companies": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Company"
+            },
+            "title": "Companies",
+            "type": "array"
+          },
+          "neededSignals": {
+            "default": 3,
+            "title": "Neededsignals",
+            "type": "integer"
+          },
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CareerProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "routineIds": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Routineids",
+            "type": "array"
+          },
+          "sources": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SourceStat"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "tasks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ScoutTask"
+            },
+            "title": "Tasks",
+            "type": "array"
+          },
+          "versions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CareerProfile"
+            },
+            "title": "Versions",
+            "type": "array"
+          },
+          "waitingSignals": {
+            "default": 0,
+            "title": "Waitingsignals",
+            "type": "integer"
+          },
+          "weights": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Weight"
+            },
+            "title": "Weights",
+            "type": "array"
+          },
+          "workerHere": {
+            "default": false,
+            "title": "Workerhere",
+            "type": "boolean"
+          },
+          "workerVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workerversion"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "ScoutPage",
+        "type": "object"
+      },
+      "ScoutTask": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endedat"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "of": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Of"
+          },
+          "profileVersion": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profileversion"
+          },
+          "shadow": {
+            "title": "Shadow",
+            "type": "boolean"
+          },
+          "specVersion": {
+            "title": "Specversion",
+            "type": "integer"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "working",
+              "done",
+              "failed",
+              "cancelled",
+              "withdrawn"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "partial",
+                  "empty",
+                  "failed",
+                  "needs_input"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "step": {
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "goal",
+          "state",
+          "status",
+          "step",
+          "shadow",
+          "profileVersion",
+          "specVersion",
+          "attempts",
+          "error",
+          "createdAt",
+          "startedAt",
+          "endedAt"
+        ],
+        "title": "ScoutTask",
+        "type": "object"
+      },
+      "ScoutTaskDetail": {
+        "properties": {
+          "against": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Against"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Counts",
+            "type": "object"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endedat"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ScoutItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "of": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Of"
+          },
+          "profileVersion": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profileversion"
+          },
+          "shadow": {
+            "title": "Shadow",
+            "type": "boolean"
+          },
+          "specVersion": {
+            "title": "Specversion",
+            "type": "integer"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "working",
+              "done",
+              "failed",
+              "cancelled",
+              "withdrawn"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "partial",
+                  "empty",
+                  "failed",
+                  "needs_input"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "step": {
+            "title": "Step",
+            "type": "string"
+          },
+          "summary": {
+            "default": "",
+            "title": "Summary",
+            "type": "string"
+          },
+          "voiceLine": {
+            "default": "",
+            "title": "Voiceline",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "goal",
+          "state",
+          "status",
+          "step",
+          "shadow",
+          "profileVersion",
+          "specVersion",
+          "attempts",
+          "error",
+          "createdAt",
+          "startedAt",
+          "endedAt"
+        ],
+        "title": "ScoutTaskDetail",
+        "type": "object"
+      },
       "SearchGroup": {
         "properties": {
           "about": {
@@ -16352,6 +17099,34 @@
           }
         },
         "title": "Snooze",
+        "type": "object"
+      },
+      "SourceStat": {
+        "properties": {
+          "found": {
+            "title": "Found",
+            "type": "integer"
+          },
+          "kept": {
+            "title": "Kept",
+            "type": "integer"
+          },
+          "saved": {
+            "title": "Saved",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "found",
+          "kept",
+          "saved"
+        ],
+        "title": "SourceStat",
         "type": "object"
       },
       "SpokenSentence": {
@@ -17107,6 +17882,56 @@
           "rows"
         ],
         "title": "Table",
+        "type": "object"
+      },
+      "Targets": {
+        "properties": {
+          "fields": {
+            "default": [],
+            "items": {
+              "maxLength": 60,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Fields",
+            "type": "array"
+          },
+          "likes": {
+            "default": [],
+            "items": {
+              "maxLength": 60,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Likes",
+            "type": "array"
+          },
+          "places": {
+            "default": [],
+            "items": {
+              "maxLength": 60,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Places",
+            "type": "array"
+          },
+          "roles": {
+            "default": [],
+            "items": {
+              "maxLength": 60,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "title": "Targets",
         "type": "object"
       },
       "TestView": {
@@ -20184,6 +21009,29 @@
         "title": "WeatherDay",
         "type": "object"
       },
+      "Weight": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "usual": {
+            "title": "Usual",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "usual"
+        ],
+        "title": "Weight",
+        "type": "object"
+      },
       "Words": {
         "properties": {
           "body": {
@@ -21243,7 +22091,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.38.17"
+    "version": "0.38.18"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -31282,6 +32130,341 @@
         "summary": "Start Test",
         "tags": [
           "runtime"
+        ]
+      }
+    },
+    "/v1/scout": {
+      "get": {
+        "operationId": "page_v1_scout_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoutPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Page",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
+    "/v1/scout/feedback": {
+      "post": {
+        "description": "The profile as it stands after it, which is a new version when enough signals agree.",
+        "operationId": "feedback_v1_scout_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Feedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CareerProfile"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Feedback V1 Scout Feedback Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Feedback",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
+    "/v1/scout/profile": {
+      "put": {
+        "operationId": "edit_v1_scout_profile_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CareerProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
+    "/v1/scout/profile/rollback": {
+      "post": {
+        "operationId": "rollback_v1_scout_profile_rollback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rollback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CareerProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rollback",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
+    "/v1/scout/routines/{routine}": {
+      "put": {
+        "operationId": "look_after_v1_scout_routines__routine__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "routine",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Routine",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Owned"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Look After",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
+    "/v1/scout/routines/{routine}/shadow": {
+      "post": {
+        "operationId": "shadow_v1_scout_routines__routine__shadow_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "routine",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Routine",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoutTask"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Shadow",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
+    "/v1/scout/tasks/{task}": {
+      "get": {
+        "operationId": "one_task_v1_scout_tasks__task__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoutTaskDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Task",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
+    "/v1/scout/tasks/{task}/cancel": {
+      "post": {
+        "operationId": "cancel_v1_scout_tasks__task__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoutTask"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel",
+        "tags": [
+          "scout"
         ]
       }
     },

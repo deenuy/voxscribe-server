@@ -206,6 +206,10 @@ async def lifespan(app: FastAPI):
     from app.local.staff import chief
     await chief.start(app)
 
+    # The agent for founding roles: its place among the agents, and the word to its worker that somebody is talking. Nothing with its switch off.
+    from app.local.ask import scout
+    await scout.start(app)
+
     # Memory upkeep, retention, learning and what else comes round, on rows that a restart does not reset.
     heartbeat.start_jobs(app)
 
@@ -215,6 +219,7 @@ async def lifespan(app: FastAPI):
     # Shutdown
     if getattr(app.state, "periodic", None) is not None:
         await app.state.periodic.stop()
+    await scout.stop(app)
     chief.stop(app)
     await feeds.stop(app)
     await memory_service.stop(app)

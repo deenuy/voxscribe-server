@@ -1,5 +1,12 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.18
+
+### New Features
+- Added Career Scout, an agent that finds and assesses founding and engineering leadership roles, with a memory of its own and a process of its own. Off until `VOXSCRIBE_SCOUT_AGENT_ENABLED` is on. Migrations 082 and 083 only add tables.
+- Added a harness for such agents (`app/local/harness/`): work that survives a crash, budgets, a list of tools, and a model that is asked only while nobody is talking.
+- Added what the agent learned, in versions that can be edited and gone back to (`GET /v1/scout`), and a trial of its work that is told to nobody.
+
 ## What's New in VoxScribe 0.38.17
 
 ### Improvements

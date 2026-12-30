@@ -34,6 +34,8 @@ CURRENT = {
     "about_me": "v2",   # a question of the person about themselves (app/local/about_me.py). v2: with who Vox is
     "routine": "v1",    # what a routine looks for
     "routine_item": "v2",   # one page that a routine found: what it is, where, and whether it fits (app/local/ask/routines/research.py)
+    "scout_item": "v1",     # the same for Career Scout, with points and a reason (app/local/ask/scout/judge.py). The first four lines are those of routine_item
+    "scout_answer": "v1",   # a question about what Career Scout found (app/local/ask/scout/chat.py)
     "films": "v1",      # the titles a web search names as new this week, one line each (app/local/feeds/movies.py)
 }
 
