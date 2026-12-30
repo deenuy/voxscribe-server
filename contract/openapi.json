@@ -20229,7 +20229,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.38.3"
+    "version": "0.38.4"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -32528,6 +32528,57 @@
         "summary": "Trigger Wake Session",
         "tags": [
           "wake"
+        ]
+      }
+    },
+    "/v1/week": {
+      "get": {
+        "description": "No calendar that can be read is a fault here and never an empty week.",
+        "operationId": "read_v1_week_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "default": "next_7_days",
+              "enum": [
+                "next_7_days",
+                "next_week",
+                "this_week"
+              ],
+              "title": "Range",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read V1 Week Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read",
+        "tags": [
+          "week"
         ]
       }
     },

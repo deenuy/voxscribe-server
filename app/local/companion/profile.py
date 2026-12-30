@@ -55,7 +55,7 @@ class AboutMe:
         """FACTS, for the model: what bears on this question and nothing else, so that nothing of another matter is woven in."""
         said = [f'- "{x}"' for x in self.lately]
         if kind == TALKED:
-            return "\n".join(["What they said to you lately, oldest first:", *said[-4:]])
+            return "\n".join(["What they said to you lately, in this order:", *(f'{n}. "{x}"' for n, x in enumerate(self.lately[-3:], 1))])
         if kind == STYLE:
             return f"How they want you to talk with them: {self.style}" if self.style else ""
         rule = OF_WORK if kind == WORK else OF_ROLES if kind == ROLES else None
@@ -101,7 +101,7 @@ def shape(kind: str, *, aloud: bool, tease: bool, times: int, named: bool = True
     if kind == SUMMARY:
         return f"Give a proper summary in {'three' if aloud else 'three or four'} full sentences: what they are and for how long, their fields, what they are building, and what they are looking for. Begin with \"You're\"."
     if kind == TALKED:
-        return "Tell in one short sentence the last two or three things that they said or asked, in that order, beginning with \"You\". Say nothing about who they are. End there: no offer and no question."
+        return "Tell in one short sentence what they said, each number as a thing of its own and in the order of the numbers, beginning with \"You\". Say nothing about who they are. End there: no offer and no question."
     if kind == WORK:
         return "Answer in one or two short sentences like a friend who has watched them do it: the projects by their short names, with no explanation of what they are." + (" You may tease them that one of them gets less love." if tease else "")
     if kind == STYLE:

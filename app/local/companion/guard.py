@@ -167,7 +167,7 @@ def _remember(reply: str, called: str = "") -> None:
     if not reply:
         return
     s: State = state()
-    s.questions = s.questions + 1 if reply.rstrip().endswith("?") else 0
+    s.questions = s.questions + 1 if reply.rstrip().endswith("?") or re.search(r"(?:^|[.!] )tell me\b", reply, _I) else 0       # "tell me what happened" asks too
     s.phrases.extend(grams(reply))
     s.used |= {w.casefold() for w in re.findall(r"(?<=\s)[A-Z][\w-]{3,}", reply)}
     s.openers.append(" ".join(reply.split()[:3]).rstrip(".,!?"))

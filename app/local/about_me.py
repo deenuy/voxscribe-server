@@ -38,7 +38,7 @@ from app.local.moods import service as moods
 __all__ = ["KNOWN", "TRAIT", "answer", "denies", "eased", "kind_of", "load", "on", "plan", "settings", "speak"]
 log = logging.getLogger("app.local.about_me")
 
-LATELY_MIN, LATELY = 2 * 24 * 60, 6         # what was said in the last two days
+LATELY_MIN, LATELY = 2 * 24 * 60, 9         # what was said in the last two days
 SAID_CHARS = 160
 CHAT_S, VOICE_S = 20.0, 2.6     # for the wording. By voice code speaks when the model is not there in time
 WARM = 0.6                      # so that the same question does not get the same words
@@ -126,7 +126,7 @@ async def load(app, *, lately: bool = False) -> AboutMe:
         log.warning("about_me: the style could not be read error=%s", type(exc).__name__)
     if lately:
         try:
-            said = tuple(_cut(r["question"]) for r in await AskStore(app.state.store.pool).lately(LATELY_MIN, LATELY))
+            said = tuple(_cut(r["question"]) for r in await AskStore(app.state.store.pool).lately(LATELY_MIN, LATELY) if len(r["question"].split()) > 3 and kind_of(r["question"]) != TALKED)     # "yes, help me" says nothing by itself
         except Exception as exc:  # noqa: BLE001 - see above
             log.warning("about_me: what was said lately could not be read error=%s", type(exc).__name__)
     return AboutMe(picture.name, rel, picture.place.split(",")[0].strip(), " ".join(picture.about.split()), picture.facts, style, said, picture.now)

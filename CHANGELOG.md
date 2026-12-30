@@ -1,5 +1,14 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.4
+
+### New Features
+- Added the days ahead for the screen (`GET /v1/week`): appointments, clashes, free times and what is due, as the voice tells them.
+
+### Bug Fixes
+- Fixed a title cut in the middle ("Design Prep with"), and a holiday or a weekend named as your best free time.
+- Fixed two things you said being told as one in "what were we just talking about?".
+
 ## What's New in VoxScribe 0.38.3
 
 ### Improvements
