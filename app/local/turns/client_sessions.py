@@ -474,7 +474,7 @@ class ClientSessions:
             if not turn.screen:
                 self._await_report(turn.turn_id, hearing.Spoken(s, record, [x.text for x in reply.sent], entry, began_at))
             await self._keep(s, record, reply, text, started, started_ms, ended)
-            one.keep_later(self._app, s.id, text, reply.text, s.delegate.model, wanted=in_history and not reply.failed)
+            one.keep_later(self._app, s.id, text, reply.text, s.delegate.model, wanted=in_history and not reply.failed, turn=turn.turn_id)
         # Never between a question and its answer, and never beside the answer on a tool's page: a conversation tells it.
         if s.owes_lines and turn.about is None and not turn.end_session and not s.delegate.awaiting_answer(s.id):
             s.owes_lines = False

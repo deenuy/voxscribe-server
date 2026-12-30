@@ -14,6 +14,7 @@ from app.local.agents.rules import only_the_web
 from app.local.tools import builtin
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.runtime import CallContext
+from app.local.turns import one
 from app.local.voice.delegate_lane import DelegateLane, DelegateTask
 
 _WEB = builtin.TOOLS["web"].id
@@ -36,6 +37,7 @@ async def hand_over(app, lane: DelegateLane, request: str, *, said: str, session
                     turn_id: str | None, about: str | None = None) -> Handover:
     """`request` is what to do; `said`, the person's own words of this turn. `about`: the tool whose page they were typed on."""
     web = about == _WEB if about is not None else only_the_web(request) and not runs.asks_for_run(request)
+    web = web or about is None and one.starts(app, request, session_id)         # a place near the person: the lane hands it to the answer graph
     taken = None if web else await runs.hand_over(app, request, said=said, session_id=session_id, turn_id=turn_id, about=about)
     if taken is not None:
         return Handover(refusal=taken.line, run_id=taken.run_id)

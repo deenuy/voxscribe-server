@@ -29,6 +29,7 @@ from app.local.ask import (
     files,
     general,
     helper,
+    nearby,
     nodes,
     person,
     remember,
@@ -46,7 +47,7 @@ from app.local.ask.personal.store import Agents
 from app.local.ask.reasons import Notice
 from app.local.ask.routines import propose, service
 from app.local.ask.state import State
-from app.local.ask.store import AskStore
+from app.local.ask.store import TYPED, AskStore
 from app.local.ask.survey import Source, Survey, named_own, survey
 from app.local.ask.tools import TOOLS
 from app.local.ask.tools.base import Look
@@ -132,6 +133,7 @@ class Question:
     seen: frozenset[str] = frozenset()  # pages it showed before
     agent: str | None = None            # the personal agent that a new chat is begun with. One that goes on keeps its own
     web: bool = True                    # False: the person turned the web off
+    modality: str = TYPED               # "voice": asked in a spoken conversation, and kept as a turn of it (app/local/turns/one.py)
     id: str = field(default_factory=lambda: str(uuid.uuid4()))
 
 
@@ -174,7 +176,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
     store, start, steps, result = AskStore(app.state.store.pool), time.monotonic(), [], {}
     rid = question.id
     thread, inside, whose = await store.begin(rid, question.text, question.thread, (*question.sources, *(files.MARK + f for f in question.files)), question.project,
-                                       routine=question.routine.id if question.routine else None, agent=question.agent)
+                                       routine=question.routine.id if question.routine else None, agent=question.agent, modality=question.modality)
     agent = await Agents.for_app(app).get(whose) if whose else None
     project = await projects.find(app.state.store.pool, inside) if inside else None
     emit({"type": "started", "id": rid, "threadId": thread})
@@ -209,8 +211,10 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             models.manner = models.of_agent = agent.told
         if question.routine is None and (style := await personal_style.told(app)):
             models.manner = f"\n\n{style}{models.manner}"         # the manner of the agent comes last, and so it counts more
-        if question.routine is None and (known := await assembled.for_text(app, recent_min=assembled.RECENT_MIN, but=thread)):
-            models.manner = f"\n\n{known}{models.manner}"         # who they are, the time, and what was said aloud a moment ago: as a spoken turn has it
+        picture = await assembled.assemble(app, assembled.TEXT, recent_min=assembled.RECENT_MIN, but=thread) if question.routine is None and assembled.on(app) else None
+        if picture is not None:
+            models.manner = f"\n\n{picture.written()}{models.manner}"         # who they are, the time, and what was said aloud a moment ago: as a spoken turn has it
+        ask_where, free_time = False, ""        # a place near them is asked for: where they live is not known; when they are free in the time they said
         if asks and question.routine is None:
             talk = helper.talk_of([r for r in await store.thread(thread) if r["id"] != rid])
             if question.act is None and (clear := rules.meant(asks, talk.last, look.now)) != asks:
@@ -224,6 +228,12 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 if held:
                     question = replace(question, sources=agent.places)
                     look = replace(look, only=frozenset(agent.places))
+        if asks and way.places is not None:
+            way.request, free_time, noted = await nearby.prepare(app, way.places, look, thread, way.town)
+            for line in noted:
+                say({"type": "step", "name": "remember", "text": line})
+            if way.request is None:
+                way, ask_where = helper.Way(aims.LOOKUP), True
         if asks and question.routine is None and way.intent in (aims.LOOKUP, aims.RESEARCH):       # written from sources: how it is said, and nothing about the person
             style = await personal_style.told(app, sources=True)
             models.manner = (f"\n\n{style}" if style else "") + getattr(models, "of_agent", "")
@@ -232,7 +242,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             web_only = await survey(app, helper.ONLY_WEB)
             if web.TOOL not in web_only.usable():
                 way.ack, no_web = "", True                # nobody says "I'm looking this up" and then does not
-        if asks and not no_web and (line := await warm.opener(app, rid, thread, way.intent, asks)):
+        if asks and not no_web and not ask_where and (line := await warm.opener(app, rid, thread, way.intent, asks)):
             way.ack = line                                # the opener of VOX-PSN-006 replaces the acknowledgement; it is never a second one
         if asks:
             await store.way(rid, way.intent, way.ack)
@@ -271,6 +281,10 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             if may_know and not state["checks"]["answered"] and (known_by_heart := await by_heart()) is not None:
                 state, more = {**state, **known_by_heart}, {**more, "blocks": [], "followUps": []}
             ms, answer = int((time.monotonic() - start) * 1000), state["answer"]
+            if free_time and to_web:            # beside the places: when they are free in the time they said, from their calendar, by code. Spoken, it comes first
+                answer = f"{answer}\n\n{free_time}" if question.modality == TYPED else f"{free_time}\n\n{answer}"
+            if picture is not None and not state["checks"].get("byCode"):       # what code read out of a list is left as it stands there
+                answer = assembled.name_once(answer, picture.name, said=bool(picture.name) and picture.name in (way.ack or ""))
             cited = {r for c in split_claims(answer) for r in c["refs"]}
             sources = [x | {"cited": x["n"] in cited} for x in sources_of(state["evidence"])]
             shown = _shown(app, question, state, desk, to_web, look.now)
@@ -294,6 +308,10 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             await save({"answer": " ".join(dict.fromkeys([*(done.line for done in kept), *(told or ())])), "evidence": [],
                         "checks": {"answered": told is not None, "claims": 0, "unsupported": [], "byCode": told is not None}})
             return result
+        if ask_where:                   # asked once: the answer to it is kept, and the question is then answered (helper.decide)
+            await save({"answer": nearby.WHICH_PLACE, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}})
+            return result
+
         async def ask_back(card: dict | None) -> None:
             if card is not None:
                 await store.put_card(rid, card)

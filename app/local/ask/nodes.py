@@ -26,6 +26,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from app.local import assembled
 from app.local.agents.models import ModelFailed
 from app.local.ask import (
     claims,
@@ -569,6 +570,8 @@ async def write(d: Desk, s: State) -> State:
     answer, labels = claims.without_marker(claims.without_note(text, gaps), a_subject=subject)
     answer, unsaid = claims.without_passages(claims.without_promises(claims.citations_last(answer)))
     answer = claims.no_marker(answer, a_subject=subject)
+    if assembled.on(d.look.app):
+        answer = claims.as_read(answer)
     labels += names + unsaid
     if not answer:
         return {"kept": True} if critique and not (numbers or names) else {"answer": NOT_FOUND, "cut": False, "gaps": []}
@@ -660,6 +663,9 @@ async def verify(d: Desk, s: State) -> State:
     s = {**s, "evidence": list(s["evidence"])}
     evidence, short = s["evidence"], []
     found, n = split_claims(s["answer"], short), len(evidence)
+    if assembled.on(d.look.app):        # what the writer says about its own answer is no claim: nothing is cited for it, and nothing has to be
+        short += [c["text"] for c in found if not c["refs"] and claims.is_meta(c["text"])]
+        found = [c for c in found if c["refs"] or not claims.is_meta(c["text"])]
     if d.look.web:
         web_steps.cite_the_short_version(s["answer"], found)
     for c in found:
@@ -710,8 +716,11 @@ async def suggest(d: Desk, s: State) -> State:
         return {}
     # A suggestion must be about what was found, and must not ask the same thing twice.
     everything, asked, keep = " ".join(e["title"] + " " + e["text"] for e in s["evidence"]), [set(offline.terms(s["question"]))], []
+    about = set(offline.terms(s["question"])) if assembled.on(d.look.app) else None      # it has to go on with this question: else there is none
     for q in (" ".join(x.split()) for x in found):
         words = set(offline.terms(q))
+        if about is not None and (not words & about or offline.overlap(q, f"{s['question']} {s['answer']}") < 0.5):
+            continue
         if not words or not q.endswith("?") or len(q) > 120 or offline.overlap(q, everything) < 0.6 or any(len(words & a) / len(words | a) > 0.7 for a in asked):
             continue
         asked.append(words)

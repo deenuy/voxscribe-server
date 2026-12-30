@@ -21,7 +21,8 @@ from dataclasses import dataclass, field, replace
 
 from pydantic import BaseModel
 
-from app.local.ask import aims, cards, draft, offer, person, rules, web
+from app.local import assembled
+from app.local.ask import aims, cards, draft, nearby, offer, person, rules, web
 from app.local.ask import talk as talking
 from app.local.ask.answer import actions
 from app.local.ask.models import Models
@@ -55,6 +56,8 @@ class Way:
     act: dict | None = None             # of the option that was pressed
     request: str = ""                   # what the person wants, when the option stands for other words than its own
     skill: skills.Found | None = None   # what they want done as a skill says
+    places: nearby.Places | None = None     # a place near them is asked for (ask/nearby.py): the web is asked, with their town
+    town: str = ""                      # the town they just said, when it was asked for
 
 
 @dataclass
@@ -70,6 +73,7 @@ class Talk:
     open_skill: str = ""                # the skill they named, while it is asked what to work on
     last: str = ""                      # what they asked before
     open_action: str = ""               # what they asked to have done, while a question about it is open
+    open_place: str = ""                # the place near them that they asked for, while it is asked where they live
 
 
 def talk_of(runs: list[dict]) -> Talk:
@@ -85,6 +89,7 @@ def talk_of(runs: list[dict]) -> Talk:
         t.open_skill = r["question"] if r["intent"] == aims.WORK and not r.get("workId") and (r["answer"] or "").rstrip().endswith("?") else ""
         t.last = r["question"] if mine else t.last
         t.open_action = r["question"] if r["intent"] == aims.ACTION and not r.get("blocks") and (r["answer"] or "").rstrip().endswith("?") else ""
+        t.open_place = r["question"] if (r["answer"] or "") == nearby.WHICH_PLACE else ""
     t.lines = "\n".join(f"They: {r['question'][:300]}\nYou: {(r['answer'] or '')[:400]}" for r in runs[-2:])
     return t
 
@@ -154,6 +159,11 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.ACTION, request=text)
     if talk.open_action and len(text.split()) <= 12 and not text.rstrip().endswith("?"):       # "at four", after "What time should I set it for?"
         return Way(aims.ACTION, request=f"{talk.open_action.rstrip(' .!')} {text}")
+    if assembled.on(app) and not inside and (not narrowed or set(narrowed) == ONLY_WEB):       # a place near them: the web with their town, and nothing of what they keep
+        if talk.open_place and (town := nearby.town_said(text)) and (asked := nearby.asks(talk.open_place)) is not None:
+            return Way(aims.RESEARCH, ACK_WEB, places=asked, town=town)
+        if (asked := nearby.asks(text)) is not None:
+            return Way(aims.RESEARCH, ACK_WEB, places=asked)
     if inside:
         return Way(aims.LOOKUP)
     if narrowed:

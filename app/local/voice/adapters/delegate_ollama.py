@@ -15,6 +15,7 @@ import logging
 from collections.abc import AsyncIterator, Sequence
 
 from app.local import cards, reply_chain
+from app.local.turns import one
 from app.local.turns.router import TASK_EVENT, TurnRouter, session_persona, session_register
 from app.local.usage.features import doing
 from app.local.voice import delegate_lane as dl
@@ -89,10 +90,12 @@ class OllamaDelegate(TurnRouter):
         history = self._contexts.pop(task.task_id, None)
         # Its cards are its own, not those of the turn that asked: they go with the sentences, whichever turn says them.
         with cards.collecting() as self._shown[task.task_id]:
-            return await reply_chain.search_answer(
+            if one.is_work(self._app, task.request, task.session_id):      # more than one search answers it: the answer graph of Ask
+                return await one.think(self._app, task.request, task.session_id, task.turn_id)
+            return await asyncio.wait_for(reply_chain.search_answer(
                 self._app, task.session_id, task.request, dl.request_topic(task.request),
                 task_id=task.task_id, turn_id=task.turn_id, history=history, persona=session_persona(),
-                expressiveness=session_register())
+                expressiveness=session_register()), dl.THINKER_TIMEOUT_S)
 
 
 class _Speculation:

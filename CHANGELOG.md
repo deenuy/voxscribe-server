@@ -1,5 +1,21 @@
 # Changelog
 
+## What's New in VoxScribe 0.23.0
+
+### New Features
+- Added places near you, with one Vox switched on: "a physiotherapist within 5 km" is looked up on the web with your town, which is asked for once and kept, and never in your notes, lists or books.
+- Added your free time beside such places: with "free 4 to 8 pm" in the question, Vox reads your calendar and says when you are free in that time.
+- Added the answer graph of Ask to spoken requests that one search does not answer: Vox says that it is on it, speaks the first sentences when they are ready, and keeps the whole answer in the chat.
+
+### Bug Fixes
+- Fixed "were you able to find it?" by voice: Vox reports on the last lookup, and no longer starts a new search or repeats one line.
+- Fixed answers that spoke of "the information provided" or began a sentence with the number of a source.
+- Fixed the check of an answer counting "I could not find ..." as an unsupported statement.
+- Fixed your name twice in one answer.
+
+### UX Improvements
+- Improved the questions suggested after an answer: they go on with what you asked, or there are none.
+
 ## What's New in VoxScribe 0.22.0
 
 ### New Features

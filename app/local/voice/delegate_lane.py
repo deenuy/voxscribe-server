@@ -43,7 +43,9 @@ CHANGE_PREFIX = "actually"
 CHANGE_SUFFIX = "instead"
 CHANGE_VERBS = ("search", "look up", "find")
 RESULTS_PHRASES = ("what did you find", "what have you found", "what did you get",
-                   "any results", "still working on that", "are you still searching")
+                   "any results", "still working on that", "are you still searching",
+                   "were you able to find", "did you find", "have you found", "find anything",
+                   "found anything", "any luck")
 AFFIRM_WORDS = frozenset({"yes", "yeah", "yep", "sure", "okay", "ok", "please"})
 AFFIRM_PHRASES = ("run it again", "go ahead", "do it")
 AFFIRM_MAX_WORDS = 5             # "yes please" is a yes; "okay, what time is it now" is not
@@ -249,6 +251,14 @@ class DelegateLane:
         with self._lock:
             for task in reversed(self._tasks.values()):
                 if task.status in OPEN_STATUSES:
+                    return task
+        return None
+
+    def latest_delivered(self, session_id: str | None = None) -> DelegateTask | None:
+        """The newest task whose result was told, of this session when one is named."""
+        with self._lock:
+            for task in reversed(self._tasks.values()):
+                if task.status is TaskStatus.DELIVERED and session_id in (None, task.session_id):
                     return task
         return None
 
