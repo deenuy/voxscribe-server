@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.20.0
+
+### New Features
+- Added the choice of an avatar for Vox, off until it is switched on: one choice that every open window hears about at once, and that stays when you change or remove your texts under Personalize Vox.
+
 ## What's New in VoxScribe 0.19.0
 
 ### New Features
