@@ -144,6 +144,8 @@ async def lifespan(app: FastAPI):
         app.state.also_due += [routines.Keeper(app), routines.timing(app)]      # VOX-GOL-005
         from app.local.ask.work import lane as work
         app.state.also_due += [work.Keeper(app)]                                # VOX-WRK-002
+        from app.local.checkins.schedule import Keeper as CheckinKeeper
+        app.state.also_due += [CheckinKeeper(app)]                              # VOX-RPL-018: nothing with its switch off
         app.state.due_scheduler = scheduler
         scheduler.start()
         log.info("due-scheduler: started")
