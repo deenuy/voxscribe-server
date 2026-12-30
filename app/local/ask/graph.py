@@ -34,6 +34,7 @@ from app.local.ask import (
     person,
     remember,
     rules,
+    scout,
     warm,
     weather,
     web,
@@ -184,6 +185,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         return await service.run_now(app, question.act["id"], emit, question)
     if question.act is not None and question.act.get("kind") == yes.SAY:
         return await yes.say(app, question, emit)
+    if (theirs := await scout.asked(app, question, emit)) is not None:         # about roles, with Career Scout switched on. Anything wrong there is None
+        return theirs
     store, start, steps, result = AskStore(app.state.store.pool), time.monotonic(), [], {}
     rid = question.id
     thread, inside, whose = await store.begin(rid, question.text, question.thread, (*question.sources, *(files.MARK + f for f in question.files)), question.project,

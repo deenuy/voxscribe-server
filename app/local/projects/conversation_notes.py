@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.local.ask import prompts
 from app.local.ask.models import TASK, Models
+from app.local.ask.personal.store import NOT_A_SPECIALIST
 from app.local.memory_store.scan import scan
 from app.local.notes.store import NOTE_CHARS, Notes
 from app.local.observability import trace as traces
@@ -28,7 +29,7 @@ _NAMED = re.compile(r"\d+(?:[.,:]\d+)*|(?<=[a-z,;:] )[A-Z][\w'-]+")
 
 # The first is what is over in Ask, outside projects and routines. The second what is over by voice. `last` is what a note has to have read to be complete.
 _ASK = ("SELECT 'ask' AS kind, r.thread_id::text AS ref, max(r.created_at) AS last FROM ask_runs r LEFT JOIN conversation_notes n ON n.kind = 'ask' AND n.ref = r.thread_id::text"
-        " WHERE r.project_id IS NULL AND r.routine_id IS NULL AND r.modality = 'text' AND r.created_at >= %(since)s AND NOT coalesce(n.gone, false) GROUP BY r.thread_id, n.at"
+        f" WHERE r.project_id IS NULL AND r.routine_id IS NULL AND r.modality = 'text' AND r.created_at >= %(since)s AND NOT coalesce(n.gone, false) AND {NOT_A_SPECIALIST.format('r')} GROUP BY r.thread_id, n.at"
         " HAVING max(greatest(r.created_at, r.finished_at)) < %(quiet)s AND (n.at IS NULL OR max(r.created_at) > n.at)")
 _VOICE = ("SELECT 'voice' AS kind, t.meeting_id AS ref, max(t.started_at::timestamptz) AS last FROM turns t LEFT JOIN conversation_notes n ON n.kind = 'voice' AND n.ref = t.meeting_id"
           " WHERE coalesce(t.user_text, '') <> '' AND t.started_at::timestamptz >= %(since)s AND NOT coalesce(n.gone, false) GROUP BY t.meeting_id, n.at"

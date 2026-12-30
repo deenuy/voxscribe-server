@@ -67,13 +67,15 @@ async def walk(graph, start: Mapping[str, Any], *, max_steps: int) -> dict:
 
 class Checkpoints(BaseCheckpointSaver):
     """The state of a graph after each step, in the table `work_checkpoints` of the tenant (migration 049). The library's own saver for PostgreSQL
-    opens its own connections and knows no tenant, so erase, export and isolation would pass it by."""
+    opens its own connections and knows no tenant, so erase, export and isolation would pass it by. `of`: whose graphs these are, which names
+    the two tables: "work", or "agent" for an agent in a process of its own (migration 082)."""
 
     KEEP = 4            # of each graph and each graph inside it: enough to go on, and not a history of what a person asked
 
-    def __init__(self, pool) -> None:
+    def __init__(self, pool, of: str = "work") -> None:
         super().__init__()
         self._pool = pool
+        self._points, self._writes = f"{of}_checkpoints", f"{of}_writes"        # named by this program, never by a caller
 
     @staticmethod
     def _where(config) -> tuple[str, str, str | None]:
@@ -83,10 +85,10 @@ class Checkpoints(BaseCheckpointSaver):
     async def aget_tuple(self, config):
         work, ns, at = self._where(config)
         async with self._pool.connection() as conn:
-            row = await (await conn.execute("SELECT id, parent, kind, body, metadata FROM work_checkpoints WHERE work_id = %s AND ns = %s AND (%s::text IS NULL OR id = %s) ORDER BY id DESC LIMIT 1", (work, ns, at, at))).fetchone()
+            row = await (await conn.execute(f"SELECT id, parent, kind, body, metadata FROM {self._points} WHERE work_id = %s AND ns = %s AND (%s::text IS NULL OR id = %s) ORDER BY id DESC LIMIT 1", (work, ns, at, at))).fetchone()
             if row is None:
                 return None
-            writes = await (await conn.execute("SELECT task, channel, kind, body FROM work_writes WHERE work_id = %s AND ns = %s AND checkpoint = %s ORDER BY task, idx", (work, ns, row[0]))).fetchall()
+            writes = await (await conn.execute(f"SELECT task, channel, kind, body FROM {self._writes} WHERE work_id = %s AND ns = %s AND checkpoint = %s ORDER BY task, idx", (work, ns, row[0]))).fetchall()
         here = {"configurable": {"thread_id": work, "checkpoint_ns": ns, "checkpoint_id": row[0]}}
         before = {"configurable": {"thread_id": work, "checkpoint_ns": ns, "checkpoint_id": row[1]}} if row[1] else None
         return CheckpointTuple(here, self.serde.loads_typed((row[2], bytes(row[3]))), row[4], before, [(t, c, self.serde.loads_typed((k, bytes(b)))) for t, c, k, b in writes])
@@ -96,7 +98,7 @@ class Checkpoints(BaseCheckpointSaver):
             return
         work, ns, _ = self._where(config)
         async with self._pool.connection() as conn:
-            rows = await (await conn.execute("SELECT id FROM work_checkpoints WHERE work_id = %s AND ns = %s AND (%s::text IS NULL OR id < %s) ORDER BY id DESC LIMIT %s",
+            rows = await (await conn.execute(f"SELECT id FROM {self._points} WHERE work_id = %s AND ns = %s AND (%s::text IS NULL OR id < %s) ORDER BY id DESC LIMIT %s",
                                              (work, ns, *([before["configurable"]["checkpoint_id"]] * 2 if before else [None, None]), limit or 50))).fetchall()
         for (at,) in rows:
             found = await self.aget_tuple({"configurable": {"thread_id": work, "checkpoint_ns": ns, "checkpoint_id": at}})
@@ -107,10 +109,10 @@ class Checkpoints(BaseCheckpointSaver):
         work, ns, before = self._where(config)
         kind, body = self.serde.dumps_typed(checkpoint)
         async with self._pool.connection() as conn:
-            await conn.execute("INSERT INTO work_checkpoints (work_id, ns, id, parent, kind, body, metadata) VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (work_id, ns, id) DO UPDATE SET body = excluded.body, metadata = excluded.metadata",
+            await conn.execute(f"INSERT INTO {self._points} (work_id, ns, id, parent, kind, body, metadata) VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (work_id, ns, id) DO UPDATE SET body = excluded.body, metadata = excluded.metadata",
                                (work, ns, checkpoint["id"], before, kind, body, Jsonb(get_checkpoint_metadata(config, metadata))))
-            for table, column in (("work_writes", "checkpoint"), ("work_checkpoints", "id")):
-                await conn.execute(f"DELETE FROM {table} WHERE work_id = %s AND ns = %s AND {column} < (SELECT min(id) FROM (SELECT id FROM work_checkpoints WHERE work_id = %s AND ns = %s ORDER BY id DESC LIMIT %s) kept)",
+            for table, column in ((self._writes, "checkpoint"), (self._points, "id")):
+                await conn.execute(f"DELETE FROM {table} WHERE work_id = %s AND ns = %s AND {column} < (SELECT min(id) FROM (SELECT id FROM {self._points} WHERE work_id = %s AND ns = %s ORDER BY id DESC LIMIT %s) kept)",
                                    (work, ns, work, ns, self.KEEP))
             await conn.commit()
         return {"configurable": {"thread_id": work, "checkpoint_ns": ns, "checkpoint_id": checkpoint["id"]}}
@@ -120,13 +122,13 @@ class Checkpoints(BaseCheckpointSaver):
         async with self._pool.connection() as conn:
             for n, (channel, value) in enumerate(writes):
                 kind, body = self.serde.dumps_typed(value)
-                await conn.execute("INSERT INTO work_writes (work_id, ns, checkpoint, task, idx, channel, kind, body) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (work_id, ns, checkpoint, task, idx)"
+                await conn.execute(f"INSERT INTO {self._writes} (work_id, ns, checkpoint, task, idx, channel, kind, body) VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (work_id, ns, checkpoint, task, idx)"
                                    " DO UPDATE SET channel = excluded.channel, kind = excluded.kind, body = excluded.body", (work, ns, at, task_id, WRITES_IDX_MAP.get(channel, n), channel, kind, body))
             await conn.commit()
 
     async def adelete_thread(self, thread_id: str) -> None:
         async with self._pool.connection() as conn:
-            for table in ("work_writes", "work_checkpoints"):
+            for table in (self._writes, self._points):
                 await conn.execute(f"DELETE FROM {table} WHERE work_id = %s", (thread_id,))
             await conn.commit()
 

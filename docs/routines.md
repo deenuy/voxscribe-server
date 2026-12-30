@@ -4,6 +4,8 @@ A routine is work that comes back on chosen weekdays at a time of day. One that 
 tells only what is new, in a fixed form. Personal product only. Off in code (`VOXSCRIBE_RESEARCH_ROUTINES`). A routine from before, begun in
 Ask, is of the kind `web` and works as it did: one answer of Ask from its searches.
 
+One of them can be looked after by an agent with a memory of its own: [career-scout.md](career-scout.md). The steps below are then done in that agent's process, and told from here.
+
 ## The way of one time
 
 ```

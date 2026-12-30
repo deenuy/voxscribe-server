@@ -119,7 +119,7 @@ def _about(n: int) -> str:
 def after(counts: Counter | Mapping[str, int], *, no: str = "") -> str:
     """One or two sentences on what was left out, the most telling first. `no`: a kind that was asked for and that none of the finds is."""
     gone = counts.get("closed", 0) + counts.get("stale", 0)
-    kinds = [said for key, said in (("junior", "too junior"), ("citizens_only", "only for US citizens"), ("other_place", "in another place"), ("did_not_fit", "not what you asked for")) if counts.get(key)]
+    kinds = [said for key, said in (("junior", "too junior"), ("citizens_only", "only for US citizens"), ("other_place", "in another place"), ("ruled_out", "ruled out by you"), ("did_not_fit", "not what you asked for")) if counts.get(key)]
     parts = [f"{_about(gone)} posting{'' if gone == 1 else 's'} that {_is(gone)} closed or older than three months"] if gone else []
     if kinds:
         what = f"{', '.join(kinds[:-1])} or {kinds[-1]}" if len(kinds) > 1 else kinds[0]

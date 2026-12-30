@@ -18,6 +18,7 @@ from functools import partial
 from math import ceil
 
 from app.local import events, tenancy
+from app.local.ask import scout
 from app.local.ask.routines import research
 from app.local.ask.routines import store as s
 from app.local.ask.store import AskStore
@@ -132,10 +133,29 @@ async def remove(app, routine: str) -> bool:
         if key[1] == routine:
             task.cancel()
     await timing(app).drop(routine)
+    await _drop_work(app, routine)
     gone = await s.Store.for_app(app).remove(routine)
     if gone:
         _tell(routine, "deleted")
     return gone
+
+
+async def _drop_work(app, routine: str, number: int | None = None) -> None:
+    """What an agent still does for this routine, or for this time of it, is not wanted any more."""
+    if scout.on(app):
+        from app.local.ask.scout import handover  # lazy: the agent uses this module's research
+
+        await handover.drop(app, routine, number)
+
+
+async def mark(app, routine: str, run: str, key: str, what: str) -> bool:
+    """The person said of a find "save it" or "skip that", or takes it back. The agent that found it learns from that. False: no such find."""
+    done = await store_of(app).mark(run, key, what, now_of(app))
+    if done and scout.on(app) and (r := await store_of(app).get(routine)) is not None and r.owner is not None:
+        from app.local.ask.scout import learning  # lazy, as above
+
+        await learning.marked(app, key, what)
+    return done
 
 
 # ── one time ─────────────────────────────────────────────────────────────────
@@ -208,7 +228,7 @@ async def _research(app, r: s.Routine, number: int) -> Next | None:
     began = await store_of(app).try_once(r.id, number, due, now)
     if began is None:                           # it ended, and only the number was not written
         return await _onward(app, r, number, due)
-    if now - due > LATE or began[1] > research.MOST_TRIES:
+    if now - due > LATE or began[1] > research.MOST_TRIES and r.owner is None:       # an agent's work goes on beside a stop of the engine, and counts its own tries
         log.info("routine: not done id=%s number=%d tries=%d", r.id, number, began[1])
         await research.gave_up(app, r, number, "missed" if now - due > LATE else "cut_off")
         _tell(r.id, r.state)
@@ -245,6 +265,7 @@ async def _research_time(app, r: s.Routine, number: int, run: str, due: datetime
         _tell(r.id, r.state)
         return
     if not done:
+        await _drop_work(app, r.id, number)
         await research.gave_up(app, r, number, (await store.run(r.id, number) or {}).get("error") or code, manual=manual)
     now_is = await store.get(r.id)
     if not manual and now_is is not None and now_is.next_number == number:
@@ -254,10 +275,10 @@ async def _research_time(app, r: s.Routine, number: int, run: str, due: datetime
     _tell(r.id, now_is.state if now_is is not None else "deleted")
 
 
-async def research_now(app, routine: str, *, announce: bool = False) -> int:
+async def research_now(app, routine: str, *, announce: bool = False, goal: str = "") -> int:
     """Because the person asked for it (POST /v1/routines/{id}/run): the number of the time that was begun. It is told in its conversation
     and in the list, without a banner; with `announce` Vox also says aloud that it is in. It replaces a time of today that failed and waits
-    to be tried again."""
+    to be tried again. `goal`: what is looked for this once instead, by the agent that looks after the routine."""
     store, now = store_of(app), now_of(app)
     r = await store.get(routine)
     if r is None:
@@ -273,6 +294,10 @@ async def research_now(app, routine: str, *, announce: bool = False) -> int:
     if changed is not None:
         await _set_time(app, changed)
     if began is not None:
+        if goal and r.owner is not None:
+            from app.local.ask.scout import handover  # lazy, as above
+
+            await handover.hand_over(app, r, await store.seen(r.id) if r.dedupe else frozenset(), number, goal=goal)       # its row holds the goal, also after a stop
         _start(app, (tenancy.current_tenant(), r.id, number), _research_time(app, r, number, began[0], now, research.MOST_TRIES, manual=True))
     _tell(r.id, r.state)
     return number
@@ -391,7 +416,7 @@ async def take_up(app) -> None:
         if (task := _under_way(app).get(key)) is not None and not task.done():
             continue
         r = await store.get(x["routine"])
-        again = newest and not x["overtaken"] and x["attempts"] < 2 and r is not None and research.on(app)
+        again = newest and not x["overtaken"] and r is not None and (x["attempts"] < 2 or r.owner is not None) and research.on(app)
         if again and not x["manual"] and r.state == s.ACTIVE and x["number"] == r.next_number:
             log.info("routine: cut off, its alarm begins it again id=%s number=%d", x["routine"], x["number"])
             continue                            # work() is asked for it within the minute, and begins it (_research)

@@ -168,6 +168,11 @@ async def get(app) -> Held | None:
         return held
 
 
+async def stated(app) -> list[str]:
+    """What the person stated about themselves, as it stands now. For an agent that reads a part of it for one piece of work and keeps nothing."""
+    return [x.content for x in await _Core.for_app(app).facts()] if on(app) else []
+
+
 def held(app) -> Held | None:
     """What is held, for a spoken turn. No database."""
     return _HELD.get(tenancy.current_tenant()) if on(app) else None
