@@ -78,6 +78,7 @@ class Posting:
     visa: tuple[str, str] | None = None     # the same of visas, as facts.visa gives it
     about: str = ""             # what the company says of itself in a line
     stage: str = ""
+    since: str = ""             # "about 1 month": for a board that gives no day. `posted_at` is then only as near as that
     experience: str = ""        # what it asks for, as the board states it
     workplace: str = ""         # hybrid, on site or remote, as the board states it; empty: it does not say
 
@@ -215,7 +216,7 @@ class Reader:
             if (p := yc.parse(page) if isinstance(page, str) else None) is None:
                 return None
             where, how = _place(p["location"].split(" / ")[0], "remote" if re.fullmatch(r"remote\b.*", p["location"], re.I) else "", None, p["location"].split(" / ")[1:])
-            return Posting(ref, url, p["title"], p["company"], where, p["posted_at"], p["text"], p["pay"], p["equity"], p["visa"], p["one_liner"], f"YC {p['batch']}" if p["batch"] else "", p["experience"], how)
+            return Posting(ref, url, p["title"], p["company"], where, p["posted_at"], p["text"], p["pay"], p["equity"], p["visa"], p["one_liner"], f"YC {p['batch']}" if p["batch"] else "", p["since"], p["experience"], how)
         if ref.board == ASHBY:          # it has no address for one posting
             found = next((j for j in await self._list(ref) if str(j.get("id")) == ref.post), None)
         else:

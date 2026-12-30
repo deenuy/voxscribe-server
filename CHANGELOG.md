@@ -1,11 +1,19 @@
 # Changelog
 
-## What's New in VoxScribe 0.37.2
+## What's New in VoxScribe 0.37.3
 
 ### Bug Fixes
 - Fixed made-up times for "what about by bike?" when the spoken conversation had ended in between: Vox goes on from the last way that you asked for aloud in the last half hour, and otherwise asks where you want to go.
 - Fixed "the airport" being told by the name of an airline's desk in it.
 - Fixed the distance of another place being the one by car after you asked for the bus, the bike or the way on foot. The other places are mentioned aloud once, and not again in each answer that goes on from it.
+
+## What's New in VoxScribe 0.37.2
+
+### Improvements
+- Improved "tell me more about the second one": what they do, whether they ask for US work authorization, and Y Combinator's batch said in words.
+
+### Bug Fixes
+- Fixed a day being named for a posting whose page only says "about 1 month".
 
 ## What's New in VoxScribe 0.37.1
 
