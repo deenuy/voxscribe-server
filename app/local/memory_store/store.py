@@ -12,17 +12,19 @@ consolidation.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import fields
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from app.local import events, tenancy
+from app.local import epoch, events, tenancy
 from app.local.agents.roles import COORDINATOR, load_roles
 from app.local.gate_records import input_digest
+from app.local.memory_store import forgetting
 from app.local.memory_store import records as r
 
 log = logging.getLogger("app.local.memory")
@@ -88,6 +90,12 @@ STATED, rows = _STATED, _rows
 # when one was forgotten (profile.py). Called after the change is in the database. A hook that fails costs only itself.
 CHANGED: list[Callable[[str], None]] = []
 FORGOTTEN: list[Callable[[r.Item], None]] = []
+# The conversations that are open are cleaned before a forgetting returns (app/local/turns/live.py). Which answers were given an item a moment ago.
+PURGE: list[Callable[[forgetting.Purge], Awaitable[None]]] = []
+SEEN: list[Callable[[], dict]] = []
+
+
+_TASKS: set[asyncio.Task] = set()
 
 
 def _tell(hooks: list, about) -> None:
@@ -415,37 +423,107 @@ class MemoryStore:
         self._changed(item.id)
         return item
 
-    async def delete(self, item_id: str) -> bool:
+    async def delete(self, item_id: str, *, history: bool = False) -> bool:
         """Forget an item and every version of it. The words, the embedding, the subject and the
-        source are gone when this returns; a row with no content stays as the tombstone."""
-        now = self._clock()
-        async with self._pool.connection() as conn, conn.transaction():
-            await self._lock(conn)
-            item = await self._by_id(conn, item_id)
-            if item is None:
-                return False
-            await self._delete(conn, item, now)
-        _tell(FORGOTTEN, item)
-        self._changed(item.id)
-        return True
+        source are gone when this returns; a row with no content stays as the tombstone. The turns that held it are not read again
+        (forgetting.py), and with `history` their words are gone too. The conversations that are open are clean when this returns."""
+        return await self._forget(lambda conn: self._by_id(conn, item_id), history=history) is not None
 
-    async def delete_matching(self, words: str, project_id: str | None = None) -> str | None:
+    async def delete_matching(self, words: str, project_id: str | None = None, *, history: bool = False) -> str | None:
         """Forget the one item of the person or the tenant, or of this project, that holds all these words. None,
-        and nothing changes, when no item does or more than one."""
-        now = self._clock()
+        and nothing changes, when no item does or more than one, unless one of them is exactly these words."""
+        async def one(conn) -> r.Item | None:
+            found = await self._matching(conn, words, project_id)
+            exactly = [i for i in found if r.same_words(i.content, words)]
+            return found[0] if len(found) == 1 else exactly[0] if len(exactly) == 1 else None
+        return await self._forget(one, history=history)
+
+    async def delete_said(self, words: str, *, history: bool = False) -> str | None:
+        """Forget what was only said, in a conversation, and never kept: it is not read again. None when an item holds the words, which
+        is then for the person to choose, or when nothing that is still read does."""
+        return await self._forget(None, words=words, history=history)
+
+    async def redact_last(self) -> int:
+        """What the last forgetting left in the chat history is removed there too. How many entries."""
         async with self._pool.connection() as conn, conn.transaction():
             await self._lock(conn)
-            found = await self._select(
-                conn, "deleted_at IS NULL AND state <> 'superseded' AND"
-                      f" {_OF_PERSON if project_id is None else OF_PROJECT}"
-                      " AND words @@ plainto_tsquery('english', %(words)s)",
-                {"words": words, "project": project_id, "limit": 2})
-            if len(found) != 1:
+            return await forgetting.redact_last(conn)
+
+    async def _matching(self, conn, words: str, project_id: str | None) -> list[r.Item]:
+        return await self._select(
+            conn, "deleted_at IS NULL AND state <> 'superseded' AND"
+                  f" {_OF_PERSON if project_id is None else OF_PROJECT}"
+                  " AND words @@ plainto_tsquery('english', %(words)s)", {"words": words, "project": project_id, "limit": 5})
+
+    async def _forget(self, find: Callable[[Any], Awaitable[r.Item | None]] | None, *, words: str = "", history: bool = False) -> str | None:
+        """The one way in which something is forgotten. It goes on to its end when whoever asked stops waiting: what is gone from the
+        database is then gone from the conversations too."""
+        return await self._to_its_end(self._forgetting(find, words, history))
+
+    async def _to_its_end(self, work) -> Any:
+        task = asyncio.create_task(work, name="memory-forget")
+        _TASKS.add(task)
+        task.add_done_callback(_TASKS.discard)
+        return await asyncio.shield(task)
+
+    async def _forgetting(self, find, words: str, history: bool) -> str | None:
+        now, items = self._clock(), []
+        with epoch.forgetting():            # until this is over, nobody begins an answer
+            async with self._pool.connection() as conn, conn.transaction():
+                await self._lock(conn)
+                if find is None:
+                    purge = None if await self._matching(conn, words, None) else await forgetting.words_only(conn, words, history=history)
+                elif (item := await find(conn)) is not None:
+                    items = await self._with_it(conn, item)
+                    held = await self._select(conn, "deleted_at IS NULL AND root_id = ANY(%(roots)s::uuid[])", {"roots": [i.root_id for i in items], "limit": None})
+                    for each in items:
+                        await self._delete(conn, each, now)
+                    seen = {turn: given for hook in SEEN for turn, given in hook().items()}
+                    purge = await forgetting.within(conn, [i.id for i in held], [i.content for i in held], seen, project=item.project_id, history=history)
+                else:
+                    purge = None
+            if purge is None:
                 return None
-            await self._delete(conn, found[0], now)
-        _tell(FORGOTTEN, found[0])
-        self._changed(found[0].id)
-        return found[0].id
+            await self._tell_open(purge, items)
+        for each in items:
+            self._changed(each.id)
+        return items[0].id if items else purge.log_id
+
+    async def _tell_open(self, purge: forgetting.Purge, items: Sequence[r.Item] = ()) -> None:
+        epoch.is_now(purge.epoch)
+        for each in items:
+            _tell(FORGOTTEN, each)
+        for hook in list(PURGE):
+            try:
+                await hook(purge)
+            except Exception as exc:  # noqa: BLE001 - every open conversation compares the epoch before it answers, and starts clean when it was not cleaned
+                log.error("memory: the open conversations were not cleaned error=%s", type(exc).__name__)
+
+    async def _with_it(self, conn, item: r.Item) -> list[r.Item]:
+        """The item, the ones that say the same in the same place, and what was drawn from it or what it was drawn from."""
+        found = {item.root_id: item}
+        for other in await self._select(conn, f"{_SAME_PLACE} AND state <> 'superseded'", {**_place(item), "limit": 2000}):
+            if other.root_id not in found and r.same_words(other.content, item.content) and r.has_not(other.content) == r.has_not(item.content):
+                found[other.root_id] = other
+        ids = [i.id for i in found.values()]
+        for other in await self._select(conn, "deleted_at IS NULL AND (cites && %(ids)s::uuid[] OR id = ANY(ARRAY(SELECT unnest(cites) FROM memory_items WHERE id = ANY(%(ids)s::uuid[]))))",
+                                        {"ids": ids, "limit": None}):
+            found.setdefault(other.root_id, other)
+        return list(found.values())
+
+    async def epoch(self) -> int:
+        """How often something was forgotten, as the database has it: for work that commits later, under `only_if`."""
+        async with self._pool.connection() as conn:
+            return await self._epoch(conn)
+
+    async def _epoch(self, conn) -> int:
+        rows = await _rows(conn, "SELECT epoch FROM memory_state")
+        return rows[0][0] if rows else 0
+
+    async def _still(self, conn, only_if: int | None) -> None:
+        """In a transaction that holds the lock: raises when something was forgotten since `only_if` was read."""
+        if only_if is not None and await self._epoch(conn) != only_if:
+            raise epoch.Outdated
 
     async def grants(self) -> list[r.Grant]:
         """Every grant ever made, newest first."""
@@ -555,6 +633,7 @@ class MemoryStore:
                  "session": now - timedelta(days=r.SESSION_DAYS),
                  "episode": now - timedelta(days=r.EPISODE_DAYS)}, now)
             await conn.execute("DELETE FROM memory_uses WHERE at < %s", (now - timedelta(days=r.USE_DAYS),))
+            await conn.execute("DELETE FROM memory_lineage WHERE relation = 'used_in' AND at < %s", (now - timedelta(days=r.USE_DAYS),))
         for item_id in ids:
             self._changed(item_id)
         return len(ids)
@@ -574,7 +653,7 @@ class MemoryStore:
         return [_item(row) for row in rows]
 
     async def store_drawn_facts(self, episodes: Sequence[r.Item],
-                                facts: Sequence[tuple[r.NewItem, bool, Sequence[str]]]) -> None:
+                                facts: Sequence[tuple[r.NewItem, bool, Sequence[str]]], only_if: int | None = None) -> None:
         """Keep what was drawn from these episodes and mark them read, together. A fact is (item,
         whether the scan flagged it, the episodes it cites). It is on probation, quarantined, until
         later episodes give the same fact twice more or the owner confirms it. One the scan flagged
@@ -582,6 +661,7 @@ class MemoryStore:
         now = self._clock()
         async with self._pool.connection() as conn, conn.transaction():
             await self._lock(conn)
+            await self._still(conn, only_if)
             drawn = [await self._draw(conn, new, flagged, list(cites), now) for new, flagged, cites in facts]
             await conn.execute("UPDATE memory_items SET consolidated_at = %s WHERE id = ANY(%s)",
                                (now, [e.id for e in episodes]))

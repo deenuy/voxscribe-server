@@ -34,3 +34,30 @@ class Held:
             self._quiet = True
             gate.reset()
         return self._quiet
+
+
+class History(list):
+    """The messages of one conversation, as the reply model may be given them, the turn that each belongs to, and when it was last
+    clean (app/local/epoch.py, which sets the clock). A turn in which something was forgotten is no part of it: `closed` until the
+    next one begins."""
+
+    clock: Callable[[], int] = staticmethod(lambda: 0)
+
+    def __init__(self, messages=()) -> None:
+        super().__init__(messages)
+        self.epoch, self.turn, self.closed = self.clock(), None, False
+        self._of: dict[int, tuple[dict, str | None]] = {}       # the message itself is held, so that its id is nobody else's
+
+    def append(self, message: dict) -> None:
+        if not self.closed:
+            super().append(message)
+            self._of[id(message)] = message, self.turn
+
+    def turn_of(self, message: dict) -> str | None:
+        return self._of.get(id(message), (None, None))[1]
+
+    def only(self, messages: list[dict], epoch: int) -> None:
+        """These are left, and they are clean as of `epoch`."""
+        self[:] = messages
+        self._of = {k: v for k, v in self._of.items() if any(v[0] is m for m in messages)}
+        self.epoch = epoch

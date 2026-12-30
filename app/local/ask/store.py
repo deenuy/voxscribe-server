@@ -109,28 +109,20 @@ class AskStore:
 
     async def history(self, thread: str, before: str) -> list[dict]:
         """The last two answers of the conversation, for a question that leans on them."""
-        rows = await self._all("SELECT question, answer FROM ask_runs WHERE thread_id = %s AND id <> %s AND (checks->>'answered')::boolean"
+        rows = await self._all("SELECT question, CASE WHEN answer_left_out THEN '' ELSE answer END AS answer FROM ask_runs WHERE thread_id = %s AND id <> %s AND NOT left_out AND (checks->>'answered')::boolean"
                                " ORDER BY created_at DESC LIMIT 2", (thread, before))
         return rows[::-1]
 
     async def lately(self, minutes: int, limit: int, but: str | None = None) -> list[dict]:
-        """The last answered turns of the person's own conversations, typed or spoken, oldest first: what was said a moment ago, for whoever
-        answers next. Not those of a project, a routine or a personal agent, not those of the conversation `but`, and nothing that they asked to
-        have forgotten: neither the turns that held it nor the one in which they said so."""
+        """The last turns of the person's own conversations, typed or spoken, oldest first: what was said a moment ago, for whoever
+        answers next. One that nothing was found for counts too: what they said in it was said. Not those of a project, a routine or a
+        personal agent, not those of the conversation `but`, and nothing that they asked to have forgotten: neither the turns that held
+        it nor the one in which they said so."""
         rows = await self._all(
-            "SELECT question, answer, modality FROM ask_runs WHERE created_at > now() - make_interval(mins => %s) AND answer IS NOT NULL AND (checks->>'answered')::boolean"
+            "SELECT question, CASE WHEN answer_left_out THEN '' ELSE answer END AS answer, modality FROM ask_runs WHERE created_at > now() - make_interval(mins => %s) AND answer IS NOT NULL"
             " AND NOT left_out AND question !~* '^\\s*(hey vox[ ,]+)?(please[ ,]+)?forget\\s'"
             " AND project_id IS NULL AND routine_id IS NULL AND agent_id IS NULL AND (%s::uuid IS NULL OR thread_id <> %s::uuid) ORDER BY created_at DESC, id LIMIT %s", (minutes, but, but, limit))
         return rows[::-1]
-
-    async def leave_out(self, words: Sequence[str], minutes: int = 180) -> int:
-        """Something was forgotten: the late turns that hold most of its telling words do not go along any more. How many."""
-        if not words:
-            return 0
-        return await self._do(
-            "UPDATE ask_runs SET left_out = true WHERE created_at > now() - make_interval(mins => %s) AND NOT left_out AND"
-            " (SELECT count(*) FROM unnest(%s::text[]) w WHERE w = ANY (tsvector_to_array(to_tsvector('english', question || ' ' || coalesce(answer, ''))))) >= %s",
-            (minutes, list(words), max(1, -(-len(words) * 3 // 5))))
 
     async def run(self, run: str) -> dict | None:
         rows = await self._all("SELECT * FROM ask_runs WHERE id = %s", (run,))
@@ -144,6 +136,15 @@ class AskStore:
 
     async def thread(self, thread: str) -> list[dict]:
         return [_run(r) for r in await self._all("SELECT * FROM ask_runs WHERE thread_id = %s ORDER BY created_at, id", (thread,))]
+
+    async def context(self, thread: str) -> list[dict]:
+        """The same for whoever answers next: without what holds something forgotten since (memory_store/forgetting.py). `thread` is for the screen."""
+        rows = await self._all("SELECT *, CASE WHEN answer_left_out THEN '' ELSE answer END AS answer FROM ask_runs WHERE thread_id = %s AND NOT left_out ORDER BY created_at, id", (thread,))
+        return [_run(r) for r in rows]
+
+    async def of_turn(self, run: str, turn: str, *, left_out: bool = False) -> None:
+        """This row is that spoken turn. `left_out`: something was forgotten while it was answered."""
+        await self._do("UPDATE ask_runs SET turn_id = %s, left_out = left_out OR %s WHERE id = %s", (turn, left_out, run))
 
     async def sessions(self, project: str, limit: int, begin: int = 0) -> list[dict]:
         """The conversations of a project by their first question, the one that was used last first."""

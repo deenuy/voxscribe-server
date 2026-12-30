@@ -9,6 +9,8 @@ from datetime import UTC, datetime
 
 from psycopg.rows import dict_row
 
+from app.local.epoch import Outdated
+
 KEPT_DAYS, LATELY_DAYS, LATELY_MOST, LATELY_CHARS = 90, 14, 3, 600
 NOTE_CHARS = 400
 _THERE = ("(kind = 'ask' AND EXISTS (SELECT 1 FROM ask_runs r WHERE r.thread_id::text = conversation_notes.ref)"
@@ -40,6 +42,15 @@ class Notes:
             await conn.commit()
         return rows
 
+    async def _if_still(self, only_if: int | None, sql: str, params: dict) -> list[dict]:
+        async with self._pool.connection() as conn, conn.transaction():
+            conn.row_factory = dict_row
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || '.memory', 0))")     # the one that a forgetting holds
+            row = await (await conn.execute("SELECT epoch FROM memory_state")).fetchone()
+            if only_if is not None and (row["epoch"] if row else 0) != only_if:
+                raise Outdated
+            return await (await conn.execute(sql, params)).fetchall()
+
     async def since(self) -> datetime | None:
         rows = await self._all("SELECT notes_since FROM memory_settings")
         return rows[0]["notes_since"] if rows else None
@@ -65,9 +76,15 @@ class Notes:
                                " ORDER BY at DESC LIMIT %s", (but, LATELY_DAYS, LATELY_MOST))
         return [Note(**r) for r in rows]
 
-    async def keep(self, kind: str, ref: str, at: datetime, note: str | None) -> bool:
-        """Not when the person turned it off meanwhile, deleted the note or the conversation, or wrote it themselves."""
-        rows = await self._all("INSERT INTO conversation_notes AS n (kind, ref, at, note) SELECT %(kind)s, %(ref)s, %(at)s, %(note)s FROM memory_settings WHERE notes_since IS NOT NULL"
+    async def epoch(self) -> int:
+        """How often something was forgotten (memory_store/forgetting.py). It takes the notes that were made from it, and they are made again."""
+        rows = await self._all("SELECT epoch FROM memory_state")
+        return rows[0]["epoch"] if rows else 0
+
+    async def keep(self, kind: str, ref: str, at: datetime, note: str | None, only_if: int | None = None) -> bool:
+        """Raises Outdated when something was forgotten since `only_if` was read: the note may hold it.
+        Not when the person turned it off meanwhile, deleted the note or the conversation, or wrote it themselves."""
+        rows = await self._if_still(only_if, "INSERT INTO conversation_notes AS n (kind, ref, at, note) SELECT %(kind)s, %(ref)s, %(at)s, %(note)s FROM memory_settings WHERE notes_since IS NOT NULL"
                                " ON CONFLICT (kind, ref) DO UPDATE SET at = excluded.at, note = CASE WHEN n.edited THEN n.note ELSE coalesce(excluded.note, n.note) END, made_at = now()"
                                " WHERE NOT n.gone RETURNING note", {"kind": kind, "ref": ref, "at": at, "note": note})
         await self.tidy()
@@ -78,15 +95,6 @@ class Notes:
 
     async def remove(self, kind: str, ref: str) -> None:
         await self._all("UPDATE conversation_notes SET note = NULL, gone = true WHERE kind = %s AND ref = %s", (kind, ref))
-
-    async def without(self, lexemes: list[str]) -> int:
-        """Something was forgotten (VOX-AGT-024 item 12): the notes that hold its telling words are gone with it, and are not
-        written again. `lexemes` as the word search writes them. Two of them have to be in a note, or the only one."""
-        if not lexemes:
-            return 0
-        gone = await self._all("UPDATE conversation_notes SET note = NULL, gone = true WHERE note IS NOT NULL AND (SELECT count(*) FROM"
-                               " unnest(tsvector_to_array(to_tsvector('english', note))) w WHERE w = ANY(%s::text[])) >= %s RETURNING ref", (lexemes, min(2, len(lexemes))))
-        return len(gone)
 
     async def remove_all(self) -> None:
         await self._all("UPDATE conversation_notes SET note = NULL, gone = true")

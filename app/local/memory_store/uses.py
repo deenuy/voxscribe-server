@@ -22,7 +22,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from app.local import tenancy
+from app.local.memory_store import forgetting
 from app.local.memory_store import records as r
+from app.local.memory_store import store as stores
 from app.local.memory_store.store import MemoryStore, _rows
 
 log = logging.getLogger("app.local.memory.uses")
@@ -42,6 +44,35 @@ class _Open:
 
 
 _open: OrderedDict[tuple[str | None, str], _Open] = OrderedDict()
+# The last answers, and the items that each had in its instructions, said or kept: known here from the moment the instructions are
+# written, for a forgetting that comes before the answer's records do. Then in memory_lineage.
+_seen: OrderedDict[tuple[str | None, str], dict[str, str]] = OrderedDict()
+_STRONGER = {forgetting.USED_IN: 0, forgetting.MENTIONS: 1, forgetting.SOURCE: 2}
+
+
+def seen(turn_id: str | None, items: Collection[str], relation: str) -> None:
+    if turn_id is None or not items:
+        return
+    key = (tenancy.current_tenant(), turn_id)
+    while len(_seen) >= 2 * _MOST_OPEN and key not in _seen:
+        _seen.popitem(last=False)
+    held = _seen.setdefault(key, {})
+    for item in items:
+        if item not in held or _STRONGER[relation] > _STRONGER[held[item]]:
+            held[item] = relation
+
+
+def _lately() -> dict[str, dict[str, str]]:
+    tenant = tenancy.current_tenant()
+    return {turn: given for (whose, turn), given in _seen.items() if whose == tenant}
+
+
+stores.SEEN.append(_lately)
+
+
+async def link(pool, turn_id: str) -> None:
+    """Writes down which items this answer had, once it has been given."""
+    await forgetting.link(pool, turn_id, dict(_seen.get((tenancy.current_tenant(), turn_id), {})))
 
 
 def _of(turn_id: str | None) -> _Open:
@@ -62,33 +93,39 @@ def _words(text: str, but: Collection[str] = ()) -> frozenset[str]:
 
 def read_out(turn_id: str | None, items: Sequence[r.Item]) -> None:
     _of(turn_id).read_out += [i.id for i in items]
+    seen(turn_id, [i.id for i in items], forgetting.MENTIONS)
 
 
 def given(turn_id: str | None, items: Sequence[r.Item], question: str, common: Collection[str]) -> None:
     """`common`: words that show nothing."""
     asked = _words(question)
     _of(turn_id).given += [(i.id, _words(i.content, common) - asked) for i in items]
+    seen(turn_id, [i.id for i in items], forgetting.USED_IN)
 
 
 def kept(turn_id: str | None, item_id: str | None) -> None:
     if item_id is not None:
         _of(turn_id).kept.append(item_id)
+        seen(turn_id, [item_id], forgetting.SOURCE)
 
 
 def forget(tenant: str | None) -> None:
     """Their answers under way are let go, before their data is erased."""
-    for key in [k for k in _open if k[0] == tenant]:
-        del _open[key]
+    for held in (_open, _seen):
+        for key in [k for k in held if k[0] == tenant]:
+            del held[key]
 
 
 async def write_down(pool, *, session_id: str, turn_id: str, reply: str, passed: bool) -> None:
     """Called once the answer has been given. Never raises: the answer stands without its receipt."""
     turn = _open.pop((tenancy.current_tenant(), turn_id), None)
     if turn is None:
-        return
+        return await link(pool, turn_id)
     said = _words(reply)
     in_words = [item for item, telling in turn.given if telling & said]
     told = turn.read_out if passed and reply else []
+    seen(turn_id, in_words, forgetting.MENTIONS)
+    await link(pool, turn_id)
     await note(pool, Use(rule=READ_OUT if told else IN_WORDS if in_words else KEPT, session_id=session_id, turn_id=turn_id, found=len(turn.read_out) + len(turn.given),
                          item_ids=(*told, *in_words), kept_ids=tuple(turn.kept)))
 

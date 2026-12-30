@@ -24,7 +24,7 @@ import time
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
-from app.local import assembled, tenancy
+from app.local import assembled, epoch, tenancy
 from app.local.memory_store import jobs
 from app.local.memory_store import records as r
 from app.local.memory_store import store as stores
@@ -92,8 +92,10 @@ class _Core(MemoryStore):
         async with self._pool.connection() as conn:
             return await self._select(conn, f"{stores.STATED} AND type IN ('semantic', 'pinned_profile')", {"limit": NEWEST})
 
-    async def keep(self, text: str, ids: list[str]) -> None:
+    async def keep(self, text: str, ids: list[str], only_if: int) -> None:
         async with self._pool.connection() as conn, conn.transaction():
+            await self._lock(conn)
+            await self._still(conn, only_if)
             await conn.execute(
                 "INSERT INTO core_profile AS p (version, text, item_ids, built_at) VALUES (1, %(text)s, %(ids)s::uuid[], %(now)s)"
                 " ON CONFLICT (only_row) DO UPDATE SET version = p.version + (p.text IS DISTINCT FROM excluded.text)::int,"
@@ -129,18 +131,21 @@ async def build(app) -> Held | None:
     if not on(app):
         return None
     tenant = tenancy.current_tenant()
-    changes = _CHANGES.get(tenant, 0)
-    found = await assembled.parts(app)
+    changes, began = _CHANGES.get(tenant, 0), epoch.now()
     store = _Core.for_app(app)
+    then = await store.epoch()
+    found = await assembled.parts(app)
     now = Held(version=1, facts=_lines(await store.facts()), made=time.monotonic(), built_at=datetime.now(UTC),
                **{k: found.get(k, "") for k in ("name", "place", "about")})
+    if epoch.now() != began:            # what was read may hold what was forgotten meanwhile: it is never held, not even for a moment
+        return await build(app)
     before = _HELD.get(tenant)
     same = before is not None and (before.parts(), before.ids()) == (now.parts(), now.ids())
     # Stale already when something changed while this was read: whoever asks next makes it once more.
     held = replace(now, version=1 if before is None else before.version + (not same), stale=_CHANGES.get(tenant, 0) != changes)
     _HELD[tenant] = held
     try:
-        await store.keep(held.block(assembled.VOICE), sorted(held.ids()))
+        await store.keep(held.block(assembled.VOICE), sorted(held.ids()), then)
     except Exception as exc:  # noqa: BLE001 - the row is for the screen; the answer has what is held
         log.warning("memory: the profile's row was not written error=%s", type(exc).__name__)
     log.info("memory: profile made version=%d facts=%d changed=%s", held.version, len(held.facts), not same)
@@ -179,6 +184,11 @@ def restyled(app, style: str) -> str | None:
 
 async def row(app) -> dict | None:
     return await _Core.for_app(app).row()
+
+
+def drop() -> None:
+    """Nothing is held for this person any more: the next answer that asks makes it."""
+    _HELD.pop(tenancy.current_tenant(), None)
 
 
 def used_soon(app, ids: list[str]) -> None:

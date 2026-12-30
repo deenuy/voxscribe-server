@@ -73,13 +73,14 @@ def proposals(notes: Sequence[Note], session: Sequence[Said], thread: str, most:
 
 async def read(app, thread: str, since: datetime, models: Models, most: int) -> int:
     """Reads one session and keeps what it leaves to ask. Raises ModelFailed when the model is not there: nothing was marked."""
-    rows = await learning.rows(app, "SELECT id, question, answer, checks, gaps FROM ask_runs WHERE thread_id = %s AND project_id IS NULL AND learned_at IS NULL"
+    epoch = await Noticed.for_app(app).epoch()
+    rows = await learning.rows(app, "SELECT id, question, CASE WHEN answer_left_out THEN '' ELSE answer END AS answer, checks, gaps FROM ask_runs WHERE thread_id = %s AND project_id IS NULL AND learned_at IS NULL AND NOT left_out"
                                     " AND created_at >= %s ORDER BY created_at DESC, id LIMIT %s", (thread, since, MOST_QUESTIONS * 5))
     session = [learning.said_in(row) for row in reversed(rows[:MOST_QUESTIONS])]
     notes: list[Note] = []
     if told := learning.as_told(session):       # a session in which nothing is stated asks no model
         notes = learning.notes_in(await models.ask("notice", f"{prompts.get('notice')}{TASK}{told}", timeout_s=MODEL_TIMEOUT_S))
-    made = await Noticed.for_app(app).propose([str(row["id"]) for row in rows], proposals(notes, session, thread, most))
+    made = await Noticed.for_app(app).propose([str(row["id"]) for row in rows], proposals(notes, session, thread, most), only_if=epoch)
     if made:
         service.embed_soon(app)
     log.info("noticing: read a session questions=%d notes=%d proposed=%d", len(session), len(notes), made)
@@ -99,7 +100,7 @@ async def round_for_tenant(app, now: datetime | None = None, models: Models | No
     today = now.astimezone(zone(device_zone(app.state.settings))).replace(hour=0, minute=0, second=0, microsecond=0)
     left, done = AT_MOST_A_DAY - await store.made_since(today), 0
     # The whole session has to be quiet, and only its questions from after the switch count.
-    over = await learning.rows(app, "SELECT thread_id FROM ask_runs WHERE project_id IS NULL AND learned_at IS NULL AND created_at >= %s GROUP BY 1"
+    over = await learning.rows(app, "SELECT thread_id FROM ask_runs WHERE project_id IS NULL AND learned_at IS NULL AND NOT left_out AND created_at >= %s GROUP BY 1"
                                     " HAVING max(greatest(created_at, finished_at)) < %s ORDER BY max(created_at) LIMIT %s", (since, now - QUIET, SESSIONS_AT_ONCE))
     for row in over:
         if left <= 0:

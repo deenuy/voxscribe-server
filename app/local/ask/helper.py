@@ -35,6 +35,7 @@ from app.local.ask.skills.store import Skills
 from app.local.ask.survey import Survey, named_own
 from app.local.ask.tools.base import Look
 from app.local.ask.work import kinds, lane
+from app.local.memory_store import forgetting, uses
 from app.local.notes import lately as notes
 from app.local.tools import web_search
 from app.local.tools.network import product_mode
@@ -198,8 +199,8 @@ class Told:
     block: BaseModel | None = None      # what the answer is, when it is more than its words
 
 
-async def _remembered(look: Look, survey: Survey, text: str, say: Callable[[dict], None]) -> str:
-    """What the person told VoxScribe about themselves that bears on this. Nobody waits long for it."""
+async def _remembered(look: Look, survey: Survey, text: str, say: Callable[[dict], None], run: str) -> str:
+    """What the person told VoxScribe about themselves that bears on this. Nobody waits long for it. `run`: the answer it is for."""
     about = person.begin(look, survey, text)
     if about is None:
         return ""
@@ -211,19 +212,20 @@ async def _remembered(look: Look, survey: Survey, text: str, say: Callable[[dict
     found = about.take()
     if found:
         say({"type": "step", "name": "act", **person.step(found)})
+        uses.seen(run, [e["ref"]["itemId"] for e in found if "itemId" in (e.get("ref") or {})], forgetting.USED_IN)
     return "\n".join(e["text"] for e in found)
 
 
 async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk: Talk, text: str, *, run: str, say: Callable[[dict], None], fine: Callable[[str], bool]) -> Told | None:
     """The answer of a way that is no graph, or None: the graph goes on with it."""
     if way.intent == aims.GOAL:
-        about = await _remembered(look, survey, text, say)
+        about = await _remembered(look, survey, text, say, run)
         say({"type": "step", "name": "write", "text": "Working out what I can do for this"})
         made = await offer.make(models, survey, text, f"{talk.said}\n\n{talk.lines}".strip(), about,
                                 await routines.Store.for_app(app).in_thread(look.thread), _token(say), fine)
         return Told(made.text, _with_requests(made.card, talk.said or text), made.by_code)
     if way.intent == aims.DRAFT:
-        about = await _remembered(look, survey, f"{text} about me", say)
+        about = await _remembered(look, survey, f"{text} about me", say, run)
         say({"type": "step", "name": "write", "text": "Writing a first version"})
         body = await draft.write(models, way.request or text, talk.lines, f"{talk.said}\n{about}".strip(), _token(say))
         if body == draft.NOTHING:
@@ -231,7 +233,7 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
         _token(say)(f"\n\n{draft.END}")
         return Told(f"{body}\n\n{draft.END}")
     if way.intent == aims.TALK:
-        body, by_code = await talking.write(models, text, talk.lines, "\n\n".join(filter(None, (await _remembered(look, survey, f"{text} about me", say), await notes.lately(app, but=look.thread)))), _token(say), fine)
+        body, by_code = await talking.write(models, text, talk.lines, "\n\n".join(filter(None, (await _remembered(look, survey, f"{text} about me", say, run), await notes.lately(app, but=look.thread)))), _token(say), fine)
         return Told(body, by_code=by_code)
     if way.intent == aims.ACTION:
         said, card = await actions.prepare(app, way.request, run=run, thread=look.thread, now=look.now)

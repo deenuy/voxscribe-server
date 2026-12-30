@@ -73,6 +73,7 @@ async def consolidate(app) -> int:
     Episodes the model could not be asked about stay unread for the next night."""
     store, kept = MemoryStore.for_app(app), 0
     for _ in range(MAX_CALLS_PER_NIGHT):
+        epoch = await store.epoch()
         episodes = await store.unread_episodes(EPISODES_PER_CALL)
         if not episodes or _talking(app):
             break
@@ -88,7 +89,7 @@ async def consolidate(app) -> int:
         if facts is None:
             log.warning("memory: consolidation stopped, the model's answer was not usable")
             break
-        await store.store_drawn_facts(episodes, facts)
+        await store.store_drawn_facts(episodes, facts, only_if=epoch)
         kept += len(facts)
     return kept
 

@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import re
 
+from app.local import assembled
 from app.local.memory_store import records as r
 from app.local.memory_store import service
+from app.local.memory_store.forgetting import REMOVED
 from app.local.memory_store.store import MemoryStore
 from app.local.tools import builtin
 from app.local.tools.runtime import ToolFailed, ToolResult
@@ -25,6 +27,16 @@ _REMEMBER = re.compile(_LEAD + r"remember\s+(?:that\s+(?!time\b|day\b|one\b|nigh
                        re.IGNORECASE | re.DOTALL)
 _FORGET = re.compile(_LEAD + r"forget\s+(?:that|what i (?:said|told you) about)\s+(?P<what>.+)$",
                      re.IGNORECASE | re.DOTALL)
+# "... and delete it from my history too", after a request to forget or by itself in the next breath.
+_FROM_HISTORY = re.compile(r"(?:^|[\s,.;]+)(?:(?:and|also|then|please|yes)[\s,]+)*(?:delete|remove|erase) (?:it|that|this) (?:also |too )?(?:from|in) (?:my |the |our )?(?:chat |conversation )?history"
+                           r"(?:[\s,]+(?:too|also|as well|please))*[\s.!]*$", re.IGNORECASE)
+THE_LAST = "it"                 # what is forgotten already, and is to leave the history too
+
+# "my sister is a nurse and my dog is called Rex": one fact for one item, so that forgetting one leaves the other.
+_SAYS = r"(?:my|our|i|we)\b[^,;]*?(?:['’](?:m|re|ve)|\b(?:is|are|am|was|were|has|have|lives?|likes?|loves?|hates?|prefers?|works?|plays?|drives?|speaks?))\b"
+_NEXT = re.compile(rf"(?:\s*[,;]\s*(?:and\s+|but\s+)?|\s+(?:and|but)\s+)(?:that\s+)?(?={_SAYS})", re.IGNORECASE)
+_STATES = re.compile(rf"^{_SAYS}", re.IGNORECASE)
+MOST_FACTS = 5
 
 # The facts of which a person has one at a time, so that a new one replaces the old. Anything else is
 # kept beside what is there: "my sister is tall" does not replace "my sister is a nurse".
@@ -55,7 +67,21 @@ def match_remember(text: str) -> dict | None:
 
 def match_forget(text: str) -> dict | None:
     """The arguments of memory.forget. "Forget it" and "forget that" are not: they cancel."""
-    return _what(_FORGET.match(text))
+    said, history = _FROM_HISTORY.sub("", text), _FROM_HISTORY.search(text) is not None
+    if history and re.fullmatch(_LEAD + r"[\s,]*", f"{said} ", re.IGNORECASE):
+        return {"what": THE_LAST, "history": True}
+    found = _what(_FORGET.match(said))
+    return found | {"history": True} if found is not None and history else found
+
+
+def as_kept(text: str) -> str:
+    """The words of a request as the history has them: not at all when it asks to take them out of the history."""
+    return REMOVED if (args := match_forget(text)) is not None and args.get("history") else text
+
+
+def facts_in(what: str) -> list[str]:
+    parts = [p.strip() for p in _NEXT.split(what)]
+    return parts if 1 < len(parts) <= MOST_FACTS and all(_STATES.match(p) for p in parts) else [what]
 
 
 def fact_of(what: str) -> tuple[str, str]:
@@ -67,22 +93,34 @@ def fact_of(what: str) -> tuple[str, str]:
 
 
 async def remember(app, args: dict, ref: str | None = None) -> ToolResult:
-    """`ref`: the conversation with Ask that the words were typed in, so that the person can open it again."""
-    what = args["what"]
-    subject, predicate = fact_of(what)
-    try:
-        item = await service.remember(app, r.NewItem(
-            scope=r.PERSON, type=r.SEMANTIC, content=what[0].upper() + what[1:], source_kind=r.SOURCE_TURN, source_ref=ref,
-            subject=subject, predicate=predicate))
-    except r.MemoryRefused as exc:
-        raise ToolFailed(exc.code) from None
-    said = {r.QUARANTINED: builtin.REMEMBERED_WAITS, r.CONFLICT: builtin.REMEMBERED_CONFLICT}
-    return ToolResult(fields={"said": said.get(item.state, builtin.REMEMBERED)}, ref=item.id)
+    """`ref`: the conversation with Ask that the words were typed in, so that the person can open it again. Each fact is an item of
+    its own; what is said is true of the one that is not simply kept, when there is one."""
+    said, items = {r.QUARANTINED: builtin.REMEMBERED_WAITS, r.CONFLICT: builtin.REMEMBERED_CONFLICT}, []
+    for what in facts_in(args["what"]):
+        subject, predicate = fact_of(what)
+        try:
+            items.append(await service.remember(app, r.NewItem(
+                scope=r.PERSON, type=r.SEMANTIC, content=what[0].upper() + what[1:], source_kind=r.SOURCE_TURN, source_ref=ref,
+                subject=subject, predicate=predicate)))
+        except r.MemoryRefused as exc:
+            if not items:
+                raise ToolFailed(exc.code) from None
+    return ToolResult(fields={"said": next((said[i.state] for i in items if i.state in said), builtin.REMEMBERED)}, ref=items[0].id)
 
 
 async def forget(app, args: dict) -> ToolResult:
-    """Forgets one item only when exactly one holds the words: a wrong guess could not be undone."""
-    item_id = await MemoryStore.for_app(app).delete_matching(args["what"])
-    if item_id is None:
+    """Forgets one item only when exactly one holds the words: a wrong guess could not be undone. With several, the person says the
+    whole sentence, which is their yes to that one. What was only said, and never kept, is not read again. True when this returns:
+    also for every conversation that is open."""
+    store, what, history = MemoryStore.for_app(app), args["what"], bool(args.get("history"))
+    if history and what == THE_LAST:
+        if not await store.redact_last():
+            raise ToolFailed("nothing_lately")
+        return ToolResult(fields={"said": builtin.FORGOTTEN_IN_HISTORY}, ref="history")
+    gone = await store.delete_matching(what, history=history)
+    if gone is None and assembled.on(app):
+        gone = await store.delete_said(what, history=history)
+    if gone is None:
         raise ToolFailed("no_single_match")
-    return ToolResult(fields={}, ref=item_id)
+    kept = assembled.on(app) and not history
+    return ToolResult(fields={"said": builtin.FORGOTTEN_EVERYWHERE if history else builtin.FORGOTTEN_OFFER if kept else builtin.FORGOTTEN}, ref=gone)

@@ -99,7 +99,7 @@ from app.local.voice.barge_in import (
     interruption_note,
     is_self_echo,
 )
-from app.local.voice.held import Held
+from app.local.voice.held import Held, History
 from app.local.voice.initiated import Initiated, InitiatedResult, chime_and_say, until_played
 from app.local.voice.partials import (  # noqa: F401 - known by these names here
     DRIFT_GATE_THRESHOLD,
@@ -947,7 +947,7 @@ class SessionContext:
     voice_id: str = ""              # synthesizer voice: tenant's row, read once at session open
     speed: float = 1.0             # synthesizer speed: tenant's row, read once at session open
     settings: SessionSettings = field(default_factory=SessionSettings)   # the rest of the row
-    history: list[dict] = field(default_factory=list)
+    history: list[dict] = field(default_factory=History)
     late_finals: list[asyncio.Task] = field(default_factory=list)   # final decodes past the window
     silent: bool = False            # turn 1 heard no genuine speech: leave no meeting behind
     barge_in: bool = False         # the user interrupted the previous reply

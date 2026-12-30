@@ -150,13 +150,15 @@ _MORE = {"limit": {"type": "integer", "minimum": 1, "maximum": 10},
 
 
 MAX_REMEMBERED = 400
-_REMEMBERED = {"type": "string", "maxLength": MAX_REMEMBERED, "pattern": r"[^\r\n]*\S[^\r\n]*",
-               "description": "the thing itself, in the person's words"}
+_REMEMBERED = {"type": "string", "maxLength": MAX_REMEMBERED, "pattern": r"[^\r\n]*\S[^\r\n]*", "description": "the thing itself, in the person's words"}
 # What the person hears, each true of one outcome (app/local/memory_store/voice.py).
 REMEMBERED = "Saved to memory."
 REMEMBERED_WAITS = "Saved to memory, but I won't use it until you confirm it on the Memory screen."
-REMEMBERED_CONFLICT = ("Saved to memory, but it doesn't match something I already have."
-                       " You can settle it on the Memory screen.")
+REMEMBERED_CONFLICT = "Saved to memory, but it doesn't match something I already have. You can settle it on the Memory screen."
+FORGOTTEN = "Removed from memory."
+FORGOTTEN_OFFER = "Removed from memory. It's still in your chat history. Say \"delete it from my history too\" and I'll take it out there."
+FORGOTTEN_EVERYWHERE = "Removed from memory, and from your chat history."
+FORGOTTEN_IN_HISTORY = "Done. It's gone from your chat history too."
 
 
 MAX_SAID = 300
@@ -473,8 +475,7 @@ FIRST_PARTY: tuple[dict, ...] = (
         "name": MEMORY_REMEMBER,
         "summary": "Keep something the person asked to have remembered.",
         "args": _args({"what": _REMEMBERED}, "what"),
-        "result": _args({"said": {"type": "string", "maxLength": 120,
-                                  "enum": [REMEMBERED, REMEMBERED_WAITS, REMEMBERED_CONFLICT]}}, "said"),
+        "result": _args({"said": {"type": "string", "maxLength": 120, "enum": [REMEMBERED, REMEMBERED_WAITS, REMEMBERED_CONFLICT]}}, "said"),
         "side_effect": "write",
         "confirm": "announce",
         "modes": ["personal"],
@@ -496,23 +497,22 @@ FIRST_PARTY: tuple[dict, ...] = (
     {
         "name": MEMORY_FORGET,
         "summary": "Remove the one remembered thing that holds these words.",
-        "args": _args({"what": _REMEMBERED}, "what"),
-        "result": _args({}),
+        "args": _args({"what": _REMEMBERED, "history": {"type": "boolean", "description": "also remove it from the chat history"}}, "what"),
+        "result": _args({"said": {"type": "string", "maxLength": 160, "enum": [FORGOTTEN, FORGOTTEN_OFFER, FORGOTTEN_EVERYWHERE, FORGOTTEN_IN_HISTORY]}}, "said"),
         "side_effect": "write",
         "confirm": "announce",
         "modes": ["personal"],
         "network": "none",
         "lane": "fast",
-        "timeout_ms": 2_000,
+        "timeout_ms": 6_000,
         "templates": {
-            "success": "Removed from memory.",
-            "failure": ("I couldn't find one thing like that in memory."
-                        " You can see everything on the Memory screen."),
+            "success": "{said}",
+            "failure": "I couldn't find one thing like that in memory. Say the whole sentence, or choose it on the Memory screen.",
             "timeout": "I'm not sure that was removed.",
             "refused": "I can't change memory here.",
             "invalid": "I couldn't tell what to forget.",
         },
-        "audit": {"store": [], "hash": ["what"]},
+        "audit": {"store": ["history"], "hash": ["what"]},
         "untrusted_result": False,
         "private_result": False,
         "sends_composed_text": False,

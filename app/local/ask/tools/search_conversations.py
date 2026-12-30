@@ -10,7 +10,7 @@ from app.local.voice.calendar_words import plain
 
 _SQL = """
     SELECT t.meeting_id, t.user_text, t.started_at::timestamptz FROM turns t, websearch_to_tsquery('english', %s) q
-    WHERE coalesce(t.user_text, '') <> '' AND to_tsvector('english', t.user_text) @@ q
+    WHERE coalesce(t.user_text, '') <> '' AND NOT t.left_out AND to_tsvector('english', t.user_text) @@ q
     ORDER BY ts_rank_cd(to_tsvector('english', t.user_text), q) DESC, t.started_at DESC LIMIT %s"""
 
 

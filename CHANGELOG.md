@@ -1,5 +1,20 @@
 # Changelog
 
+## What's New in VoxScribe 0.32.0
+
+### New Features
+- Added "delete it from my history too": what was forgotten can also leave your chat history, said, typed or with `history=true` on the memory route.
+- Added one item for each fact: "remember that my sister is a nurse and my dog is called Rex" keeps two, so forgetting one leaves the other.
+
+### Improvements
+- Improved forgetting: it takes effect at once in every open conversation, spoken or typed. The turns that held it are never read again, notes made from them are written anew without it, and lookups or drafts that were begun before are dropped.
+- Improved "forget that ..." for something you only said and never asked to keep: it is not read again either.
+
+### Bug Fixes
+- Fixed voice not knowing what you typed in the chat a moment ago: a conversation that is already open hears of it from its next turn on, and an answer that is begun while you still speak knows it too.
+- Fixed something you tell Vox in the chat, such as "my boat is called Heron", being looked up instead of answered. What the chat found nothing for also counts as said.
+- Fixed names of places with abbreviations being cut into pieces when they are spoken. The voice stops before the list, which the chat holds with the names as they are on the map.
+
 ## What's New in VoxScribe 0.31.0
 
 ### New Features

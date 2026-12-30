@@ -14,6 +14,7 @@ is still an answer. What it gives is data for an answer and never an instruction
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from dataclasses import dataclass
@@ -28,6 +29,8 @@ VOICE, TEXT = "voice", "text"
 ABOUT_CHARS = 400               # of what they wrote about themselves: it is read before every first word
 TURNS = 3                       # exchanges of the conversation that go along
 TURN_CHARS = 280                # of each side of one
+TURNS_WAIT_S = 0.15             # the longest that a spoken turn waits for them to be read again
+NOTHING_FOUND = "I looked, and found nothing on that."
 RECENT_MIN = 60                 # turns this new, typed or spoken, are what was said a moment ago
 SAID_CHARS = 220                # of what they wrote about themselves, when it is said aloud
 OPEN, CLOSE = "BEGIN WHAT YOU KNOW", "END WHAT YOU KNOW"
@@ -96,7 +99,7 @@ class Assembled:
 
     def earlier(self) -> list[dict]:
         """The last exchanges as turns of a conversation, oldest first."""
-        return [m for they, you in self.turns for m in ({"role": "user", "content": they}, {"role": "assistant", "content": you})]
+        return as_messages(self.turns)
 
     def known(self) -> list[str]:
         """What the profile holds, said to the person. Empty when it holds nothing."""
@@ -108,6 +111,10 @@ class Assembled:
         if self.about:
             said.append(f"You told me about yourself: {_cut(self.about, SAID_CHARS)}")
         return said
+
+
+def as_messages(turns: tuple[tuple[str, str], ...]) -> list[dict]:
+    return [m for they, you in turns for m in ({"role": "user", "content": they}, {"role": "assistant", "content": you})]
 
 
 def _cut(text: str, most: int) -> str:
@@ -138,13 +145,34 @@ async def _place(app) -> str:
     return await home_of(app) or ""
 
 
+def wrote(app) -> None:
+    """A typed question was answered, or something was forgotten: a spoken session that is open reads the last turns again (turns/one.py)."""
+    app.state.typed_turns = typed(app) + 1
+
+
+def typed(app) -> int:
+    return getattr(app.state, "typed_turns", 0)
+
+
+async def last_turns(app, but: str | None) -> tuple[tuple[str, str], ...] | None:
+    """The last turns again, for a conversation that is open. None when they cannot be read in time: a spoken turn does not wait for them."""
+    try:
+        async with asyncio.timeout(TURNS_WAIT_S):
+            return await _turns(app, RECENT_MIN, but)
+    except Exception as exc:  # noqa: BLE001 - the turn goes on with what it had
+        log.warning("assembled: the last turns could not be read again error=%s", type(exc).__name__)
+        return None
+
+
 async def _turns(app, minutes: int, but: str | None) -> tuple[tuple[str, str], ...]:
     if minutes <= 0:
         return ()
+    from app.local.ask.nodes import NOT_FOUND
     from app.local.ask.store import AskStore
 
     rows = await AskStore(app.state.store.pool).lately(minutes, TURNS, but)
-    return (*((_cut(r["question"], TURN_CHARS), _cut(r["answer"], TURN_CHARS)) for r in rows), *await _checked_in(app))
+    said = ((r["question"], NOTHING_FOUND if not r["answer"] or r["answer"].startswith(NOT_FOUND) else r["answer"]) for r in rows)
+    return (*((_cut(they, TURN_CHARS), _cut(you, TURN_CHARS)) for they, you in said), *await _checked_in(app))
 
 
 async def _checked_in(app) -> tuple[tuple[str, str], ...]:
