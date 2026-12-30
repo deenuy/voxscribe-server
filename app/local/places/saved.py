@@ -116,7 +116,7 @@ async def point_of(app, place: SavedPlace) -> tuple[float, float] | None:
         from app.local.places import maps  # lazy: it reads this module
 
         _out, _spots, _about, found = await maps.look(app, place.address, None, 5_000)
-        at = next((p.get("location") for p in found if place.place_id in (None, p.get("id"))), None)
+        at = next((p.get("location") for p in found.get("places") or [] if isinstance(p, dict) and place.place_id in (None, p.get("id"))), None)
         if not isinstance(at, dict) or "latitude" not in at or "longitude" not in at:
             return None
         _POINTS[key] = (at["latitude"], at["longitude"])

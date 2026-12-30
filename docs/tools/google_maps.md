@@ -12,8 +12,8 @@ over MCP, with the person's request and the time they said as the text, and the 
 said) as the place to look around. No model chooses the tool, sees its definition or writes its words. When they are free comes from their
 calendar and stands beside it. The answer is written by code.
 
-**A way** (`maps.way`): "how long does it take to Kitchener". `app/local/places/where.py` reads the question by rule. It starts at the home address
-unless another start is named, counts the traffic for a car, and knows the places the person saved under Account. By voice and in the chat alike.
+**A way** (`maps.way`, VOX-TLS-031): "how far to reach the cinema in Norwick", "when should I leave to get there by 7". `app/local/places/where.py` reads the
+question by rule and `app/local/places/travel.py` finds the places and the way. By voice, in the chat and over the API alike: [how](../places.md).
 **The weather** (`maps.weather`): now, today and tomorrow, at the home address or in a named town. The other source answers for a week and when Google does not.
 **Saved places** (`app/local/places/saved.py`, table `saved_places`, `GET/PUT/DELETE /v1/me/places`): what the person typed, and Google's id of the place they
 picked. An address goes to Google when one of these is asked for. It is in no prompt, no web search and no log; a model is told the names of the places only.
@@ -22,6 +22,7 @@ Without a key, over the day's limit, or on any fault, the map of OpenStreetMap a
 
 ## Files
 
+- `app/local/places/travel.py`, `where.py`: the way somewhere, and how it is asked for and said
 - `app/local/places/maps.py`: the question, the answer and its two forms
 - `app/local/places/kept.py`: what may be written down of what was said
 - `app/local/tools/google_maps.py`: the record `maps.search_places`, the key, the limit and the call
@@ -32,7 +33,7 @@ Without a key, over the day's limit, or on any fault, the map of OpenStreetMap a
 
 - In: `query`, at most 300 characters; `within_m`, at most 50 km. Out: `result_count`; the places go to the caller only.
 - Five results and no more, no extended details and no search along a route: that keeps each call at the cheaper price.
-- 100 searches and forecasts a day for the whole engine, and 5,000 ways a month: with traffic they are of the dearer kind, and so many are free. Counted
+- 100 searches and forecasts a day for the whole engine, and 5,000 ways a month: with traffic they are of the dearer kind, and so many are free. One answer takes one search and two to five ways. Counted
   before each call in the table `map_calls`. The two do not share.
 - Time limit: 10 s. No second try.
 - Google's order is kept. A place clearly outside the distance is left out.

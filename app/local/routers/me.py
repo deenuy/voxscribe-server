@@ -4,6 +4,7 @@
     POST   /v1/me            save it. Only what is sent is changed. PATCH does the same
     GET    /v1/me/places     home, work and favourite places. PUT saves one, DELETE /{id} takes one away
     POST   /v1/me/places/find    what Google Maps knows by these words, to pick from. Nothing of it is kept
+    POST   /v1/me/places/travel  how long the way somewhere takes, from home or another start: what the voice and the chat say. Nothing of it is kept
     GET    /v1/me/picture    PUT with the image itself as the body, DELETE to go back to the initials
 
 It is the row of whoever is asking: with sign-in, the schema of their account; without it, the owner of this machine.
@@ -16,12 +17,12 @@ from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from app.local import people
 from app.local.errors import EngineError, InvalidRequestError, NotFoundError
 from app.local.memory_store import profile
-from app.local.places import maps, saved, where
+from app.local.places import maps, saved, travel, where
 from app.local.routers._control import may_change
 
 router = APIRouter(prefix="/v1/me", tags=["me"])
@@ -233,6 +234,20 @@ async def way_to_place(request: Request, place_id: uuid.UUID) -> Way:
         raise NotFoundError("there is no such place")
     line, url, why = await where.way_to(request.app, place)
     return Way(line=line, url=url, reasonCode=why)
+
+
+class TravelAsk(BaseModel):
+    destination: str = Field(min_length=1, max_length=200)
+    origin: str = Field("home", max_length=200)
+    mode: travel.Mode = travel.DRIVE
+    depart_at: AwareDatetime | None = None
+    arrive_at: AwareDatetime | None = None
+
+
+@router.post("/places/travel", response_model=travel.Estimate, dependencies=[Depends(may_change)])
+async def estimate_travel(request: Request, body: TravelAsk) -> dict:
+    """Never with their home address or coordinates in it. It counts as one search and up to five ways of the limits for Google Maps."""
+    return await travel.travel_estimate(request.app, body.destination, body.origin, body.mode, body.depart_at, body.arrive_at)
 
 
 @router.post("/places/find", response_model=PlacesFound, dependencies=[Depends(may_change)])

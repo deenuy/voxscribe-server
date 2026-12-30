@@ -7,9 +7,9 @@ from app.local.places import maps, where
 from app.local.places.service import metres_of, on
 
 
-async def answer(app, text: str) -> list[str] | None:
+async def answer(app, text: str, session: str | None = None) -> list[str] | None:
     """What is said, with the links as a card. None: Google Maps has nothing for these words."""
-    found = await where.told(app, text)
+    found = await where.told(app, text, session)
     if found is None and on(app):
         asked = nearby.asks(text) or nearby.asks(f"{text.rstrip(' .?!')} near me")
         town = await assembled.place_of(app) or maps.HOME
