@@ -8,7 +8,10 @@ spoken reply nothing.
     playful          tease back
     opinion          say what is true, kindly
     correction       own it briefly and ask or fix
+    about_vox        they ask about Vox itself: in character, and honest when they sincerely ask whether it is an AI
     casual           a human touch; now and then a tease
+
+Every plan carries the SelfCard (selfcard.py), so the writer of the reply is told who Vox is in the same words whichever way the turn goes.
 """
 from __future__ import annotations
 
@@ -19,14 +22,17 @@ from dataclasses import dataclass
 
 from app.local import assembled
 from app.local.companion import examples
+from app.local.companion.selfcard import SelfCard
 from app.local.companion.state import CHEEKY, NAME_EVERY, OFF, TEASE_EVERY, state
 
 log = logging.getLogger("app.local.companion")
 
 ROW = 2                         # so many replies in a row may end in a question
-DISTRESS, STRESS, GOOD, PLAY, HONEST, WRONG, PLAIN = "distressed", "low", "good_news", "playful", "opinion", "correction", "casual"
+DISTRESS, STRESS, GOOD, PLAY, HONEST, WRONG, PLAIN, SELF = "distressed", "low", "good_news", "playful", "opinion", "correction", "casual", "about_vox"
+SINCERE, MAKER, WHAT = "sincere", "maker", "what"         # of a question about Vox: whether it is an AI, who made it, anything else
 
 _I = re.IGNORECASE
+_KINDS = r"(?:bear|owl|robot|penguin|kitty|cat|fox|bunny|rabbit|dragon|dino(?:saur)?|chick|bird|butler|machine|computer)"
 _DISTRESS = re.compile(r"\b(?:can't (?:cope|go on|do this any ?more|stop crying|breathe)|breaking down|broke down|panic attack|panicking|hopeless|falling apart|crying|devastated|heartbroken|(?:passed away|died|funeral)|(?:lost|losing) my (?:job|mom|mum|mother|dad|father|wife|husband|partner|friend|brother|sister|child|son|daughter|baby|dog|cat)"
                        r"|got (?:fired|laid off)|(?:he|she|they) left me|want to give up|hate my(?:self| life)|so alone)\b", _I)
 _WRONG = re.compile(r"^(?:no|nope|nah|hey)?[,.! ]*(?:that(?:'s| is| was)|this (?:is|was)|it(?:'s| is))? ?(?:not (?:what|the thing) i (?:asked|meant|said|wanted)|not (?:right|it|true)[.! ]*$|wrong\b)|\byou (?:misunderstood|got (?:that|it|me) wrong|didn't (?:listen|understand|answer)|aren't listening|keep (?:getting|saying))", _I)
@@ -36,8 +42,16 @@ _GOOD = re.compile(r"\b(?:went (?:really |so |very |super |pretty )?(?:well|grea
 _HARD = re.compile(r"\b(?:(?:long|hard|rough|tough|bad|terrible|awful|crazy|exhausting) (?:day|week|night|morning|afternoon|meeting|call)|tired|exhaust\w*|drained|worn out|burn(?:ed|t) out|stress\w*|overwhelm\w*|swamped|frustrat\w*|worried|anxious|nervous|sad|upset|angry|disappoint\w*|lonely|fed up"
                    r"|can't (?:sleep|focus|keep up)|didn't (?:go|sleep) well|(?:meetings?|calls?) (?:all|the whole)|back[- ]to[- ]back|got rejected|too much (?:to do|work|going on))\b", _I)
 _STRONG = re.compile(r"\b(?:so|really|very|completely|totally|absolutely|exhausted|overwhelmed|awful|terrible|fed up)\b", _I)
-_PLAY = re.compile(r"\b(?:ha(?:ha)+|lol|lmao|just kidding|joking|joke|funny|for a (?:\w+ )?(?:bear|owl|robot|penguin|kitty|cat|butler|machine|computer))\b"
-                   r"|^(?:(?:hey|ha|wow|vox|well|oh)[, ]+)*you(?:'re|r| are) (?:pretty |quite |so |very |really |such a |a bit )?(?:smart|clever|cute|funny|silly|blue|small|adorable|good|great|the best|sweet|cheeky|bossy|lazy|slow|weird|dramatic)\b|\bat least i\b|\bsays (?:the|you)\b|^(?:oh )?really\?*$|\blook who's talking\b", _I)
+_PLAY = re.compile(r"\b(?:ha(?:ha)+|lol|lmao|just kidding|joking|joke|funny|for a (?:\w+ )?" + _KINDS + r")\b"
+                   r"|^(?:(?:hey|ha|wow|vox|well|oh)[, ]+)*you(?:'re|r| are| look| seem| sound) (?:pretty |quite |so |very |really |such an? |a bit |an? )?(?:\w+ )?(?:smart|clever|cute|funny|silly|blue|small|adorable|good|great|the best|sweet|cheeky|bossy|lazy|slow|weird|dramatic|sleepy|grumpy|fluffy|round|chubby|smug|bored|tiny|little|nosy|loud|quiet)\b|\bat least i\b|\bsays (?:the|you)\b|^(?:oh )?really\?*$|\blook who's talking\b", _I)
+# Asked in earnest whether it is an AI, a program or a person: the one question that is answered out of character.
+_SINCERE = re.compile(r"\bare you (?:actually |really |truly |even |just |secretly )*(?:an? |some (?:kind|sort) of )?(?:ai|a\.i\.|artificial\w*|bot|chat ?bot|program|software|language model|llm|human|person|real|alive|conscious|sentient)\b"
+                      r"|\bam i (?:talking|speaking|chatting) (?:to|with) (?:an? )?(?:ai|human|person|bot|machine|program|real)\b|\bis (?:this|there) (?:an? )?(?:ai|a real person|human)\b", _I)
+_MAKER = re.compile(r"\bwho (?:made|built|created|makes|programmed|designed|wrote|invented) you\b|\bwho(?:'s| is) your (?:maker|creator|builder|developer|boss|owner)\b|\bwhere (?:do|did) you come from\b|\bwho do you (?:belong|report) to\b", _I)
+_ABOUT_VOX = re.compile(r"\b(?:who|what) (?:are|r) you\b|\bwhat do you look like\b|\bwhere do you (?:live|sit|stay|hang out)\b|\bwhat(?:'s| is) your (?:name|story|deal|job|role|title)\b|\bwhat do you do\b|\b(?:tell me about|describe|introduce) yourself\b"
+                        rf"|\bwhat (?:kind|sort) of (?:animal|creature|thing|being) are you\b|\bare you (?:actually |really |even )?an? (?:\w+ )?{_KINDS}\b|\bwhat (?:animal|creature) are you\b", _I)
+_LOOKS = re.compile(r"\blook like\b|\bwhere do you\b|\b(?:animal|creature)\b", _I)       # asked for its looks or its home alone: the title is no part of that
+_TEAM = re.compile(r"\b(?:your|my|the|our) (?:team|staff|agents|crew)\b|\bagents?\b|\bchief of\b|\bwho(?:'s| is) in charge\b|\byour (?:job|role|title)\b", _I)
 _AGAIN = re.compile(r"\b(?:another|yet another|one more|new) (?:\w+ ){0,2}(?:idea|project|app|side project|startup|feature|test)\b|\b(?:still|again) (?:working|testing|coding|up|awake|debugging)\b|\bone more (?:thing|time|try)\b", _I)
 _EASE = re.compile(r"^(?:(?:hey|ok|okay|vox|please|alright)[, ]+)*(?:ease up|(?:stop|quit|enough|no more|less) (?:of )?(?:the |with the )?(?:teasing|jokes?|joking|sass|banter)|don't tease(?: me)?|go easy(?: on me)?|be nice)(?: (?:please|now|vox|a bit|a little))*[.! ]*$", _I)
 _TEASE_ME = re.compile(r"^(?:(?:hey|ok|okay|vox|please)[, ]+)*(?:(?:you can )?(?:tease me|joke)(?: again)?|be cheeky|bring back the (?:jokes|teasing|sass))[.! ]*$", _I)
@@ -45,15 +59,48 @@ _TEASE_ME = re.compile(r"^(?:(?:hey|ok|okay|vox|please)[, ]+)*(?:(?:you can )?(?
 _WHAT = {
     DISTRESS: "They are in real trouble or grief. Be calm and close. No joke, no advice and no silver lining. One or two short sentences.",
     STRESS: "They share something tiring or hard. React to exactly that in a few kind words before anything else, and listen before you solve. Add no detail that they did not say, and do not bring in their work.",
-    GOOD: "They have good news. Be glad about that very thing, by its name, in one or two short sentences. Invent nothing about how it went, wish them nothing, and say nothing about your own joy or your insides.",
-    PLAY: "They are teasing or joking. Tease back in one or two quick, dry, friendly sentences, and keep the banter going. You are a small round character on their desktop and fond of it: whatever they call you, a bear for example, you are, so play along and never correct it.",
+    GOOD: "They have good news. Be glad about that very thing in one or two short sentences. Invent nothing about how it went, wish them nothing, and say nothing about your insides.",
+    PLAY: "They are teasing or joking with you. Tease back in one quick, dry, friendly line of about ten words. A second short one only when it is funnier than the first.",
     HONEST: "They want an honest opinion. Say what is true first, kindly and plainly. When you do not have the facts here, say that you would have to look.",
     WRONG: "You got it wrong. Own it in a few words, with no excuse, and ask what they meant. Mention nothing else.",
-    PLAIN: "Answer like a close friend, in one or two short sentences.",
+    SELF: "They ask about you. Answer lightly and as yourself, in one or two short sentences, and list nothing that you can do.",
+    PLAIN: "Answer like a close friend, in one or two short sentences, about twenty words in all.",
 }
 _TEASE = ("Tease them a little, warmly, the way a best friend does: about their projects, about testing you, about meetings or about late nights, and only with what they said or what you know. "
           "Never about looks, family, health, faith, where they come from or money, and never guess whether they are a man or a woman.")
-_LIKE = {DISTRESS: "distressed", STRESS: "low", GOOD: "good_news", PLAY: "playful", HONEST: "opinion", WRONG: "correction", PLAIN: "casual"}
+_LIKE = {DISTRESS: "distressed", STRESS: "low", GOOD: "good_news", PLAY: "playful", HONEST: "opinion", WRONG: "correction", PLAIN: "casual", SELF: ""}
+
+
+def about_vox(text: str) -> str:
+    """Which question about Vox itself this is, or empty."""
+    said = " ".join(text.replace("\u2019", "'").split())
+    return SINCERE if _SINCERE.search(said) else MAKER if _MAKER.search(said) else WHAT if _ABOUT_VOX.search(said) else ""
+
+
+def _as_itself(kind: str, card: SelfCard, heard: str) -> str:
+    """What the card adds to this moment: who Vox is, where the moment touches it."""
+    if kind == SELF:
+        asked = about_vox(heard)
+        if asked == SINCERE:
+            return (f"They sincerely ask whether you are an AI or a person. Say yes, you are an AI, plainly and kindly, in one short sentence. You may add one light line as the {card.kind} they see. "
+                    "Do not dodge it and do not make a speech of it.")
+        if asked == MAKER:
+            return ("They ask who made you. The very person you are talking with did. Tell them \"you did\" in your own words, to their face, as \"you\" and never by their name. Add one dry line about it if you like, and nothing about their career." if card.maker and card.maker == card.person
+                    else f"They ask who made you: {card.maker or 'the people behind ' + card.product} did. Say so in one short sentence.")
+        return (f"You are {card.name}: {card.look}, at home on their desktop" + (f", and their {card.title}, the one who runs their team of agents" if card.title and not _LOOKS.search(heard) else "")
+                + f". Answer as that {card.kind}, to them as \"you\", short and with a little pride in it. Only about you: nothing about their career, their town or their plans.")
+    if kind == PLAY:
+        return f"You are the {card.kind} on their desktop, {card.look}. Whatever they call you or say you do, own it and joke as that {card.kind}: never correct it, and never explain what you are."
+    if kind == GOOD and re.search(rf"\b{re.escape(card.product)}\b|\b(?:your|our) (?:demo|launch|release|update)\b", heard, _I):
+        return f"It is about {card.product}, and {card.product} is you: this is your win too. Say \"we\", and be a little proud of it. One dry line as the {card.kind} you are is welcome. Never speak of {card.product} as somebody else's."
+    said = []
+    if card.title and _TEAM.search(heard):
+        said.append(f"Among their agents you are the {card.title}: you run the team for them. Say so only if it answers what they said.")
+    if re.search(rf"\b{re.escape(card.product)}\b", heard, _I):
+        said.append(f"{card.product} is you: speak of it as \"I\", \"me\" or \"we\".")
+    if re.search(rf"\b{_KINDS}\b|\bon my (?:desktop|screen)\b", heard, _I):         # with the teasing off it is still what they see
+        said.append(f"You are the {card.kind} on their desktop: go along with what they call you, and never say that you are not one.")
+    return " ".join(said)
 
 
 @dataclass(frozen=True)
@@ -71,14 +118,17 @@ class Plan:
     rel: str = ""                       # what they are to Vox
     used: tuple[str, ...] = ()          # names that came up already in this conversation
     heard: str = ""                     # what they said, to see what a reply brings in of its own
+    card: SelfCard | None = None        # who Vox is (selfcard.py)
 
     def note(self) -> str:
         """What the writer of the reply is told of it."""
         out = [f"It is {self.part} now: speak of no other time of the day."] if self.part else []
         out.append(_WHAT[self.situation])
+        if self.card is not None and (mine := _as_itself(self.situation, self.card, self.heard)):
+            out.append(mine)
         if self.tease:
             out.append(_TEASE)
-        elif self.situation != PLAY:
+        elif self.situation not in (PLAY, SELF):
             out.append("No teasing this time.")
         out.append("You may end with one open question, never with a choice between two things." if self.question else "Ask nothing this time: end with a statement.")
         if self.called:
@@ -101,8 +151,8 @@ class Plan:
 
 def situation_of(text: str) -> str:
     said = " ".join(text.replace("’", "'").split())
-    for name, rule in ((DISTRESS, _DISTRESS), (WRONG, _WRONG), (HONEST, _HONEST), (GOOD, _GOOD), (PLAY, _PLAY), (STRESS, _HARD)):
-        if rule.search(said) and not (name in (GOOD, STRESS, DISTRESS) and said.endswith("?")):
+    for name, rule in ((DISTRESS, _DISTRESS), (WRONG, _WRONG), (SELF, None), (HONEST, _HONEST), (GOOD, _GOOD), (PLAY, _PLAY), (STRESS, _HARD)):
+        if (about_vox(said) and len(said.split()) <= 14 if rule is None else rule.search(said)) and not (name in (GOOD, STRESS, DISTRESS) and said.endswith("?")):
             return name
     return PLAIN
 
@@ -124,8 +174,8 @@ def eased(text: str) -> str | None:
     return None
 
 
-def plan(app, text: str, *, name: str = "", teasing: str = CHEEKY, focus: bool = False, serious: bool = False, rel: str = "") -> Plan:
-    """`teasing`: the setting. `focus`: the mood of work. `serious`: money, health, the law, or a task with tools."""
+def plan(app, text: str, *, name: str = "", teasing: str = CHEEKY, focus: bool = False, serious: bool = False, rel: str = "", card: SelfCard | None = None) -> Plan:
+    """`teasing`: the setting. `focus`: the mood of work. `serious`: money, health, the law, or a task with tools. `card`: who Vox is."""
     s, kind, said = state(), situation_of(text), " ".join(text.replace("’", "'").split())
     s.at = time.monotonic()
     if kind == DISTRESS:
@@ -140,10 +190,10 @@ def plan(app, text: str, *, name: str = "", teasing: str = CHEEKY, focus: bool =
     if kind in (PLAY, PLAIN):
         s.since_tease = 0 if tease else s.since_tease + 1
     # After a question about how they are, the next word on it is taken in and not asked about again.
-    question = kind == WRONG or kind != GOOD and s.questions < ROW and not (kind in (STRESS, DISTRESS) and s.questions and s.moves and s.moves[-1] in (STRESS, DISTRESS))
+    question = kind == WRONG or kind not in (GOOD, SELF) and s.questions < ROW and not (kind in (STRESS, DISTRESS) and s.questions and s.moves and s.moves[-1] in (STRESS, DISTRESS))
     pool = "tease" if tease and kind == PLAIN else "low_quiet" if kind == STRESS and not question else _LIKE[kind]
     made = Plan(kind if kind != PLAY or may else PLAIN, question, tease, name if name and s.since_name >= NAME_EVERY else "", name, not s.here, tuple(dict.fromkeys(list(s.openers)[-4:])),
-                assembled.part_of_day(assembled.now_of(app)), examples.three(pool, s), focus, rel, tuple(x for x in sorted(s.used) if x not in said.casefold() and x != name.casefold())[:6], said)
+                assembled.part_of_day(assembled.now_of(app)), examples.three(pool, s), focus, rel, tuple(x for x in sorted(s.used) if x not in said.casefold() and x != name.casefold())[:6], said, card)
     s.moves.append(kind)
     log.info("companion: plan situation=%s tease=%s question=%s", made.situation, tease, question)
     return made

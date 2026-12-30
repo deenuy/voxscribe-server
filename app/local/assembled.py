@@ -4,7 +4,9 @@ Before this, a spoken turn and a typed question each gathered their own: the voi
 on and knew no place, and a typed answer knew neither that it is night nor what was said aloud a minute ago. Both now ask here.
 
     assemble(app, modality, recent_min=...)  -> Assembled: name, place, what they wrote about themselves, the moment, the last turns
-    Assembled.stable()                   what changes seldom, as a block for a model: goes after the fixed instructions
+    Assembled.stable()                   what changes seldom, as a block for a model: goes after the fixed instructions. It ends with who
+                                         Vox is (companion/selfcard.py): its name, its looks, who built it and what the person is to it
+    Assembled.card()                     that alone, the SelfCard
     Assembled.moment()                   the time and the part of the day: goes just before the person's words
     Assembled.known()                    the same as sentences to the person, for "what do you know about me?"
 
@@ -75,13 +77,22 @@ class Assembled:
     turns: tuple[tuple[str, str], ...] = ()     # (they, you): the last exchanges of the conversation, typed or spoken
     saved: str = ""             # which places they gave a name (places/saved.py): never an address
     facts: tuple[str, ...] = ()                 # the few things they asked to have remembered (memory_store/profile.py)
+    avatar: str = ""            # the character that Vox wears (personal_style); empty: nothing is known of it, and no card is given
+    colour: str = ""
+    relationship: str = ""      # what they are to Vox, in their word
+
+    def card(self):
+        """Who Vox is, for this person (companion/selfcard.py). They are its maker when they said that they build it."""
+        from app.local.companion import selfcard
+
+        return selfcard.of(person=self.name, avatar=self.avatar or selfcard.CLASSIC, colour=self.colour or selfcard.MATCH, relationship=self.relationship, maker=selfcard.makes_it(self.about, *self.facts))
 
     def moment(self) -> str:
         return moment_of(self.now)
 
-    def stable(self) -> str:
+    def stable(self, *, own: bool = True) -> str:
         """What a model is given after its fixed instructions. The same words as long as nothing about the person changes, so the
-        model server knows them again; the time is not in it."""
+        model server knows them again; the time is not in it. `own` False: without who Vox is, for the screen that shows what it knows of the person."""
         lines = [_BY_VOICE if self.modality == VOICE else _IN_WRITING]
         if self.name:
             lines.append(f"Their name is {self.name}. Say it at most once in an answer, and not in every answer.")
@@ -93,6 +104,8 @@ class Assembled:
             lines.append(f"About them, in their words: {self.about}")
         if self.facts:
             lines.append("They asked you to remember, in their words:\n" + "\n".join(f'- "{fact}"' for fact in self.facts))
+        if own and self.avatar:
+            lines.append(self.card().lines())
         return f"{LEAD}\n{OPEN}\n" + "\n".join(lines) + f"\n{CLOSE}"
 
     def written(self) -> str:
@@ -167,6 +180,15 @@ async def last_turns(app, but: str | None) -> tuple[tuple[str, str], ...] | None
         return None
 
 
+async def _worn(app) -> dict:
+    """The character that Vox wears and what the person is to it, for the card."""
+    from app.local.personal_style import store
+
+    styles = store.Styles.for_app(app)
+    avatar, colour = await styles.worn() if store.avatars_on(app) else (store.CLASSIC, store.MATCH)
+    return {"avatar": avatar, "colour": colour, "relationship": (await styles.read()).relationship}
+
+
 async def _saved(app) -> str:
     from app.local.places import saved
 
@@ -215,6 +237,10 @@ async def parts(app) -> dict:
             found[key] = await read(app)
         except Exception as exc:  # noqa: BLE001 - one that cannot be read costs only itself
             log.warning("assembled: %s could not be read error=%s", key, type(exc).__name__)
+    try:
+        found |= await _worn(app)
+    except Exception as exc:  # noqa: BLE001 - see above
+        log.warning("assembled: the character could not be read error=%s", type(exc).__name__)
     return found
 
 

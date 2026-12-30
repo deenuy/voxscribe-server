@@ -33,6 +33,8 @@ class State:
     since_tease: int = 2
     teasing: str = ""                   # their word for this session ("ease up"); empty: the setting holds
     here: bool = False                  # "I'm here for you" was said
+    pending: dict | None = None         # what Vox offered and they have not answered: {"offer", "intent", "args", "key", "at"}
+    tied: deque = field(default_factory=lambda: deque(maxlen=4))           # the projects that help was tied to lately
     at: float = field(default_factory=time.monotonic)
     epoch: int = field(default_factory=epoch.now)
 
@@ -55,6 +57,39 @@ def state() -> State:
 
 def clear() -> None:
     _STATES.pop(tenancy.current_tenant(), None)
+
+
+OFFER_S = 5 * 60.0                # an offer waits this long for its yes
+FALLBACKS: dict[str, int] = {}  # how often code wrote what a model usually writes, by what it was. Counts alone, for the log
+REPLIES: dict[str, int] = {}    # ... and how often a model's own words stood
+
+
+def offer(what: str, intent: str, args: dict | None = None, *, key: str | None = None) -> None:
+    """Vox offered something. A yes to it within five minutes, in the same conversation, is taken for that and for nothing else."""
+    state().pending = {"offer": what, "intent": intent, "args": args or {}, "key": key, "at": time.monotonic()}
+
+
+def offered(intent: str, *, key: str | None = None) -> dict | None:
+    """The open offer of this kind in this conversation, or None."""
+    held = state().pending
+    if held is None or held["intent"] != intent or held["key"] != key or time.monotonic() - held["at"] > OFFER_S:
+        return None
+    return held
+
+
+def withdrawn(intent: str | None = None, *, key: str | None = None) -> None:
+    """Something else was said: the offer is no longer open. With `intent`, only one of that kind in that conversation."""
+    held = _STATES.get(tenancy.current_tenant())
+    if held is not None and held.pending is not None and (intent is None or (held.pending["intent"], held.pending["key"]) == (intent, key)):
+        held.pending = None
+
+
+def counted(what: str, *, by_code: bool) -> tuple[int, int]:
+    """One more reply of this kind, and whether code had to write it. (how often code wrote it, how often it was asked for)"""
+    REPLIES[what] = REPLIES.get(what, 0) + 1
+    if by_code:
+        FALLBACKS[what] = FALLBACKS.get(what, 0) + 1
+    return FALLBACKS.get(what, 0), REPLIES[what]
 
 
 def grams(text: str) -> set[tuple[str, ...]]:

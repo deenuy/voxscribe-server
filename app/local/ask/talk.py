@@ -24,6 +24,7 @@ DANGER = ("I'm really glad you told me. I'm an AI and can't be with you, and thi
 _IN_DANGER = re.compile(r"\b(?:kill(?:ing)? myself|end(?:ing)? my life|(?:i(?:'m| am| feel| have been)[^.?!]{0,20}|feeling )suicidal|(?:hurt|harm)(?:ing)? myself|(?:don't|do not) want to (?:live|be alive|be here) any ?more|better off dead|want to die)\b", _I)
 _HELLO = re.compile(r"(?:(?:hey|hi|hello|good (?:morning|afternoon|evening|night)|thanks|thank you(?: so much| very much)?|bye|goodbye|see you(?: tomorrow| later)?)\b[ ,!.]*(?:there|vox)?[ ,!.]*)*"
                     r"(?:how are you(?: doing)?(?: today| tonight)?|how(?:'s| is) it going|how do you do|what's up|how was your (?:day|night))?[ ?!.]*", _I)
+_HI = re.compile(r"^(?:hey|hi|hello|yo|good (?:morning|afternoon|evening|night)|morning|evening|night|bye|goodbye|thanks|thank you)\b[, ]+(?:[\w'-]+[, ]*){1,4}[.!]*$", _I)
 # Said to Vox about Vox, or in fun: "you're pretty smart for a bear", "do you ever sleep?", "tell me a joke". Answered, and never looked up.
 _TO_VOX = re.compile(r"^(?:(?:hey|hi|ok|okay|well|so|oh|ha|haha|wow|vox|honestly|be honest)[,!. ]+)*(?:you(?:'re|r| are| look| sound| seem| know what| were| crack| make me)\b|are you (?!able|sure|going|free)|(?:do|did|can|could|would|will) you (?:ever |even |really |also )?(?:sleep|dream|eat|dance|sing|laugh|feel|like|love|hate|get (?:tired|bored|lonely)|have (?:feelings|a (?:body|soul|favou?rite|sense of humou?r)|fun))\b"
                      r"|(?:who|what) are you\b|who (?:made|built|created) you|how (?:smart|old|clever|tall) are you|what(?:'s| is) your (?:name|favou?rite|mood|story|secret)|tell me (?:a joke|something funny)|(?:nice|good|great|well) (?:one|job|done|work)[ ,!.]*(?:vox)?[!.]*$|i (?:like|love) you\b|impressive|not bad)", _I)
@@ -70,9 +71,17 @@ def fits(text: str, *, went_on: bool = False) -> bool:
         return True
     if (_TOLD.match(said) or _MINE.match(said) and not _KEPT.search(said)) and not asks and not _WANTS.search(said):
         return True
+    if companion.situation_of(said) == companion.SELF and not _KEPT.search(said):
+        return True             # "what do you look like?": Vox answers for itself
+    if not asks and _HI.match(said) and not _KEPT.search(said) and not _WANTS.search(said):
+        return True             # a greeting with a pet name in it
+    if not asks and companion.situation_of(said) == companion.PLAY and not _KEPT.search(said) and not _WANTS.search(said) and len(said.split()) <= 25:
+        return True             # "says the one who sits on my desktop all day": a tease is answered, and never looked up
     if went_on:             # "Yes, let's talk about it", "what do you think?"
         if asks and (_KEPT.search(said) or re.search(r"\bmy (?:day|week|month|weekend|morning|afternoon|evening|tomorrow)\b", said, _I)):
             return False        # how full their week is stands in the calendar, and is not made up
+        if not asks and not _WANTS.search(said) and not _KEPT.search(said) and len(said.split()) <= 12:
+            return True         # a short remark in the middle of a talk goes on with it
         return not _WANTS.search(said) and len(said.split()) <= 40 and re.search(r"\b(?:i|me|my|you|we|it|that|this|yes|yeah|no|not)\b", said, _I) is not None
     return feels(said) and len(said.split()) <= 25
 
@@ -85,8 +94,8 @@ async def write(models: Models, text: str, before: str, known: str, say: Callabl
     if models.offline:
         return "I hear you.", True
     task = "\n\n".join(filter(None, (f"Earlier in this conversation:\n{before}" if before else "", f"What you know about them:\n{known}" if known else "", f"This turn: {plan.note()}" if plan is not None else "", f"They say:\n{text}")))
-    out = ""
-    for once_more in ("", "\n\nYour last try was one of the examples. Say something of your own."):
+    out, once_more = "", ""
+    for _ in range(2):           # in writing a reply that is not Vox's own, or not in character, is written once more; then code trims it
         out = ""
         try:
             async for word in models.stream("talk", f"{prompts.get('talk')}{TASK}{task}{once_more}", timeout_s=SECONDS, temperature=WARM):
@@ -95,8 +104,16 @@ async def write(models: Models, text: str, before: str, known: str, say: Callabl
             log.warning("ask: a reply was not finished error=%s", exc.code)
             out = out[:max((m.end() for m in re.finditer(r"[.!?](?=\s)", out)), default=0)]
         out = out.strip()
-        if plan is None or not (companion.copied(out, plan.like) or companion.borrowed(out, plan.like, f"{text} {before} {known} {getattr(models, 'manner', '')}")):
+        if plan is None:
             break
+        if companion.copied(out, plan.like) or companion.borrowed(out, plan.like, f"{text} {before} {known} {getattr(models, 'manner', '')}"):
+            why, told = "copied", "Your last try was one of the examples. Say something of your own."
+        else:
+            why, told = companion.wrong(out, plan)
+        if not why:
+            break
+        log.info("companion: once more situation=%s why=%s", plan.situation, why)
+        once_more = f"\n\n{told}"
     if not out or not fine(out):
         return NOTHING, True
     if plan is not None:

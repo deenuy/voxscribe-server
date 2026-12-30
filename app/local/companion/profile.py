@@ -77,6 +77,12 @@ class AboutMe:
         return "\n".join(x for x in out if x)
 
 
+def projects(told: tuple[str, ...]) -> tuple[str, ...]:
+    """The names of what they said they build or work on, in the order they named them: a word with a capital that does not begin its sentence."""
+    found = [w.rstrip(".,;:!?") for x in told if x and OF_WORK.search(x) for s in re.split(r"(?<=[.!?])\s+", x) if OF_WORK.search(s) for w in re.findall(r"(?<=\s)[A-Z][\w-]{3,}", s)]
+    return tuple(dict.fromkeys(found))
+
+
 def kind_of(text: str) -> str | None:
     said = " ".join(text.replace("’", "'").split())
     if not said or len(said.split()) > MOST_WORDS or _ELSEWHERE.search(said):
