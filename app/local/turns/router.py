@@ -66,7 +66,7 @@ from datetime import timedelta
 
 from voxscribe.session.ports import ReplyStream
 
-from app.local import cards, reply_chain
+from app.local import assembled, cards, reply_chain
 from app.local.agents import rules
 from app.local.agents import turns as runs
 from app.local.agents.approval_dialog import ApprovalDialog
@@ -82,7 +82,7 @@ from app.local.tools.builtin import APPLE_EVENTS, MEMORY_RECALL, WEB_SEARCH
 from app.local.tools.network import product_mode
 from app.local.tools.runtime import CallContext
 from app.local.turns import about as page_of
-from app.local.turns import background, closer, local_tools
+from app.local.turns import background, closer, local_tools, one
 from app.local.voice import delegate_lane as dl
 from app.local.voice import expression, opening, remind_me, spare
 from app.local.voice import reminder_store as rs
@@ -205,7 +205,7 @@ class TurnRouter:
         """`screen`: the answer is read there and not heard, so a long one is given whole.
         `about`: the tool whose page the words were typed on (turns/about.py). Nothing else answers them."""
         text = turn_text.strip()
-        hist = self.closer.without(history)
+        hist = await one.history(self._app, session_id, self.closer.without(history))
         self.handed, self._cut = None, False
         trace, started = traces.current(), traces.now_ms()
 
@@ -430,6 +430,8 @@ class TurnRouter:
         for source in (lambda: first, again):
             heard, shape = _Heard(), expression.ReplyShape()
             sentences = _until_marker(source().sentences, heard)
+            if assembled.on(self._app):
+                sentences = one.without_slips(sentences)
             if _natural():
                 sentences = _shaped(sentences, shape=shape)
             said = False
@@ -670,6 +672,7 @@ class TurnRouter:
         self.occasion.session_closed(session_id)
         self.recall.session_closed(session_id)
         self.tools.session_closed(session_id)
+        one.closed(self._app, session_id)
 
 
 async def _prepend_then(prefix: list[str],

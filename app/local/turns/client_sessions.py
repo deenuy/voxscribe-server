@@ -58,6 +58,7 @@ from app.local.tools import runtime as tool_runtime
 from app.local.tools.network import product_mode
 from app.local.tools.runtime import CallContext
 from app.local.turns import heard as hearing
+from app.local.turns import one
 from app.local.turns.drafts import Drafts
 from app.local.turns.due import CLIENT_DEVICE, owed_lines
 from app.local.turns.text_reply import Late, Sentence, TextReply
@@ -102,8 +103,7 @@ SCREEN_ANSWER_S = 120.0          # how long a preview on a screen waits for its 
 MAX_UNREPORTED = 64              # replies kept for the client to say what was heard of them
 MAX_OPEN_SESSIONS = 8            # per tenant; past it the one unused longest is closed
 
-READBACK_LOST_LINE = ("I'd stopped waiting for that answer, so nothing was changed."
-                      " Please ask me again.")
+READBACK_LOST_LINE = "I'd stopped waiting for that answer, so nothing was changed. Please ask me again."
 # A success line is true of the turn that has its receipt. Said again in a later turn it would be
 # replaced by "I haven't set anything", which is not true either, so the person is told how to ask.
 REPEAT_ACTION_LINE = "Ask me what reminders or timers you have, and I'll read them out."
@@ -387,8 +387,7 @@ class ClientSessions:
         # For the read-back window: when the last reply was over in the room, and when these words
         # began. The end of the person's turn is the pause the client waited for.
         ctx.reply_ended_mono = s.quiet_at
-        ctx.speech_onset_mono = (started - speaking_s(text) - CLIENT_DELAY_S
-                                 - self.config.end_of_turn_pause_s)
+        ctx.speech_onset_mono = started - speaking_s(text) - CLIENT_DELAY_S - self.config.end_of_turn_pause_s
         waiting, s.preview = s.preview, None
         seen = turn.answers is not None and waiting is not None and waiting[0] == turn.answers and started <= waiting[1]
         if seen:                         # they read it on the screen: how long that took is not silence
@@ -475,6 +474,7 @@ class ClientSessions:
             if not turn.screen:
                 self._await_report(turn.turn_id, hearing.Spoken(s, record, [x.text for x in reply.sent], entry, began_at))
             await self._keep(s, record, reply, text, started, started_ms, ended)
+            one.keep_later(self._app, s.id, text, reply.text, s.delegate.model, wanted=in_history and not reply.failed)
         # Never between a question and its answer, and never beside the answer on a tool's page: a conversation tells it.
         if s.owes_lines and turn.about is None and not turn.end_session and not s.delegate.awaiting_answer(s.id):
             s.owes_lines = False
@@ -519,7 +519,7 @@ class ClientSessions:
         options = expression.farewells(ctx.expressiveness)
         name = expression.pick(options, self._farewell.get(ctx.tenant))
         self._farewell[ctx.tenant] = name
-        return options[name]
+        return one.farewell(self._app, ctx.session_id, options[name])
 
     async def _answers_lost_readback(self, previous: str, text: str) -> bool:
         """True for a yes or a no to a read-back that ended with the client's previous session (the

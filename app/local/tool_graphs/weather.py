@@ -120,6 +120,9 @@ async def _home(app) -> str | None:
     return None
 
 
+home_of = _home         # for whoever else needs the place: one way of knowing it (app/local/assembled.py)
+
+
 async def understand(talk: Talk) -> str:
     if talk.asked and not talk.args.get("place"):
         talk.args["place"] = _place_alone(talk.words)

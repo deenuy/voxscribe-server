@@ -1,5 +1,19 @@
 # Changelog
 
+## What's New in VoxScribe 0.22.0
+
+### New Features
+- Added one Vox behind voice and writing, off until it is switched on: a spoken conversation knows your name, your place and the time of day like a typed one, and shows in the chat history.
+- Added the last typed or spoken turns to what Vox knows when you go on by the other way, so you need not say it twice.
+
+### Bug Fixes
+- Fixed "what do you know about me?" by voice: it answers from your profile and from what you asked to have remembered, as a typed question does.
+- Fixed a morning greeting in the middle of the night: a spoken greeting fits the time of day.
+
+### UX Improvements
+- Improved how Vox takes its name when it is misheard, such as "Box" or "Woks": it answers as Vox and never corrects how you say it.
+- Improved small talk by voice: Vox knows that it hears you, and no longer explains what it is unless you ask.
+
 ## What's New in VoxScribe 0.21.0
 
 ### New Features

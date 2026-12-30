@@ -14,6 +14,7 @@ from app.local.errors import ConflictError
 from app.local.timefmt import iso_z
 
 RECENT = 60
+TYPED, SPOKEN = "text", "voice"         # ask_runs.modality (migration 060)
 
 
 class AskStore:
@@ -33,21 +34,22 @@ class AskStore:
 
     # ── a run ────────────────────────────────────────────────────────────────
 
-    async def begin(self, run: str, question: str, thread: str | None, sources: Sequence[str], project: str | None = None, *, routine: str | None = None, agent: str | None = None) -> tuple[str, str | None, str | None]:
+    async def begin(self, run: str, question: str, thread: str | None, sources: Sequence[str], project: str | None = None, *, routine: str | None = None, agent: str | None = None,
+                    modality: str = TYPED) -> tuple[str, str | None, str | None]:
         """The question is kept from the start, without an answer, so that leaving the page or a restart never loses it.
         (the thread, its project, who answers). `agent` answers this one question, also in a chat that was begun with another; without it the one it was begun with does. The thread is the one it goes on with, if there is such a one in the project that is
         named, else a new one named after this run. A question that goes on with a session stays in the session's project,
         whether or not the caller says so. All in the one statement, so that a question outside a project asks nothing more.
         Raises ConflictError when the project is archived, and keeps nothing."""
         row = await self._all(
-            "INSERT INTO ask_runs (id, thread_id, question, asked_of, project_id, routine_id, agent_id)"
+            "INSERT INTO ask_runs (id, thread_id, question, asked_of, project_id, routine_id, agent_id, modality)"
             " SELECT %(run)s::uuid, coalesce(t.thread_id, %(run)s::uuid), %(question)s, %(sources)s, coalesce(%(project)s::text, t.project_id), %(routine)s::uuid,"
-            "  coalesce((SELECT id FROM personal_agents WHERE id = %(agent)s::uuid), t.agent_id)"
+            "  coalesce((SELECT id FROM personal_agents WHERE id = %(agent)s::uuid), t.agent_id), %(modality)s"
             " FROM (SELECT 1) one LEFT JOIN LATERAL (SELECT r.thread_id, r.project_id, r.agent_id FROM ask_runs r WHERE r.thread_id = %(thread)s::uuid"
             "  AND (%(project)s::text IS NULL OR r.project_id = %(project)s) ORDER BY r.created_at, r.id LIMIT 1) t ON true"
             " WHERE NOT EXISTS (SELECT 1 FROM projects p WHERE p.id = coalesce(%(project)s::text, t.project_id) AND p.archived_at IS NOT NULL)"
             " RETURNING thread_id::text, project_id, agent_id::text",
-            {"run": run, "thread": thread, "project": project, "question": question, "sources": list(sources), "routine": routine, "agent": agent})
+            {"run": run, "thread": thread, "project": project, "question": question, "sources": list(sources), "routine": routine, "agent": agent, "modality": modality})
         if not row:
             raise ConflictError(ARCHIVED)
         return row[0]["thread_id"], row[0]["project_id"], row[0]["agent_id"]
@@ -104,6 +106,14 @@ class AskStore:
         """The last two answers of the conversation, for a question that leans on them."""
         rows = await self._all("SELECT question, answer FROM ask_runs WHERE thread_id = %s AND id <> %s AND (checks->>'answered')::boolean"
                                " ORDER BY created_at DESC LIMIT 2", (thread, before))
+        return rows[::-1]
+
+    async def lately(self, minutes: int, limit: int, but: str | None = None) -> list[dict]:
+        """The last answered turns of the person's own conversations, typed or spoken, oldest first: what was said a moment ago, for whoever
+        answers next. Not those of a project, a routine or a personal agent, and not those of the conversation `but`."""
+        rows = await self._all(
+            "SELECT question, answer, modality FROM ask_runs WHERE created_at > now() - make_interval(mins => %s) AND answer IS NOT NULL AND (checks->>'answered')::boolean"
+            " AND project_id IS NULL AND routine_id IS NULL AND agent_id IS NULL AND (%s::uuid IS NULL OR thread_id <> %s::uuid) ORDER BY created_at DESC, id LIMIT %s", (minutes, but, but, limit))
         return rows[::-1]
 
     async def run(self, run: str) -> dict | None:
@@ -164,4 +174,5 @@ def _text(value: str) -> str:
 def _run(r: dict) -> dict:
     return {"id": str(r["id"]), "threadId": str(r["thread_id"]), "question": r["question"], "answer": r["answer"], "askedOf": r["asked_of"],
             "sources": r["sources"], "steps": r["steps"], "checks": r["checks"], "gaps": r["gaps"], "notices": r["notices"], "ms": r["latency_ms"],
-            "projectId": r["project_id"], "agentId": str(r["agent_id"]) if r["agent_id"] else None, "intent": r["intent"], "ack": r["ack"], "closer": r["closer"], "card": r["card"], "routineId": str(r["routine_id"]) if r["routine_id"] else None, "workId": str(r["work_id"]) if r["work_id"] else None, "pages": [str(p) for p in r["page_ids"]], "blocks": r["blocks"], "followUps": r["follow_ups"], "good": r["good"], "createdAt": iso_z(r["created_at"])}
+            "projectId": r["project_id"], "agentId": str(r["agent_id"]) if r["agent_id"] else None, "intent": r["intent"], "ack": r["ack"], "closer": r["closer"], "card": r["card"], "routineId": str(r["routine_id"]) if r["routine_id"] else None, "workId": str(r["work_id"]) if r["work_id"] else None, "pages": [str(p) for p in r["page_ids"]], "blocks": r["blocks"], "followUps": r["follow_ups"], "good": r["good"], "createdAt": iso_z(r["created_at"]),
+            "modality": r.get("modality") or TYPED}

@@ -1470,6 +1470,15 @@
             ],
             "title": "Intent"
           },
+          "modality": {
+            "default": "text",
+            "enum": [
+              "text",
+              "voice"
+            ],
+            "title": "Modality",
+            "type": "string"
+          },
           "ms": {
             "anyOf": [
               {
@@ -17044,7 +17053,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.21.0"
+    "version": "0.22.0"
   },
   "openapi": "3.1.0",
   "paths": {

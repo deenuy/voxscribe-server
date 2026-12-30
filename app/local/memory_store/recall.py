@@ -26,7 +26,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from app.local import cards
+from app.local import assembled, cards
 from app.local.memory_store import records as r
 from app.local.memory_store import service, uses
 from app.local.memory_store.scan import scan
@@ -322,8 +322,10 @@ class RecallDialog:
             if len(found) == 1:
                 self._last[session_id] = found[0]
             uses.read_out(turn_id, found[:SPOKEN_ITEMS])
-            lines = [spoken(i) for i in found[:SPOKEN_ITEMS]]
+            lines = [*await _of_the_profile(self._app, asked), *(spoken(i) for i in found[:SPOKEN_ITEMS])]
             return [*lines, MORE] if len(found) > SPOKEN_ITEMS else lines
+        if profile := await _of_the_profile(self._app, asked):
+            return profile                      # nothing was saved, and the profile still says who they are
         if await self._waits(asked.topic):
             return [WAITING if asked.topic else ALL_WAITING]
         if asked.topic is None:
@@ -411,6 +413,14 @@ class RecallDialog:
         self._last[session_id] = made[0]
         uses.kept(ctx.turn_id, made[0].id)
         return [outcome.line, spoken(made[0])]
+
+
+async def _of_the_profile(app, asked: Asked) -> list[str]:
+    """For "what do you know about me?": what the profile and Personalize hold, which is what an answer in writing goes by too
+    (app/local/assembled.py). Empty for a question about one thing, and with VOXSCRIBE_ONE_VOX off."""
+    if asked.topic is not None or not assembled.on(app):
+        return []
+    return (await assembled.assemble(app, assembled.VOICE)).known()
 
 
 def _of_project(item: r.Item) -> str:
