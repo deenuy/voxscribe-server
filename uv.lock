@@ -3787,7 +3787,7 @@ provides-extras = ["dev", "mac", "listen", "speech", "wake", "knowledge", "meeti
 
 [[package]]
 name = "voxscribe-server"
-version = "0.37.1"
+version = "0.37.2"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },

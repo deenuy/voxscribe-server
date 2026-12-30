@@ -18,8 +18,8 @@ HOME = saved.SavedPlace("1", "home", "Home", "12 Secret Lane, Barrowford", "home
 PLACES = {      # id -> name, latitude, longitude, town
     "home_place": ("12 Secret Lane", 10.0, 20.0, "Barrowford"), "lumen_far": ("Lumen Cinema", 10.2, 20.0, "Norwick"), "lumen_near": ("Lumen Cinema", 10.09, 20.0, "Norwick"),
     "lumen_parking": ("Lumen Cinema Parking", 10.05, 20.0, "Norwick"), "lumen_other": ("Lumen Cinema", 10.01, 20.0, "Tilbrook"), "garnet_hall": ("Garnet Hall", 10.02, 20.01, "Barrowford"),
-    "small_airport": ("Barrowford Airfield Airport", 10.01, 20.0, "Barrowford"), "large_airport": ("Barrowford International Airport", 10.1, 20.1, "Tilbrook")}
-KNOWS = {"lu ?men.*norw": ("lumen_far", "lumen_other", "lumen_parking", "lumen_near"), "garnet": ("garnet_hall",), "airport": ("small_airport", "large_airport")}
+    "small_airport": ("Barrowford Airfield Airport", 10.01, 20.0, "Barrowford"), "airline_desk": ("Skylark Air - Barrowford International Airport", 10.099, 20.1, "Tilbrook"), "large_airport": ("Barrowford International Airport", 10.1, 20.1, "Tilbrook")}
+KNOWS = {"lu ?men.*norw": ("lumen_far", "lumen_other", "lumen_parking", "lumen_near"), "garnet": ("garnet_hall",), "airport": ("small_airport", "airline_desk", "large_airport")}
 
 
 class World:
@@ -97,7 +97,8 @@ async def test_the_next_questions_go_on_from_the_last(monkeypatch):
     await world.says("How far is Lumen in Norwick?", "s")
     assert "on foot to Lumen Cinema" in await world.says("What about walking?", "s")
     assert "around 27 kilometres" in await world.says("And the other one?", "s")
-    assert "by public transit" in await world.says("how long by bus", "s")
+    answer = await where.told(world.app, "how long by bus", "s")          # how far the other one is by car is no distance by bus
+    assert "by public transit" in answer.text and "another" not in answer.text and [i.km is None for i in answer.block.items] == [False, True]
     assert (await world.says("From Garnet Hall to Lumen in Norwick", "s")).endswith("from Garnet Hall, around 9 kilometres. That's the closest one, and there's another about 24 kilometres away.")
     assert await world.says("What about walking?", "another conversation") is None
 
@@ -108,6 +109,16 @@ async def test_a_vague_question_after_something_else_is_no_way(monkeypatch):
     assert await world.says("Am I free at 2?", "s") is None
     assert await world.says("what about at 3?", "s") is None and await world.says("and the other one?", "s") is None
     assert "on foot" in await world.says("how long to walk there?", "s")
+
+
+async def test_a_new_spoken_session_goes_on_from_the_last_spoken_way(monkeypatch):
+    world = World(monkeypatch)
+    assert await world.says("what about by bike?", "typed") == where.WHERE_TO          # never left to a model, which makes a time up
+    await where.told(world.app, "How far is Garnet Hall?", "first", aloud=True)
+    answer = await where.told(world.app, "what about by bike?", "second", aloud=True)
+    assert "by bike to Garnet Hall" in answer.text
+    assert await where.told(world.app, "and the other one?", "third", aloud=True) is None
+    assert await world.says("What about walking?", "another chat") is None
 
 
 async def test_a_place_may_be_the_whole_answer_when_vox_asked_for_one(monkeypatch):

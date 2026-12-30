@@ -7,7 +7,8 @@ The words are parsed here into {destination, origin, mode, time}; travel.py find
 words, for the ear and for the chat, from its fields and from nothing else. A way that nobody can say is told as that: a reply model that
 is asked instead makes up minutes and kilometres.
 
-What the last answer was about is held for half an hour in memory, for each conversation, so that the next question can go on from it. It
+What the last answer was about is held for half an hour in memory, for each conversation, so that the next question can go on from it. A
+spoken session ends after a silence, so the next one goes on from the last spoken way as well, when it says how or when. It
 is there before anything is looked up, so an answer that was interrupted can be asked about too. Nothing of it is written down.
 """
 from __future__ import annotations
@@ -58,6 +59,7 @@ _TIMELY = (r"(?:end|start|beginning|middle|weekend|weeks?|days?|years?|months?|n
            r"|(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december)")
 _NEVER = re.compile(rf"(?:(?:the |my |our |your |this |that )?(?:{_TIMELY}|moon|sun|earth|mars|venus|jupiter|saturn|mercury|stars?|galaxy|horizon|truth)\b|too far|bed$|sleep|rest$|eat|leave|sea level|done\b|over$|finished|\d+(?:[.,:]\d+)?(?: (?:%|percent|km|kilomet\w+|miles?|am|pm))?$"
                     r"|(?:i|we|you|he|she|they|people|everyone|someone|this|that|his|her|its|your|their)\b(?! (?:place|house|office)))", re.I)
+_BY_WHAT = re.compile(r"\b(?:by (?:car|bike|bicycle|bus|train|subway|metro|tram|(?:public )?transit|public transport)|on foot)\b", re.I)
 _AGAIN = re.compile(r"(?:and )?(?:how (?:long|far)(?: (?:is|does|would|will|was) (?:it|that|this)(?: (?:take|be))?(?: to get there)?| away is it)?|(?:when|what time) (?:should|do|must) (?:i|we) (?:need to |have to )?(?:leave|go))(?: then| now)?$", re.I)
 _THERE = re.compile(r"(?:there|it|that|that place|the place|the same place)(?: (?:on time|in time))?$", re.I)
 _SOME = re.compile(r"(?:the|my|our) [a-z]")
@@ -210,6 +212,7 @@ class Held:
     to: End | None = None
     others: tuple[End, ...] = ()
     asked: str = ""                 # what the last answer asked for: "time", "place" or "which"
+    aloud: bool = False
     last: bool = True               # nothing else was talked about since: only then "the other one" and "at three" can mean a way
     at: float = field(default_factory=time.monotonic)
     epoch: int = field(default_factory=epoch.now)
@@ -222,10 +225,15 @@ def _all(app) -> dict[tuple, Held]:
     return found
 
 
-def _before(app, session: str | None) -> Held | None:
-    """What this conversation asked last. Not after half an hour, and not after the person had something forgotten."""
-    held = _all(app).get((tenancy.current_tenant(), session)) if session else None
-    return held if held is not None and time.monotonic() - held.at < HELD_S and held.epoch == epoch.now() else None
+def _before(app, session: str | None, aloud: bool) -> Held | None:
+    """What this conversation asked last, or for a new spoken session the one before it. Not after half an hour, and not after the person
+    had something forgotten."""
+    tenant, now = tenancy.current_tenant(), epoch.now()
+    good = {key: h for key, h in _all(app).items() if key[0] == tenant and time.monotonic() - h.at < HELD_S and h.epoch == now}
+    if (held := good.get((tenant, session))) is not None or not aloud:
+        return held
+    latest = max((h for h in good.values() if h.aloud), key=lambda h: h.at, default=None)
+    return replace(latest, last=False) if latest is not None else None
 
 
 def _hold(app, session: str | None, held: Held) -> None:
@@ -248,7 +256,15 @@ def _named(said: str) -> bool:
 
 
 def goes_on(text: str, held: Held, places: list[SavedPlace], now: datetime) -> Held | None:
-    """The question of before with what these words change of it, or None when they are about something else."""
+    """The question of before with what these words change of it, or None when they are about something else. How far the other places are
+    was worked out for one start and one way of going, so it goes when either changes."""
+    new = _changed(text, held, places, now)
+    if new is None or (new.trip.mode, new.start) == (held.trip.mode, held.start):
+        return new
+    return replace(new, to=replace(new.to, road_km=None) if new.to is not None else None, others=tuple(replace(o, road_km=None) for o in new.others))
+
+
+def _changed(text: str, held: Held, places: list[SavedPlace], now: datetime) -> Held | None:
     said, trip, own = _said(text), held.trip, asks(text, places, now)
     if own is not None and own.to:
         return None                     # a question with a place of its own
@@ -317,8 +333,9 @@ def _from(e: Estimate) -> str:
     return f"from {said_name(e.origin.label)}"
 
 
-def line(e: Estimate, *, leaving: bool = False) -> str:
-    """At most two sentences, from the fields of the Estimate only: the time, the place, how far, and one thing more."""
+def line(e: Estimate, *, leaving: bool = False, again: bool = False) -> str:
+    """At most two sentences, from the fields of the Estimate only: the time, the place, how far, and one thing more. `again`: the question
+    went on from an answer that named the other places already."""
     if e.status == "degraded":
         return f"It's about {said_kilometres(e.distance_km)} in a straight line {_to(e)} {_from(e)}. I couldn't get a travel time right now."
     how, takes = _BY[e.mode] + (" with traffic" if e.traffic == "heavier" else ""), said_minutes(e.duration_min)
@@ -332,9 +349,9 @@ def line(e: Estimate, *, leaving: bool = False) -> str:
     later = f" if you leave at {said_clock(e.depart_at, half=True)}" if (e.depart_at - e.computed_at) > timedelta(minutes=2) else ""
     first = f"It's about {takes} {how} {_to(e)} {_from(e)}{later}, around {said_kilometres(e.distance_km)}."
     other = next((a for a in e.alternatives if a.distance_km is not None), None)
-    if other is not None and other.distance_km >= e.distance_km:
+    if not again and other is not None and other.distance_km >= e.distance_km:
         return f"{first} That's the closest one, and there's another about {said_kilometres(other.distance_km)} away."
-    if other is None and e.alternatives:
+    if not again and other is None and e.alternatives:
         return f"{first} There are others as well."
     if e.traffic != "heavier":
         return first
@@ -356,10 +373,10 @@ def _plain(text: str) -> maps.Answer:
     return maps.Answer(text, None, text, None)
 
 
-def shown(found: Found, words: str, *, leaving: bool = False) -> maps.Answer:
+def shown(found: Found, words: str, *, leaving: bool = False, again: bool = False) -> maps.Answer:
     """The answer with a way in it. `words`: what the person called the place, which is all that may be written down beside the ids."""
     e, start, to = found.estimate, found.start, found.to
-    told = line(e, leaving=leaving)
+    told = line(e, leaving=leaving, again=again)
     for n, sentence in enumerate(re.split(r"(?<=\.) (?=[A-Z])", told)):       # each by itself: an interruption can leave one of them
         kept.mark(sentence, KEPT if n == 0 else "")
     called = re.sub(r"^my ", "your ", words or "the place", flags=re.I)
@@ -392,22 +409,23 @@ def _missing(found: Found, trip: Trip) -> str:
 
 # ── the way in ───────────────────────────────────────────────────────────────
 
-async def told(app, text: str, session: str | None = None) -> maps.Answer | None:
-    """`session`: the conversation, so that the next question can go on from this one."""
+async def told(app, text: str, session: str | None = None, *, aloud: bool = False) -> maps.Answer | None:
+    """`session`: the conversation, so that the next question can go on from this one. `aloud`: it is a spoken one."""
     if not on(app):
         return None
     try:
-        return await _told(app, text, session)
+        return await _told(app, text, session, aloud)
     except Exception as exc:  # noqa: BLE001 - whoever asked goes on as before
         log.warning("maps: a way was not told error=%s", type(exc).__name__)
         return None
 
 
-async def _told(app, text: str, session: str | None) -> maps.Answer | None:
-    said, before = _said(text), _before(app, session)
+async def _told(app, text: str, session: str | None, aloud: bool) -> maps.Answer | None:
+    said, before = _said(text), _before(app, session, aloud)
+    how = _BY_WHAT.search(said) is not None and _bare_question(said) and re.match(r"(?:and|or|what|how|if)\b", said, re.I) is not None       # "what about by bus?" is about a way, also when nobody knows which
     hello = _HI.sub("", " ".join(text.replace("’", "'").split())).strip(" .?!")
     about_a_place, about_all = _ADDRESS.match(hello), _LIST.match(hello)
-    if before is None and about_a_place is None and about_all is None and not (_ASKS.match(said) or _LEAVING.match(said) or _BETWEEN_TWO.match(said)):
+    if before is None and about_a_place is None and about_all is None and not (how or _ASKS.match(said) or _LEAVING.match(said) or _BETWEEN_TWO.match(said)):
         return None                     # nearly every sentence ends here: nothing was read
     places, now = await SavedPlaces.for_app(app).all(), assembled.now_of(app)
     if about_all is not None:
@@ -419,13 +437,15 @@ async def _told(app, text: str, session: str | None) -> maps.Answer | None:
         return _plain(NO_HOME) if re.fullmatch(r"home|house", words, re.I) else None
     held = goes_on(text, before, places, now) if before is not None else None
     if held is None:
-        if (trip := asks(text, places, now)) is None or trip.again:
-            if before is not None and before.last:
+        if (trip := asks(text, places, now)) is None and how:
+            trip = Trip(mode=_mode(said) or DRIVE)
+        if trip is None or trip.again:
+            if before is not None and before.last:          # so it is of this conversation
                 _all(app)[(tenancy.current_tenant(), session)] = replace(before, last=False)
             return None
         held = Held(trip)
     trip = replace(held.trip, mode=held.trip.mode or DRIVE)
-    held = replace(held, trip=trip)
+    held = replace(held, trip=trip, aloud=aloud, last=True)
 
     def ask_back(asked: str, words: str) -> maps.Answer:
         _hold(app, session, replace(held, asked=asked, at=time.monotonic(), epoch=epoch.now()))
@@ -442,11 +462,11 @@ async def _told(app, text: str, session: str | None) -> maps.Answer | None:
     began = epoch.now()
     found = await travel.find(app, held.to or trip.to, held.start or trip.start or HOME, trip.mode, trip.depart, trip.arrive, others=held.others)
     if began == epoch.now():
-        _hold(app, session, Held(trip, found.start, found.to or held.to, found.others or held.others, asked={"needs_choice": "which", "not_found": "place"}.get(found.estimate.status, ""), epoch=began))
+        _hold(app, session, Held(trip, found.start, found.to or held.to, found.others or held.others, asked={"needs_choice": "which", "not_found": "place"}.get(found.estimate.status, ""), aloud=aloud, epoch=began))
     log.info("maps: travel status=%s mode=%s others=%d", found.estimate.status, trip.mode, len(found.others))
     if found.estimate.status not in ("ok", "degraded"):
         return _plain(_missing(found, trip))
-    return shown(found, trip.to, leaving=trip.arrive is not None)
+    return shown(found, trip.to, leaving=trip.arrive is not None, again=held.to is not None)
 
 
 def spoken(answer: maps.Answer) -> str:
