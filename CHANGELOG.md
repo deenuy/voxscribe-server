@@ -1,5 +1,18 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.12
+
+### Improvements
+- Improved Vox in conversation: it is one character on every turn, typed or spoken. It knows its name, the product it is, who built it, the avatar it wears and where it lives (a SelfCard, given to every reply), so its own demo is "we" and not somebody else's news, and it plays along when you call it what you see on your desktop. The card follows the avatar: choose another one, and the next reply knows it.
+- Improved the answers to "who am I?", "do you know me?" and "what's my name?" in the chat: a model words them each time, and the fixed lines are only what is left when a reply may not be said. How often that happens is in the log as counts.
+- Improved times in the chat: figures ("1:00 PM to 4:00 PM") where a spoken answer says words ("one to four this afternoon"). Free time is told to the quarter of an hour, and "from now until 4:00 PM" when it has begun; the time of an entry is never rounded.
+- Improved a yes to an offer: "want me to point out your best free stretch?" gets that stretch and nothing else, with one of your own projects that it would suit. The open offer is kept with the conversation's state.
+- Improved long calendar titles in a sentence: they end at their first break instead of after six words.
+- Improved casual replies: two sentences at most, no jokes about machines, no greeting-card phrases. A reply that steps out of character is written once more in the chat, and loses that sentence when spoken.
+
+### Bug Fixes
+- Fixed "what do you look like?", a tease that is no question and a greeting with a pet name being looked up instead of answered.
+
 ## What's New in VoxScribe 0.38.11
 
 ### New Features
