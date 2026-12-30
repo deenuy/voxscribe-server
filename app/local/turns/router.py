@@ -71,6 +71,7 @@ from app.local.agents import rules
 from app.local.agents import turns as runs
 from app.local.agents.approval_dialog import ApprovalDialog
 from app.local.agents.library import recent
+from app.local.feeds import movies
 from app.local.memory_store import recall
 from app.local.observability import trace as traces
 from app.local.occasions.answers import OccasionDialog
@@ -82,7 +83,7 @@ from app.local.tools.builtin import APPLE_EVENTS, MEMORY_RECALL, WEB_SEARCH
 from app.local.tools.network import product_mode
 from app.local.tools.runtime import CallContext
 from app.local.turns import about as page_of
-from app.local.turns import background, closer, local_tools, one
+from app.local.turns import background, bridge, closer, local_tools, one
 from app.local.voice import delegate_lane as dl
 from app.local.voice import expression, opening, remind_me, spare
 from app.local.voice import reminder_store as rs
@@ -173,6 +174,8 @@ class TurnRouter:
         self._contexts: dict[str, list[dict]] = {}      # task id -> history when submitted
         self._shown: dict[str, list[cards.Card]] = {}   # task id -> its result for a screen, until it is delivered
         self._offered: DelegateTask | None = None       # stale result offered last turn
+        self._bridged: tuple[bridge.Slot, str] | None = None    # the question asked while a lookup ran, and that lookup (turns/bridge.py)
+        self._plain = False                             # "just tell me": no such question in this session any more
         self._writes: set[asyncio.Task] = set()
         self.handed: background.Handover | None = None  # what the last turn handed over, if any
         self._reminder_store = (reminder_store if reminder_store is not None
@@ -375,7 +378,7 @@ class TurnRouter:
         only what is worth starting early: the turn itself is routed as always."""
         return (spare.may_ask(self.model) and dl.detect_intent(text) is None and reply_chain.route_turn(self._settings, text) is None
                 and not dl.delegation_signal(text) and not runs.asks_for_run(text)
-                and local_tools.find(self._app, text) is None
+                and local_tools.find(self._app, text) is None and not (movies.on(self._app) and movies.asks(text, movies.today_of(self._app)))
                 and all(record(text) is None for record in page_of.RECORDS.values())
                 and (product_mode(self._app) != "personal" or remind_me.told(text) is None))
 
@@ -485,6 +488,8 @@ class TurnRouter:
                      ) -> tuple[list[str] | AsyncIterator[str] | None, str, bool]:
         """(scripted sentences or None for the talker, source, deliver waiting results)."""
         lane = self.lane
+        if self._bridged is not None and (took := await self._answered(text, submit, ctx)) is not None:
+            return took, "delegate", True
         if offered is not None and dl.is_affirmative(text):
             refusal = await submit(offered.request)
             return [refusal or dl.RERUN_PHRASE], "delegate", True
@@ -529,6 +534,9 @@ class TurnRouter:
 
         if is_clock:
             return [route[1]], "clock", True
+        if graph is None and local is None and (films := await movies.told(self._app, asked)) is not None:     # what a feed keeps ready
+            one.more(self._app, ctx.session_id, ctx.turn_id, films.full)
+            return films.sentences, "feeds", True
         if graph is not None:
             if graph.graph.first is not None:
                 return self._first_then(graph, asked, ctx), graph.graph.route, True
@@ -543,8 +551,32 @@ class TurnRouter:
                 or runs.asks_for_run(text) and await runs.runs_here(self._app)):
             explicit = kind is IntentKind.CHANGE and intent.explicit
             refusal = await submit(intent.request if explicit else text)
-            return [refusal or self._begun(ctx.session_id)], "delegate", True
+            return [refusal] if refusal else await self._while(text, ctx.session_id), "delegate", True
         return None, "llm", True
+
+    async def _while(self, text: str, session_id: str | None) -> list[str]:
+        """What is said while the lookup runs: nothing, a line, or one question whose answer it can use (turns/bridge.py)."""
+        said = await bridge.plan(self._app, text, plain=self._plain)
+        task = self.handed.task if self.handed is not None else None
+        self._bridged = (said.slot, task.task_id) if said.slot is not None and task is not None else None
+        if said.kind == bridge.USUAL:
+            return [self._begun(session_id)]
+        return [] if said.kind == bridge.NONE else [said.line if said.slot is not None else cards.Progress(said.line)]
+
+    async def _answered(self, text: str, submit: Submit, ctx: CallContext) -> list[str] | None:
+        """The words after a lookup's question: its answer, kept and used; "just tell me"; or None, when they are something else."""
+        (slot, task_id), self._bridged = self._bridged, None
+        if bridge.skips(text):
+            self._plain = True
+            return [bridge.SKIPPED]
+        if dl.detect_intent(text) is not None or (answer := bridge.answer_of(text)) is None:
+            bridge.unanswered(slot)
+            return None
+        await bridge.keep(self._app, slot, answer, ctx.turn_id)
+        task = self.lane.get(task_id)
+        if answer and slot.again and task is not None and task.status in dl.ACTIVE_STATUSES and self.lane.cancel(task_id):
+            return [await submit(f"{task.request} ({answer})") or bridge.noted(answer, again=True)]
+        return [bridge.noted(answer)]
 
     async def _first_then(self, found: Found, asked: str, ctx: CallContext) -> AsyncIterator[str]:
         """The line that says it is being asked, at once, and then the answer."""
@@ -622,6 +654,8 @@ class TurnRouter:
         """Lane hook: keep the task's row current and tell the app its status."""
         if task.status not in dl.ACTIVE_STATUSES:
             self._contexts.pop(task.task_id, None)
+        if task.status is dl.TaskStatus.DONE and task.done_at is not None and task.error is None:
+            bridge.timed(task.request, task.done_at - task.created_at)
         if task.status in dl.FINISHED_STATUSES:
             self._shown.pop(task.task_id, None)
         publish_event(TASK_EVENT, {"taskId": task.task_id, "meetingId": task.session_id,

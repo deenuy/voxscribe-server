@@ -198,10 +198,15 @@ async def lifespan(app: FastAPI):
     from app.local import memory_service
     memory_service.start(app)
 
+    # What the person follows, fetched before they ask. Nothing with its switch off.
+    from app.local.feeds import service as feeds
+    feeds.start(app)
+
     log.info("engine startup: ready")
     yield
 
     # Shutdown
+    await feeds.stop(app)
     await memory_service.stop(app)
     await app.state.project_learner.stop()
     memory_tasks = [_memory_task, *getattr(app.state, "memory_tasks", ())]

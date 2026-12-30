@@ -5030,6 +5030,268 @@
         "title": "FeatureName",
         "type": "object"
       },
+      "FeedPage": {
+        "properties": {
+          "failed": {
+            "description": "Why the last try brought nothing, as a code. Empty when it worked.",
+            "title": "Failed",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FeedTitle"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          },
+          "refreshedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refreshedat"
+          },
+          "source": {
+            "description": "tmdb, web, or empty when nothing was brought yet.",
+            "title": "Source",
+            "type": "string"
+          },
+          "triedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Triedat"
+          }
+        },
+        "required": [
+          "on",
+          "source",
+          "refreshedAt",
+          "triedAt",
+          "failed",
+          "items"
+        ],
+        "title": "FeedPage",
+        "type": "object"
+      },
+      "FeedSettings": {
+        "properties": {
+          "chatter": {
+            "description": "While a lookup runs: off (a short line at most), light (one question for a long lookup) or chatty.",
+            "enum": [
+              "off",
+              "light",
+              "chatty"
+            ],
+            "title": "Chatter",
+            "type": "string"
+          },
+          "genres": {
+            "description": "Kinds of film the person follows, such as thriller.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Genres",
+            "type": "array"
+          },
+          "keySet": {
+            "description": "Whether the operator set a key for TMDB. Without one, titles come from a web search and have no days.",
+            "title": "Keyset",
+            "type": "boolean"
+          },
+          "languages": {
+            "description": "Language codes as TMDB writes them, such as en or hi. Empty: all.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Languages",
+            "type": "array"
+          },
+          "on": {
+            "description": "Whether this engine fetches feeds at all (VOXSCRIBE_FEEDS).",
+            "title": "On",
+            "type": "boolean"
+          },
+          "providers": {
+            "description": "Names of the streaming services the person has. Empty: all.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Providers",
+            "type": "array"
+          },
+          "regions": {
+            "description": "Country codes of two letters, such as CA.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Regions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "on",
+          "regions",
+          "languages",
+          "providers",
+          "genres",
+          "chatter",
+          "keySet"
+        ],
+        "title": "FeedSettings",
+        "type": "object"
+      },
+      "FeedSettingsIn": {
+        "properties": {
+          "chatter": {
+            "default": "light",
+            "enum": [
+              "off",
+              "light",
+              "chatty"
+            ],
+            "title": "Chatter",
+            "type": "string"
+          },
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Genres",
+            "type": "array"
+          },
+          "languages": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Languages",
+            "type": "array"
+          },
+          "providers": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Providers",
+            "type": "array"
+          },
+          "regions": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Regions",
+            "type": "array"
+          }
+        },
+        "title": "FeedSettingsIn",
+        "type": "object"
+      },
+      "FeedTitle": {
+        "properties": {
+          "genres": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Genres",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "theatrical",
+              "digital",
+              "tv"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "providers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Providers",
+            "type": "array"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "region": {
+            "title": "Region",
+            "type": "string"
+          },
+          "releaseDate": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Releasedate"
+          },
+          "sourceUrl": {
+            "title": "Sourceurl",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "region",
+          "releaseDate",
+          "language",
+          "genres",
+          "providers",
+          "rating",
+          "sourceUrl"
+        ],
+        "title": "FeedTitle",
+        "type": "object"
+      },
       "Figures": {
         "properties": {
           "calls": {
@@ -17177,7 +17439,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.24.0"
+    "version": "0.25.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -19732,6 +19994,108 @@
         "summary": "Events Stream",
         "tags": [
           "events"
+        ]
+      }
+    },
+    "/v1/feeds/movies": {
+      "get": {
+        "operationId": "read_movies_v1_feeds_movies_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "The films and series that are kept",
+        "tags": [
+          "feeds"
+        ]
+      }
+    },
+    "/v1/feeds/movies/refresh": {
+      "post": {
+        "operationId": "refresh_movies_v1_feeds_movies_refresh_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Bring the films and series now",
+        "tags": [
+          "feeds"
+        ]
+      }
+    },
+    "/v1/feeds/settings": {
+      "get": {
+        "operationId": "read_settings_v1_feeds_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "What the person follows",
+        "tags": [
+          "feeds"
+        ]
+      },
+      "put": {
+        "operationId": "write_settings_v1_feeds_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change what the person follows",
+        "tags": [
+          "feeds"
         ]
       }
     },

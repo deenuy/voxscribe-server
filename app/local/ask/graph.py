@@ -203,6 +203,9 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         if told is None and asks and not by_itself:
             told = clock.told(asks, now)
             told = None if told is None else [told]
+            for kept_ready in () if told is not None else helper.BY_RULE:
+                if (told := await kept_ready(app, asks)) is not None:
+                    break
         if told is not None:
             told = [line for line in (told if isinstance(told, list) else [line async for line in told]) if passes(app, line)]
             asks = ""

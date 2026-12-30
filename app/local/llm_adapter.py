@@ -48,6 +48,54 @@ def chat_url() -> str:
     return f"{_host}/api/chat"
 
 
+_KNOWN: dict[str, tuple[str, bool]] = {}      # a model as it is set -> (the model that answers, whether it can think first)
+
+
+async def usable(model: str) -> tuple[str, bool]:
+    """The model that answers for this one, and whether thinking has to be turned off for it. A model that the server does not
+    have is answered for by the fallback, so that a setting for a model that was never downloaded costs no reply. Asked once
+    for each model; the fallback itself is never asked about. When the server cannot say, the model is taken as it is."""
+    if model == _DEFAULT_REPLY_MODEL or model in _KNOWN:
+        return _KNOWN.get(model, (model, False))
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            shown = await client.post(f"{_host}/api/show", json={"model": model})
+        if shown.status_code == 404:
+            log.warning("llm_adapter: model=%s is not on the model server, answering with %s", model, _DEFAULT_REPLY_MODEL)
+            _KNOWN[model] = (_DEFAULT_REPLY_MODEL, False)
+        elif shown.status_code == 200:
+            _KNOWN[model] = (model, "thinking" in (shown.json().get("capabilities") or ()))
+    except Exception as exc:  # noqa: BLE001 - see above
+        log.info("llm_adapter: the model server did not describe model=%s (%s)", model, type(exc).__name__)
+    return _KNOWN.get(model, (model, False))
+
+
+class _Aloud:
+    """Leaves out what a model wrote to itself before its answer, between <think> and </think>: none of it is for the ear."""
+
+    _OPEN, _CLOSE = "<think>", "</think>"
+
+    def __init__(self) -> None:
+        self._head, self._state = "", "start"       # start, inside, aloud
+
+    def said(self, token: str) -> str:
+        if self._state == "aloud":
+            return token
+        self._head += token
+        if self._state == "start":
+            begun = self._head.lstrip()
+            if self._OPEN.startswith(begun[:len(self._OPEN)]) and len(begun) < len(self._OPEN):
+                return ""                           # may still become the opening mark
+            if not begun.startswith(self._OPEN):
+                self._state, out, self._head = "aloud", self._head, ""
+                return out
+            self._state = "inside"
+        if self._CLOSE not in self._head:
+            return ""
+        self._state, out, self._head = "aloud", self._head.split(self._CLOSE, 1)[1].lstrip(), ""
+        return out
+
+
 def _seconds(nanoseconds: object) -> float | None:
     known = isinstance(nanoseconds, (int, float)) and not isinstance(nanoseconds, bool) and nanoseconds >= 0
     return nanoseconds / 1e9 if known else None
@@ -113,6 +161,7 @@ async def stream_reply(
     machine, the line that says so comes in place of an answer (app/local/usage/meter.py).
     """
     messages = chat_messages(user_text, system_prompt, history, recency_note)
+    model, thinks = await usable(model)
 
     payload = {
         "model": model,
@@ -120,6 +169,9 @@ async def stream_reply(
         "stream": True,
         "keep_alive": _KEEP_ALIVE,
     }
+    if thinks:
+        payload["think"] = False        # a spoken reply begins at once
+    aloud = _Aloud()
     if options:
         payload["options"] = options
 
@@ -141,7 +193,7 @@ async def stream_reply(
                             obj = json.loads(line)
                         except json.JSONDecodeError:
                             continue
-                        token = obj.get("message", {}).get("content", "")
+                        token = aloud.said(obj.get("message", {}).get("content", ""))
                         if token:
                             call.wrote(token)
                             yield token
