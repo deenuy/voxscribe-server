@@ -20,7 +20,7 @@ def ev(eid: str, title: str, start: datetime, end: datetime, place: str | None =
 
 def test_long_titles_are_cut_without_a_symbol():
     spoken = speech._short("Quarterly planning review with the whole regional team and guests")
-    assert spoken == "Quarterly planning review with the whole"
+    assert spoken == "Quarterly planning review"           # a long title ends at its first break, here "with" (render.format_title)
     assert "..." not in spoken
 
 

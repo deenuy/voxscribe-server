@@ -118,6 +118,8 @@ async def wear(request: Request, body: Avatar) -> AvatarOut:
     if not style_store.avatars_on(request.app):
         raise HTTPException(status_code=404, detail="Avatars are not switched on.")
     worn, colour = await Styles.for_app(request.app).wear(body.avatar, body.colour)
+    about_me.changed()              # who Vox is has its looks in it (companion/selfcard.py): the next reply knows the new ones
+    profile.stale()
     return AvatarOut(avatar=worn, colour=colour, available=True)
 
 
