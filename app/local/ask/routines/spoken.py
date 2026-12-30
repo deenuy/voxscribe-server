@@ -19,6 +19,7 @@ NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight",
 _CURRENCIES = ((r"CA\$|C\$|CAD", "Canadian dollars"), (r"A\$|AUD", "Australian dollars"), (r"£|GBP", "pounds"), (r"€|EUR", "euros"), (r"\$|USD", "dollars"))
 _AMOUNT = re.compile(r"(\d{1,3}(?:[,.]\d{3})+|\d+(?:\.\d+)?)\s?([kKmM])?\b")
 _PLAIN = re.compile(r"[^\w\s,.'’-]", re.UNICODE)
+_BATCHES = {"W": "winter", "S": "summer", "X": "spring", "P": "spring", "F": "fall"}
 _COUNTRY = re.compile(r",\s*(?:[A-Z]{2}|California|United States|USA)(?=\s*(?:,|$))")        # "San Francisco, CA, US" is San Francisco
 _SPAN = re.compile(r"\s*[-–—]\s*")
 
@@ -124,23 +125,26 @@ def more(item: Mapping, n: int) -> list[str]:
     said = [f"The {ORDINALS[n]} one is {name_of(item)}."]
     builds = clean(_stated(item, "builds") or _stated(item, "about"))
     if builds and len(builds.split()) <= 28:
-        said.append(f"{builds}.")
-    where = ", ".join(x for x in (clean(part) for part in re.sub(r"\s*\(([^)]*)\)", r", \1", _stated(item, "location")).replace(";", " and ").split(",")) if x)
+        said.append(f"What they do: {builds}.")
+    where = ", ".join(x for x in (clean(part) for part in _COUNTRY.sub("", re.sub(r"\s*\(([^)]*)\)", r", \1", _stated(item, "location"))).replace(";", " and ").split(",")) if x)
     if where:
         said.append(f"It is in {where}.")
     if pay := _pay(item):
         said.append(f"Pay is {pay}.")
-    equity = _stated(item, "equity")
-    if equity:
-        share = clean(_SPAN.sub(" to ", equity.removeprefix("equity").replace("%", " percent")))
-        said.append("Equity is offered." if "offered" in equity else f"Equity is {share}.")
-    if stage := clean(_stated(item, "stage")):
-        said.append(f"The company's stage is {stage}.")
-    visa = _visa(item) or ("They ask for US work authorization." if "authorization" in _stated(item, "visa") else "")
+    visa = _visa(item) or ("They ask for US work authorization." if "authorization asked" in str((item.get("fields") or {}).get("visa") or "") else "")
     if visa:
         said.append(visa)
+    equity = str((item.get("fields") or {}).get("equity") or "")
+    equity = "" if equity.endswith(f"equity {NOT_STATED}") else equity
+    if equity:
+        share = clean(_SPAN.sub(" to ", re.sub(r"\d+\.\d+", lambda m: f"{float(m[0]):g}", equity.removeprefix("equity")).replace("%", " percent")))
+        said.append("Equity is offered." if "offered" in equity else f"Equity is {share}.")
+    if m := re.match(r"YC ([WSXFP])(\d{2})$", _stated(item, "stage")):
+        said.append(f"The company was in Y Combinator's {_BATCHES[m[1]]} 20{m[2]} batch.")
+    elif stage := clean(_stated(item, "stage")):
+        said.append(f"The company's stage is {stage}.")
     if posted := clean(_stated(item, "posted").removeprefix("posted")):
-        said.append(f"It was posted on {posted}.")
+        said.append(f"It was posted {posted}." if posted.endswith("ago") else f"It was posted on {posted}.")
     while len(said) > 2 and _words(said) > MORE_WORDS:
         said.pop()
     return said if len(said) > 1 else [*said, "The page states no more than that."]

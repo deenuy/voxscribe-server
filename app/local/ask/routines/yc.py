@@ -90,6 +90,6 @@ def parse(text: str, now: datetime | None = None) -> dict | None:
     said = str(j.get("visa") or "").strip()
     lines = [f"{company} (YC {batch})" if batch else company, one_liner, _plain(j.get("description")), f"Pay: {pay}" if pay else "", f"Equity: {equity}" if equity else "",
              f"Experience: {j.get('minExperience')}" if j.get("minExperience") else "", f"Visa: {said}" if said else "", f"Team size: {team}" if team else ""]
-    return {"title": " ".join(str(j["title"]).split())[:200], "company": company, "location": " ".join(str(j.get("location") or "").split())[:200], "posted_at": _since(j.get("createdAt"), now or datetime.now(UTC)),
+    return {"title": " ".join(str(j["title"]).split())[:200], "company": company, "location": " ".join(str(j.get("location") or "").split())[:200], "posted_at": _since(j.get("createdAt"), now or datetime.now(UTC)), "since": " ".join(str(j.get("createdAt") or "").split())[:40] if _AGO.search(str(j.get("createdAt") or "")) else "",
             "text": "\n".join(x for x in lines if x)[:20_000], "pay": pay, "equity": equity, "visa": _VISA.get(said.lower()), "experience": str(j.get("minExperience") or ""), "batch": batch, "team": team,
             "one_liner": one_liner}
