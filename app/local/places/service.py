@@ -14,6 +14,7 @@ log = logging.getLogger("app.local.places")
 
 FAR_KM, FARTHEST_KM = 5.0, 25.0
 TOLD = 8
+LIST = "\n\n- **"                # where the list begins, which the voice does not read
 NO_TIMES = "I can't see their bookings, so ask them for a time."
 _CUISINES = {"italian": "italian", "pizza": "pizza", "indian": "indian", "chinese": "chinese", "japanese": "japanese|sushi", "sushi": "sushi", "thai": "thai", "mexican": "mexican",
              "korean": "korean", "vietnamese": "vietnamese", "greek": "greek", "french": "french", "turkish": "turkish", "lebanese": "lebanese", "spanish": "spanish", "ethiopian": "ethiopian"}
@@ -60,9 +61,17 @@ def _km(place: Place) -> str:
     return "under 100 m" if place.km < 0.1 else f"{place.km:.1f} km"
 
 
+_POINT = re.compile(r"(?<=\w)\.(?=\s|$)|[!?]+(?=\s|$)")
+
+
+def for_the_ear(name: str) -> str:
+    """A name with no point that would end the sentence it is said in: "Ass. Soc. Lusa" is one name, and the voice stops at a point."""
+    return " ".join(_POINT.sub("", name).split()) or name
+
+
 def written(found: list[Place], called: str, town: str, metres: int, *, times: bool) -> str:
-    """The nearest three in one sentence, for the ear as well, and then the list."""
-    first = [f"{p.name}, {_km(p)} away" for p in found[:3]]
+    """The nearest three in one sentence, for the ear as well, and then the list, which begins with LIST."""
+    first = [f"{for_the_ear(p.name)}, {_km(p)} away" for p in found[:3]]
     lead = f"The nearest {called} on the map: " + ("; ".join(first[:-1]) + f"; and {first[-1]}" if len(first) > 1 else first[0]) + "."
     rows = [f"- **{p.name}**, {_km(p)}" + (f", {p.address}" if p.address else "") + (f". Hours on the map: {p.hours}" if p.hours else "") for p in found[:TOLD]]
     more = f" There are {len(found) - TOLD} more." if len(found) > TOLD else ""

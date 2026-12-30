@@ -14,7 +14,7 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator, Sequence
 
-from app.local import cards, reply_chain
+from app.local import assembled, cards, reply_chain
 from app.local.turns import one
 from app.local.turns.router import TASK_EVENT, TurnRouter, session_persona, session_register
 from app.local.usage.features import doing
@@ -77,11 +77,12 @@ class OllamaDelegate(TurnRouter):
     def speculate(self, partial_text: str, history: Sequence[dict] | None) -> _Speculation:
         from app.local.llm_adapter import stream_reply
 
+        beside = one.beside(self._app, getattr(current_session(), "session_id", None))
         return _Speculation(stream_reply(
-            partial_text, model=self.model, history=list(history) if history else None,
+            partial_text, model=self.model, history=[*assembled.as_messages(beside), *(history or ())] or None,
             system_prompt=reply_chain.talker_system_prompt(self._settings, session_persona(),
                                                            session_register()),
-            recency_note=reply_chain.recency_note(self._settings, session_register())))
+            recency_note=reply_chain.recency_note(self._settings, session_register())), beside)
 
     # ------------------------------------------------------------------ thinker
 
@@ -101,7 +102,8 @@ class OllamaDelegate(TurnRouter):
 class _Speculation:
     """Reads a token stream into a buffer in the background; iterate to replay, or cancel."""
 
-    def __init__(self, source: AsyncIterator[str]) -> None:
+    def __init__(self, source: AsyncIterator[str], beside: tuple[tuple[str, str], ...] = ()) -> None:
+        self.beside = beside            # the turns of other conversations that it was given
         self._q: asyncio.Queue[str | None] = asyncio.Queue()
         self._task = asyncio.create_task(self._drain(source), name="reply-speculation")
 

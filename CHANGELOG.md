@@ -1,5 +1,12 @@
 # Changelog
 
+## What's New in VoxScribe 0.30.4
+
+### Bug Fixes
+- Fixed voice not knowing what you typed in the chat a moment ago: a conversation that is already open hears of it from its next turn on, and an answer that is begun while you still speak knows it too.
+- Fixed something you tell Vox in the chat, such as "my boat is called Heron", being looked up instead of answered. What the chat found nothing for also counts as said.
+- Fixed names of places with abbreviations being cut into pieces when they are spoken. The voice stops before the list, which the chat holds with the names as they are on the map.
+
 ## What's New in VoxScribe 0.30.3
 
 ### Bug Fixes

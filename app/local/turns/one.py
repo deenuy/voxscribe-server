@@ -2,7 +2,8 @@
 
     words in    a misheard name of the assistant is the name (heard_name); nobody is corrected for how they say it
     who         the picture of the person and the moment that writing uses (app/local/assembled.py), read once for a session
-    before      the last typed or spoken turns of the last hour go along as the conversation so far (history)
+    before      the last typed or spoken turns of the last hour go along as the conversation so far (history). What is typed
+                while a spoken session is open is there from its next turn on
     after       a spoken session is a conversation of its own in the chat history, each turn marked as spoken (keep_later).
                 It is written beside the turn, so nobody waits for it
     tools       a request that one search does not answer, or that asks for a place near the person, goes to the answer graph of
@@ -31,6 +32,7 @@ from app.local.checkins import schedule as checkins
 from app.local.memory_store import jobs, profile
 from app.local.moods import service as moods
 from app.local.personal_style import warmth
+from app.local.places import service as places
 from app.local.tool_graphs.web_search import NOT_CLEAR
 
 log = logging.getLogger("app.local.turns.one")
@@ -105,6 +107,9 @@ class Spoken:
     """What one spoken session shares with writing."""
     thread: str | None = None                   # its conversation in the chat history, once a turn of it was kept
     known: assembled.Assembled | None = None    # read once, so that no turn waits for the profile
+    typed: int = 0                              # how much had been typed when the last turns were read (assembled.typed)
+    fresh: tuple[tuple[str, str], ...] = ()     # what was typed since the session began
+    fresh_at: int | None = None                 # after how many messages of the session that was
     begun: int = 0                              # lookups that were begun: each says so in other words
     still: set[str] = field(default_factory=set)        # lookups of which it was said once that they still run
     asked: set[str] = field(default_factory=set)        # turns whose request the answer graph took: it keeps their row itself
@@ -131,8 +136,13 @@ async def session(app, session_id: str) -> Spoken:
     for other in [k for k, v in every.items() if s.last - v.last > IDLE_S]:       # one that nobody closed
         closed(app, other)
     async with s.lock:
+        now = assembled.typed(app)
         if s.known is None:
-            s.known = await assembled.assemble(app, assembled.VOICE, recent_min=assembled.RECENT_MIN)
+            s.known, s.typed = await assembled.assemble(app, assembled.VOICE, recent_min=assembled.RECENT_MIN), now
+        elif s.typed != now and (turns := await assembled.last_turns(app, s.thread)) is not None:
+            before = s.known.turns              # one that is not there any more was forgotten, or is too old
+            s.known, s.typed = replace(s.known, turns=tuple(t for t in before if t in turns)), now
+            s.fresh, s.fresh_at = tuple(t for t in turns if t not in before), None
     return s
 
 
@@ -220,11 +230,20 @@ async def _cut_row(app, s: Spoken, turn: str, heard: str) -> None:
 
 
 async def history(app, session_id: str, own: list[dict] | None) -> list[dict] | None:
-    """What the reply model is given as the conversation so far: the last typed or spoken turns before this session, then its own."""
+    """What the reply model is given as the conversation so far: the last typed or spoken turns before this session, then its own,
+    with what was typed meanwhile where it was typed."""
     if not assembled.on(app):
         return own
-    earlier = (await session(app, session_id)).known.earlier()
-    return [*earlier, *(own or [])] or None
+    s, own = await session(app, session_id), own or []
+    if s.fresh_at is None:
+        s.fresh_at = len(own)
+    return [*s.known.earlier(), *own[:s.fresh_at], *assembled.as_messages(s.fresh), *own[s.fresh_at:]] or None
+
+
+def beside(app, session_id: str | None) -> tuple[tuple[str, str], ...]:
+    """The turns of other conversations that go along in this session, as they are held: no database."""
+    s = _all(app).get(session_id or "") if assembled.on(app) else None
+    return () if s is None or s.known is None else (*s.known.turns, *s.fresh)
 
 
 def farewell(app, session_id: str, line: str) -> str:
@@ -383,6 +402,13 @@ def spoken_of(answer: str) -> str:
     return " ".join([*said, MORE] if len(said) < len(found) else said)
 
 
+def spoken_of_code(answer: str) -> str:
+    """The same for an answer that code wrote: what comes before its list of places says the nearest of them already."""
+    lead, _, listed = answer.partition(places.LIST)
+    said = spoken_of(lead)
+    return f"{said} {MORE}" if listed and said and not said.endswith(MORE) else said
+
+
 async def think(app, request: str, session_id: str | None, turn_id: str | None) -> str:
     """The answer to a spoken request, from the graph of Ask: what a typed question would get, kept in the conversation of the
     spoken session, and here its first sentences. Raises what the graph raises; the lane then says that it could not be finished."""
@@ -415,6 +441,7 @@ async def think(app, request: str, session_id: str | None, turn_id: str | None) 
         raise
     answer = result.get("answer") or ""
     s.owed = request if answer == nearby.WHICH_PLACE else ""
-    if turn_id and (result.get("checks") or {}).get("byCode"):
+    coded = bool((result.get("checks") or {}).get("byCode"))
+    if turn_id and coded:
         s.by_code.add(turn_id)
-    return answer if s.owed else spoken_of(answer) or NOTHING
+    return answer if s.owed else (spoken_of_code if coded else spoken_of)(answer) or NOTHING

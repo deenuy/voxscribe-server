@@ -213,6 +213,10 @@ class TurnRouter:
         `about`: the tool whose page the words were typed on (turns/about.py). Nothing else answers them."""
         text = turn_text.strip()
         hist = await one.history(self._app, session_id, self.closer.without(history))
+        beside = one.beside(self._app, session_id)
+        if speculation is not None and getattr(speculation, "beside", beside) != beside:
+            speculation.cancel()                # it was begun without what they typed a moment ago
+            speculation = None
         self.handed, self._cut = None, False
         trace, started = traces.current(), traces.now_ms()
 

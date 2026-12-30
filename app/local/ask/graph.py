@@ -301,6 +301,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                           projectId=project.id if project else None, agentId=agent.id if agent else None, checks=state["checks"], gaps=state.get("gaps", []) if state["checks"]["answered"] and not to_web else [], notices=[n.as_dict() for n in desk.notices.values()], ms=ms,
                           intent=way.intent, ack=way.ack or None, card=None, routineId=question.routine.id if question.routine else None)
             await store.save(rid, result | {"blocks": shape.kept(result["blocks"], state["checks"])}, desk.models.writer)
+            if question.modality == TYPED:
+                assembled.wrote(app)        # a spoken conversation that is open knows it from its next turn on
             remembered = [x for x in sources if x["kind"] in ("memory", "project_memory")]
             used = tuple(x["ref"]["itemId"] for x in remembered if x["cited"])
             await uses.note(app.state.store.pool, uses.Use(uses.CITED if used else uses.KEPT, thread, run_id=rid, found=len(remembered), item_ids=used,

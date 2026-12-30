@@ -113,11 +113,12 @@ class AskStore:
         return rows[::-1]
 
     async def lately(self, minutes: int, limit: int, but: str | None = None) -> list[dict]:
-        """The last answered turns of the person's own conversations, typed or spoken, oldest first: what was said a moment ago, for whoever
-        answers next. Not those of a project, a routine or a personal agent, not those of the conversation `but`, and nothing that they asked to
-        have forgotten: neither the turns that held it nor the one in which they said so."""
+        """The last turns of the person's own conversations, typed or spoken, oldest first: what was said a moment ago, for whoever
+        answers next. One that nothing was found for counts too: what they said in it was said. Not those of a project, a routine or a
+        personal agent, not those of the conversation `but`, and nothing that they asked to have forgotten: neither the turns that held
+        it nor the one in which they said so."""
         rows = await self._all(
-            "SELECT question, answer, modality FROM ask_runs WHERE created_at > now() - make_interval(mins => %s) AND answer IS NOT NULL AND (checks->>'answered')::boolean"
+            "SELECT question, answer, modality FROM ask_runs WHERE created_at > now() - make_interval(mins => %s) AND answer IS NOT NULL"
             " AND NOT left_out AND question !~* '^\\s*(hey vox[ ,]+)?(please[ ,]+)?forget\\s'"
             " AND project_id IS NULL AND routine_id IS NULL AND agent_id IS NULL AND (%s::uuid IS NULL OR thread_id <> %s::uuid) ORDER BY created_at DESC, id LIMIT %s", (minutes, but, but, limit))
         return rows[::-1]

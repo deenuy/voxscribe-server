@@ -23,6 +23,8 @@ _IN_DANGER = re.compile(r"\b(?:kill(?:ing)? myself|end(?:ing)? my life|(?:i(?:'m
 _HELLO = re.compile(r"(?:(?:hey|hi|hello|good (?:morning|afternoon|evening|night)|thanks|thank you(?: so much| very much)?|bye|goodbye|see you(?: tomorrow| later)?)\b[ ,!.]*(?:there|vox)?[ ,!.]*)*"
                     r"(?:how are you(?: doing)?(?: today| tonight)?|how(?:'s| is) it going|how do you do|what's up|how was your (?:day|night))?[ ?!.]*", _I)
 _TOLD = re.compile(r"^(?:(?:hey|hi|ok|okay|well|so|ugh|oh|vox|honestly|today|yesterday|tonight|this (?:morning|week))[, ]+)*(?:i(?:'m|'ve|'d|'ll)?|we(?:'re|'ve)?)\b", _I)
+# "My boat is called Heron", "our train was late": told too. A goal is not: it is worked on (aims.py).
+_MINE = re.compile(r"^(?:(?:hey|hi|ok|okay|well|so|oh|vox|by the way|btw)[, ]+)*(?:my|our) (?!(?:goal|dream|aim|plan)\b)(?:[\w'-]+ ){1,5}?(?:is|are|was|were|has|have|had)\b", _I)
 # What sounds like it and wants something: a task, a search, something of the person's lists or an entry.
 _WANTS = re.compile(r"\b(?:want|need|would like|i'd like|look(?:ing)? for|searching for|wish to|wonder|remember|remind|note that|forget|promised|owe|have to|has to|must|should|help me|find|show|tell me|give me|write|draft|make|build|create|research|"
                     r"add|schedule|book|cancel|move|appointment at|meeting (?:at|with|on))\b", _I)
@@ -53,7 +55,7 @@ def fits(text: str, *, went_on: bool = False) -> bool:
     if len(said) > 1_200:
         return False
     asks = "?" in said
-    if _TOLD.match(said) and not asks and not _WANTS.search(said):
+    if (_TOLD.match(said) or _MINE.match(said)) and not asks and not _WANTS.search(said):
         return True
     if went_on:             # "Yes, let's talk about it", "what do you think?"
         return not _WANTS.search(said) and len(said.split()) <= 40 and re.search(r"\b(?:i|me|my|you|we|it|that|this|yes|yeah|no|not)\b", said, _I) is not None

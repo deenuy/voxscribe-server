@@ -205,6 +205,7 @@ async def _without(app, content: str) -> None:
         from app.local.ask.store import AskStore
 
         await AskStore(app.state.store.pool).leave_out(words)       # and what was said a moment ago no longer brings it back
+        assembled.wrote(app)
         gone = await Notes.for_app(app).without(words)
         log.info("memory: notes that held a forgotten item notes=%d", gone)
     except Exception as exc:  # noqa: BLE001 - the item itself is gone; said so that it is seen
