@@ -5,7 +5,8 @@
     POST   /v1/checkins/preview         one, written now and kept nowhere, to see what they are like
     POST   /v1/checkins/snooze          put them off for some minutes
     DELETE /v1/checkins/snooze          no longer put off
-    POST   /v1/checkins/{id}/shown      a device asks for the one that is due. The first has it, with its words; 409 for every other
+    POST   /v1/checkins/{id}/shown      a device asks for the one that is due. The first has it, with its words; 409 for every other.
+                                        When the person chose to hear them, the voice client is asked to say them, and listens for an answer
     POST   /v1/checkins/{id}/blocked    the device cannot show it now (a code says why): the next try is a quarter of an hour later
     POST   /v1/checkins/{id}/reply      the person's answer: good, help or later. "help" begins a conversation with the check-in in it
 
@@ -20,7 +21,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
-from app.local import assembled
+from app.local import assembled, events
 from app.local.checkins import schedule
 from app.local.checkins import store as s
 from app.local.errors import EngineError
@@ -145,6 +146,8 @@ async def shown(request: Request, checkin_id: str, body: ShownBy | None = None) 
     taken = await store.show(_known(checkin_id), body.device if body else "")
     if taken is None:
         raise EngineError("already_shown", "another device has it, or it is too old to show", 409)
+    if (await store.settings()).spoken:         # the voice client asks for the words (routers/notifications.py), when nobody speaks
+        events.publish("notification.line", {"notificationId": taken.id})
     return Shown(id=taken.id, text=taken.text, spoken=(await store.settings()).spoken)
 
 
