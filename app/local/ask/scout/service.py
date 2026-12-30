@@ -63,6 +63,7 @@ async def take(app, routine: str, owned: bool) -> s.Routine | None:
     if owned:
         if r.kind != s.RESEARCH:
             raise ValueError(NOT_IT)
+        await Agents.for_app(app).all()          # it is there from the first time on that anybody reads the agents
         await p.Profiles.for_app(app).first(r.task, r.searches)
         await store._all("INSERT INTO routine_owners (routine_id, tenant, agent, thread_id) VALUES (%s, %s, %s, %s) ON CONFLICT (routine_id) DO NOTHING", (routine, tenancy.current_tenant(), ID, str(uuid.uuid4())))
     else:
