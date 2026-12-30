@@ -144,6 +144,12 @@ def _taken(evidence: list[dict]) -> int:
     return sum("beside" not in e for e in evidence)
 
 
+# "What do my books say about memory?": the writer cannot see whose the passages are, and once said that they were not from the person's books.
+THEIRS = re.compile(r"\bmy (?:own )?(books?|library|documents?|files|recordings|notes)\b", re.I)
+_FROM_THEIRS = ("\nEvery numbered passage was found in the person's own {0}: what the passages say is what their {0} say. Tell it directly, name the title it is from where that helps, "
+                "and never write that the texts, the sources or the {0} lack it or are somebody else's.")
+
+
 def _task(step: str, about: str, **values: str) -> str:
     return f"{prompts.get(step, **values)}{TASK}{about}"
 
@@ -533,6 +539,8 @@ async def write(d: Desk, s: State) -> State:
     step = web_steps.writer(d.look) if d.look.web else "write"
     prompt = f"Question: {web_steps.asked(d.look) if d.look.web else d.look.asks[-1] if d.look.asks else s['question']}\n\nToday is {d.look.now:%A, %d %B %Y}."
     prompt += "\nWrite about the subject, never about the passages." + (_OTHER_BOOKS if any(code == "other_books" for code, _ in d.look.told) else "")
+    if (kept := THEIRS.search(s["question"])) and not d.look.web and any(e["kind"] in ("book", "document", "recording") for e in s["evidence"]):
+        prompt += _FROM_THEIRS.format(kept[1].lower())
     prompt += f"\n\n{wishes}" if wishes else ""
     if gaps:
         prompt += f"\n\n{_LEAVE_OUT}\n" + "\n".join(f"- {g}" for g in gaps)

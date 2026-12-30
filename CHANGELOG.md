@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.7
+
+### Bug Fixes
+- Fixed "What do my books say about ...?" being answered as if the passages were not from the person's own books.
+
 ## What's New in VoxScribe 0.38.6
 
 ### Bug Fixes
