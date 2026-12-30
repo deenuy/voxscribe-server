@@ -188,7 +188,9 @@ def room(read: dict, *, now: datetime, tz: tzinfo) -> list[str]:
                      and not any(e["all_day"] for e in d["events"]) and date.fromisoformat(d["date"]).weekday() < 5), key=lambda x: (-x[0], x[1]))      # no holiday, and no weekend
     if blocks:
         _, when, b = blocks[0]
-        said.append(f"You're free {_day_phrase(date.fromisoformat(when), today)} from {st.say_clock(_moment(b['start']), tz=tz)} to {st.say_clock(_moment(b['end']), tz=tz)}, so that's where I'd put whatever can wait.")
+        begins = _moment(b["start"])
+        since = f"{_day_phrase(date.fromisoformat(when), today)} from {st.say_clock(begins, tz=tz)}" if begins > now + timedelta(minutes=10) else "from now"
+        said.append(f"You're free {since} to {st.say_clock(_moment(b['end']), tz=tz)}, so that's where I'd put whatever can wait.")
     return said or ["There isn't much to move. Your calendar already has room."]
 
 

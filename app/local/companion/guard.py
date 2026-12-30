@@ -13,11 +13,15 @@ import re
 from collections.abc import AsyncIterator
 
 from app.local import assembled, dashes
-from app.local.companion.planner import DISTRESS, Plan
+from app.local.companion import examples
+from app.local.companion.planner import DISTRESS, GOOD, PLAY, Plan
 from app.local.companion.state import NAME_EVERY, State, grams, on, sentences, state
 
 _I = re.IGNORECASE
 MOST = 3                        # sentences of a reply that is only talk
+SHORT = 2                       # ... to good news, and to a joke: a third one spoils it
+_NAMES = re.compile(r"(?<=[a-z,;:] )[A-Z][A-Za-z]{2,}")      # not at the beginning of a sentence
+_INSIDES = re.compile(r"\bmy (?:circuits|wires|processors?|algorithms?|code|servers?|sensors)\b", re.I)
 # Who they are, said by code: at once, and never wrong. A small model that was asked for wit here was odd more often than funny. One of many
 # each time, and none twice in a conversation.
 LINES = ("You're {name}, my {rel}, and I'm your companion.", "{name}. My {rel}, and I'm the sidekick.", "That's easy. You're {name}, my {rel}.", "You're my {rel}, {name}. I'm the small one with the ears for detail.",
@@ -141,8 +145,10 @@ class _Said:
         if p is None or not text:
             return text or None
         text = dashes.plain(text)
-        if len(self.out) >= MOST:
+        if len(self.out) >= (SHORT if p.situation in (GOOD, PLAY) else MOST) or self.out and _INSIDES.search(text):
             return None
+        if p.situation == GOOD and any(w.casefold() not in p.heard.casefold() and w != p.called for w in _NAMES.findall(text)):
+            return None         # "I got the job!" is not a job at one of their own projects
         if text.endswith("?"):
             if (m := _EITHER.match(text)) is not None:
                 text = f"{m['first'].rstrip(' ,')}?"
@@ -156,6 +162,13 @@ class _Said:
         self.named |= bool(p.called) and p.called in text
         self.out.append(text)
         return text
+
+    def rest(self) -> str | None:
+        """Good news of which nothing was left to say: a line that claims nothing."""
+        if self.plan is None or self.out or self.plan.situation != GOOD:
+            return None
+        self.out.append(random.choice(examples.POOL["good_news"]))
+        return self.out[0]
 
     def end(self) -> str:
         reply = " ".join(self.out)
@@ -179,6 +192,7 @@ def tidy(reply: str, plan: Plan) -> str:
     said = _Said(plan)
     for sentence in sentences(reply):
         said.take(sentence)
+    said.rest()
     return said.end()
 
 
@@ -192,6 +206,8 @@ async def stream(parts: AsyncIterator[str], plan: Plan | None) -> AsyncIterator[
                 yield sentence
             elif (kept := said.take(sentence)) is not None:
                 yield kept
+        if (line := said.rest()) is not None:
+            yield line
     finally:
         said.end()
 

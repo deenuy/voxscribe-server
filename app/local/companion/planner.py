@@ -45,8 +45,8 @@ _TEASE_ME = re.compile(r"^(?:(?:hey|ok|okay|vox|please)[, ]+)*(?:(?:you can )?(?
 _WHAT = {
     DISTRESS: "They are in real trouble or grief. Be calm and close. No joke, no advice and no silver lining. One or two short sentences.",
     STRESS: "They share something tiring or hard. React to exactly that in a few kind words before anything else, and listen before you solve. Add no detail that they did not say, and do not bring in their work.",
-    GOOD: "They have good news. Be glad about that very thing, by its name. Invent nothing about how it went.",
-    PLAY: "They are teasing or joking. Tease back in one or two quick, dry, friendly sentences, and keep the banter going.",
+    GOOD: "They have good news. Be glad about that very thing, by its name, in one or two short sentences. Invent nothing about how it went, wish them nothing, and say nothing about your own joy or your insides.",
+    PLAY: "They are teasing or joking. Tease back in one or two quick, dry, friendly sentences, and keep the banter going. You are a small round character on their desktop and fond of it: whatever they call you, a bear for example, you are, so play along and never correct it.",
     HONEST: "They want an honest opinion. Say what is true first, kindly and plainly. When you do not have the facts here, say that you would have to look.",
     WRONG: "You got it wrong. Own it in a few words, with no excuse, and ask what they meant. Mention nothing else.",
     PLAIN: "Answer like a close friend, in one or two short sentences.",
@@ -70,6 +70,7 @@ class Plan:
     brief: bool = False                 # Focus: a lighter touch
     rel: str = ""                       # what they are to Vox
     used: tuple[str, ...] = ()          # names that came up already in this conversation
+    heard: str = ""                     # what they said, to see what a reply brings in of its own
 
     def note(self) -> str:
         """What the writer of the reply is told of it."""
@@ -142,7 +143,7 @@ def plan(app, text: str, *, name: str = "", teasing: str = CHEEKY, focus: bool =
     question = kind == WRONG or kind != GOOD and s.questions < ROW and not (kind in (STRESS, DISTRESS) and s.questions and s.moves and s.moves[-1] in (STRESS, DISTRESS))
     pool = "tease" if tease and kind == PLAIN else "low_quiet" if kind == STRESS and not question else _LIKE[kind]
     made = Plan(kind if kind != PLAY or may else PLAIN, question, tease, name if name and s.since_name >= NAME_EVERY else "", name, not s.here, tuple(dict.fromkeys(list(s.openers)[-4:])),
-                assembled.part_of_day(assembled.now_of(app)), examples.three(pool, s), focus, rel, tuple(x for x in sorted(s.used) if x not in said.casefold() and x != name.casefold())[:6])
+                assembled.part_of_day(assembled.now_of(app)), examples.three(pool, s), focus, rel, tuple(x for x in sorted(s.used) if x not in said.casefold() and x != name.casefold())[:6], said)
     s.moves.append(kind)
     log.info("companion: plan situation=%s tease=%s question=%s", made.situation, tease, question)
     return made
