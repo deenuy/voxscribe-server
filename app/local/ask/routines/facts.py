@@ -202,10 +202,3 @@ def only_checked(text: str, urls: Sequence[str]) -> tuple[str, int, int]:
 def for_chat(text: str, numbers: Mapping[str, int]) -> str:
     """The same for a conversation of Ask, which shows no address in an answer: the name in bold, and the number of its source."""
     return _LINK.sub(lambda m: f"**{m[1]}** [{numbers[m[2]]}]" if m[2] in numbers else m[1], text)
-
-
-def by_ear(item: Mapping[str, str]) -> str:
-    """One find as a sentence to be heard: no address, and nothing that is not stated."""
-    said = [f"{item['title']} at {item['company']}" if item.get("company") else item["title"]]
-    said += [item[name] for name in ("location", "pay") if item.get(name) and NOT_STATED not in item[name]]
-    return ", ".join(said) + "."
