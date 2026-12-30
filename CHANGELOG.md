@@ -6,6 +6,7 @@
 - Added quiet days, on which no check-in comes: today only, a stretch of days with a name such as "Vacation", and weekdays that are always quiet. Your reminders still come, and Vox answers as always.
 - Added "take the day off" and "I'm back", said or typed. When the quiet ends, the next check-in is an interval away, and nothing is made up for.
 - Added a mark for conversations that were begun by voice to the list of recent ones.
+- Added a runbook for the engine as a service, and `scripts/rollback.sh`, which goes back to the release before: the watchdog first, then a backup, then the engine.
 
 ## What's New in VoxScribe 0.28.0
 
