@@ -19,6 +19,7 @@ NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight",
 _CURRENCIES = ((r"CA\$|C\$|CAD", "Canadian dollars"), (r"A\$|AUD", "Australian dollars"), (r"£|GBP", "pounds"), (r"€|EUR", "euros"), (r"\$|USD", "dollars"))
 _AMOUNT = re.compile(r"(\d{1,3}(?:[,.]\d{3})+|\d+(?:\.\d+)?)\s?([kKmM])?\b")
 _PLAIN = re.compile(r"[^\w\s,.'’-]", re.UNICODE)
+_COUNTRY = re.compile(r",\s*(?:[A-Z]{2}|California|United States|USA)(?=\s*(?:,|$))")        # "San Francisco, CA, US" is San Francisco
 _SPAN = re.compile(r"\s*[-–—]\s*")
 
 
@@ -73,7 +74,7 @@ def name_of(item: Mapping) -> str:
 
 
 def _place(item: Mapping) -> str:
-    where = clean(re.split(r"[;(|]", _stated(item, "location"))[0])
+    where = clean(_COUNTRY.sub("", re.split(r"[;(|/]", _stated(item, "location"))[0]).strip(" ,"))
     return where if 0 < len(where.split()) <= 4 else ""
 
 

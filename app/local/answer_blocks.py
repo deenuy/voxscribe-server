@@ -143,6 +143,25 @@ class MapPlaces(_Part):
     note: str = ""
 
 
+# ── what a routine found ─────────────────────────────────────────────────────
+
+
+class RoundupItem(_Part):
+    title: str
+    url: str = Field(pattern=r"^https?://")     # opened and checked in that run
+    site: str = "web"           # ycombinator, ashby, greenhouse, lever: the app has a mark for each
+    text: str = ""
+
+
+class Roundup(_Part):
+    """A word before, one line for each find, and what was left out (ask/routines/roundup.py)."""
+
+    type: Literal["roundup"] = "roundup"
+    intro: str = ""
+    items: list[RoundupItem] = Field(max_length=MOST)
+    closing: str = ""
+
+
 # ── something to be done, after a yes ───────────────────────────────────────
 
 
@@ -181,7 +200,7 @@ class ResultCard(_Part):
     line: str
 
 
-Block = Annotated[Summary | Markdown | ListBlock | Steps | Table | Abstain | Agenda | EventCard | FreeSlots | MapPlaces | ActionCard | ResultCard, Field(discriminator="type")]
+Block = Annotated[Summary | Markdown | ListBlock | Steps | Table | Abstain | Agenda | EventCard | FreeSlots | MapPlaces | Roundup | ActionCard | ResultCard, Field(discriminator="type")]
 
 
 class AnswerBlocks(_Part):

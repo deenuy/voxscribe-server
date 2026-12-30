@@ -114,3 +114,14 @@ Identifiers, counts and codes. No search word, no title and no address of a page
 
 It opens no page that is built by a script in a browser, so such a page counts as not opened and is left out. It knows three job boards.
 It judges a place by rule only for the regions it knows (`places.py`); any other place and the field are the local model's yes or no.
+
+## The usual form of a result
+
+`app/local/ask/routines/roundup.py` writes it, by code, from the finds as they were read: a sentence before (how many, that each posting was opened and is up, how many are older
+than the days that count as fresh), one line for each find, and what was left out. In the chat it is the block `roundup` (`app/local/answer_blocks.py`), with the page behind the
+title and a mark for its site. What a page does not state is left out; of visas it says "no visa details". A routine with a form of its own (`output_template`) keeps that.
+
+With kinds of role in the instruction ("founding engineer, head or VP of engineering"), only postings whose title names one of them are opened.
+
+**Y Combinator** (`yc.py`): its public job pages, which its robots.txt allows. Pay, equity, visa, experience and batch are fields there. A page says "about 2 months" and no day, so the
+date of such a find is as near as that.
