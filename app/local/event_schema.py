@@ -207,9 +207,10 @@ class NotificationLine(_Payload):
 
 
 class AvatarChanged(_Payload):
-    """The person chose another avatar for Vox. Every window that shows Vox wears it from now on."""
+    """The person chose another avatar for Vox, or another colour. Every window that shows Vox wears it from now on."""
 
     avatar: str
+    colour: str
 
 
 class OccasionChanged(_Payload):

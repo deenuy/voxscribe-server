@@ -123,15 +123,20 @@
     },
     "AvatarChanged": {
       "additionalProperties": true,
-      "description": "The person chose another avatar for Vox. Every window that shows Vox wears it from now on.",
+      "description": "The person chose another avatar for Vox, or another colour. Every window that shows Vox wears it from now on.",
       "properties": {
         "avatar": {
           "title": "Avatar",
           "type": "string"
+        },
+        "colour": {
+          "title": "Colour",
+          "type": "string"
         }
       },
       "required": [
-        "avatar"
+        "avatar",
+        "colour"
       ],
       "title": "AvatarChanged",
       "type": "object"

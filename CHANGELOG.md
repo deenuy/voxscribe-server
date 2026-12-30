@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.21.0
+
+### New Features
+- Added the colour of the avatar to the one choice that every window hears about: that of the agent you choose, or one of its own.
+
 ## What's New in VoxScribe 0.20.0
 
 ### New Features

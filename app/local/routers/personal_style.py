@@ -3,7 +3,7 @@
     GET    /v1/personal-style           the two texts and the choices
     PUT    /v1/personal-style           all of it. The next answer has it, and the next spoken conversation
     DELETE /v1/personal-style           Vox as it is. The texts are gone
-    GET    /v1/personal-style/avatar    the character that Vox wears, and whether the choice is switched on
+    GET    /v1/personal-style/avatar    the character that Vox wears, its colour, and whether the choice is switched on
     PUT    /v1/personal-style/avatar    another one. Every open window is told (avatar.changed)
     POST   /v1/personal-style/preview   one answer with a draft of it. Nothing is kept: no question, no answer, no draft
 """
@@ -61,11 +61,17 @@ class Previewed(BaseModel):
     closer: str = ""
 
 
+_Id = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,31}$")]        # the app has the lists, and shows Classic and "match" for one it does not know
+
+
 class Avatar(BaseModel):
-    avatar: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,31}$")]        # an id. The app has the list, and shows Classic for one it does not know
+    avatar: _Id
+    colour: _Id | None = None       # "match": the colour of the chosen agent. None: it stays as it is
 
 
-class AvatarOut(Avatar):
+class AvatarOut(BaseModel):
+    avatar: str
+    colour: str
     available: bool                 # the engine has the choice switched on (VOXSCRIBE_AVATARS), in the personal product
 
 
@@ -92,14 +98,16 @@ async def clear(request: Request) -> Response:
 @router.get("/avatar", response_model=AvatarOut)
 async def avatar(request: Request) -> AvatarOut:
     on = style_store.avatars_on(request.app)
-    return AvatarOut(avatar=await Styles.for_app(request.app).avatar() if on else style_store.CLASSIC, available=on)
+    worn, colour = await Styles.for_app(request.app).worn() if on else (style_store.CLASSIC, style_store.MATCH)
+    return AvatarOut(avatar=worn, colour=colour, available=on)
 
 
 @router.put("/avatar", response_model=AvatarOut, dependencies=_CHANGES)
 async def wear(request: Request, body: Avatar) -> AvatarOut:
     if not style_store.avatars_on(request.app):
         raise HTTPException(status_code=404, detail="Avatars are not switched on.")
-    return AvatarOut(avatar=await Styles.for_app(request.app).wear(body.avatar), available=True)
+    worn, colour = await Styles.for_app(request.app).wear(body.avatar, body.colour)
+    return AvatarOut(avatar=worn, colour=colour, available=True)
 
 
 @router.post("/preview", response_model=Previewed)
