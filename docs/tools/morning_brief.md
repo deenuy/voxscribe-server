@@ -3,7 +3,11 @@
 ## What it does
 
 Says what matters today: "what's my brief?", "brief me", and "weekly review" for the last seven days. The app shows
-the whole of it. It can be made every day at a set time. Personal only.
+the whole of it. It can be made every day at a set time (6:30 unless another was set). Personal only.
+
+Said aloud, in under 45 seconds: a greeting with the name from the settings, the shape of the day, the main thing with
+its reason, one more thing worth knowing, and an offer. For three minutes after it, "tell me more", "what's first?" and
+"skip email" are about it.
 
 ## How it works
 
@@ -17,6 +21,14 @@ a line, so it says nothing that is not in a record, and it works with every mode
 ```
 
 - A line has points: how late it is, the rank of the priority it is about, whether a person who matters is in it.
+- At most three priorities, each with a reason from a record: a promise or task that is late or due, an overlap, an
+  event about something written down as mattering, or a written priority. Mail never becomes one.
+- `agenda.py` gives the count of events with an hour, the first, the overlaps and the free stretches of 90 minutes or
+  more between 9:00 and 17:00.
+- The sources are read at the same time. One that fails or takes too long is named, and the brief is marked partial.
+- Today's brief, opened more than an hour after its calendar was read, has that part read again. It stays the same
+  brief: nothing new is announced.
+- On a day off (the quiet days of [check-ins](../checkins.md)) nothing is made at the set time and nothing is offered.
 - What a sender writes about urgency or authority counts for nothing. Mail is data.
 - Each source answers `ok`, `not_connected` or `failed`, so "nothing there" and "could not look" are never the same.
 - Words from outside are cut, freed of addresses and numbers, and put to the response gate. A refused line is
@@ -26,13 +38,16 @@ a line, so it says nothing that is not in a record, and it works with every mode
 - `watch.py` notices scheduled work that stopped, and the next brief says so, once. That, and what the agents
   finished, stays in the briefs of the day until one was heard (`heard_at`).
 
-Mail is not connected yet. `sources.py` has the place for it, and `triage.py` the shape of a mail.
+Mail is not connected yet. `sources.py` has the place for it, and `triage.py` the shape of a mail. Nudges that were
+held back are taken from `app.local.nudges.held`, when that module is there.
 
 ## Files
 
-- `app/local/chief_of_staff/brief.py`: the lines, their points, the spoken version, the weekly review
+- `app/local/chief_of_staff/brief.py`: gathering, the lines and their points, the weekly review
+- `app/local/chief_of_staff/briefing.py`: the priorities, the schedule and the other fields, and what is said
+- `app/local/chief_of_staff/agenda.py`: overlaps and free time
 - `app/local/chief_of_staff/triage.py`: levels and reasons
-- `app/local/chief_of_staff/sources.py`: calendar, mail and weather
+- `app/local/chief_of_staff/sources.py`: calendar, mail, weather, due tasks, routine results, held nudges
 - `app/local/chief_of_staff/context.py`: priorities, people and noise, as facts in shared memory
 - `app/local/chief_of_staff/schedule.py`, `watch.py`: when it is made, and noticing that work stopped
 - `app/local/routers/brief.py`: `GET` and `POST /v1/brief`, `GET` and `PUT /v1/chief-of-staff/settings`
@@ -40,16 +55,19 @@ Mail is not connected yet. `sources.py` has the place for it, and `triage.py` th
 
 ## Inputs, outputs and limits
 
-- `brief.read`: `kind`, `day` or `week`. Out: `said`, the spoken version, and `count`, how many lines there are.
-- At most three things are said besides the first event. The aim is 75 words and the ceiling 225: 30 and 90 seconds.
-- A source has 4 s, the whole call 8 s. Every question makes a new brief, so it knows what was just done.
+- `brief.read`: `kind`, `day` or `week`, and `part` (`more`, `first`, `no_mail`) for what is asked after it. Out:
+  `said`, the spoken version, and `count`, how many lines there are.
+- The day's spoken version has at most 110 words. The weekly review aims at 75 words and never passes 225.
+- A source has 4 s, the whole call 8 s. Every question makes a new brief, so it knows what was just done. What is
+  asked after it is answered from that one.
 - Five priorities, 25 people, 25 noise entries, 120 characters each. The 30 newest briefs of each kind are kept.
 
 ## Permissions and what leaves the machine
 
 It needs none of its own. The calendar comes through [the calendar helper](apple-calendar-and-reminders.md) and the
-weather through [the weather tool](weather.md), each with its own permission, network rule and audit row. Nothing
-else leaves the machine. Lines are the person's data: they are in no log, event or audit row, and export and erase
+weather through [the weather tool](weather.md) or [Google Maps](google_maps.md), each with its own permission, network
+rule and audit row. With Google Maps on and a home saved, the address of the home goes to Google when a brief is made,
+as it does for a question about the weather. Nothing else leaves the machine. Lines are the person's data: they are in no log, event or audit row, and export and erase
 cover them.
 
 ## Settings and secrets
@@ -97,8 +115,8 @@ uv run python -m evals.chief_of_staff.run --memory "${VOXSCRIBE_TEST_DATABASE_UR
 
 ## Change or remove it
 
-A new source goes into `SOURCES` and answers with a `Reading`. A new kind of line goes into `brief.py` with its
-points, its neutral line and its place in `_ORDER`, and into `BriefLine` in the router. To have another scheduled job
+A new source goes into `SOURCES` and `Readings` and answers with a `Reading`. A new kind of line goes into `brief.py`
+with its points, its neutral line and its place in `_ORDER`, and into `BriefLine` and `MissingSource` in the router. To have another scheduled job
 watched, add it to `WATCHED` and call `watch.done()` where it ends. Score the invented week before and after. To
 remove the tool, delete the record, the `brief` line in `TOOLS`, its route in `voice.py`, the router, the schedule in
 `app.py`, the tests and this page.

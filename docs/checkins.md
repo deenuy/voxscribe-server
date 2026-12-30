@@ -45,4 +45,5 @@ free (`quiet_weekdays`), unless they said that day that they are back (`back_on`
 machine's).
 
 The gate asks this first and notes `reason=quiet_day`. The next try is then the first hour of the first day that is not quiet, so nothing
-piles up. Only check-ins stay away: reminders, the brief, watches and routines are what the person set, and come as before.
+piles up. Check-ins stay away, and the morning brief is not made at its time and not offered (it can still be asked for).
+Reminders, watches and routines are what the person set, and come as before.

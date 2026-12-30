@@ -68,7 +68,7 @@ async def _task(client, app, title: str, *, owner: str | None = None, due: date 
 
 async def test_the_context_is_kept_in_memory_and_nowhere_else(client, app):
     empty = await _ok(client.get("/v1/chief-of-staff/settings"))
-    assert empty == {"enabled": False, "time": "07:00", "place": None, "priorities": [], "people": [], "noise": [],
+    assert empty == {"enabled": False, "time": "06:30", "place": None, "priorities": [], "people": [], "noise": [],
                      "timeZone": "America/Toronto"}
     kept = await _ok(client.put("/v1/chief-of-staff/settings", json=SETTINGS))
     assert {k: kept[k] for k in SETTINGS} == SETTINGS
@@ -223,11 +223,12 @@ async def test_commitments_by_hand(client, app):
 async def test_nothing_connected_still_gives_a_true_brief(client, app, heard):
     assert await _ok(client.get("/v1/brief")) == {"brief": None}
     made = await _ok(client.post("/v1/brief"))
-    assert made["spoken"] == "Nothing needs you today, from what I can see."
+    assert made["spoken"] == "Good morning. Nothing needs you today, from what I can see."
     assert [x["text"] for x in made["missing"]] == ["Not connected: calendar, mail and weather."]
     await _say(app, "I promised Sam I would send the slides by today")
     made = await _ok(client.post("/v1/brief"))
-    assert made["spoken"] == "For Sam: send the slides, due today."
+    assert made["spoken"] == ("Good morning. The main thing today: Send the slides. Promised to Sam, due today."
+                              " Want details on anything?")
     assert (made["current"], made["origin"], made["forDay"]) == (True, "request", "2026-12-28")
     told = [data for kind, data in heard if kind == "brief.ready"]
     assert told[-1] == {"briefId": made["id"], "kind": "day"} and event_schema.validate("brief.ready", told[-1])
@@ -240,7 +241,9 @@ async def test_the_brief_with_sources_reads_them_ranks_them_and_acts_on_nothing(
             mail=[mail("Sam Rivera", "Numbers"), mail("Mallory", order), mail("List", "Deals", bulk=True)])
     before = await _ok(client.get("/v1/commitments")), await _ok(client.get("/v1/chief-of-staff/settings"))
     made = await _ok(client.post("/v1/brief"))
-    assert made["spoken"].startswith("Harbour review, at nine in the morning. Mail from Sam Rivera: Numbers.")
+    assert made["spoken"].startswith("Good morning. You have two events today, starting at nine in the morning. The main"
+                                     " thing today: Harbour review. About your priority: The Harbour proposal, at nine in"
+                                     " the morning. A mail from Sam Rivera needs you.")
     assert [x["text"] for x in made["lines"]] == ["Sam Rivera: Numbers", "Harbour review", "One other mail for today"]
     assert made["leftOutCount"] == 2 and "evil" not in json.dumps(made) and "trash" not in json.dumps(made)
     assert (await _ok(client.get("/v1/commitments")), await _ok(client.get("/v1/chief-of-staff/settings"))) == before
@@ -258,7 +261,9 @@ async def test_the_brief_needs_no_model(client, app, connect):
     await service.settle(app)
     app.state.providers = {**app.state.providers, "llm": Dead(), "live_llm": Dead()}
     connect(calendar=None)
-    assert (await _ok(client.post("/v1/brief")))["spoken"] == "I couldn't read your calendar."
+    assert (await _ok(client.post("/v1/brief")))["spoken"] == (
+        "Good morning. The main thing today: Finish the kitchen. A priority you wrote down. I couldn't read your"
+        " calendar. Want details on anything?")
 
 
 async def test_the_brief_by_voice(client, app, clock, connect):
@@ -267,9 +272,11 @@ async def test_the_brief_by_voice(client, app, clock, connect):
     store = Commitments.for_app(app)
     await store.change((await store.in_force())[0].id, due_on=TODAY)
     tool, line = await _say(app, "Hey Vox, what's my brief?")
-    assert tool == "brief.read" and line == "Dentist, at nine in the morning. For Sam: the slides, due today."
+    assert tool == "brief.read" and line == ("Good morning. You have one event today, at nine in the morning. The main thing"
+                                             " today: The slides. Promised to Sam, due today. Want details on anything?")
     assert (await _say(app, "mark that done"))[1] == "Marked as done: For Sam: the slides."
-    assert (await _say(app, "what's my brief"))[1] == "Dentist, at nine in the morning."      # the slides are done
+    assert (await _say(app, "what's my brief"))[1] == (                                       # the slides are done
+        "Good morning. You have one event today, at nine in the morning. Want details on anything?")
     assert (await _say(app, "weekly review"))[1].startswith("You closed one commitment this week.")
     clock.forward(days=1)
     assert (await _ok(client.get("/v1/brief")))["brief"]["current"] is False
@@ -422,7 +429,7 @@ async def test_work_that_stopped_is_said_once_until_it_works_again(client, app, 
     clock.forward(days=2)
     on_screen = (await _ok(client.post("/v1/brief")))["spoken"]
     clock.forward(minutes=1)
-    assert on_screen.startswith("The morning brief has not run for 2 days.")
+    assert on_screen.startswith("Good morning. The morning brief has not run for 2 days.")
     assert (await _say(app, "what's my brief"))[1] == on_screen
     clock.forward(minutes=1)
     assert "has not run" not in (await _ok(client.post("/v1/brief")))["spoken"]

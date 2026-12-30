@@ -10,6 +10,9 @@ one more thing it asks, inside each tenant's scope and never while that tenant i
 Nothing is spoken when the brief is made. The app gets the event `brief.ready` with an identifier, and
 the person's Mac shows a banner.
 
+On a day off (the quiet days of app/local/checkins/) nothing is made at the set time and nothing is offered. It can
+still be asked for.
+
 A brief is taken in hand with a lease (the outbox, app/local/outbox/) and the day is only closed when it is
 there. A stop in between gives it back once the lease has run out, at most MOST_TRIES times.
 """
@@ -20,6 +23,8 @@ from collections.abc import Awaitable, Callable
 from datetime import date, datetime, timedelta
 from functools import partial
 
+from app.local.checkins import quiet
+from app.local.checkins import store as checkins
 from app.local.chief_of_staff import brief, watch
 from app.local.chief_of_staff.store import DAY, SCHEDULE, ChiefStore
 from app.local.observability import trace as traces
@@ -33,6 +38,16 @@ LEASE = timedelta(minutes=4)            # far longer than a brief takes: each so
 MOST_TRIES = 3
 
 READY = "Your brief is ready. Ask for it when you like."
+
+
+async def day_off(app, day: date) -> bool:
+    """Whether the person keeps this day free. When that cannot be read, it is an ordinary day."""
+    try:
+        store = checkins.Checkins.for_app(app)
+        return quiet.is_quiet(day, await store.settings(), await store.stretches())
+    except Exception as exc:  # noqa: BLE001 - the brief is worth more than a day off that cannot be read
+        log.warning("brief: the days off were not read error=%s", type(exc).__name__)
+        return False
 
 
 class BriefSchedule:
@@ -69,6 +84,11 @@ class BriefSchedule:
             return None
         local, at = today
         store, outbox, day = ChiefStore.for_app(self._app), o.Outbox.for_app(self._app), local.date()
+        if await day_off(self._app, day):
+            if await store.claim_day(day):
+                await watch.done(self._app, watch.BRIEF, True)     # not made on purpose, so it is not late
+                log.info("brief: today's is not made, it is a day off")
+            return None
         if local - at > self._missed_window:
             if await store.claim_day(day):
                 log.info("brief: today's is skipped, its time passed long ago")
@@ -105,7 +125,7 @@ class BriefSchedule:
             return None
         now, tz = brief.now_and_zone(self._app)
         window, _ = quiet_hours_policy(self._app)
-        if in_quiet_hours(window, now.astimezone(tz)):
+        if in_quiet_hours(window, now.astimezone(tz)) or await day_off(self._app, now.astimezone(tz).date()):
             return None
         ready = await ChiefStore.for_app(self._app).claim_offer(now.astimezone(tz).date())
         if ready is None:

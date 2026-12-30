@@ -1,19 +1,24 @@
 """The morning brief and the weekly review (VOX-AGT-016, VOX-AGT-018): facts in, lines out, by rule.
 
     make(app, kind=, origin=)   gather the facts, assemble, store, tell the tenant's app
-    day(facts, passes)          the morning brief. Pure
+    refresh(app, brief)         read the calendar again for a brief that is opened an hour later
+    day(facts, passes)          the lines of the morning brief. Pure
     week(facts, passes)         the weekly review. Pure
+
+The priorities, the fields of the briefing and what is said in the morning are made from the same facts in
+briefing.py, and kept in the same row.
 
 No model takes part: which lines there are, their order and their words are decided here, so a brief
 says nothing that is not in a record or a source, and it works with every model stopped.
 
 A line has points: for what it is and how late, for the rank of the priority it is about, for a person
-who matters. The three with the most are said aloud, after the first event of the day. Words from
+who matters. The three with the most are told after the first event of the day. Words from
 outside (a title, a sender, a subject) are cut, freed of addresses and numbers to call, and put to the
 response gate; a line it refuses is replaced by one that names only the kind and the hour.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import unicodedata
@@ -21,6 +26,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
+from app.local import assembled
 from app.local.agents import records as runs
 from app.local.agents.store import AgentStore
 from app.local.chief_of_staff import context, sources, triage
@@ -40,11 +46,15 @@ SOON_DAYS = 3                               # a promise due this soon is worth k
 
 NOTICE, EVENT, REMINDER, COMMITMENT, APPROVAL, MAIL, AGENTS, WEATHER = (
     "notice", "event", "reminder", "commitment", "approval", "mail", "agents", "weather")
-_ORDER = (NOTICE, EVENT, REMINDER, COMMITMENT, APPROVAL, MAIL, AGENTS, WEATHER)
+TASK, ROUTINE, NUDGE = "task", "routine", "nudge"
+_ORDER = (NOTICE, EVENT, REMINDER, COMMITMENT, TASK, APPROVAL, MAIL, ROUTINE, AGENTS, NUDGE, WEATHER)
+REFRESH_AFTER = timedelta(hours=1)          # a brief opened later than this reads the calendar again
+_WEEKLY = (sources.CALENDAR, sources.MAIL, sources.WEATHER)     # the review takes no held nudge out of its queue
 
 # Points. Late beats due today, which beats what only waits.
 _LATE, _DUE_TODAY, _APPROVAL, _MAIL_NOW, _WAIT_LATE, _REMINDER, _FAILED = 60, 50, 45, 42, 40, 32, 30
 _SOON, _EVENT, _LONG_WAIT, _FINISHED, _NO_DAY, _MAIL_TODAY, _WEATHER = 22, 20, 18, 12, 11, 8, 1
+_FOUND, _HELD = 14, 15
 _MOST_LATE = 10                             # one more for each day, up to this
 _PRIORITY = (30, 25, 20, 15, 10)            # by rank
 _PERSON = 15
@@ -77,6 +87,7 @@ class Facts:
     approvals: Sequence[runs.Proposal] = ()
     runs: Sequence[runs.Run] = ()               # those that ended since the last brief
     notices: Sequence[str] = ()                 # scheduled work that did not do its work
+    unread: Sequence[str] = ()                  # the engine's own records that could not be read
 
     @property
     def today(self) -> date:
@@ -246,11 +257,59 @@ def _agents(facts: Facts) -> list[Line]:
     return out
 
 
-def _missing(readings: sources.Readings) -> list[dict]:
+def open_tasks(facts: Facts) -> list[sources.Task]:
+    """Tasks that are due and are not already there as a promise."""
+    promised = {c.source_ref for c in facts.commitments if c.source_ref}
+    return [t for t in facts.readings.tasks.items if t.id not in promised]
+
+
+def _tasks(facts: Facts) -> list[Line]:
+    out = []
+    for t in open_tasks(facts):
+        late = (facts.today - t.due_on).days
+        title, when = outside(t.title, 160) or "A task with no title", due_words(t.due_on, facts.today)
+        points = (_LATE + min(late, _MOST_LATE) if late > 0 else _DUE_TODAY) - 2
+        out.append(Line(TASK, "your tasks", title, _sentence(title, when), "You have a task due.",
+                        points + _bonus(context.priority_of(facts.context, t.title), False), t.id, _capital(when),
+                        "A task with a day"))
+    return out
+
+
+def _routines(facts: Facts) -> list[Line]:
+    out = []
+    for r in facts.readings.routines.items:
+        name = outside(r.title, 60) or "A routine"
+        failed = r.outcome == "failed"
+        if not failed and not r.shown:
+            continue
+        text = f"{name}: it could not finish" if failed else f"{name}: {count_words(r.shown, 'new find')}"
+        out.append(Line(ROUTINE, "your routines", text, text + ".", "A routine has a result.", _FAILED if failed else _FOUND,
+                        r.routine, "", "You set up this routine", r.ended_at.astimezone(facts.tz)))
+    return out
+
+
+def _held(facts: Facts, told: list[Line]) -> list[Line]:
+    """The held nudges, but not one about a record that already has its line."""
+    there = {x.ref for x in told if x.ref}
+    return [Line(NUDGE, "what was held for you", text, _sentence(text), "Something was held for you.", _HELD, n.ref, "",
+                 "Kept for your brief")
+            for n in facts.readings.nudges.items if n.ref not in there and (text := outside(n.message, 160))]
+
+
+_NAMED = {sources.ROUTINES: "routine results", sources.NUDGES: "held nudges"}
+
+
+def _missing_text(state: str, names: Sequence[str]) -> str:
+    words = "I couldn't read your {}." if state == sources.FAILED else "Not connected: {}."
+    return words.format(_join([_NAMED.get(n, n) for n in names]))
+
+
+def _missing(readings: sources.Readings, unread: Sequence[str] = ()) -> list[dict]:
     lines = []
-    for state, words in ((sources.FAILED, "I couldn't read your {}."), (sources.NOT_CONNECTED, "Not connected: {}.")):
-        if names := readings.named(state):
-            lines.append({"sources": names, "state": state, "text": words.format(_join(names))})
+    for state in (sources.FAILED, sources.NOT_CONNECTED):
+        names = readings.named(state) + (list(unread) if state == sources.FAILED else [])
+        if names:
+            lines.append({"sources": names, "state": state, "text": _missing_text(state, names)})
     return lines
 
 
@@ -261,7 +320,9 @@ def _screen(line: Line, aloud: bool, passes: Callable[[str], bool]) -> dict:
     shown = asdict(line) | {"aloud": aloud, "at": line.at.isoformat() if line.at else None}
     if not passes(_sentence(line.text, line.detail)):
         shown |= {"text": line.neutral, "detail": "", "why": ""}
-    return {k: shown[k] for k in ("kind", "source", "ref", "text", "detail", "why", "at", "aloud")}
+    kept = {k: shown[k] for k in ("kind", "source", "ref", "text", "detail", "why", "at", "aloud")}
+    # What is said of it, for "tell me more".
+    return kept | {"say": line.say if passes(line.say) else line.neutral} if aloud else kept
 
 
 def _finish(lines: list[Line], left: list[Line], missing: list[dict], opening: list[Line], empty: str,
@@ -298,13 +359,14 @@ def day(facts: Facts, passes: Callable[[str], bool]) -> tuple[dict, str]:
     if events:
         first = min(events, key=lambda x: (x.at is None, x.at or facts.now))
         opening.append(first)
-    lines += events + _reminders(facts) + _commitments(facts, left) + _approvals(facts) + _mail(facts, left)
-    lines += _agents(facts)
+    lines += events + _reminders(facts) + _commitments(facts, left) + _tasks(facts) + _approvals(facts)
+    lines += _mail(facts, left) + _routines(facts) + _agents(facts)
+    lines += _held(facts, lines)
     lines += [Line(WEATHER, "the weather", text, text, "I can't show the weather.", _WEATHER) for text in facts.readings.weather.items]
     unseen = facts.readings.named(sources.NOT_CONNECTED)
     empty = "Nothing needs you today, from what I can see." if {sources.CALENDAR, sources.MAIL} & set(unseen) \
         else "Nothing needs you today."
-    return _finish(lines, left, _missing(facts.readings), opening, empty, passes)
+    return _finish(lines, left, _missing(facts.readings, facts.unread), opening, empty, passes)
 
 
 def week(facts: Facts, passes: Callable[[str], bool]) -> tuple[dict, str]:
@@ -367,6 +429,16 @@ def gate_passes(app) -> Callable[[str], bool]:
     return passes
 
 
+async def _read(name: str, work, default, unread: list[str]):
+    """One of the engine's own records, within the time limit of a source. One that fails is named."""
+    try:
+        return await asyncio.wait_for(work, sources.TIMEOUT_S)
+    except Exception as exc:  # noqa: BLE001 - the brief goes on without it, and says so
+        log.warning("brief: records=%s failed error=%s", name, type(exc).__name__)
+        unread.append(name)
+        return default
+
+
 async def _gather(app, kind: str, since: datetime | None, notices: Sequence[str]) -> Facts:
     now, tz = now_and_zone(app)
     start = datetime.combine(now.astimezone(tz).date(), time(0), tz)
@@ -375,22 +447,43 @@ async def _gather(app, kind: str, since: datetime | None, notices: Sequence[str]
         start, end = start - timedelta(days=6), start + timedelta(days=1)
     commitments, agents = Commitments.for_app(app), AgentStore.for_app(app)
     settings = await ChiefStore.for_app(app).settings()
-    await commitments.refresh()
-    facts = dict(now=now, tz=tz, notices=tuple(notices), context=await context.read(app),
-                 commitments=await commitments.in_force(),
-                 readings=await sources.read_all(app, sources.Window(start, end, settings.place)))
+    since = max(since or now - timedelta(days=1), now - timedelta(days=3))
+    unread: list[str] = []
+
+    async def promises() -> list[Commitment]:
+        await commitments.refresh()
+        return await commitments.in_force()
+
+    async def reminders() -> list:
+        return await rs.ReminderStore.for_pool(app.state.store.pool).list_scheduled(rs.KIND_REMINDER)
+
+    said, owed, pending, waiting, ran, readings = await asyncio.gather(
+        _read("priorities", context.read(app), WorkingContext(), unread),
+        _read("commitments", promises(), [], unread),
+        _read("reminders", reminders(), [], unread),
+        _read("approvals", agents.proposals(state=runs.WAITING), [], unread),
+        _read("agents", agents.runs(), [], unread),
+        sources.read_all(app, sources.Window(start, end, settings.place, since),
+                         tuple(sources.SOURCES) if kind == DAY else _WEEKLY))
+    facts = dict(now=now, tz=tz, notices=tuple(notices), context=said, commitments=owed, readings=readings,
+                 unread=tuple(sorted(unread)))
     if kind != DAY:
         return Facts(**facts, closed=await commitments.closed_since(start))
-    pending = await rs.ReminderStore.for_pool(app.state.store.pool).list_scheduled(rs.KIND_REMINDER)
-    since = max(since or now - timedelta(days=1), now - timedelta(days=3))
-    ended = [r for r in await agents.runs() if r.finished_at and r.finished_at > since and r.state != runs.CANCELLED]
-    return Facts(**facts, reminders=[i for i in pending if i.fire_at < end],
-                 approvals=await agents.proposals(state=runs.WAITING), runs=ended)
+    ended = [r for r in ran if r.finished_at and r.finished_at > since and r.state != runs.CANCELLED]
+    return Facts(**facts, reminders=[i for i in pending if i.fire_at < end], approvals=waiting, runs=ended)
+
+
+async def person_name(app) -> str:
+    """What the person is called, as the engine's settings have it; empty when they chose no name."""
+    try:
+        return (await assembled.parts(app)).get("name") or ""
+    except Exception:  # noqa: BLE001 - a greeting without the name, then
+        return ""
 
 
 async def make(app, *, kind: str = DAY, origin: str = REQUEST) -> Brief:
     """Make one now and keep it."""
-    from app.local.chief_of_staff import watch  # it reads the engine's own state
+    from app.local.chief_of_staff import briefing, watch  # watch reads the engine's own state
 
     store = ChiefStore.for_app(app)
     notices, texts, since = [], [], None
@@ -403,9 +496,46 @@ async def make(app, *, kind: str = DAY, origin: str = REQUEST) -> Brief:
             # Said once, but not in a brief that this one replaces before anybody heard it.
             texts += [x["text"] for x in last.body["lines"] if x["kind"] == NOTICE and x["text"] not in texts]
     facts = await _gather(app, kind, since, texts)
-    body, spoken = (day if kind == DAY else week)(facts, gate_passes(app))
+    passes = gate_passes(app)
+    body, spoken = (day if kind == DAY else week)(facts, passes)
+    if kind == DAY:
+        body |= briefing.structured(facts, body, passes)
+        spoken = briefing.spoken(body, facts.now, facts.tz, await person_name(app))
     made = await store.keep(kind=kind, origin=origin, for_day=facts.today, made_at=facts.now, body=body, spoken=spoken)
     await watch.told(app, notices)
     log.info("brief: made id=%s kind=%s origin=%s lines=%d left_out=%d missing=%d", made.id, kind, origin,
              len(body["lines"]), body["leftOutCount"], len(body["missing"]))
     return made
+
+
+async def refresh(app, last: Brief) -> Brief:
+    """Today's brief with the calendar read again, when its figures are older than an hour. Nothing else is read
+    again, and nobody is told: it is the same brief. A calendar that does not answer leaves it as it was, marked."""
+    from app.local.chief_of_staff import briefing
+
+    now, tz = now_and_zone(app)
+    plan = last.body.get("schedule")
+    if (last.kind != DAY or plan is None or last.for_day != now.astimezone(tz).date()
+            or now - datetime.fromisoformat(plan["asOf"]) <= REFRESH_AFTER):
+        return last
+    start = datetime.combine(last.for_day, time(0), tz)
+    reading = await sources.read_one(app, sources.CALENDAR, sources.Window(start, start + timedelta(days=1)))
+    if reading.state != sources.OK:
+        if plan["state"] != sources.OK or plan["stale"]:
+            return last
+        body, spoken = last.body | {"schedule": plan | {"stale": True}}, last.spoken
+    else:
+        unread: list[str] = []
+        said = await _read("priorities", context.read(app), None, unread)
+        if said is None:
+            return last
+        passes = gate_passes(app)
+        body = briefing.refreshed(last.body, Facts(now=now, tz=tz, context=said,
+                                                   readings=sources.Readings(calendar=reading)), passes)
+        # A calendar that failed earlier has now answered.
+        body["missing"] = [m | {"sources": left, "text": _missing_text(m["state"], left)} for m in body["missing"]
+                           if (left := [n for n in m["sources"] if n != sources.CALENDAR])]
+        body["missingSources"] = briefing.missing_of(body)
+        body["status"] = "partial" if body["missingSources"] else "ok"
+        spoken = briefing.spoken(body, now, tz, await person_name(app))
+    return await ChiefStore.for_app(app).rewrite(last.id, body=body, spoken=spoken) or last

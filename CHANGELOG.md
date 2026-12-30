@@ -1,5 +1,20 @@
 # Changelog
 
+## What's New in VoxScribe 0.40.0
+
+### New Features
+- Added three priorities to the morning brief, each with its reason, taken from what is late or due, what overlaps, what you promised and what you wrote down as mattering.
+- Added the shape of the day to the brief: how many events, the first one, the overlaps and the free time.
+- Added your due tasks and what your routines found over night to the brief.
+- Added "tell me more", "what's first?" and "skip email" right after the brief.
+
+### Improvements
+- Improved the spoken brief: it greets you by name, gives the shape of the day, the main thing and one more thing worth knowing, and offers more, in under 45 seconds.
+- Improved the weather in the brief: it uses your saved home when Google Maps is on.
+- Improved a brief that is opened more than an hour later: today's events are read again.
+- Improved the brief on a day off: it is not made at its time and not offered.
+- Improved the time the brief is made when you never chose one: 6:30.
+
 ## What's New in VoxScribe 0.37.0
 
 ### New Features

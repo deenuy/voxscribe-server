@@ -38,7 +38,7 @@ class Brief:
 @dataclass(frozen=True)
 class Settings:
     enabled: bool = False
-    brief_time: time = time(7)
+    brief_time: time = time(6, 30)          # until the person sets their own
     place: str | None = None
     last_day: date | None = None
 
@@ -82,6 +82,12 @@ class ChiefStore:
         made = _brief(rows[0])
         self._publish(READY, {"briefId": made.id, "kind": kind})
         return made
+
+    async def rewrite(self, brief_id: str, *, body: dict, spoken: str) -> Brief | None:
+        """The same brief with newer figures. No event: nothing new was made."""
+        rows = await self._rows(f"UPDATE briefs SET body = %s, spoken = %s WHERE id = %s RETURNING {_BRIEF}",
+                                (json.dumps(body), spoken, brief_id))
+        return _brief(rows[0]) if rows else None
 
     async def latest(self, kind: str = DAY) -> Brief | None:
         rows = await self._rows(f"SELECT {_BRIEF} FROM briefs WHERE kind = %s ORDER BY made_at DESC LIMIT 1", (kind,))
