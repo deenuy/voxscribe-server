@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.5
+
+### Improvements
+- Improved the days ahead for the screen: `GET /v1/week` also says which reminders are late, or that they could not be read.
+
 ## What's New in VoxScribe 0.38.4
 
 ### New Features
