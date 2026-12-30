@@ -149,16 +149,15 @@ async def speak(step: str, synthesise: Synthesise, speed: float, say: Mapping[st
 
 async def read(steps: Sequence[str], synthesise: Synthesise, *, wpm: int, say: Mapping[str, str] | None = None) -> tuple[list[Spoken], float]:
     """Every step in one voice and at one speed, and that speed."""
-    n, speed = 1, 1.0
-    try:
-        first = await speak(steps[0], synthesise, 1.0, say)
-        speed = min(FASTEST, max(SLOWEST, wpm / (first.words * 60 / first.seconds)))
-        out = []
-        for n, step in enumerate(steps, 1):
-            out.append(await speak(step, synthesise, speed, say))
-    except Unspoken as exc:
-        raise Unspoken(f"step {n}: {exc}") from None
-    return out, speed
+    async def spoken(n: int, speed: float) -> Spoken:
+        try:
+            return await speak(steps[n], synthesise, speed, say)
+        except Unspoken as exc:
+            raise Unspoken(f"step {n + 1}: {exc}") from None
+
+    first = await spoken(0, 1.0)
+    speed = min(FASTEST, max(SLOWEST, wpm / (first.words * 60 / first.seconds)))
+    return [await spoken(n, speed) for n in range(len(steps))], speed
 
 
 def wav(pcm: np.ndarray) -> bytes:
