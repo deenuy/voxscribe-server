@@ -1,0 +1,74 @@
+"""The week in chat (VOX-ANS-008): the same rule, the same read and the same facts as voice.
+
+The Ask answer gets the spoken lines as its text, and one markdown block made by code: the whole week
+grouped by day, with clashes marked and free times listed. Nothing here is written by a model.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime
+
+from app.local import answer_blocks
+from app.local.tools import builtin
+from app.local.tools import runtime as tool_runtime
+from app.local.tools.runtime import CallContext
+from app.local.week import route
+
+
+@dataclass(frozen=True)
+class Said:
+    lines: list[str]
+    blocks: list[dict]
+
+
+def _hhmm(iso: str) -> str:
+    return datetime.fromisoformat(iso).strftime("%H:%M")
+
+
+def _heading(day: date) -> str:
+    return f"### {day.strftime('%A')} {day.day} {day.strftime('%B')}"
+
+
+def grouped(overview: dict) -> str:
+    """The week by day, in markdown: entries and free times in order, clashes and trips marked."""
+    clashed = {event_id for c in overview["conflicts"] for event_id in c["event_ids"]}
+    out: list[str] = []
+    if overview["status"] == "partial":
+        out.append("*Part of the calendar could not be read, so this may be incomplete.*")
+    if overview["status"] == "unavailable":
+        return "I can't reach your calendar right now."
+    for day in overview["days"]:
+        out.append(_heading(date.fromisoformat(day["date"])))
+        rows: list[tuple[str, str]] = []
+        for event in day["events"]:
+            when = "All day" if event["all_day"] else f"{_hhmm(event['start'])} to {_hhmm(event['end'])}"
+            note = " (clash)" if event["event_id"] in clashed else ""
+            if event.get("travel"):
+                trip = event["travel"]
+                note += f" ({trip['duration_min']} min from home, leave by {_hhmm(trip['leave_by'])})"
+            rows.append((event["start"] if not event["all_day"] else "", f"- {when}: {event['title']}{note}"))
+        for block in day["free_blocks"]:
+            rows.append((block["start"], f"- Free {_hhmm(block['start'])} to {_hhmm(block['end'])}"))
+        if not rows:
+            out.append("Nothing booked.")
+            continue
+        out.extend(line for _, line in sorted(rows, key=lambda r: r[0]))
+    return "\n".join(out)
+
+
+async def answer(app, text: str) -> Said | None:
+    """What the words ask about the week, or None when they are not that question."""
+    args = route.match(app, text)
+    if args is None:
+        return None
+    outcome = await tool_runtime.call(app, builtin.APPLE_EVENTS, args, CallContext(session_id=None, turn_id=None),
+                                      lambda valid: route.execute(app, valid))
+    lines = route.say(app, text, outcome)
+    blocks: list[dict] = []
+    if outcome.executed and outcome.items and getattr(outcome.items[0], "overview", None) is not None:
+        blocks = answer_blocks.dumped([answer_blocks.Markdown(text=grouped(outcome.items[0].overview))])
+    return Said(lines=lines, blocks=blocks)
+
+
+__all__ = ["Said", "answer", "grouped"]

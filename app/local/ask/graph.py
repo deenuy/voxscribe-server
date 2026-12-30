@@ -63,6 +63,7 @@ from app.local.places import service as places
 from app.local.responsibilities.dialog import WatchDialog
 from app.local.tools import builtin, listing
 from app.local.voice.adapters.gate_policy import passes
+from app.local.week import chat as week_chat
 
 REFUSED = "I can't help with that."
 FORGOTTEN_MEANWHILE = "Something was forgotten while I was answering, so I left this answer. Ask me again, and I'll answer without it."
@@ -208,6 +209,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             say({"type": "step", "name": "remember", "text": done.line})
         # What Vox does by itself is told from rows, by rule (VOX-WCH-007): no model and no search.
         on_map = None                   # an answer from Google Maps, of which only the ids are kept
+        week_blocks: list[dict] = []    # the week in chat: a markdown block made by code (VOX-ANS-008)
         told = await WatchDialog.of(app).handle(asks, session_id=f"ask:{thread}", turn_id=rid) if asks and not by_itself else None
         if told is None and asks and not by_itself:
             told = clock.told(asks, now)
@@ -217,6 +219,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             for kept_ready in () if told is not None else (moods.typed, quiet.typed, *helper.BY_RULE):      # "work mode", "back to auto": the mood, changed by the person's words
                 if (told := await kept_ready(app, asks)) is not None:
                     break
+        if told is None and asks and not by_itself and (week_said := await week_chat.answer(app, asks)) is not None:
+            told, week_blocks = week_said.lines, week_said.blocks
         if told is not None:
             told = [line for line in (told if isinstance(told, list) else [line async for line in told]) if passes(app, line)]
             asks = ""
@@ -337,7 +341,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
 
         if not asks:                    # there is nothing to look up: what happened is the answer
             await save({"answer": " ".join(dict.fromkeys([*(done.line for done in kept), *(told or ())])), "evidence": [],
-                        "checks": {"answered": told is not None, "claims": 0, "unsupported": [], "byCode": told is not None}}, **({"blocks": answer_blocks.dumped([on_map.block]), "followUps": []} if on_map is not None else {}))
+                        "checks": {"answered": told is not None, "claims": 0, "unsupported": [], "byCode": told is not None}}, **({"blocks": answer_blocks.dumped([on_map.block]), "followUps": []} if on_map is not None else {"blocks": week_blocks, "followUps": []} if week_blocks else {}))
             return result
         if ask_where:                   # asked once: the answer to it is kept, and the question is then answered (helper.decide)
             await save({"answer": nearby.WHICH_PLACE, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}})

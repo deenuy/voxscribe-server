@@ -563,7 +563,7 @@ class TurnRouter:
         if local is not None:
             tool, args = local
             said = await local_tools.answer(self._app, tool, args, ctx, text)
-            if tool.tool == APPLE_EVENTS:
+            if tool.route == CALENDAR and tool.tool == APPLE_EVENTS:
                 said = self.rest.told(ctx.session_id, said, screen=screen)
             return said, tool.route, not self.rest.has_pending(ctx.session_id)     # nothing is told after an offer
         if (route is not None or about_films or dl.delegation_signal(text) or one.starts(self._app, text, ctx.session_id)

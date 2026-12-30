@@ -1,5 +1,12 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.0
+
+### Improvements
+- Added a week overview: ask how the upcoming week looks, what next week or this week looks like, or whether you are busy. Vox says the count, the load, the busiest day, a clash, a free time or the first thing, from the calendar it reads.
+- Added follow-ups to the week: "what about Thursday?", "when am I free?" and "and the week after?". Vox cannot move or change an event, and says so.
+- Added the week in chat, grouped by day, with clashes and free times marked. Travel from home is worked out for in-person events once the calendar helper sends their places.
+
 ## What's New in VoxScribe 0.36.1
 
 ### Improvements
