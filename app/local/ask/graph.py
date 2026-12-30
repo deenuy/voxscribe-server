@@ -206,6 +206,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         def say(event: dict) -> None:
             if event["type"] == "step":
                 event = {**event, "ms": int((time.monotonic() - start) * 1000)}
+                if event.get("questions"):
+                    event["questions"] = [dashes.plain(q) for q in event["questions"]]
                 (waiting if result else steps).append(event)
             if event["type"] == "token":
                 event = {**event, "text": dashes.plain(event["text"])}

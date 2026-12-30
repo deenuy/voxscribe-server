@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.9
+
+### Bug Fixes
+- Fixed a long dash in the questions that Vox suggests next.
+
 ## What's New in VoxScribe 0.38.8
 
 ### Bug Fixes
