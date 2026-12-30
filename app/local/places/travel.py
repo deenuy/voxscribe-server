@@ -172,7 +172,7 @@ def pick(ends: list[End], wanted: str, area: str, near: tuple[float, float] | No
         ends = [e for e in ends if e.area is None or _like(area, e.area)]
     if (generic := GENERIC.match(wanted)) is not None:
         word = generic["what"].split()[-1].casefold()
-        ends = [e for e in ends if word in e.name.casefold()] or ends
+        ends = [e for e in ends if e.name.casefold().endswith(word) and " - " not in e.name] or [e for e in ends if word in e.name.casefold()] or ends      # not the desk of an airline in it
         if word == "airport":           # an international one before a small one; the flight goes from one, so no other is named
             ends = _nearest([e for e in ends if "international" in e.name.casefold()] or ends, near)[:1]
     elif ends:

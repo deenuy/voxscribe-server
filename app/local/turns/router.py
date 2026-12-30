@@ -258,7 +258,7 @@ class TurnRouter:
                     trace.routed(said.route, since_ms=started)
                 return ReplyStream(sentences=_each(said.sentences), source=said.route, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
 
-        if about is None and not self.awaiting_answer(session_id) and (found := await where.told(self._app, text, session_id)) is not None:       # the way somewhere, a saved place
+        if about is None and not self.awaiting_answer(session_id) and (found := await where.told(self._app, text, session_id, aloud=True)) is not None:       # the way somewhere, a saved place
             _stop(speculation)
             return ReplyStream(sentences=_each([where.spoken(found)]), source=where.ROUTE, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
 

@@ -78,7 +78,7 @@ async def test_a_stored_secret_is_reported_as_saved_and_never_returned(engine, c
     assert stored.status_code == 200 and stored.json()["state"] == "saved" and stored.json()["savedAt"].endswith("Z")
     listed = await engine.get("/v1/connectors")
     assert listed.json()["canStoreSecrets"] is True
-    assert set(stored.json()) == {"id", "needs", "state", "savedAt", "reason"}
+    assert set(stored.json()) == {"id", "needs", "state", "savedAt", "reason", "ends"}
     for text in (stored.text, listed.text, caplog.text, *capfd.readouterr()):
         _nowhere(text)
 
