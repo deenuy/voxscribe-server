@@ -30,12 +30,18 @@ _EMPTY = {NEXT_7: "Your next seven days are completely free.", NEXT_WEEK: "Next 
           THIS_WEEK: "The rest of this week is completely free.", AFTER: "The week after is completely free."}
 
 
+_LOOSE_END = frozenset("with and or of for to in on at the a an by from my our your & -".split())
+
+
 def _short(title: str) -> str:
     """The first words of a title, for the voice. No symbol is added: a symbol is read out as a word."""
     words = (title or "").split()
     if not words:
         return NO_TITLE
-    return " ".join(words[:TITLE_WORDS])
+    kept = words[:TITLE_WORDS]
+    while len(kept) > 1 and kept[-1].casefold().strip(",:-") in _LOOSE_END:      # "Design Prep with": nothing hangs there
+        kept.pop()
+    return " ".join(kept).rstrip(",:-")
 
 
 def _noun(count: int) -> str:
@@ -178,7 +184,8 @@ def room(read: dict, *, now: datetime, tz: tzinfo) -> list[str]:
         the_day = next(d for d in read["days"] if d["date"] == busiest)
         if the_day["event_count"] > 1 and room_offered(read):
             said.append(f"{weekday_name(date.fromisoformat(busiest), today)} carries the most, with {st.number_words(the_day['event_count'])} {_noun(the_day['event_count'])}.")
-    blocks = sorted(((_moment(b["end"]) - _moment(b["start"]), d["date"], b) for d in read["days"] for b in d["free_blocks"] if d["date"] != read["summary"]["busiest_day"]), key=lambda x: (-x[0], x[1]))
+    blocks = sorted(((_moment(b["end"]) - _moment(b["start"]), d["date"], b) for d in read["days"] for b in d["free_blocks"] if d["date"] != read["summary"]["busiest_day"]
+                     and not any(e["all_day"] for e in d["events"]) and date.fromisoformat(d["date"]).weekday() < 5), key=lambda x: (-x[0], x[1]))      # no holiday, and no weekend
     if blocks:
         _, when, b = blocks[0]
         said.append(f"You're free {_day_phrase(date.fromisoformat(when), today)} from {st.say_clock(_moment(b['start']), tz=tz)} to {st.say_clock(_moment(b['end']), tz=tz)}, so that's where I'd put whatever can wait.")
