@@ -223,6 +223,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         picture = await assembled.assemble(app, assembled.TEXT, recent_min=assembled.RECENT_MIN, but=thread) if question.routine is None and assembled.on(app) else None
         if picture is not None:
             models.manner = f"\n\n{picture.written()}{models.manner}"         # who they are, the time, and what was said aloud a moment ago: as a spoken turn has it
+        on_map = None                           # an answer from Google Maps, of which only the ids are kept
         ask_where, free_time = False, ""        # a place near them is asked for: where they live is not known; when they are free in the time they said
         if asks and question.routine is None:
             talk = helper.talk_of([r for r in await store.thread(thread) if r["id"] != rid])
@@ -300,7 +301,10 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             result.update({"workId": None, "pages": []} | shown | more, id=rid, threadId=thread, question=question.text, answer=answer, sources=sources, steps=list(steps),
                           projectId=project.id if project else None, agentId=agent.id if agent else None, checks=state["checks"], gaps=state.get("gaps", []) if state["checks"]["answered"] and not to_web else [], notices=[n.as_dict() for n in desk.notices.values()], ms=ms,
                           intent=way.intent, ack=way.ack or None, card=None, routineId=question.routine.id if question.routine else None)
-            await store.save(rid, result | {"blocks": shape.kept(result["blocks"], state["checks"])}, desk.models.writer)
+            row = result | {"blocks": shape.kept(result["blocks"], state["checks"])}
+            if on_map is not None:              # what Google says is shown and not kept: only the ids of the places are
+                row |= {"answer": answer.replace(on_map.text, on_map.kept), "blocks": [on_map.kept_block.model_dump(mode="json") if b["type"] == "map_places" else b for b in result["blocks"]]}
+            await store.save(rid, row, desk.models.writer)
             remembered = [x for x in sources if x["kind"] in ("memory", "project_memory")]
             used = tuple(x["ref"]["itemId"] for x in remembered if x["cited"])
             await uses.note(app.state.store.pool, uses.Use(uses.CITED if used else uses.KEPT, thread, run_id=rid, found=len(remembered), item_ids=used,
@@ -321,6 +325,12 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             await save({"answer": nearby.WHICH_PLACE, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}})
             return result
 
+        if to_web and way.places is not None and (found := await places.on_google(app, way.places, way.town or await assembled.place_of(app), spoken=question.modality != TYPED)) is not None and passes(app, found.text):
+            on_map = found
+            beside = [answer_blocks.Summary(text=free_time[:600])] if free_time else []
+            await save({"answer": found.text, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}},
+                       blocks=answer_blocks.dumped([found.block, *beside]), followUps=[])
+            return result
         if to_web and way.places is not None and (listed := await places.near(app, way.places, way.town or await assembled.place_of(app))) is not None and passes(app, listed):
             await save({"answer": listed, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}})
             return result               # from the map, by code. Nothing found there: the web is asked, as before

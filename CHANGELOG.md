@@ -1,5 +1,14 @@
 # Changelog
 
+## What's New in VoxScribe 0.31.0
+
+### New Features
+- Added Google Maps to the tools. Put your key in under Tools, Google Maps, and places near you come from there, for any kind of place: the voice says the first three, the chat shows up to five. Without a key, after 100 searches in a day or when Google does not answer, it goes on as before.
+- Added a space for trying things apart from your data: what is tried there never stands in your history or memory, and is deleted in one step.
+
+### Bug Fixes
+- Fixed the spoken answer about places near you beginning to read out the list after the sentence that already names them.
+
 ## What's New in VoxScribe 0.30.3
 
 ### Bug Fixes

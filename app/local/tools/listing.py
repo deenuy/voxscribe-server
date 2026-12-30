@@ -23,7 +23,7 @@ from app.local.connectors.added import TOOL_CHANGED, TOOL_MISSING, AddedConnecto
 from app.local.connectors.services import KEY_LOST, NO_SECRET, REFUSED
 from app.local.connectors.supervisor import DEGRADED, NOT_STARTED, OK
 from app.local.devices import link
-from app.local.tools import apple, things, web_search
+from app.local.tools import apple, google_maps, things, web_search
 from app.local.tools.builtin import TOOLS, tool_key
 from app.local.tools.network import REASON_PRIVACY, network_decision, product_mode
 from app.local.tools.registry import tool_registry
@@ -63,6 +63,8 @@ async def tools(app) -> list[dict[str, Any]]:
             state, why = await _apple(app)
         elif key == "things":
             state, why = _things(app)
+        elif key == "maps":
+            state, why = await _maps(app)
         elif key in _REACHABLE and not await _REACHABLE[key]():
             state, why = DEGRADED, UNREACHABLE
         else:
@@ -72,8 +74,8 @@ async def tools(app) -> list[dict[str, Any]]:
             "kind": "mcp" if not builtin or key == "web" else "builtin",
             "network": max((s.network for s in specs), key=NETWORKS.index),
             "sends": known.sends, "state": state, "reasonCode": why,
-            "needsSecret": server is not None and server.needs_secret,
-            "connectorId": server.name if server is not None else None,
+            "needsSecret": key == "maps" or server is not None and server.needs_secret,
+            "connectorId": google_maps.CONNECTOR if key == "maps" else server.name if server is not None else None,
             "actions": [{"name": s.name, "summary": s.summary, "sideEffect": s.side_effect,
                          "confirm": s.confirm} for s in specs]})
     return [*rows, *await _added(app, mode, decision)]
@@ -104,6 +106,11 @@ def _served(row: dict[str, str]) -> tuple[str, str | None]:
     if row["state"] == DEGRADED or row["reason"] == NOT_STARTED:      # still answering its first check
         return DEGRADED, row["reason"]
     return NOT_AVAILABLE, row["reason"]
+
+
+async def _maps(app) -> tuple[str, str | None]:
+    why = await google_maps.state(app)
+    return (READY if why is None else DEGRADED if why == google_maps.OVER else NEEDS_SETUP), why
 
 
 def _things(app) -> tuple[str, str | None]:

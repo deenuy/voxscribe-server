@@ -31,6 +31,7 @@ from app.local.checkins import schedule as checkins
 from app.local.memory_store import jobs, profile
 from app.local.moods import service as moods
 from app.local.personal_style import warmth
+from app.local.places import service as places
 from app.local.tool_graphs.web_search import NOT_CLEAR
 
 log = logging.getLogger("app.local.turns.one")
@@ -383,6 +384,12 @@ def spoken_of(answer: str) -> str:
     return " ".join([*said, MORE] if len(said) < len(found) else said)
 
 
+def spoken_of_code(answer: str) -> str:
+    """The same for an answer that code wrote: what stands before its list of places is meant for the ear, all of it."""
+    lead, _, listed = answer.partition(places.LIST)
+    return f"{' '.join(lead.split())} {MORE}" if listed else spoken_of(answer)
+
+
 async def think(app, request: str, session_id: str | None, turn_id: str | None) -> str:
     """The answer to a spoken request, from the graph of Ask: what a typed question would get, kept in the conversation of the
     spoken session, and here its first sentences. Raises what the graph raises; the lane then says that it could not be finished."""
@@ -415,6 +422,7 @@ async def think(app, request: str, session_id: str | None, turn_id: str | None) 
         raise
     answer = result.get("answer") or ""
     s.owed = request if answer == nearby.WHICH_PLACE else ""
-    if turn_id and (result.get("checks") or {}).get("byCode"):
+    coded = bool((result.get("checks") or {}).get("byCode"))
+    if turn_id and coded:
         s.by_code.add(turn_id)
-    return answer if s.owed else spoken_of(answer) or NOTHING
+    return answer if s.owed else (spoken_of_code if coded else spoken_of)(answer) or NOTHING

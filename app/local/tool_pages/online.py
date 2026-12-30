@@ -8,6 +8,7 @@ from app.local.cards import Note
 from app.local.chief_of_staff.store import ChiefStore
 from app.local.connectors import executor
 from app.local.people import People
+from app.local.places import maps
 from app.local.tool_graphs import weather as weather_graph
 from app.local.tool_graphs import web_search as search_graph
 from app.local.tool_pages.contracts import (
@@ -19,7 +20,7 @@ from app.local.tool_pages.contracts import (
     Verified,
     used,
 )
-from app.local.tools import builtin, runtime, searxncrawl, web_search
+from app.local.tools import builtin, google_maps, runtime, searxncrawl, web_search
 from app.local.tools.runtime import CallContext, ToolOutcome
 
 _NOBODY = CallContext(session_id=None, turn_id=None)
@@ -54,6 +55,16 @@ async def _ask_the_weather(app) -> list[Verified]:
     return [await used("Weather", call, lambda out: out.line)]
 
 
+async def _maps_settings(app) -> list[Setting]:
+    return [Setting("Your town", await _town(app)), Setting("Searches in a day, at most", str(google_maps.A_DAY))]
+
+
+async def _ask_the_map(app) -> list[Verified]:
+    async def call() -> ToolOutcome:
+        return (await maps.search(app, "public library in Toronto", None, 5_000))[0]
+    return [await used("Google Maps", call(), lambda out: f"{out.result['result_count']} places")]
+
+
 def _search_connection(_app) -> Connection:
     return Connection("mcp", "http", "searxNcrawl, which asks SearXNG", host(searxncrawl.address()), "Public search engines, through your own SearXNG", "somebody_else")
 
@@ -85,6 +96,11 @@ PROFILES = (
             connection=lambda _app: Connection("mcp", "stdio", "voxscribe-weather", None, "Open-Meteo", "engine"),
             settings=_weather_settings, steps=lambda: weather_graph.GRAPH.edges, now=_weather_now, verify=_ask_the_weather, asks="The weather in Toronto today",
             placeholder="Ask about the weather..."),
+    Profile("google_maps", {google_maps.MAPS_SEARCH: "Find places near you"},
+            "Vox sends what you look for, the time you want and the middle of your town. It cannot see bookings. Google's rules let it keep only the links, not the names.",
+            (Example("Find a pharmacy near me", icon="web"), Example("A massage therapist within 5 km, free 4 to 8 pm", icon="web")),
+            connection=lambda _app: Connection("mcp", "https", "Maps Experience agent tools", host(google_maps.ADDRESS), "Google Maps", "nobody"),
+            settings=_maps_settings, verify=_ask_the_map, asks="A public library in Toronto", placeholder="Ask for a place near you..."),
     Profile("web_search", {builtin.WEB_SEARCH: "Look something up"},
             "Vox sends only the words to look up. SearXNG finds the pages and searxNcrawl reads them, both on the engine's own computer. It never signs in to a page for you.",
             (Example("Search the web for the latest version of Python", icon="web"), Example("Look up the height of the CN Tower", icon="web")),

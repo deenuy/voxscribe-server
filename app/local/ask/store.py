@@ -11,6 +11,7 @@ from psycopg.types.json import Jsonb
 
 from app.local.ask.project import ARCHIVED
 from app.local.errors import ConflictError
+from app.local.places.kept import unsaid
 from app.local.timefmt import iso_z
 
 RECENT = 60
@@ -57,12 +58,12 @@ class AskStore:
     async def save(self, run: str, result: dict, model: str) -> None:
         await self._do("UPDATE ask_runs SET answer = %s, sources = %s, steps = %s, checks = %s, gaps = %s, notices = %s, model = %s, latency_ms = %s,"
                        " blocks = %s, follow_ups = %s, finished_at = now() WHERE id = %s",
-                       (_text(result["answer"]), Jsonb(result["sources"]), Jsonb(result["steps"]), Jsonb(result["checks"]),
+                       (_text(unsaid(result["answer"])), Jsonb(result["sources"]), Jsonb(result["steps"]), Jsonb(result["checks"]),
                         result["gaps"], Jsonb(result["notices"]), model, result["ms"], Jsonb(result.get("blocks") or []), Jsonb(result.get("followUps") or []), run))
 
     async def heard_only(self, run: str, heard: str) -> None:
         """The person spoke into a spoken answer: its row holds what they heard of it (VOX-RPL-006 item 2)."""
-        await self._do("UPDATE ask_runs SET answer = %s, interrupted = true WHERE id = %s AND modality = %s", (_text(heard), run, SPOKEN))
+        await self._do("UPDATE ask_runs SET answer = %s, interrupted = true WHERE id = %s AND modality = %s", (_text(unsaid(heard)), run, SPOKEN))
 
     async def put_closer(self, run: str, text: str) -> None:
         await self._do("UPDATE ask_runs SET closer = %s WHERE id = %s", (text, run))
