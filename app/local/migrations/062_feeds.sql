@@ -1,4 +1,4 @@
--- What the person follows, fetched before they ask (VOX-TLS-029), and what a lookup asked them while it ran. Tables are only added.
+-- What the person follows, fetched before they ask (VOX-TLS-030), and what a lookup asked them while it ran. Tables are only added.
 --   feed_items     one row for one title in one country: its date and where it can be watched differ by country. `feed` is the
 --                  adapter that brought it ("movies"), `kind` where it comes out: theatrical, digital or tv
 --   feed_state     when a feed was last brought up to date, from where, and why the last try failed (a code, never words)

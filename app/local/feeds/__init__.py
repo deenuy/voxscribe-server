@@ -1,4 +1,4 @@
-"""What the person follows, fetched before they ask (VOX-TLS-029).
+"""What the person follows, fetched before they ask (VOX-TLS-030).
 
 A feed is one adapter: `fetch(window, prefs)` gives items in one form, and it says how often it is brought up to date and how
 long its items stay good. The items are kept in the person's own database (items.py), so that a question about them is

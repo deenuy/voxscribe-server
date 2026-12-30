@@ -1,4 +1,4 @@
-"""What Vox says while a lookup runs (VOX-RPL-012), for every lookup that leaves the turn.
+"""What Vox says while a lookup runs (VOX-RPL-017), for every lookup that leaves the turn.
 
 By how long this kind of lookup usually takes (the middle of its last runs, and until there are some, the record's guess):
 
