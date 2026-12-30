@@ -27,10 +27,13 @@ _EQUITY = re.compile(r"\b(?:equity|stock options?|RSUs?|ownership stake)\b", re.
 _US = r"(?:u\.?s\.?a?\.?|united states|american)"
 _CITIZENS = re.compile(rf"\b{_US} citizens?(?:hip)?\b[^.\n]{{0,40}}\b(?:required|only|must)\b|\bmust be an? {_US} citizen\b|\b{_US} citizens only\b"
                        r"|\bsecurity clearance\b[^.\n]{0,30}\brequired\b|\b(?:active|current) (?:secret|top secret|ts/sci)\b", re.I)
-_NO_SPONSOR = re.compile(r"\b(?:not|unable to|cannot|can't|can not|won't|will not|do not|does not|don't|doesn't|no)\b[^.\n]{0,50}\bsponsor(?:ship)?\b"
-                         r"|\bwithout (?:the need for |requiring |needing )?(?:visa |employer )?sponsorship\b", re.I)
-_SPONSOR = re.compile(r"\bsponsor(?:ship|s)?\b[^.\n]{0,40}\b(?:visas?|available|offered|provided|h-?1b|tn)\b|\b(?:visas?|h-?1b|tn|immigration)\b[^.\n]{0,40}\bsponsor(?:ship|ed|s)?\b"
-                      r"|\bwe (?:do |can |will |are able to )?sponsor\b", re.I)
+_NOT = r"(?:not|unable to|cannot|can't|can not|won't|will not|do not|does not|don't|doesn't|no|never|neither)"
+_HELP = r"visa (?:support|assistance|help|sponsoring)|immigration (?:support|assistance|help)"
+_NO_SPONSOR = re.compile(rf"\b{_NOT}\b[^.\n]{{0,50}}\b(?:sponsor(?:ship|ing|ed|s)?|{_HELP})\b|\bwithout (?:the need for |requiring |needing )?(?:visa |employer |any )?sponsor(?:ship|ing)\b", re.I)
+_SPONSOR = re.compile(r"\bsponsor(?:ship|ing|ed|s)?\b[^.\n]{0,40}\b(?:visas?|available|offered|provided|possible|h-?1b|tn|work permits?)\b"
+                      r"|\b(?:visas?|h-?1b|tn|immigration|work permits?)\b[^.\n]{0,40}\bsponsor(?:ship|ing|ed|s)?\b"
+                      r"|\bwe (?:do |can |will |are able to |are happy to |gladly )?sponsor\b"
+                      rf"|\b(?:help|assist|support)(?:s|ing)? (?:you )?with (?:your |the |a )?(?:visas?|immigration|work permits?)\b|\b(?:{_HELP})\b", re.I)
 _AUTHORIZED = re.compile(rf"\b(?:authori[sz]ed|eligible|permitted)\b[^.\n]{{0,20}}\bto work in the {_US}\b", re.I)
 _STAGE = re.compile(r"\b(pre-?seed|seed(?:-| )(?:stage|round|funded|funding)|series [A-H]\b|stealth|bootstrapped|early[- ]stage|growth[- ]stage|publicly traded|YC [SWFX]\d{2}|Y Combinator)", re.I)
 _JUNIOR = re.compile(r"\b(?:intern(?:ship)?|junior|jr\.?|new grad(?:uate)?|graduate|entry[- ]level|associate|apprentice(?:ship)?|trainee)\b", re.I)
@@ -71,13 +74,24 @@ def equity(text: str, stated: str = "") -> str:
     return "equity offered, share not stated" if _EQUITY.search(f"{text}\n{stated}") else f"equity {NOT_STATED}"
 
 
+def _sentence(text: str, at: int) -> tuple[int, int]:
+    """Where the sentence around a place in the text begins and ends."""
+    left = max(text.rfind(mark, 0, at) for mark in (". ", "\n", "! ", "? ")) + 1
+    return left, min((end for mark in (". ", "\n", "! ", "? ") if (end := text.find(mark, at)) >= 0), default=len(text))
+
+
 def visa(text: str) -> tuple[str, str]:
-    """(a code, the words). The codes: citizens_only, no_sponsorship, sponsorship, authorization, not_stated."""
+    """(a code, the words). The codes: citizens_only, no_sponsorship, sponsorship, authorization, not_stated. A yes is one that does not
+    stand in a sentence that says no. A page that says yes in one place and no in another is in doubt, and then nothing is stated."""
     if _CITIZENS.search(text):
         return "citizens_only", "US citizens only"
-    if _NO_SPONSOR.search(text):
+    no = [_sentence(text, m.start()) for m in _NO_SPONSOR.finditer(text)]
+    yes = any(not any(left <= m.start() < right for left, right in no) for m in _SPONSOR.finditer(text))
+    if no and yes:
+        return "not_stated", f"visa {NOT_STATED}"
+    if no:
         return "no_sponsorship", "no visa sponsorship"
-    if _SPONSOR.search(text):
+    if yes:
         return "sponsorship", "visa sponsorship offered"
     if _AUTHORIZED.search(text):
         return "authorization", "US work authorization asked, sponsorship not stated"

@@ -5,8 +5,11 @@
     GET    /v1/routines/{id}          one, with what came of each time
     PATCH  /v1/routines/{id}          on or off, its name, what it looks for, the words that leave, when, where it is told
     DELETE /v1/routines/{id}          gone with its history. What it put into conversations stays
-    POST   /v1/routines/{id}/run      once now. It answers at once with the number of the time; GET .../runs has the result
+    POST   /v1/routines/{id}/run      once now. It answers at once with the number of the time; GET .../runs has the result.
+                                      {"announce": true}: Vox also says aloud that it is in, as soon as nobody speaks
     GET    /v1/routines/{id}/runs     what came of each time: the result as it was written, and each find with its checked address
+                                      and whether the person saved or skipped it
+    POST   /v1/routines/{id}/runs/{number}/mark     the person saves or skips a find of that time, or takes that back
     POST   /v1/routines/{id}/seen     the person opened what it found. It is read everywhere
 
 A routine is also begun by words in Ask, where it is read back first and needs a yes. POST needs no read-back: the caller wrote
@@ -19,7 +22,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Path, Query, Request, Response
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.local.ask import web
@@ -47,6 +50,9 @@ class RoutineItem(BaseModel):
     url: str                        # opened in that run, and open then
     fields: dict[str, str]          # what the page itself said: pay, equity, builds, stage, location, visa, posted, company
     verifiedAt: datetime
+    key: str = ""                   # its name for POST .../mark
+    saved: bool = False             # the person said "save it"
+    skipped: bool = False           # the person said "skip that"
 
 
 class RoutineRun(BaseModel):
@@ -61,6 +67,7 @@ class RoutineRun(BaseModel):
     attempts: int = 0
     error: str | None = None        # why it did not work, as a code
     manual: bool = False            # the person asked for this time
+    announce: bool = False          # and asked to be told aloud about it
     seenAt: datetime | None = None
     summary: str | None = None      # the result as it was written, in the routine's form
     counts: dict[str, int] = {}     # what was searched, opened, left out and checked
@@ -174,6 +181,15 @@ class RunStarted(BaseModel):
     number: int
 
 
+class RunNow(BaseModel):
+    announce: bool = False          # Vox says aloud that it is in, although the person started it themselves
+
+
+class Mark(BaseModel):
+    key: str = Field(min_length=1, max_length=200)
+    mark: Literal["save", "skip", "clear"]
+
+
 class RoutineChange(BaseModel):
     active: bool | None = None
     title: _Name | None = None
@@ -197,9 +213,10 @@ class RoutineChange(BaseModel):
 
 def _run(x: dict, items: dict[str, list[dict]]) -> dict:
     return {"number": x["number"], "dueAt": x["due_at"], "startedAt": x["started_at"], "endedAt": x["ended_at"], "outcome": x["outcome"], "found": x["found"], "shown": x["shown"],
-            "runId": x["ask_run_id"], "attempts": x["attempts"], "error": x["error"], "manual": x["manual"], "seenAt": x["seen_at"], "summary": x["summary"],
+            "runId": x["ask_run_id"], "attempts": x["attempts"], "error": x["error"], "manual": x["manual"], "announce": x["announce"], "seenAt": x["seen_at"], "summary": x["summary"],
             "counts": {k: v for k, v in (x["counts"] or {}).items() if isinstance(v, int)},
-            "items": [{"title": i["title"], "url": i["url"], "fields": {k: str(v) for k, v in i["fields"].items()}, "verifiedAt": i["verified_at"]} for i in items.get(x["id"], [])]}
+            "items": [{"title": i["title"], "url": i["url"], "fields": {k: str(v) for k, v in i["fields"].items()}, "verifiedAt": i["verified_at"], "key": i["key"], "saved": i["saved"], "skipped": i["skipped"]}
+                      for i in items.get(x["id"], [])]}
 
 
 def _out(app, r: s.Routine, runs: list[dict], items: dict[str, list[dict]]) -> dict:
@@ -333,10 +350,10 @@ async def delete_routine(request: Request, routine: uuid.UUID) -> Response:
 
 
 @router.post("/{routine}/run", response_model=RunStarted, status_code=202, dependencies=_CHANGES)
-async def run_routine(request: Request, routine: uuid.UUID) -> RunStarted:
+async def run_routine(request: Request, routine: uuid.UUID, body: RunNow | None = None) -> RunStarted:
     """Once now, beside its rhythm. 409 while a time of it runs, and for a routine that does not research."""
     _researches(request.app)
-    return RunStarted(number=await service.research_now(request.app, str(routine)))
+    return RunStarted(number=await service.research_now(request.app, str(routine), announce=bool(body and body.announce)))
 
 
 @router.get("/{routine}/runs", response_model=RoutineRuns)
@@ -349,4 +366,15 @@ async def routine_seen(request: Request, routine: uuid.UUID, number: Annotated[i
     """The person opened what it found: this time, or without `number` every time. Its notifications are settled with it."""
     if not await service.seen(request.app, str(routine), number):
         raise NotFoundError("there is no routine with that id")
+    return await _one(request, str(routine))
+
+
+@router.post("/{routine}/runs/{number}/mark", response_model=RoutineDetail, dependencies=_CHANGES)
+async def mark_find(request: Request, routine: uuid.UUID, number: Annotated[int, Path(ge=1, le=2_000_000_000)], body: Mark) -> RoutineDetail:
+    """The person saves or skips a find of that time (the one takes the other back), or clears the mark. Said to Vox, it is the same."""
+    store = s.Store.for_app(request.app)
+    run = await store.run(str(routine), number)
+    if run is None or not await store.mark(run["id"], body.key, body.mark, service.now_of(request.app)):
+        raise NotFoundError("there is no such find")
+    await service.tell(request.app, str(routine))
     return await _one(request, str(routine))

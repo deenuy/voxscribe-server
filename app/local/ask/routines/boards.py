@@ -72,6 +72,7 @@ class Posting:
     posted_at: datetime | None
     text: str                   # the words of the posting, without marks of layout
     pay: str = ""               # as the board states it in a field of its own; empty: it has none
+    workplace: str = ""         # hybrid, on site or remote, as the board states it; empty: it does not say
 
 
 def ref_of(url: str) -> Ref | None:
@@ -109,13 +110,26 @@ def _name(org: str) -> str:
     return " ".join(w[:1].upper() + w[1:] for w in re.split(r"[-_.]+", org) if w)
 
 
+_WORKPLACE = {"hybrid": "hybrid", "onsite": "on site", "remote": "remote"}
+
+
+def _place(location, workplace, remote=None, more=()) -> tuple[str, str]:
+    """(where it is, as it is told; how one works there: hybrid, on site, remote, or "" when the board does not say). What the board
+    says of the workplace comes first; its yes or no to "remote" only counts without that."""
+    places = "; ".join(dict.fromkeys(x for x in (_line(location), *(_line(m) for m in more)) if x))
+    how = _WORKPLACE.get(re.sub(r"[^a-z]", "", str(workplace or "").lower()), "")
+    said = how or ("remote possible" if remote is True else "")
+    return (f"{places} ({said})" if places and said else places or said), how or ("remote" if remote is True and not places else "")
+
+
 def _ashby(ref: Ref, j: dict) -> Posting:
     money = j.get("compensation") if isinstance(j.get("compensation"), dict) and j.get("shouldDisplayCompensationOnJobPostings", True) else {}
     tiers = _line(money.get("compensationTierSummary"))        # "140K to 180K, offers equity": it stands on the posting, so it is part of its words
     words = _plain(j.get("descriptionPlain")) + (f"\nCompensation: {tiers}" if tiers else "")
-    return Posting(Ref(ASHBY, ref.org, str(j.get("id") or "")), str(j.get("jobUrl") or ""), _line(j.get("title")), _name(ref.org),
-                   _line(j.get("location")) + (" (remote possible)" if j.get("isRemote") else ""), _when(j.get("publishedAt")), words,
-                   _line(money.get("scrapeableCompensationSalarySummary")) or tiers.split("•")[0].strip())
+    more = [x.get("location") for x in j.get("secondaryLocations") or [] if isinstance(x, dict)]
+    where, how = _place(j.get("location"), j.get("workplaceType"), j.get("isRemote"), more)
+    return Posting(Ref(ASHBY, ref.org, str(j.get("id") or "")), str(j.get("jobUrl") or ""), _line(j.get("title")), _name(ref.org), where, _when(j.get("publishedAt")), words,
+                   _line(money.get("scrapeableCompensationSalarySummary")) or tiers.split("•")[0].strip(), how)
 
 
 def _greenhouse(ref: Ref, j: dict) -> Posting:
@@ -130,8 +144,9 @@ def _lever(ref: Ref, j: dict) -> Posting:
         pay = f"{money.get('currency') or ''} {money['min']:,.0f} to {money['max']:,.0f} {_line(money.get('interval')).replace('-', ' ')}".strip()
     words = "\n".join(_plain(x) for x in (j.get("descriptionPlain"), lists, j.get("additionalPlain"), j.get("salaryDescriptionPlain")) if x)
     categories = j.get("categories") if isinstance(j.get("categories"), dict) else {}
+    where, how = _place(categories.get("location"), j.get("workplaceType"), None, categories.get("allLocations") if isinstance(categories.get("allLocations"), list) else ())
     return Posting(Ref(LEVER, ref.org, str(j.get("id") or "")), str(j.get("hostedUrl") or ""), _line(j.get("text")), _name(ref.org),
-                   _line(categories.get("location")), _when(j.get("createdAt")), words[:TEXT_CHARS], pay)
+                   where, _when(j.get("createdAt")), words[:TEXT_CHARS], pay, how)
 
 
 def _line(words) -> str:

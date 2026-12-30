@@ -1,4 +1,4 @@
-"""The rows of routines (migrations 048 and 071), in the tenant's scope. No word of theirs goes to a log or an event."""
+"""The rows of routines (migrations 048, 071 and 074), in the tenant's scope. No word of theirs goes to a log or an event."""
 from __future__ import annotations
 
 import uuid
@@ -59,7 +59,7 @@ class Routine:
 _COLUMNS = ("id::text, title, task, searches, about, days, at_minute, zone, thread_id::text, state, next_number, next_at, created_at,"
             " kind, sources, template, max_items, dedupe, quiet_if_empty, delivery, budget")
 _RUN = ("id::text, number, due_at, started_at, ended_at, outcome, found, shown, ask_run_id::text, attempts, error, summary, counts, seen_at, manual,"
-        " failure_told, prompt_asked_at, prompt_tries, prompted_at")
+        " failure_told, prompt_asked_at, prompt_tries, prompted_at, looked_at, announce")
 
 
 def _routine(r: dict) -> Routine:
@@ -140,12 +140,12 @@ class Store:
 
     # ── a time of the kind research (migration 071) ──────────────────────────
 
-    async def try_once(self, routine: str, number: int, due: datetime, now: datetime, *, manual: bool = False) -> tuple[str, int] | None:
-        """(the row of this time, how often it was begun with this one). None: it has ended."""
+    async def try_once(self, routine: str, number: int, due: datetime, now: datetime, *, manual: bool = False, announce: bool = False) -> tuple[str, int] | None:
+        """(the row of this time, how often it was begun with this one). None: it has ended. Begun again, it keeps the hour it was first begun at."""
         rows = await self._all(
-            "INSERT INTO routine_runs (id, tenant, routine_id, number, due_at, started_at, attempts, manual) VALUES (%s, %s, %s, %s, %s, %s, 1, %s)"
-            " ON CONFLICT (routine_id, number) DO UPDATE SET started_at = EXCLUDED.started_at, attempts = routine_runs.attempts + 1"
-            " WHERE routine_runs.ended_at IS NULL RETURNING id::text, attempts", (str(uuid.uuid4()), tenancy.current_tenant(), routine, number, due, now, manual))
+            "INSERT INTO routine_runs (id, tenant, routine_id, number, due_at, started_at, attempts, manual, announce) VALUES (%s, %s, %s, %s, %s, %s, 1, %s, %s)"
+            " ON CONFLICT (routine_id, number) DO UPDATE SET attempts = routine_runs.attempts + 1"
+            " WHERE routine_runs.ended_at IS NULL RETURNING id::text, attempts", (str(uuid.uuid4()), tenancy.current_tenant(), routine, number, due, now, manual, announce))
         return (rows[0]["id"], rows[0]["attempts"]) if rows else None
 
     async def note(self, routine: str, number: int, **values) -> None:
@@ -164,17 +164,40 @@ class Store:
                                " AND (%s::int IS NULL OR number = %s) RETURNING number", (now, routine, number, number))
         return [r["number"] for r in rows]
 
-    async def keep(self, run: str, routine: str, items: Sequence[dict], now: datetime) -> None:
-        """What one time found, in its order: {key, title, url, fields}."""
-        for position, x in enumerate(items):
-            await self._all("INSERT INTO routine_items (id, tenant, run_id, routine_id, position, dedupe_key, title, url, fields, verified_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
-                            " ON CONFLICT (run_id, dedupe_key) DO NOTHING",
-                            (str(uuid.uuid4()), tenancy.current_tenant(), run, routine, position, x["key"], x["title"], x["url"], Jsonb(x["fields"]), now))
+    async def keep(self, run: str, items: Sequence[dict], summary: str | None, counts: dict, now: datetime) -> bool:
+        """What one time found, in its order ({key, title, url, fields}), with the result as it was written: all of it or nothing, and once.
+        False: it was kept before, and this is left as it was. From here on the time is only told (`looked_at`)."""
+        async with self._pool.connection() as conn:
+            took = await conn.execute("UPDATE routine_runs SET looked_at = %s, summary = %s, counts = %s, error = NULL WHERE id = %s AND looked_at IS NULL RETURNING routine_id",
+                                      (now, summary, Jsonb(counts), run))
+            row = await took.fetchone()
+            for position, x in enumerate(items if row else ()):
+                await conn.execute("INSERT INTO routine_items (id, tenant, run_id, routine_id, position, dedupe_key, title, url, fields, verified_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                                   " ON CONFLICT (run_id, dedupe_key) DO NOTHING",
+                                   (str(uuid.uuid4()), tenancy.current_tenant(), run, row[0], position, x["key"], x["title"], x["url"], Jsonb(x["fields"]), now))
+            await conn.commit()
+        return row is not None
+
+    async def kept(self, run: str) -> list[dict]:
+        """The finds of one time as they were kept, in their order: {key, title, url, fields, saved, skipped}."""
+        return await self._all("SELECT dedupe_key AS key, title, url, fields, saved_at IS NOT NULL AS saved, skipped_at IS NOT NULL AS skipped FROM routine_items WHERE run_id = %s ORDER BY position", (run,))
+
+    async def mark(self, run: str, key: str, what: str, now: datetime) -> bool:
+        """The person said of a find "save it" (`save`) or "skip that" (`skip`), or takes it back (`clear`). The one undoes the other. False: no such find."""
+        saved, skipped = (now if what == "save" else None), (now if what == "skip" else None)
+        return bool(await self._all("UPDATE routine_items SET saved_at = %s, skipped_at = %s WHERE run_id = %s AND dedupe_key = %s RETURNING 1 AS done", (saved, skipped, run, key)))
+
+    async def unended(self) -> list[dict]:
+        """Times of research without an end, the newest of each routine first, with what the routine says now and whether a later time of it has ended."""
+        return await self._all(
+            "SELECT x.id::text AS run, x.routine_id::text AS routine, x.number, x.attempts, x.manual, x.announce, x.due_at, r.state, r.next_number,"
+            " EXISTS (SELECT 1 FROM routine_runs y WHERE y.routine_id = x.routine_id AND y.number > x.number AND y.ended_at IS NOT NULL) AS overtaken"
+            " FROM routine_runs x JOIN routines r ON r.id = x.routine_id WHERE r.kind = 'research' AND x.ended_at IS NULL ORDER BY x.routine_id, x.number DESC")
 
     async def items(self, routine: str) -> dict[str, list[dict]]:
         """The finds of its last times, by the row of the time."""
         found: dict[str, list[dict]] = {}
-        for r in await self._all("SELECT run_id::text, title, url, fields, verified_at FROM routine_items WHERE routine_id = %s AND run_id IN"
+        for r in await self._all("SELECT run_id::text, dedupe_key AS key, title, url, fields, verified_at, saved_at IS NOT NULL AS saved, skipped_at IS NOT NULL AS skipped FROM routine_items WHERE routine_id = %s AND run_id IN"
                                  " (SELECT id FROM routine_runs WHERE routine_id = %s ORDER BY number DESC LIMIT %s) ORDER BY run_id, position", (routine, routine, HISTORY)):
             found.setdefault(r["run_id"], []).append(r)
         return found
@@ -182,8 +205,8 @@ class Store:
     async def to_prompt(self, since: datetime) -> list[dict]:
         """Times with something new that nobody opened and that were not yet said aloud, of routines that want that; the oldest first."""
         return await self._all(
-            "SELECT r.id::text AS routine, r.title, r.delivery, x.number, x.shown, x.ended_at, x.prompt_asked_at, x.prompt_tries FROM routine_runs x JOIN routines r ON r.id = x.routine_id"
-            " WHERE r.kind = 'research' AND x.outcome = 'new' AND x.seen_at IS NULL AND x.prompted_at IS NULL AND NOT x.manual AND x.ended_at > %s"
+            "SELECT r.id::text AS routine, r.title, r.delivery, x.number, x.shown, x.ended_at, x.prompt_asked_at, x.prompt_tries, x.announce FROM routine_runs x JOIN routines r ON r.id = x.routine_id"
+            " WHERE r.kind = 'research' AND x.outcome = 'new' AND x.seen_at IS NULL AND x.prompted_at IS NULL AND (NOT x.manual OR x.announce) AND x.ended_at > %s"
             " AND coalesce((r.delivery->>'voice_prompt')::boolean, true) ORDER BY x.ended_at", (since,))
 
     async def seen(self, routine: str) -> frozenset[str]:
