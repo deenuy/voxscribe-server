@@ -58,6 +58,7 @@ from app.local.memory_store import uses
 from app.local.moods import service as moods
 from app.local.observability import trace as traces
 from app.local.personal_style import store as personal_style
+from app.local.places import service as places
 from app.local.responsibilities.dialog import WatchDialog
 from app.local.tools import builtin, listing
 from app.local.voice.adapters.gate_policy import passes
@@ -319,6 +320,10 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         if ask_where:                   # asked once: the answer to it is kept, and the question is then answered (helper.decide)
             await save({"answer": nearby.WHICH_PLACE, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}})
             return result
+
+        if to_web and way.places is not None and (listed := await places.near(app, way.places, way.town or await assembled.place_of(app))) is not None and passes(app, listed):
+            await save({"answer": listed, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}})
+            return result               # from the map, by code. Nothing found there: the web is asked, as before
 
         async def ask_back(card: dict | None) -> None:
             if card is not None:

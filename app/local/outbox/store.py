@@ -179,6 +179,22 @@ class Outbox:
             self._tell(notice)
         return asked
 
+    async def for_phone(self, now: datetime, *, most_tries: int, limit: int = 5) -> list[Notice]:
+        """What was put on the screen, was told nowhere and did not go to the phone yet."""
+        async with self._transaction() as conn:
+            return await self._notices(
+                conn, f"SELECT {_COLUMNS} FROM notifications n WHERE state = 'open' AND until_at > %s AND (next_at IS NULL OR next_at <= %s)"
+                      " AND EXISTS (SELECT 1 FROM notification_tries t WHERE t.notification_id = n.id AND t.channel IN ('banner', 'list'))"
+                      " AND NOT EXISTS (SELECT 1 FROM notification_tries t WHERE t.notification_id = n.id AND t.channel = 'phone' AND t.state <> 'failed')"
+                      " AND (SELECT count(*) FROM notification_tries t WHERE t.notification_id = n.id AND t.channel = 'phone') < %s ORDER BY about_at LIMIT %s",
+                (now, now, most_tries, limit))
+
+    async def phone_ended(self, notice_id: str, reason: str | None, now: datetime) -> None:
+        """The phone's server took it (that is no proof that anybody read it: the row still waits), or it failed with a code."""
+        async with self._transaction() as conn:
+            await conn.execute("UPDATE notification_tries SET state = %s, reason = %s, ended_at = %s WHERE notification_id = %s AND channel = 'phone' AND state = 'asked'",
+                               ("failed" if reason else "accepted", reason, now, notice_id))
+
     async def give(self, notice_id: str, now: datetime) -> bool:
         """The line goes out by voice now. False when it went out before and nobody said that it was not heard."""
         async with self._transaction() as conn:

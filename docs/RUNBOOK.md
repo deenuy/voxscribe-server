@@ -47,7 +47,7 @@ mv /Applications/VoxScribe.app $HOME/.voxscribe/app-backups/undone-$(date +%Y%m%
 
 ## Feature switches
 
-In the settings file, `on` or `off`, then restart. Off keeps the data: `VOXSCRIBE_CHECKINS`, `VOXSCRIBE_MOODS`, `VOXSCRIBE_FEEDS`, `VOXSCRIBE_SHARED_MEMORY`, `VOXSCRIBE_ONE_VOX`. Quiet days belong to check-ins and have no switch: press Resume, or take them back, under Personalize Vox, Check-ins. The heartbeat has none.
+In the settings file, `on` or `off`, then restart. Off keeps the data: `VOXSCRIBE_CHECKINS`, `VOXSCRIBE_MOODS`, `VOXSCRIBE_FEEDS`, `VOXSCRIBE_PLACES`, `VOXSCRIBE_SHARED_MEMORY`, `VOXSCRIBE_ONE_VOX`. Quiet days belong to check-ins and have no switch: press Resume, or take them back, under Personalize Vox, Check-ins. The heartbeat has none.
 
 ## Settings
 
@@ -57,6 +57,27 @@ that matter here: `VOXSCRIBE_DATABASE_URL`, `VOXSCRIBE_SERVER_DIR`, `VOXSCRIBE_E
 
 - `VOXSCRIBE_TMDB_KEY`: themoviedb.org, account settings, API. Either the key or the read access token. Restart afterwards.
 - `VOXSCRIBE_DEADMAN_URL`: healthchecks.io, a new check, period 5 minutes, grace 10 minutes, its ping address. No restart needed.
+
+## Messages to the phone
+
+1. Install the ntfy app on the phone. Make a topic nobody can guess: `echo "vox-$(openssl rand -hex 16)"`, and subscribe to it in the app.
+2. In the settings file: `VOXSCRIBE_NTFY_URL=https://ntfy.sh` (or your own server) and `VOXSCRIBE_NTFY_TOPIC=` with the topic; `VOXSCRIBE_NTFY_TOKEN=` only for a server that asks for one. Restart.
+3. Try it: set a reminder for five minutes from now and quit the app. To stop: empty the address and restart. What is sent: [phone.md](phone.md). Places: [places.md](places.md).
+
+## Starting without a login
+
+Everything starts when the owner logs in. `$HOME/voxscribe/scripts/engine-daemon.sh` makes the engine, watchdog and backup system services instead:
+
+```sh
+$HOME/voxscribe/scripts/engine-daemon.sh check               # what still needs a login here. Changes nothing
+$HOME/voxscribe/scripts/engine-daemon.sh prepare             # writes the service files into daemons/, to be read
+sudo $HOME/voxscribe/scripts/engine-daemon.sh install        # the watchdog's agent goes first
+sudo $HOME/voxscribe/scripts/engine-daemon.sh rollback       # the watchdog goes first; the launch agents are back
+```
+
+**What it does not solve.** With disk encryption on, a restarted Mac runs nothing until its password is typed, and typing it at the screen also logs in, so all starts anyway. It helps only where the disk
+was unlocked without a login. Even then the engine waits for PostgreSQL and the model server while those start at login. The calendar is paused until login. The login keychain may stay closed to a system
+service, and then tools with a saved password stop working: look at the Tools page after installing, and roll back if they do.
 
 ## Common problems
 

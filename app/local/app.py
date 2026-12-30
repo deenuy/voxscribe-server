@@ -154,6 +154,8 @@ async def lifespan(app: FastAPI):
         app.state.also_due += [work.Keeper(app)]                                # VOX-WRK-002
         from app.local.checkins.schedule import Keeper as CheckinKeeper
         app.state.also_due += [CheckinKeeper(app)]                              # VOX-RPL-018: nothing with its switch off
+        from app.local.phone.keeper import Keeper as PhoneKeeper
+        app.state.also_due += [PhoneKeeper(app)]                                # last: what the others put down is there. Nothing without an address
         app.state.due_scheduler = scheduler
         scheduler.start()
         log.info("due-scheduler: started")
