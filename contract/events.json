@@ -121,6 +121,21 @@
       "title": "AudioWarning",
       "type": "object"
     },
+    "AvatarChanged": {
+      "additionalProperties": true,
+      "description": "The person chose another avatar for Vox. Every window that shows Vox wears it from now on.",
+      "properties": {
+        "avatar": {
+          "title": "Avatar",
+          "type": "string"
+        }
+      },
+      "required": [
+        "avatar"
+      ],
+      "title": "AvatarChanged",
+      "type": "object"
+    },
     "BriefReady": {
       "additionalProperties": true,
       "description": "A brief was made; GET /v1/brief has it.",
@@ -1821,6 +1836,7 @@
     "agent.state": "#/$defs/AgentStateChanged",
     "approval.decided": "#/$defs/ApprovalDecided",
     "approval.waiting": "#/$defs/ApprovalWaiting",
+    "avatar.changed": "#/$defs/AvatarChanged",
     "brief.ready": "#/$defs/BriefReady",
     "capture_health": "#/$defs/CaptureHealthPayload",
     "commitment.changed": "#/$defs/CommitmentChanged",

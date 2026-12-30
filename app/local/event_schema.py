@@ -206,6 +206,12 @@ class NotificationLine(_Payload):
     notificationId: str
 
 
+class AvatarChanged(_Payload):
+    """The person chose another avatar for Vox. Every window that shows Vox wears it from now on."""
+
+    avatar: str
+
+
 class OccasionChanged(_Payload):
     """Something ahead in the calendar was found, moved, is gone, was told or answered. GET /v1/occasions has it."""
 
@@ -323,6 +329,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "reminder.line": ReminderLine,
     "notification.changed": NotificationChanged,
     "notification.line": NotificationLine,
+    "avatar.changed": AvatarChanged,
     "occasion.changed": OccasionChanged,
     "responsibility.changed": ResponsibilityChanged,
     "routine.changed": RoutineChanged,

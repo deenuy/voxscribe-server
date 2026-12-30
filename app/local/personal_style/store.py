@@ -1,4 +1,6 @@
-"""The one row of personal_style (migration 054), in the tenant's scope. No word of it goes to a log, an event or a trace."""
+"""The one row of personal_style (migration 054), in the tenant's scope. No word of it goes to a log, an event or a trace.
+
+The avatar stands in the same row and is no part of `Style`: a save of the texts and choices does not touch it, and neither does removing them."""
 from __future__ import annotations
 
 import logging
@@ -6,6 +8,7 @@ from dataclasses import asdict, fields
 
 from psycopg.rows import dict_row
 
+from app.local import events
 from app.local.people import People
 from app.local.personal_style import warmth, words
 from app.local.personal_style.words import Style
@@ -13,6 +16,7 @@ from app.local.tools.network import product_mode
 
 log = logging.getLogger("app.local.personal_style")
 _COLUMNS = tuple(f.name for f in fields(Style))
+CLASSIC = "classic"
 
 
 class Styles:
@@ -39,13 +43,32 @@ class Styles:
 
     async def clear(self) -> None:
         async with self._pool.connection() as conn:
-            await conn.execute("DELETE FROM personal_style")
+            avatar = await (await conn.execute("DELETE FROM personal_style RETURNING avatar")).fetchone()
+            if avatar and avatar[0] != CLASSIC:
+                await conn.execute("INSERT INTO personal_style (avatar) VALUES (%s)", avatar)
             await conn.commit()
+
+    async def avatar(self) -> str:
+        async with self._pool.connection() as conn:
+            row = await (await conn.execute("SELECT avatar FROM personal_style")).fetchone()
+        return row[0] if row else CLASSIC
+
+    async def wear(self, avatar: str) -> str:
+        async with self._pool.connection() as conn:
+            await conn.execute("INSERT INTO personal_style (avatar) VALUES (%s) ON CONFLICT (only_row) DO UPDATE SET avatar = excluded.avatar, updated_at = now()", (avatar,))
+            await conn.commit()
+        events.publish("avatar.changed", {"avatar": avatar})
+        return avatar
 
 
 def switched_on(app) -> bool:
     """The engine's switch for the opener and the closer (VOXSCRIBE_WARMTH), in the personal product only."""
     return bool(getattr(app.state.settings, "warmth", False)) and product_mode(app) == "personal"
+
+
+def avatars_on(app) -> bool:
+    """The engine's switch for the choice of an avatar (VOXSCRIBE_AVATARS), in the personal product only."""
+    return bool(getattr(app.state.settings, "avatars", False)) and product_mode(app) == "personal"
 
 
 def greets(app, s: Style) -> bool:
