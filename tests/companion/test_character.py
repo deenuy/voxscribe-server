@@ -49,6 +49,7 @@ def test_the_person_is_the_maker_only_when_they_said_that_they_build_it():
     ("I'm not sitting, I'm standing guard.", "Says the bear who sits here all day.", planner.PLAY, "denial"),
     ("I'm not going anywhere.", "Says the bear who sits here all day.", planner.PLAY, ""),
     ("Since VoxScribe is me, we both did well.", "The VoxScribe demo went great!", planner.GOOD, "explained"),
+    ("You think a blue lump of code is furniture now?", "Says the bear.", planner.PLAY, "denial"),
     ("I do not nap, I just rest my eyes.", "Says the teddy who naps on my screen.", planner.PLAY, "denial"),
     ("You bet I'm a robot, a chubby one.", "Are you a robot or what?", planner.SELF, "denial"),
     ("I'm a bear, thank you very much.", "Are you a robot or what?", planner.SELF, ""),

@@ -1,5 +1,14 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.14
+
+### Improvements
+- Improved "who am I?" in the chat: when the model's answer runs on, its first sentence is kept, and a second attempt is told why the first could not be said. The fixed lines are needed less often.
+- Improved questions about Vox's own life ("do you ever get bored in that corner?"): it answers from its corner of the screen and does not turn the question back.
+
+### Bug Fixes
+- Fixed Vox calling itself a lump of code in banter.
+
 ## What's New in VoxScribe 0.38.13
 
 ### Improvements
