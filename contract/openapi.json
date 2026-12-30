@@ -11211,21 +11211,6 @@
         "title": "RecentList",
         "type": "object"
       },
-      "Remembered": {
-        "properties": {
-          "content": {
-            "maxLength": 4000,
-            "minLength": 1,
-            "title": "Content",
-            "type": "string"
-          }
-        },
-        "required": [
-          "content"
-        ],
-        "title": "Remembered",
-        "type": "object"
-      },
       "ReminderItem": {
         "properties": {
           "dueAt": {
@@ -22171,13 +22156,13 @@
         ]
       },
       "post": {
-        "description": "Something the owner writes down themselves. In use at once, unless the scan holds it back for their yes.",
-        "operationId": "add_item_v1_memory_post",
+        "description": "The person's own words, so nothing is trusted more. One the scan finds something in waits for their yes, as anywhere.",
+        "operationId": "tell_v1_memory_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Remembered"
+                "$ref": "#/components/schemas/NewKnown"
               }
             }
           },
@@ -22188,7 +22173,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MemoryItem"
+                  "$ref": "#/components/schemas/KnownItem"
                 }
               }
             },
@@ -22205,7 +22190,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Add Item",
+        "summary": "Tell",
         "tags": [
           "memory"
         ]

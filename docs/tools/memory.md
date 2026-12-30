@@ -175,4 +175,4 @@ With `VOXSCRIBE_SHARED_MEMORY` on (and one Vox with it), `app/local/memory_servi
 - Recall for a spoken reply has 100 ms. Past it the reply goes on without. A turn that is only "thanks" looks for nothing.
 - Work after a conversation (`memory_jobs`) is one row for one piece of work, taken while nobody speaks, and tried again after a restart.
 - How Vox learns is the person's setting: `GET` and `PUT /v1/memory/settings` with `autoExtract` (`off`, `suggest`, `on`) and `retentionDays`. With `on`, what was noticed in the person's own words is in use at once and shown as concluded; health, money and what opens something always wait for a yes.
-- `POST /v1/memory` adds an entry, `POST /v1/memory/{id}/approve` is the yes to one that waits, `GET /v1/memory/profile` shows the core profile, and `GET /v1/memory?about=` lists one kind.
+- `POST /v1/memory/{id}/approve` is the yes to one that waits, `GET /v1/memory/profile` shows the core profile, and `GET /v1/memory?about=` lists one kind.

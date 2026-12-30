@@ -157,10 +157,6 @@ async def _changed(store: MemoryStore, change) -> MemoryItem:
     return (await _views(store, [item]))[0]
 
 
-class Remembered(BaseModel):
-    content: str = Field(min_length=1, max_length=records.MAX_CONTENT_CHARS)
-
-
 class CoreProfile(BaseModel):
     on: bool                        # shared memory is switched on for this engine
     version: int = 0
@@ -172,16 +168,6 @@ class CoreProfile(BaseModel):
 class MemorySettings(BaseModel):
     autoExtract: Literal["off", "suggest", "on"] = "off"
     retentionDays: int | None = Field(None, ge=1, le=3650)
-
-
-@router.post("", response_model=MemoryItem, status_code=201, dependencies=[Depends(may_change)])
-async def add_item(request: Request, body: Remembered) -> MemoryItem:
-    """Something the owner writes down themselves. In use at once, unless the scan holds it back for their yes."""
-    try:
-        item = await memory_service.remember(request.app, body.content)
-    except records.MemoryRefused as exc:
-        raise InvalidRequestError(f"content: not kept ({exc.code})") from None
-    return (await _views(MemoryStore.for_app(request.app), [item]))[0]
 
 
 @router.get("/profile", response_model=CoreProfile)
