@@ -17,6 +17,16 @@
 - Fixed a posting that says it sponsors visas in other words ("visa sponsoring", "help with visas", "visa support") being told as "visa not stated". A page that says yes in one place and no in another is still told as not stated.
 - Fixed postings from another place being told when the routine asks for one region, and remote ones when it does not allow remote.
 - Fixed postings older than 90 days being told as new when the routine asks for recent ones.
+## What's New in VoxScribe 0.35.2
+
+### Bug Fixes
+- Fixed "how long to the doctor?" being answered with a made-up place when you saved no doctor: Vox asks for the name.
+- Fixed "the airport" meaning a private terminal nearby.
+
+## What's New in VoxScribe 0.35.1
+
+### Bug Fixes
+- Fixed "how far is the airport from home?" being answered with made-up minutes: "the airport" is the one near your home now, and when Google Maps knows no way, Vox says so.
 
 ## What's New in VoxScribe 0.35.0
 
