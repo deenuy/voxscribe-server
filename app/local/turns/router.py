@@ -169,7 +169,7 @@ class TurnRouter:
                  reminder_store=None, clock=None, reminder_gate=None) -> None:
         self._app = app
         self._task_store = PostgresDelegateTaskStore(app)
-        self.lane = lane or DelegateLane(runner=self._think, on_change=self._task_changed)
+        self.lane = lane or DelegateLane(runner=self._think, on_change=self._task_changed, timeout_s=one.lane_s(app, dl.THINKER_TIMEOUT_S))
         self._contexts: dict[str, list[dict]] = {}      # task id -> history when submitted
         self._shown: dict[str, list[cards.Card]] = {}   # task id -> its result for a screen, until it is delivered
         self._offered: DelegateTask | None = None       # stale result offered last turn
@@ -198,6 +198,10 @@ class TurnRouter:
     def model(self) -> str:
         return reply_chain.reply_settings(self._settings)[0]
 
+    def _begun(self, session_id: str | None) -> str:
+        """The line that says a lookup has begun. With one Vox it is said in other words each time (turns/one.py)."""
+        return one.begun(self._app, session_id) if assembled.on(self._app) else dl.DELEGATING_PHRASE
+
     async def reply(self, turn_text: str, session_id: str, *, turn_id: str | None = None,
                     history: Sequence[dict] | None = None, speculation=None,
                     system_note: str | None = None,
@@ -212,7 +216,7 @@ class TurnRouter:
         if (wanted := self.closer.answered(session_id, text, _waited())) is not None:      # a yes or a no to what the last answer ended with
             if (cancel := getattr(speculation, "cancel", None)) is not None:
                 cancel()
-            line = (await self._submitter(wanted, session_id, turn_id, hist)(wanted) or dl.DELEGATING_PHRASE) if wanted else closer.ENDED_LINE
+            line = (await self._submitter(wanted, session_id, turn_id, hist)(wanted) or self._begun(session_id)) if wanted else closer.ENDED_LINE
             route = "delegate" if wanted else closer.ROUTE
             if trace is not None:
                 trace.routed(route, since_ms=started)
@@ -321,7 +325,7 @@ class TurnRouter:
                     opening=begins if helper else None)
 
             first = ask(helper=True)
-            own, source = self._talk(text, first, lambda: ask(helper=False), submit), first.source
+            own, source = self._talk(text, first, lambda: ask(helper=False), submit, session_id), first.source
         else:
             cancel = getattr(speculation, "cancel", None)
             if cancel is not None:
@@ -416,12 +420,12 @@ class TurnRouter:
             return self._first_then(found, text, ctx), added_graph.GRAPH.route
         if owns(WEB_SEARCH) or rules.plan(text, recent=recent.here(), about=about) is not None:
             refusal = await self._submitter(text, session_id, turn_id, hist, about)(text)
-            return [refusal or dl.DELEGATING_PHRASE], "delegate"
+            return [refusal or self._begun(session_id)], "delegate"
         return [*before, *page_of.cannot(about, added)], page_of.ROUTE
 
     async def _talk(self, text: str, first: reply_chain.ReplySource,
                     again: Callable[[], reply_chain.ReplySource],
-                    submit: Submit) -> AsyncIterator[str]:
+                    submit: Submit, session_id: str | None = None) -> AsyncIterator[str]:
         """The reply model's answer. When nothing of it can be said, it is asked once more, without
         being told of the helper: a small model sometimes puts a plain fact, or its answer, in the
         marker, and a person who asked for the capital of France is not told "I didn't catch
@@ -439,7 +443,7 @@ class TurnRouter:
                 said = True
                 yield sentence
             if heard.request and dl.needs_lookup(text, heard.request):
-                yield await submit(heard.request) or dl.DELEGATING_PHRASE
+                yield await submit(heard.request) or self._begun(session_id)
                 return
             if said:
                 self._cut = "length" in (shape.removed or ())
@@ -513,6 +517,11 @@ class TurnRouter:
             if run.working_on is not None:
                 topic = dl.request_topic(run.working_on)
                 return [dl.STILL_WORKING_PHRASE.format(topic=topic)], "delegate", False
+            if assembled.on(self._app) and (last := lane.latest_delivered(ctx.session_id)) is not None:     # told before: told again, and no new search
+                topic = dl.request_topic(last.request)
+                said, offer = one.again(last, dl.DELIVERY_LEAD.format(topic=topic), reply_chain.split_sentences(last.result or ""), topic)
+                self._offered = last if offer else self._offered
+                return said, "delivery" if not offer else "delegate", False
             return [dl.NOTHING_WAITING_PHRASE], "delegate", False
 
         if is_clock:
@@ -527,11 +536,11 @@ class TurnRouter:
             if tool.tool == APPLE_EVENTS:
                 said = self.rest.told(ctx.session_id, said, screen=screen)
             return said, tool.route, not self.rest.has_pending(ctx.session_id)     # nothing is told after an offer
-        if (route is not None or dl.delegation_signal(text)
+        if (route is not None or dl.delegation_signal(text) or one.starts(self._app, text, ctx.session_id)
                 or runs.asks_for_run(text) and await runs.runs_here(self._app)):
             explicit = kind is IntentKind.CHANGE and intent.explicit
             refusal = await submit(intent.request if explicit else text)
-            return [refusal or dl.DELEGATING_PHRASE], "delegate", True
+            return [refusal or self._begun(ctx.session_id)], "delegate", True
         return None, "llm", True
 
     async def _first_then(self, found: Found, asked: str, ctx: CallContext) -> AsyncIterator[str]:
@@ -574,6 +583,13 @@ class TurnRouter:
                 if screen:                      # the person pressed stop, and nobody waits for it any more
                     lane.cancel(asked.task_id)
                 raise
+            if not screen and asked.status in dl.ACTIVE_STATUSES and (line := one.still(self._app, asked)) is not None:     # said once, then waited on while the client still listens
+                yield line
+                with contextlib.suppress(TimeoutError):
+                    async with asyncio.timeout(one.WAIT_S):
+                        await lane.wait(asked.task_id)
+                if asked.status in dl.ACTIVE_STATUSES:
+                    yield one.left(self._app, asked)
         stale: DelegateTask | None = None
         for task in lane.get_pending():
             if only_asked and task is not asked:

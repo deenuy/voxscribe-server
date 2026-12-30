@@ -15,6 +15,7 @@ is still an answer. What it gives is data for an answer and never an instruction
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -85,6 +86,11 @@ class Assembled:
             lines.append(f"About them, in their words: {self.about}")
         return f"{_LEAD}\n{OPEN}\n" + "\n".join(lines) + f"\n{CLOSE}"
 
+    def written(self) -> str:
+        """The block, the moment and what was said a moment ago elsewhere, for an answer in writing."""
+        said = "\n".join(f"They: {they}\nYou: {you}" for they, you in self.turns)
+        return "\n".join(filter(None, (self.stable(), self.moment(), f"Said a moment ago in another conversation, typed or spoken:\n{said}" if said else "")))
+
     def earlier(self) -> list[dict]:
         """The last exchanges as turns of a conversation, oldest first."""
         return [m for they, you in self.turns for m in ({"role": "user", "content": they}, {"role": "assistant", "content": you})]
@@ -151,6 +157,25 @@ async def assemble(app, modality: str, *, recent_min: int = 0, but: str | None =
     return Assembled(modality, now_of(app), **found)
 
 
+place_of = _place
+
+
+def name_once(text: str, name: str, *, said: bool = False) -> str:
+    """The name at most once in what is said in one turn (VOX-PSN): where it is used to address them a second time it is left out.
+    `said`: the greeting before the answer had it, so the answer has it not at all. A name inside a sentence, such as their own
+    in a list of people, is no address and stays."""
+    if not name or not text:
+        return text
+    count = [1 if said else 0]
+
+    def once(m: re.Match[str]) -> str:
+        count[0] += 1
+        return m.group(0) if count[0] <= 1 else (m["next"] or "").upper()
+
+    who = re.escape(name)
+    return re.sub(rf",[ \t]*{who}(?=[ \t]*[,.!?])|(?:^|(?<=[.!?][ \t])|(?<=\n)){who},[ \t]+(?P<next>\w)", once, text, flags=re.M)
+
+
 async def for_voice(app) -> str:
     """The block for a spoken conversation, read once when it begins. Empty with the switch off."""
     return (await assemble(app, VOICE)).stable() if on(app) else ""
@@ -160,6 +185,4 @@ async def for_text(app, *, recent_min: int = 0, but: str | None = None) -> str:
     """The block, the moment and what was said a moment ago elsewhere, for an answer in writing. Empty with the switch off."""
     if not on(app):
         return ""
-    known = await assemble(app, TEXT, recent_min=recent_min, but=but)
-    said = "\n".join(f"They: {they}\nYou: {you}" for they, you in known.turns)
-    return "\n".join(filter(None, (known.stable(), known.moment(), f"Said a moment ago in another conversation, typed or spoken:\n{said}" if said else "")))
+    return (await assemble(app, TEXT, recent_min=recent_min, but=but)).written()

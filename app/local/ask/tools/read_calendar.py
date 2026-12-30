@@ -62,6 +62,9 @@ async def _read(look: Look, start: datetime, end: datetime, words: str, named: l
                   toolId=TOOL.source, start=start.isoformat(), end=end.isoformat(), words=words, named=named)
 
 
+events_between = _read          # for a question that needs the entries of a stretch beside its own answer (ask/nearby.py)
+
+
 def _at(e: apple.Event, tz) -> str:
     if e.all_day:
         return "all day"

@@ -93,6 +93,44 @@ def without_passages(reply: str) -> tuple[str, list[str]]:
     return re.sub(r"\n{3,}", "\n\n", reply).strip(), missing
 
 
+# ── as a person reads it (VOXSCRIBE_ONE_VOX) ─────────────────────────────────
+
+_START = r"(?:^|(?<=[.!?][ \t])|(?<=\n)|(?<=^[-*][ \t]))"
+_STOP = r"(?P<end>[.!?])(?=[ \t]+[A-Z\[\-*]|[ \t]*$)"
+_REFS = r"(?P<refs>\[\d+(?:,\s*\d+)*\](?:(?:\s*,\s*|\s+and\s+|\s*)\[\d+(?:,\s*\d+)*\])*)"
+_A_SOURCE = r"(?i:(?:the\s+)?(?:passage|source|result|page|document|excerpt)s?\s+)?"
+_GIVEN = r"(?:the\s+)?(?:(?:provided|given|supplied|available)\s+(?:information|context|material|data|text|passages?|sources|documents)|(?:information|context|material|data|text)\s+(?:provided|given|supplied)(?:\s+(?:to me|here|above))?)"
+_GIVEN_LACKS = re.compile(rf"{_START}(?:however,\s+|but\s+|unfortunately,\s+)?{_GIVEN}\s+(?:does|do|did)\s+not\b[^.!?\n]*[.!?]?(?![ \t]*\[)[ \t]*", re.I | re.M)
+_BY_GIVEN = re.compile(rf"{_START}(?:according to|based on|from|as stated in|in|per)\s+{_GIVEN},?\s+(?P<first>\w)", re.I | re.M)
+_IN_GIVEN = re.compile(rf"\s+(?:in|from|within)\s+{_GIVEN}\b|\b{_GIVEN}\b", re.I)
+_REF_SAYS = re.compile(rf"{_START}{_A_SOURCE}{_REFS}\s+(?P<rest>[a-z][^\n]*?){_STOP}", re.M)
+_BY_REF = re.compile(rf"{_START}(?:according to|as stated in|as noted in|as per|per|based on|in)\s+{_A_SOURCE}{_REFS},?\s+(?P<first>\w)(?P<rest>[^\n]*?){_STOP}", re.I | re.M)
+_META = re.compile(
+    r"^(?:(?:unfortunately|sorry|however|but|also|note|please note|overall|in short|in summary|to summari[sz]e|i hope this helps)\b[,: ]*)?(?:"
+    r"i\s+(?:could\s+not|couldn't|cannot|can't|do\s+not|don't|did\s+not|didn't|was\s+not\s+able|wasn't\s+able|am\s+not\s+able|am\s+unable|have\s+no|have\s+not|haven't|found\s+no|found\s+nothing"
+    r"|recommend|suggest|would|can|could|will)\b|i'(?:m\s+(?:not\s+able|unable|sorry|afraid)|d|ll)\b|(?:here|below)\s+(?:is|are)\b|let\s+me\s+know\b"
+    r"|if\s+you(?:'d|\s+would|\s+want|\s+need|\s+like|\s+can|\s+tell|\s+give|\s+share)\b|you\s+(?:can|could|may|might|should|will\s+need\s+to|would\s+need\s+to)\s+(?:check|try|look|search|contact|call|visit|ask|tell|share|give|use|also)\b"
+    r"|(?:please\s+)?(?:check|try|contact|call|visit|tell\s+me|share)\s|would\s+you\s+like\b|do\s+you\s+want\b|shall\s+i\b|want\s+me\s+to\b|for\s+(?:more|the\s+latest|up-to-date|current)\b"
+    r"|there\s+(?:is|are|was|were)\s+no\s+(?:information|mention|details?|results?|data)\b|no\s+(?:information|results?|details?|mention)\s+(?:(?:was|were|is|are)\s+)?(?:found|available|given|provided)\b)", re.I)
+
+
+def as_read(reply: str) -> str:
+    """The answer as a person reads it: nothing about "the information provided", which is between the writer and us, and no number
+    of a source as the subject of a sentence. "[1] says that it opens on Friday." becomes "One source says that it opens on Friday [1]."
+    The words of a claim and what it cites stay as they were, so the check that follows reads the same claims."""
+    reply = _BY_GIVEN.sub(lambda m: m["first"].upper(), _GIVEN_LACKS.sub("", reply))
+    reply = _IN_GIVEN.sub(lambda m: " in what I found" if m.group(0)[:1].isspace() else "what I found", reply)
+    reply = _BY_REF.sub(lambda m: f"{m['first'].upper()}{m['rest']} {' '.join(m['refs'].split())}{m['end']}", reply)
+    reply = _REF_SAYS.sub(lambda m: f"{'The sources' if len(re.findall(r'[0-9]+', m['refs'])) > 1 else 'One source'} {m['rest']} {' '.join(m['refs'].split())}{m['end']}", reply)
+    return re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t]{2,}", " ", reply)).strip()
+
+
+def is_meta(sentence: str) -> bool:
+    """Whether a sentence says something about the answer and nothing about the subject: that nothing was found, what the writer
+    could not do, or what the person might do next. No source backs such a sentence, and none has to."""
+    return _META.match(sentence.strip()) is not None
+
+
 def without_note(reply: str, gaps: list[str]) -> str:
     """The answer without the writer's own words on what was not found, when code already tells it beside the answer: a
     last paragraph that lists the parts, or a sentence that says that "the passages do not mention" one."""

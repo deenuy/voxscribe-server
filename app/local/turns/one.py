@@ -5,6 +5,8 @@
     before      the last typed or spoken turns of the last hour go along as the conversation so far (history)
     after       a spoken session is a conversation of its own in the chat history, each turn marked as spoken (keep_later).
                 It is written beside the turn, so nobody waits for it
+    tools       a request that one search does not answer, or that asks for a place near the person, goes to the answer graph of
+                Ask (is_work, think): what a typed question gets, checked the same way, and here its first sentences
 
 Rules still answer what they always answered at once: the clock, the weather, reminders, the calendar. All of this only with
 VOXSCRIBE_ONE_VOX on and in the personal product (assembled.on). No word of a turn goes to a log, an event or a trace. What is
@@ -20,13 +22,26 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 
 from app.local import assembled
-from app.local.ask import aims
+from app.local.ask import aims, nearby
 from app.local.ask.store import SPOKEN, AskStore
+from app.local.cards import Progress
 from app.local.personal_style import warmth
+from app.local.tools import web_search
 
 log = logging.getLogger("app.local.turns.one")
 
 _FAREWELL_WHO = re.compile(r"[.!]\s*$")
+WAIT_S = 37.0                   # how much longer a turn waits for a lookup after its first wait. A client gives the next sentence 60 seconds
+THINK_S = 170.0                 # the answer graph ends itself after 180 seconds at most; past this the lane says that it failed
+SPOKEN_SENTENCES = 3
+SPOKEN_WORDS = 70
+MORE = "The rest is in the chat."
+NOTHING = "I looked, and I have nothing I can say on that yet."
+LEFT_IN_CHAT = "It's taking longer than I thought. I'll put it in the chat, and you can ask me what I found."
+LEFT = "It's taking longer than I thought. Ask me in a moment what I found."
+NOT_FOUND = "I looked for {topic} and couldn't get a clear answer. Want me to try again?"
+_BEGUN = ("Let me check that{who}.", "One moment{who}, I'm looking.", "Let me look into that{who}.", "Give me a moment{who}, I'm checking.")
+_STILL = ("Still on it, a little longer.", "It's taking a bit longer. I'm still on it.", "Still looking. Almost there.")
 
 # ── the name ─────────────────────────────────────────────────────────────────
 
@@ -80,6 +95,10 @@ class Spoken:
     """What one spoken session shares with writing."""
     thread: str | None = None                   # its conversation in the chat history, once a turn of it was kept
     known: assembled.Assembled | None = None    # read once, so that no turn waits for the profile
+    begun: int = 0                              # lookups that were begun: each says so in other words
+    still: set[str] = field(default_factory=set)        # lookups of which it was said once that they still run
+    asked: set[str] = field(default_factory=set)        # turns whose request the answer graph took: it keeps their row itself
+    owed: str = ""                              # the request for a place near them, while it is asked where they live
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
@@ -123,10 +142,13 @@ def farewell(app, session_id: str, line: str) -> str:
 _TALK_CHECKS = {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}
 
 
-def keep_later(app, session_id: str, text: str, said: str, model: str, *, wanted: bool) -> None:
+def keep_later(app, session_id: str, text: str, said: str, model: str, *, wanted: bool, turn: str | None = None) -> None:
     """The turn as a row of its conversation, written beside the turn: the person does not wait for it. Not for a turn that is
-    no part of a conversation, such as "louder" or one that the gate answered. Started inside the turn, so it is in the person's scope."""
+    no part of a conversation, such as "louder" or one that the gate answered, and not for one whose request the answer graph
+    took: that keeps the question and its whole answer. Started inside the turn, so it is in the person's scope."""
     if not wanted or not assembled.on(app) or not text.strip() or not said.strip():
+        return
+    if turn is not None and (s := _all(app).get(session_id)) is not None and turn in s.asked:
         return
     jobs = getattr(app.state, "one_vox_jobs", None)
     if jobs is None:
@@ -155,3 +177,128 @@ async def settle(app) -> None:
     while jobs := list(getattr(app.state, "one_vox_jobs", ())):
         await asyncio.gather(*jobs, return_exceptions=True)
         app.state.one_vox_jobs.difference_update(jobs)
+
+
+# ── a lookup: which way it goes, and what is said while it runs ──────────────
+
+_MANY = re.compile(r"\b(?:find|compare|comparison|recommend|suggest|best|top|options?|alternatives?|plan|research|reviews?|versus|vs|cheapest|coming|upcoming|releases?"
+                   r"|showing|events?|things to do|(?:next|this|coming) (?:week|weekend|month|year))\b", re.I)
+
+
+def starts(app, text: str, session_id: str | None) -> bool:
+    """Whether the words begin a lookup that nothing else would begin: a place near the person, or the town that was asked for."""
+    if not assembled.on(app):
+        return False
+    s = _all(app).get(session_id or "")
+    return nearby.asks(text) is not None or bool(s is not None and s.owed and nearby.town_said(text))
+
+
+def is_work(app, request: str, session_id: str | None) -> bool:
+    """Whether a lookup is the answer graph's: one search of the web does not answer it. It asks for several things, a comparison
+    or a choice, a stretch of time such as "next week", or a place near the person. Anything else stays one search."""
+    return assembled.on(app) and (starts(app, request, session_id) or _MANY.search(request) is not None)
+
+
+def lane_s(app, usual: float) -> float:
+    """How long the lane lets a lookup run: the answer graph needs longer than one search."""
+    return THINK_S if getattr(getattr(app.state, "settings", None), "one_vox", False) else usual
+
+
+def begun(app, session_id: str | None) -> Progress:
+    """The line that says a lookup has begun: in other words each time, and with the name the first time."""
+    s = _all(app).setdefault(session_id or "", Spoken())
+    name = s.known.name if s.known is not None and s.begun == 0 else ""
+    s.begun += 1
+    return Progress(_BEGUN[(s.begun - 1) % len(_BEGUN)].format(who=f", {name}" if name else ""))
+
+
+def still(app, task) -> Progress | None:
+    """Said once of a lookup that still runs after the turn's first wait, or None."""
+    if not assembled.on(app):
+        return None
+    s = _all(app).setdefault(task.session_id or "", Spoken())
+    if task.task_id in s.still:
+        return None
+    s.still.add(task.task_id)
+    return Progress(_STILL[(len(s.still) - 1) % len(_STILL)])
+
+
+def left(app, task) -> Progress:
+    """Said when the turn stops waiting: where the result will be."""
+    s = _all(app).get(task.session_id or "")
+    return Progress(LEFT_IN_CHAT if s is not None and task.turn_id in s.asked else LEFT)
+
+
+def again(task, lead: str, sentences: list[str], topic: str) -> tuple[list[str], bool]:
+    """(what is said of a lookup that was told before, whether it is offered once more). For "were you able to find it?"."""
+    if task.error is None and (task.result or "").strip() not in ("", web_search.NOT_CLEAR, NOTHING):
+        return [lead, *sentences], False
+    return [NOT_FOUND.format(topic=topic)], True
+
+
+# ── the answer graph, for a spoken request ───────────────────────────────────
+
+_FENCE = re.compile(r"```.*?(?:```|\Z)", re.S)
+_TABLE = re.compile(r"^\s*\|.*$", re.M)
+_HEAD = re.compile(r"^\s*#+\s*.*$", re.M)
+_MARK = re.compile(r"\s*\[\d+(?:,\s*\d+)*\]")
+_BULLET = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+", re.M)
+_LEAD_IN = re.compile(r"^\s*(?:short version|in short|summary)\s*:\s*", re.I)
+_SENTENCE = re.compile(r"[^.!?\n]+(?:[.!?]+(?=\s|$)|\n|$)")
+_LINK = re.compile(r"\[([^\]]+)\]\([^)]+\)|https?://\S+")
+
+
+def spoken_of(answer: str) -> str:
+    """The first sentences of a written answer, as they can be said: no marks, numbers of sources, tables, code or links.
+    Nothing is added to it but the last line, which says that there is more."""
+    text = _TABLE.sub(" ", _HEAD.sub(" ", _FENCE.sub(" ", answer or "")))
+    text = _LINK.sub(lambda m: m.group(1) or "", text)
+    text = _BULLET.sub("", _MARK.sub("", text)).replace("*", "").replace("`", "").replace("$", "")
+    text = _LEAD_IN.sub("", text.strip())
+    found = [" ".join(s.split()) for s in _SENTENCE.findall(text)]
+    found = [s if s[-1] in ".!?" else f"{s.rstrip(':;,')}." for s in found if re.search(r"\w", s)]
+    said, words = [], 0
+    for sentence in found:
+        count = len(sentence.split())
+        if said and (len(said) >= SPOKEN_SENTENCES or words + count > SPOKEN_WORDS):
+            break
+        said.append(sentence)
+        words += count
+    if not said:
+        return ""
+    return " ".join([*said, MORE] if len(said) < len(found) else said)
+
+
+async def think(app, request: str, session_id: str | None, turn_id: str | None) -> str:
+    """The answer to a spoken request, from the graph of Ask: what a typed question would get, kept in the conversation of the
+    spoken session, and here its first sentences. Raises what the graph raises; the lane then says that it could not be finished."""
+    # Imported late: the graph reads half of the engine, and most turns need none of it.
+    from app.local.ask import graph, helper
+
+    s = await session(app, session_id or "")
+    if turn_id:
+        s.asked.add(turn_id)
+    begun_row = asyncio.Event()
+
+    def emit(event: dict) -> None:
+        if event.get("type") == "started":      # its row is there: the conversation is known from here on
+            s.thread = s.thread or event.get("threadId")
+            begun_row.set()
+
+    job = None
+    try:
+        async with s.lock:                      # no turn of the session is kept meanwhile: it would begin a conversation of its own
+            job = asyncio.create_task(graph.ask(app, graph.Question(request, s.thread, sources=tuple(helper.ONLY_WEB), modality=SPOKEN), emit), name="one-vox-think")
+            first = asyncio.create_task(begun_row.wait())
+            try:
+                await asyncio.wait({job, first}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                first.cancel()
+        result = await job
+    except asyncio.CancelledError:
+        if job is not None:
+            job.cancel()
+        raise
+    answer = result.get("answer") or ""
+    s.owed = request if answer == nearby.WHICH_PLACE else ""
+    return answer if s.owed else spoken_of(answer) or NOTHING
