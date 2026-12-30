@@ -224,6 +224,9 @@ class DueScheduler:
                     await self.recover(self.started_at)
                     await self.fire_due(self.clock.now())
                     until = await self.next_due()
+                await self._periodic("fire", self.clock.now())     # the engine's own work, and nobody's: beside what the people have due
+                own = await self._periodic("next_at")
+                until = min((at for at in (until, own) if at is not None), default=None)
                 if self._beat is not None:
                     await self._beat.tick()
             except asyncio.CancelledError:
@@ -321,7 +324,7 @@ class DueScheduler:
             for work in wanted:
                 self._track(asyncio.create_task(self._do(work, tenant), name="due-work",
                                                 context=contextvars.Context()), tenant)
-        return count + (await self._periodic("fire", now) or 0)
+        return count
 
     async def next_reminder(self) -> datetime | None:
         """The earliest reminder or timer of the person in scope."""
@@ -333,7 +336,6 @@ class DueScheduler:
             with self._scope(tenant):
                 times.append(await self._store().next_due_at())
                 times += await self._ask_also("next_at")
-        times.append(await self._periodic("next_at"))
         times = [at for at in times if at is not None]
         return min(times) if times else None
 
