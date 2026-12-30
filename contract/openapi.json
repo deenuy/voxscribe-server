@@ -8107,6 +8107,271 @@
         "title": "ListItem",
         "type": "object"
       },
+      "Listed": {
+        "properties": {
+          "attachmentCount": {
+            "default": 0,
+            "title": "Attachmentcount",
+            "type": "integer"
+          },
+          "autoStopMinutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autostopminutes"
+          },
+          "calendarEventId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendareventid"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          },
+          "createdAt": {
+            "title": "Createdat",
+            "type": "string"
+          },
+          "durationMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Durationms"
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endedat"
+          },
+          "enhanceStyle": {
+            "default": "standard",
+            "enum": [
+              "standard",
+              "concise"
+            ],
+            "title": "Enhancestyle",
+            "type": "string"
+          },
+          "hasSummary": {
+            "default": false,
+            "title": "Hassummary",
+            "type": "boolean"
+          },
+          "hasTranscript": {
+            "default": false,
+            "title": "Hastranscript",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "opening": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening"
+          },
+          "origin": {
+            "default": "recorded",
+            "enum": [
+              "recorded",
+              "text",
+              "file",
+              "youtube",
+              "wake"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projectid"
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publishedat"
+          },
+          "reminderEnabled": {
+            "default": false,
+            "title": "Reminderenabled",
+            "type": "boolean"
+          },
+          "revision": {
+            "default": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "scheduledEnd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduledend"
+          },
+          "scheduledStart": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduledstart"
+          },
+          "segmentCount": {
+            "default": 0,
+            "title": "Segmentcount",
+            "type": "integer"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "status": {
+            "enum": [
+              "scheduled",
+              "recording",
+              "processing",
+              "done",
+              "interrupted"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summaryStale": {
+            "default": false,
+            "title": "Summarystale",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "transcriptRevision": {
+            "default": 0,
+            "title": "Transcriptrevision",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "wordCount": {
+            "default": 0,
+            "title": "Wordcount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "Listed",
+        "type": "object"
+      },
+      "ListedMeetings": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Listed"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ListedMeetings",
+        "type": "object"
+      },
       "Location": {
         "properties": {
           "country": {
@@ -8825,33 +9090,6 @@
           "updatedAt"
         ],
         "title": "Meeting",
-        "type": "object"
-      },
-      "MeetingListResponse": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/Meeting"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Nextcursor"
-          }
-        },
-        "required": [
-          "items"
-        ],
-        "title": "MeetingListResponse",
         "type": "object"
       },
       "MemoryGrant": {
@@ -20229,7 +20467,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.38.9"
+    "version": "0.38.10"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -24580,7 +24818,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MeetingListResponse"
+                  "$ref": "#/components/schemas/ListedMeetings"
                 }
               }
             },

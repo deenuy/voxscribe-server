@@ -1,5 +1,16 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.10
+
+### New Features
+- Added the first words of a conversation by voice to the list of them (`opening` in `GET /v1/meetings`), so that one can be told from another.
+
+### Improvements
+- Improved small talk: good news gets one or two sentences and names nothing that you did not say, and Vox plays along when you call it a bear.
+
+### Bug Fixes
+- Fixed a free time that has begun being told as "from twelve fifty-nine": it is "from now".
+
 ## What's New in VoxScribe 0.38.9
 
 ### Bug Fixes
