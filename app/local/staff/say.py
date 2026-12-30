@@ -5,6 +5,7 @@ Whole sentences only. "My team" with "working on", or the staff or the agents by
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Sequence
 from datetime import datetime
 
@@ -71,7 +72,10 @@ def lines(b: board.Board, now: datetime, tz) -> list[str]:
     said += some(working, lambda a: f"{who(a)} {'am' if who(a) == 'I' else 'is'} working on {title(a)}{f', step {words.number_words(a.step)} of {words.number_words(a.steps)}' if a.steps else ''}.")
     if needs:
         said.append(f"{_count(len(needs), 'thing needs', 'things need')} you.")
-        said += some(needs, lambda a: f"{title(a)} waits for your {'yes' if a.approvals else 'choice'}.")
+        alike = Counter((title(a), "yes" if a.approvals else "choice") for a in needs)      # two of one name are told as two, and not as one said twice
+        said += [f"{name} waits for your {what}{'' if n == 1 else ', and so does another one of that name' if n == 2 else f', and so do {words.number_words(n - 1)} others of that name'}."
+                 for (name, what), n in list(alike.items())[:ALOUD]]
+        said += _more(len(needs) - sum(list(alike.values())[:ALOUD]))
     if rest:
         said.append(f"{_count(len(rest), 'thing is', 'things are')} on watch or scheduled.")
         said += some(rest, lambda a: f"{title(a)}{' is paused' if a.state == st.PAUSED else ' has a problem, and is tried again' if a.trouble else f', next {words.say_moment(a.wake_at, now=now, tz=tz)}' if a.type == st.SCHEDULED and a.wake_at else ' goes on'}.")

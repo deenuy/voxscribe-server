@@ -1,5 +1,14 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.17
+
+### Improvements
+- Improved the answer to "What is my team working on?": two pieces of work of one name are told as two.
+- Improved the staff board: a watch is seen at work while it looks.
+
+### Bug Fixes
+- Fixed a typed "yes" to a watch of the news being answered with "What should I say yes to?" instead of starting the watch.
+
 ## What's New in VoxScribe 0.38.16
 
 ### New Features

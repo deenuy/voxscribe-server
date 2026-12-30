@@ -88,6 +88,14 @@ async def test_each_row_and_count_is_what_the_tables_say(staffed):
     assert "step two of three" in told and "One thing needs you." in told and "Two things are on watch or scheduled." in told and "Morning roundup, next" in told and "All seven agents are free." in told
 
 
+async def test_two_of_one_name_are_told_as_two(staffed):
+    app, _http = staffed
+    for _ in range(2):
+        await a_work(app, "asking")
+    told = await say.told(app, "What is my team working on?")
+    assert "Two things need you." in told and "A report on hives waits for your choice, and so does another one of that name." in told
+
+
 async def test_a_routine_works_and_goes_back_to_sleep(staffed):
     app, http = staffed
     r, _ = await routines.begin(app, PLAN, str(uuid.uuid4()))
