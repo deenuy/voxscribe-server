@@ -224,6 +224,7 @@ class RecentItem(BaseModel):
     projectName: str | None = None
     agentId: str | None = None
     spoken: bool = False            # it was begun by voice
+    preview: str = ""               # how the last answer begins, on one line and without its marks
 
 
 class RecentList(BaseModel):

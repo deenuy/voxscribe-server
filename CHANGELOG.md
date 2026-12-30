@@ -1,5 +1,12 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.11
+
+### New Features
+- Added an avatar for each of your agents (`avatar` in `/v1/personal-agents`): one of the app's avatars in the agent's colour, or its simple face. Migration 079 only adds a column.
+- Added which agent a routine belongs to (`agentId` in `/v1/routines`): the one of the chat that it was begun in, or none for Vox itself.
+- Added how the last answer begins to each conversation in the history (`preview` in `/v1/ask/recent`, `closing` in `/v1/meetings`).
+
 ## What's New in VoxScribe 0.38.10
 
 ### New Features

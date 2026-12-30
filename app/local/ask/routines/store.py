@@ -43,6 +43,7 @@ class Routine:
     quiet_if_empty: bool = True
     delivery: dict = field(default_factory=dict)
     budget: dict = field(default_factory=dict)
+    agent_id: str | None = None         # the agent of the chat that it was begun in, and that it tells in; none: Vox itself
 
     def after(self, moment: datetime) -> datetime:
         """The next time after `moment`, on the clock of its zone. A time that the clock change skips comes an hour later."""
@@ -57,7 +58,8 @@ class Routine:
 
 
 _COLUMNS = ("id::text, title, task, searches, about, days, at_minute, zone, thread_id::text, state, next_number, next_at, created_at,"
-            " kind, sources, template, max_items, dedupe, quiet_if_empty, delivery, budget")
+            " kind, sources, template, max_items, dedupe, quiet_if_empty, delivery, budget,"
+            " (SELECT x.agent_id::text FROM ask_runs x WHERE x.id = routines.thread_id) AS agent_id")
 _RUN = ("id::text, number, due_at, started_at, ended_at, outcome, found, shown, ask_run_id::text, attempts, error, summary, counts, seen_at, manual,"
         " failure_told, prompt_asked_at, prompt_tries, prompted_at, looked_at, announce")
 
