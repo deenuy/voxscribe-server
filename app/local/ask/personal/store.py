@@ -28,6 +28,7 @@ class Agent:
     purpose: str
     shape: str = "circle"
     colour: str = "blue"
+    avatar: str | None = ""             # an avatar of the app instead of the shape. None, in a change: as it was
     manner: str = ""
     skills: tuple[str, ...] = ()
     leads: bool = False
@@ -44,7 +45,7 @@ class Agent:
 
 
 _LISTS = ("skills", "places", "starters")
-_COLUMNS = "id::text, name, purpose, shape, colour, manner, skills, leads, places, starters, preset, position"
+_COLUMNS = "id::text, name, purpose, shape, colour, avatar, manner, skills, leads, places, starters, preset, position"
 
 
 @cache
@@ -94,8 +95,8 @@ class Agents:
 
     async def _insert(self, a: Agent) -> Agent:
         a = replace(a, id=str(uuid.uuid4()))
-        await self._all("INSERT INTO personal_agents (id, tenant, preset, name, purpose, shape, colour, manner, skills, leads, places, starters, position) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
-                        (a.id, tenancy.current_tenant(), a.preset, a.name, a.purpose, a.shape, a.colour, a.manner, list(a.skills), a.leads, list(a.places), list(a.starters), a.position))
+        await self._all("INSERT INTO personal_agents (id, tenant, preset, name, purpose, shape, colour, avatar, manner, skills, leads, places, starters, position) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                        (a.id, tenancy.current_tenant(), a.preset, a.name, a.purpose, a.shape, a.colour, a.avatar or "", a.manner, list(a.skills), a.leads, list(a.places), list(a.starters), a.position))
         return a
 
     async def add(self, a: Agent) -> Agent:
@@ -109,8 +110,8 @@ class Agents:
 
     async def change(self, agent: str, a: Agent) -> Agent | None:
         try:
-            rows = await self._all("UPDATE personal_agents SET name = %s, purpose = %s, shape = %s, colour = %s, manner = %s, skills = %s, leads = %s, places = %s, starters = %s, changed_at = now()"
-                                   f" WHERE id = %s RETURNING {_COLUMNS}", (a.name, a.purpose, a.shape, a.colour, a.manner, list(a.skills), a.leads, list(a.places), list(a.starters), agent))
+            rows = await self._all("UPDATE personal_agents SET name = %s, purpose = %s, shape = %s, colour = %s, avatar = coalesce(%s, avatar), manner = %s, skills = %s, leads = %s, places = %s, starters = %s, changed_at = now()"
+                                   f" WHERE id = %s RETURNING {_COLUMNS}", (a.name, a.purpose, a.shape, a.colour, a.avatar, a.manner, list(a.skills), a.leads, list(a.places), list(a.starters), agent))
         except UniqueViolation:
             raise ConflictError("you have an agent with this name already") from None
         return _agent(rows[0]) if rows else None

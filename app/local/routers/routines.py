@@ -145,6 +145,7 @@ class Routine(BaseModel):
     active: bool
     nextAt: datetime | None
     threadId: str
+    agentId: str | None = None      # the agent that it belongs to; none: Vox itself
     createdAt: datetime
     lastOutcome: Outcome | None = None
     lastAt: datetime | None = None
@@ -226,7 +227,7 @@ def _out(app, r: s.Routine, runs: list[dict], items: dict[str, list[dict]]) -> d
     sent = web_search.SENT_TO if not any(b in " ".join(r.sources) for b in boards.BOARDS) else f"{web_search.SENT_TO}; the name of a company's board to {boards.SENT_TO}"
     return {"id": r.id, "title": r.title, "task": r.task, "searches": list(r.searches), "sentTo": sent,
             "about": r.about, "days": sorted(r.days), "time": f"{r.at_minute // 60:02d}:{r.at_minute % 60:02d}", "when": str(words.When(r.days, r.at_minute)), "zone": r.zone,
-            "active": r.state == s.ACTIVE, "nextAt": r.next_at, "threadId": r.thread_id, "createdAt": r.created_at,
+            "active": r.state == s.ACTIVE, "nextAt": r.next_at, "threadId": r.thread_id, "agentId": r.agent_id, "createdAt": r.created_at,
             "lastOutcome": last["outcome"] if last else None, "lastAt": last["endedAt"] if last else None,
             "kind": r.kind, "schedule": {"cron": words.cron(r.days, r.at_minute), "timezone": r.zone}, "sources": list(r.sources), "outputTemplate": r.template,
             "maxItems": r.max_items, "dedupe": r.dedupe, "quietIfEmpty": r.quiet_if_empty,
