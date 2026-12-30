@@ -1,6 +1,6 @@
 """The work of one time of a routine that researches (VOX-GOL-005). Behind a switch (VOXSCRIBE_RESEARCH_ROUTINES), personal product only.
 
-    plan        the searches of the routine, once for the web and once for each job board
+    plan        the searches of the routine, each for the web and for one job board, which is another one the next time
     gather      what the searches found, and the open postings of boards that are named
     dedupe      what was told or looked at before is left out
     verify      each one is opened now: a posting on its board's feed, any other page by its address. Closed ones are left out
@@ -16,6 +16,7 @@ The log has counts and codes, and no word of a page or of the person.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
@@ -42,7 +43,8 @@ WEB = "web"
 SOURCES = (WEB, *boards.BOARDS)
 MOST_TRIES = 3
 MINUTES, FETCHES = 10, 20               # of one time, when the routine names none
-MOST_QUERIES, EACH_BOARD, MOST_BOARDS = 12, 3, 6
+MOST_QUERIES, EACH_BOARD, MOST_BOARDS = 6, 3, 6
+PAUSE_S = 5.0                           # between two searches: the search service is shared, and many at once are refused
 JUDGE_S, LAST_S = 45.0, 20.0            # one page for the model; what is kept free at the end for writing
 PASSAGE_CHARS = 4_500
 FRESH_DAYS = 3
@@ -133,10 +135,12 @@ async def searches_for(app, instruction: str, given: list[str] | None = None, *,
     return tuple(dict.fromkeys(made))[:3] or tuple(x for x in (web.clean(words.topic(about_it), names),) if x)
 
 
-def queries(r: s.Routine) -> list[str]:
-    """Each search for each place, the job boards first: their postings can be checked on a feed."""
-    places = [f" site:{boards.SITES[b]}" for b in boards.BOARDS if b in r.sources] + ([""] if WEB in r.sources or not r.sources else [])
-    return [f"{said}{place}" for place in places for said in r.searches][:MOST_QUERIES]
+def queries(r: s.Routine, turn: int = 0) -> list[str]:
+    """Each search on one job board, then each on the web: six at most, for the search service is shared. The board of a search is
+    another one each time, so that over three times every search was on every board. Their postings can be checked on a feed."""
+    sites = [boards.SITES[b] for b in boards.BOARDS if b in r.sources]
+    on_boards = [f"{said} site:{sites[(n + turn) % len(sites)]}" for n, said in enumerate(r.searches)] if sites else []
+    return [*on_boards, *(r.searches if WEB in r.sources or not sites else ())][:MOST_QUERIES]
 
 
 # ── one time ─────────────────────────────────────────────────────────────────
@@ -146,16 +150,18 @@ def _overlap(terms: set[str], title: str) -> int:
     return len(terms & set(offline.terms(title)))
 
 
-async def _gather(r: s.Routine, reader: boards.Reader, counts: Counter, until: float) -> list[_Candidate]:
-    terms, found, follow, answered, asked = set(offline.terms(" ".join(r.searches))), {}, [], 0, queries(r)
-    for said in asked:
+async def _gather(r: s.Routine, reader: boards.Reader, counts: Counter, until: float, turn: int) -> list[_Candidate]:
+    terms, found, follow, answered, empty, asked = set(offline.terms(" ".join(r.searches))), {}, [], 0, 0, queries(r, turn)
+    for n, said in enumerate(asked):
         if time.monotonic() > until:
             counts["out_of_time"] = 1
             break
+        if n:
+            await asyncio.sleep(PAUSE_S)
         got = await web_search.search(said)
         counts["searches"] += 1
         if not isinstance(got, web_search.Results):
-            answered += got.startswith("[web_search: no results")
+            empty += got.startswith("[web_search: no results")
             continue
         answered += 1
         for title, url, _excerpt in got.rows:
@@ -186,8 +192,8 @@ async def _gather(r: s.Routine, reader: boards.Reader, counts: Counter, until: f
         for score, post, title in best:
             if score:
                 found.setdefault(_key(post, ""), _Candidate(_key(post, ""), "", title, post, score))
-    if (asked or named) and not answered:
-        raise RunFailed("search_unavailable")
+    if (asked or named) and not answered:       # not one search found a page: the search service is down, or it refuses for a while
+        raise RunFailed("search_empty" if empty else "search_unavailable")
     # A posting on a board before any other page, and of each the one whose title says most of what is looked for.
     return sorted(found.values(), key=lambda c: (c.ref is None, -c.score))
 
@@ -239,14 +245,14 @@ def _days(r: s.Routine) -> int:
     return FRESH_DAYS if m is None else int(m[1]) if m[1].isdigit() else ("two", "three", "four", "five", "six", "seven").index(m[1].lower()) + 2
 
 
-async def look(app, r: s.Routine, seen: frozenset[str], *, models: Models | None = None) -> Looked:
+async def look(app, r: s.Routine, seen: frozenset[str], *, models: Models | None = None, turn: int = 0) -> Looked:
     """What there is now and was not told before, in the routine's form. Raises RunFailed when nothing could be looked at."""
     minutes, addresses = limits(r)
     until, now, counts = time.monotonic() + minutes * 60 - LAST_S, _now(app), Counter()
     reader, models, done = boards.Reader(addresses), models or Models(app), Looked()
     terms, told = set(offline.terms(" ".join(r.searches))), f"{r.task}\n{r.about}"
     kept, figures, back = [], 0, 0
-    for c in await _gather(r, reader, counts, until):
+    for c in await _gather(r, reader, counts, until, turn):
         if c.key in seen:
             counts["already_sent"] += 1
             continue
@@ -310,7 +316,7 @@ async def once(app, r: s.Routine, number: int, run: str, *, manual: bool = False
         await store.end(r.id, number, _now(app), s.NETWORK_OFF)
         return True
     try:
-        found = await look(app, r, await store.seen(r.id) if r.dedupe else frozenset())
+        found = await look(app, r, await store.seen(r.id) if r.dedupe else frozenset(), turn=number)
     except RunFailed as exc:
         await store.note(r.id, number, error=exc.code)
         return False

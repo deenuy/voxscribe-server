@@ -18,7 +18,7 @@ due scheduler ── routine_alarms ──> service.work ──> research beside
 | Part | File | What it does |
 |---|---|---|
 | When | `app/local/ask/routines/service.py`, `responsibilities/timing.py` | Days and a time in a zone of its own. The number of a time is taken once, so none is done twice. A time missed by less than six hours is made up, an older one is noted |
-| The work | `app/local/ask/routines/research.py` | plan, gather, dedupe, verify, extract, filter, rank, write, check. One address at a time, within the routine's minutes and addresses |
+| The work | `app/local/ask/routines/research.py` | plan, gather, dedupe, verify, extract, filter, rank, write, check. One address at a time, within the routine's minutes and addresses. At most six searches, with a pause between them: each search on one job board, which is another one the next time, and each on the web |
 | Job boards | `app/local/ask/routines/boards.py` | The public feeds of Ashby, Greenhouse and Lever. A posting that its board still lists is open |
 | What a page says | `app/local/ask/routines/facts.py` | Pay, equity, stage and visa by rule, or "not stated". The form of the result. Every figure is looked for in its page, every link is one that was opened in this run |
 | Spoken | `app/local/ask/routines/prompt.py` | The sentence, asked once, behind the gate of the check-ins; and the answer to it |
@@ -47,7 +47,7 @@ around the finds `{intro}`, `{closing}`, `{count}`, `{date}`, `{name}`. Empty: t
 
 ## Tries and failures
 
-A time that could look at nothing is tried again after a quarter of an hour, three times within two hours. Then it is noted as failed with a
+A time that could look at nothing (the search did not answer, `search_unavailable`, or not one search found a page, `search_empty`) is tried again after a quarter of an hour, three times within two hours. Then it is noted as failed with a
 code, and the person is told once: not again while the following times fail too. A time that the person asked for is not tried again.
 
 ## Routes

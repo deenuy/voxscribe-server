@@ -44,7 +44,7 @@ _PLACE = re.compile(r"\{(\w+)\}")
 
 
 def _said(words: str) -> str:
-    return " ".join(words.split()).strip(" ,;:")
+    return " ".join(re.sub(r"\s*[–—]\s*", " - ", words).split()).strip(" ,;:")        # a long dash of the page is written as a plain one
 
 
 def _amount(money: str) -> float:
