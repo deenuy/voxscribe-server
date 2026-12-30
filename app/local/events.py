@@ -38,6 +38,7 @@ import asyncio
 import logging
 import secrets
 from collections import OrderedDict, deque
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -53,6 +54,7 @@ DEFAULT_MAX_STREAMS = 256           # streams kept (VOXSCRIBE_EVENTS_MAX_STREAMS
 _replay_buffer = DEFAULT_REPLAY_BUFFER
 _max_streams = DEFAULT_MAX_STREAMS
 _unknown_kinds: set[str] = set()    # kinds outside the schema already warned about
+hearers: list[Callable[[str], None]] = []       # parts of the engine that act on an event: told its kind, in the scope it was published in
 
 
 class Event(dict):
@@ -209,6 +211,8 @@ def publish(event_type: str, data: Any, *, broadcast: bool = False,
     stream = _stream(tenancy.current_tenant(), create=False)
     if stream is not None:
         stream.append(event_type, data, session_id, seq)
+    for hear in hearers:
+        hear(event_type)
 
 
 class Subscription(asyncio.Queue):

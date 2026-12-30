@@ -1557,6 +1557,21 @@
       "title": "Source",
       "type": "object"
     },
+    "StaffChanged": {
+      "additionalProperties": true,
+      "description": "Something on the board of the AI staff changed. GET /v1/staff/board has it as it is now. Told at most about once a second.",
+      "properties": {
+        "at": {
+          "title": "At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "title": "StaffChanged",
+      "type": "object"
+    },
     "StreamReset": {
       "additionalProperties": true,
       "description": "Sent instead of a replay when the events a reconnecting client missed are no longer held\n(or its last id is not from this stream: the engine restarted). The client reloads the state\nit shows; the stream carries on live from this event's id.",
@@ -1933,6 +1948,7 @@
     "run.state": "#/$defs/RunStateChanged",
     "runtime.activity": "#/$defs/RuntimeActivity",
     "source.update": "#/$defs/Source",
+    "staff.changed": "#/$defs/StaffChanged",
     "stream.reset": "#/$defs/StreamReset",
     "wake.delegate": "#/$defs/WakeDelegate",
     "wake.level": "#/$defs/WakeLevel",

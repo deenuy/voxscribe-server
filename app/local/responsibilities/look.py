@@ -321,6 +321,16 @@ def replan(app) -> None:
         scheduler.notify()
 
 
+async def over(app, watch_id: str) -> bool:
+    """The last day of a watch that nobody looks after, such as a paused one. False: it goes on, or has ended."""
+    store, now = s.Store.for_app(app), now_of(app)
+    w = await store.get(watch_id)
+    if w is None or not w.live or w.until_at is None or now < w.until_at:
+        return False
+    await _over(app, store, w, now)
+    return True
+
+
 async def _over(app, store: s.Store, w: s.Watch, now: datetime) -> None:
     """The day that the person named has come."""
     async with store.transaction() as conn:

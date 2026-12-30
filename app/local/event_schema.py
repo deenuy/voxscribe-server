@@ -265,6 +265,12 @@ class WorkChanged(_Payload):
     state: Literal["waiting", "running", "asking", "done", "failed", "stopped"]
 
 
+class StaffChanged(_Payload):
+    """Something on the board of the AI staff changed. GET /v1/staff/board has it as it is now. Told at most about once a second."""
+
+    at: str
+
+
 class AgentStateChanged(_Payload):
     """The owner paused, resumed or stopped an agent. Like the five below: identifiers and states only."""
 
@@ -361,6 +367,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "routine.changed": RoutineChanged,
     "routine.open": RoutineOpen,
     "work.changed": WorkChanged,
+    "staff.changed": StaffChanged,
     "agent.state": AgentStateChanged,
     "run.state": RunStateChanged,
     "run.result": RunResultReady,

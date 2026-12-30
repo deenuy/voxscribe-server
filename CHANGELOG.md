@@ -1,5 +1,15 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.16
+
+### New Features
+- Added the AI staff board (`GET /v1/staff/board`): Vox as Chief of AI Staff, every agent, each piece of work with its state, what needs you, and what closed lately. Off until `VOXSCRIBE_STAFF_BOARD` is on. Migration 080 only adds tables.
+- Added one place to pause, resume, give more time to, cancel or run a piece of work now (`POST /v1/assignments/{id}/{action}`), and one to see its timeline and its runs.
+- Added the answer to "What is my team working on?", typed or spoken, from the same board.
+
+### Improvements
+- Improved a routine that begins at its time: the screens hear at once that it works. With the board on, a watch without a last day ends after 30 days, and says so before you agree.
+
 ## What's New in VoxScribe 0.38.15
 
 ### Bug Fixes
@@ -511,7 +521,6 @@
 ### Bug Fixes
 - Fixed the value of a company being told as money that it raised.
 
-
 ## What's New in VoxScribe 0.15.0
 
 ### New Features
@@ -536,7 +545,6 @@
 - Prevented a mark of the program from standing under an answer.
 - Fixed answers on free time, which left out the hours before the first event.
 - Prevented entries that were not read for your question from ever being shown.
-
 
 ## What's New in VoxScribe 0.14.0
 
@@ -997,7 +1005,6 @@ Baseline release of 2026-11-19. Uses voxscribe-core 0.6.0. Starting this version
 ### Changed
 - Changed the wake-word model setup so it loads only when the listener first activates, removing openwakeword and onnxruntime as declared install extras.
 - Changed the live connection to log one summary per recording (seconds of audio and speech, utterances, recognizer time, mode and detector) at the end of each session.
-
 
 ## What's New in VoxScribe Server 0.7.1
 
