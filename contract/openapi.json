@@ -11199,6 +11199,18 @@
             "title": "Preferredname",
             "type": "string"
           },
+          "relationship": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relationship"
+          },
           "speakWhileWorking": {
             "default": false,
             "title": "Speakwhileworking",
@@ -11217,6 +11229,22 @@
             ],
             "title": "Style",
             "type": "string"
+          },
+          "teasing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "light",
+                  "cheeky"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teasing"
           },
           "useName": {
             "default": true,
@@ -11300,6 +11328,18 @@
             "title": "Preferredname",
             "type": "string"
           },
+          "relationship": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relationship"
+          },
           "speakWhileWorking": {
             "default": false,
             "title": "Speakwhileworking",
@@ -11318,6 +11358,22 @@
             ],
             "title": "Style",
             "type": "string"
+          },
+          "teasing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "light",
+                  "cheeky"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teasing"
           },
           "useName": {
             "default": true,
@@ -20173,7 +20229,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.38.1"
+    "version": "0.38.2"
   },
   "openapi": "3.1.0",
   "paths": {

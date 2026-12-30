@@ -14,6 +14,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.local import about_me
 from app.local.ask import talk, warm
 from app.local.ask.models import Models
 from app.local.memory_store import profile
@@ -43,6 +44,8 @@ class PersonalStyle(BaseModel):
     use_name: bool = Field(True, alias="useName")
     preferred_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] = Field("", alias="preferredName")
     speak_while_working: bool = Field(False, alias="speakWhileWorking")     # voice only (VOX-PSN-008)
+    relationship: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] | None = None      # what they are to Vox (VOX-PSN-010). None, as an older app sends it: it stays as it is
+    teasing: Literal["off", "light", "cheeky"] | None = None
     model_config = {"populate_by_name": True}
 
 
@@ -87,7 +90,12 @@ async def read(request: Request) -> PersonalStyleOut:
 
 @router.put("", response_model=PersonalStyleOut, dependencies=_CHANGES)
 async def save(request: Request, body: PersonalStyle) -> PersonalStyleOut:
-    saved = await Styles.for_app(request.app).save(Style(**body.model_dump()))
+    sent = body.model_dump()
+    if None in sent.values():
+        held = await Styles.for_app(request.app).read()
+        sent = {k: getattr(held, k) if v is None else v for k, v in sent.items()}
+    saved = await Styles.for_app(request.app).save(Style(**sent))
+    about_me.changed()
     profile.stale()                 # the name and what they wrote about themselves are in the profile that is held ready
     return _out(saved, style_store.switched_on(request.app))
 
@@ -116,7 +124,7 @@ async def wear(request: Request, body: Avatar) -> AvatarOut:
 @router.post("/preview", response_model=Previewed)
 async def preview(request: Request, body: Preview) -> Previewed:
     models = Models(request.app)
-    models.manner = f"\n\n{words}" if (words := await told(request.app, voice=body.voice, draft=Style(**body.style.model_dump()))) else ""
+    models.manner = f"\n\n{words}" if (words := await told(request.app, voice=body.voice, draft=Style(**body.style.model_dump(exclude_none=True)))) else ""
     answer, _ = await talk.write(models, body.text, "", "", lambda _w: None, lambda line: passes(request.app, line))
-    opener, closer = await warm.preview(request.app, Style(**body.style.model_dump()))
+    opener, closer = await warm.preview(request.app, Style(**body.style.model_dump(exclude_none=True)))
     return Previewed(answer=answer, opener=opener, closer=closer)

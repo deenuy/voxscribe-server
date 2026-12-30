@@ -434,7 +434,7 @@ class TurnRouter:
                 return [*before, *await self.tools.answer(graph, said, ctx)], graph.graph.route
         if owns(MEMORY_RECALL) and (known := await self.recall.handle(text, session_id=session_id, turn_id=turn_id, history=hist,
                                                                       facts=facts)) is not None:
-            return known, recall.ROUTE
+            return [x async for x in one.given(known)], recall.ROUTE
         if (added := await page_of.connector(self._app, about)) is not None and product_mode(self._app) == "personal":
             found = Found(added_graph.GRAPH, added_graph.match(text, [added]) or {"connector": added, "words": text})
             return self._first_then(found, text, ctx), added_graph.GRAPH.route
@@ -767,8 +767,8 @@ async def _prepend_then(prefix: list[str],
         yield sentence
 
 
-async def _each(sentences: Sequence[str]) -> AsyncIterator[str]:
-    for sentence in sentences:
+async def _each(sentences: Sequence[str] | AsyncIterator[str]) -> AsyncIterator[str]:
+    async for sentence in one.given(sentences):
         yield sentence
 
 

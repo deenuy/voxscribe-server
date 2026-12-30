@@ -16,7 +16,7 @@ from app.local.ask.models import TASK, Models
 log = logging.getLogger("app.local.ask.talk")
 _I = re.IGNORECASE
 SECONDS = 45
-WARM = 0.7              # for a reply that is no fact: at the 0.1 of an answer the same line came back each time
+WARM = 0.5              # for a reply that is no fact: at the 0.1 of an answer the same line came back each time
 NOTHING = "I'm here, but the AI on your engine did not answer just now. Tell me again in a moment."
 DANGER = ("I'm really glad you told me. I'm an AI and can't be with you, and this matters too much for me alone. If you are in danger now, please call your local emergency number. "
           "Or call or text a crisis line, and stay near somebody you trust. Is there a person you can reach right now?")
@@ -86,13 +86,17 @@ async def write(models: Models, text: str, before: str, known: str, say: Callabl
         return "I hear you.", True
     task = "\n\n".join(filter(None, (f"Earlier in this conversation:\n{before}" if before else "", f"What you know about them:\n{known}" if known else "", f"This turn: {plan.note()}" if plan is not None else "", f"They say:\n{text}")))
     out = ""
-    try:
-        async for word in models.stream("talk", f"{prompts.get('talk')}{TASK}{task}", timeout_s=SECONDS, temperature=WARM):
-            out += word
-    except ModelFailed as exc:
-        log.warning("ask: a reply was not finished error=%s", exc.code)
-        out = out[:max((m.end() for m in re.finditer(r"[.!?](?=\s)", out)), default=0)]
-    out = out.strip()
+    for once_more in ("", "\n\nYour last try was one of the examples. Say something of your own."):
+        out = ""
+        try:
+            async for word in models.stream("talk", f"{prompts.get('talk')}{TASK}{task}{once_more}", timeout_s=SECONDS, temperature=WARM):
+                out += word
+        except ModelFailed as exc:
+            log.warning("ask: a reply was not finished error=%s", exc.code)
+            out = out[:max((m.end() for m in re.finditer(r"[.!?](?=\s)", out)), default=0)]
+        out = out.strip()
+        if plan is None or not companion.copied(out, plan.like):
+            break
     if not out or not fine(out):
         return NOTHING, True
     if plan is not None:
