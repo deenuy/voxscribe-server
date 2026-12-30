@@ -365,7 +365,7 @@ class TurnRouter:
     async def _closed(self, own: AsyncIterator[str], session_id: str, turn_id: str | None, asked: str, source: str, screen: bool) -> AsyncIterator[str]:
         """The answer, and then its warm close when one suits it (turns/closer.py). Nothing is looked up for it before the answer has been given."""
         said = []
-        async for sentence in own:
+        async for sentence in one.suited(self._app, own, source):
             said.append(sentence)
             yield sentence
         handed = self.handed                    # work that still goes on, or that failed, has no close
