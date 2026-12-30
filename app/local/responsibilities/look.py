@@ -85,6 +85,7 @@ async def look(app, watch_id: str, number: int) -> Next | None:
     if w.until_at is not None and now >= w.until_at:
         await _over(app, store, w, now)
         return None
+    s.tell_app(w.id, w.state)           # it looks now: a screen that shows who is at work reads it again
     known, states = await store.findings(w.id), await store.sources(w.id)
     first = not states
     answers = await _ask(app, w, states, now, FIRST_S if first else FETCH_S)
