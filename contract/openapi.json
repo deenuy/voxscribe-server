@@ -1357,6 +1357,7 @@
                   "map_places": "#/components/schemas/MapPlaces",
                   "markdown": "#/components/schemas/Markdown",
                   "result_card": "#/components/schemas/ResultCard",
+                  "roundup": "#/components/schemas/Roundup",
                   "steps": "#/components/schemas/Steps",
                   "summary": "#/components/schemas/Summary",
                   "table": "#/components/schemas/Table"
@@ -1393,6 +1394,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/MapPlaces"
+                },
+                {
+                  "$ref": "#/components/schemas/Roundup"
                 },
                 {
                   "$ref": "#/components/schemas/ActionCard"
@@ -13379,6 +13383,71 @@
         "title": "ResultSentence",
         "type": "object"
       },
+      "Roundup": {
+        "additionalProperties": false,
+        "description": "A word before, one line for each find, and what was left out (ask/routines/roundup.py).",
+        "properties": {
+          "closing": {
+            "default": "",
+            "title": "Closing",
+            "type": "string"
+          },
+          "intro": {
+            "default": "",
+            "title": "Intro",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RoundupItem"
+            },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          },
+          "type": {
+            "const": "roundup",
+            "default": "roundup",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Roundup",
+        "type": "object"
+      },
+      "RoundupItem": {
+        "additionalProperties": false,
+        "properties": {
+          "site": {
+            "default": "web",
+            "title": "Site",
+            "type": "string"
+          },
+          "text": {
+            "default": "",
+            "title": "Text",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "pattern": "^https?://",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url"
+        ],
+        "title": "RoundupItem",
+        "type": "object"
+      },
       "Routine": {
         "properties": {
           "about": {
@@ -13743,7 +13812,7 @@
             "anyOf": [
               {
                 "items": {
-                  "pattern": "^(?:web|ashby|greenhouse|lever)(?::[A-Za-z0-9][A-Za-z0-9._-]{0,79})?$",
+                  "pattern": "^(?:web|ycombinator|ashby|greenhouse|lever)(?::[A-Za-z0-9][A-Za-z0-9._-]{0,79})?$",
                   "type": "string"
                 },
                 "maxItems": 12,
@@ -14155,12 +14224,13 @@
           "sources": {
             "default": [
               "web",
+              "ycombinator",
               "ashby",
               "greenhouse",
               "lever"
             ],
             "items": {
-              "pattern": "^(?:web|ashby|greenhouse|lever)(?::[A-Za-z0-9][A-Za-z0-9._-]{0,79})?$",
+              "pattern": "^(?:web|ycombinator|ashby|greenhouse|lever)(?::[A-Za-z0-9][A-Za-z0-9._-]{0,79})?$",
               "type": "string"
             },
             "maxItems": 12,
