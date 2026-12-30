@@ -72,8 +72,22 @@ def _due_when(iso: str) -> str:
     return datetime.fromisoformat(iso).strftime("%a %H:%M")
 
 
-async def answer(app, text: str) -> Said | None:
-    """What the words ask about the week, or None when they are not that question."""
+async def answer(app, text: str, key: str | None = None) -> Said | None:
+    """What the words ask about the week, or None when they are not that question. `key` is the conversation
+    ("ask:<thread>"): the follow-ups go on only within it."""
+    token = route.ASK.set(key)
+    try:
+        return await _answer(app, text)
+    finally:
+        route.ASK.reset(token)
+
+
+def forget(app, key: str) -> None:
+    """An earlier rule answered this turn: the week is no longer what this conversation goes on from."""
+    route.forget(app, key)
+
+
+async def _answer(app, text: str) -> Said | None:
     args = route.match(app, text)
     if args is None:
         return None

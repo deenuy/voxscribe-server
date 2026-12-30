@@ -15,6 +15,14 @@ Code: `app/local/week/` (ranges, overview, speech, travel, route, chat). The voi
 
 The answer says which range it used. Wall-clock arithmetic keeps a day's hours across a change of the clock.
 
+## Which questions are the person's week
+
+A question is taken only when the sentence is about the person's own week: "I" (or "we") busy or free in a week, or "my" or "our" week, schedule, calendar, agenda, plans or diary as its subject. The rule is whole-sentence patterns in `route.reading()`, not a week word found anywhere. "What's the weather like this week?", "Is the library full next week?" and "How's my mom doing this week?" are not taken. "What's on my calendar this week?" is taken (my calendar is the subject), so it gets the week answer rather than the old list card.
+
+## Follow-ups and memory
+
+A follow-up ("what about Thursday?", "and the week after?", "when am I free?", "move that to Friday") goes on only from the last week answer of the same conversation, and for five minutes. The memory is kept per tenant and conversation: `ask:<thread>` in chat (passed from the Ask graph) and the voice session in voice. Any other question clears it. Moving or cancelling is a follow-up only when an event, meeting or appointment is named, or "that" or "it" goes to a day; a reminder, timer, alarm, list, note, task, routine, song or music is never a change. A bare "today" is not a follow-up: it needs "what about", "on", "and" or "how about".
+
 ## Sources
 
 - **Calendar:** the calendars that this Mac holds, read once through the calendar helper (`apple.calendar_events`). The helper expands repeating events and leaves out cancelled and declined ones. The week does not read the engine's Google Calendar connector: that connector imports events into the engine (`app/local/routers/calendar.py`), and `chief_of_staff/sources.py` reads only the helper. So there is no second calendar to merge. Within the helper's read, an entry in two calendars with the same title and times counts once.
@@ -65,6 +73,6 @@ The same facts, with the whole week grouped by day as a markdown block: entries,
 - A helper that has not been rebuilt sends no clues: no place, no travel, no flags.
 - No private flag: EventKit does not expose one.
 - Attendees are not read, so a meeting is never told as a meeting.
-- The follow-up memory lasts 15 minutes and is kept in the voice session (or in the process when there is none). Nothing is written to memory or history.
+- The follow-up memory lasts five minutes, per conversation, and is kept in the process only. Nothing is written to memory or history. A voice turn that the week rule does not see (another tool answered it first) does not clear it, so it can still be followed up within the five minutes.
 - Changing an event is not possible from here.
 - Google Calendar, through the engine's connector, is not read by the week (see Sources).

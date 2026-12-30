@@ -219,7 +219,9 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             for kept_ready in () if told is not None else (moods.typed, quiet.typed, *helper.BY_RULE):      # "work mode", "back to auto": the mood, changed by the person's words
                 if (told := await kept_ready(app, asks)) is not None:
                     break
-        if told is None and asks and not by_itself and (week_said := await week_chat.answer(app, asks)) is not None:
+        if told is not None and asks and not by_itself:
+            week_chat.forget(app, f"ask:{thread}")      # an earlier rule answered: the week is no longer held here
+        if told is None and asks and not by_itself and (week_said := await week_chat.answer(app, asks, f"ask:{thread}")) is not None:
             told, week_blocks = week_said.lines, week_said.blocks
         if told is not None:
             told = [line for line in (told if isinstance(told, list) else [line async for line in told]) if passes(app, line)]
