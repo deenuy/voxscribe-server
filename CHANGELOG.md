@@ -1,5 +1,11 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.15
+
+### Bug Fixes
+- Fixed small talk in unusual words being looked up instead of answered: good news told with an exclamation mark, a tease about where it comes from, and questions about the life of Vox itself.
+- Fixed an answer to "who am I?" that spoke about you instead of to you.
+
 ## What's New in VoxScribe 0.38.14
 
 ### Improvements
