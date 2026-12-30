@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from app.local.ask import talk, warm
 from app.local.ask.models import Models
+from app.local.memory_store import profile
 from app.local.personal_style import store as style_store
 from app.local.personal_style.store import Styles, told
 from app.local.personal_style.words import MOST_CHARS, Style
@@ -86,7 +87,9 @@ async def read(request: Request) -> PersonalStyleOut:
 
 @router.put("", response_model=PersonalStyleOut, dependencies=_CHANGES)
 async def save(request: Request, body: PersonalStyle) -> PersonalStyleOut:
-    return _out(await Styles.for_app(request.app).save(Style(**body.model_dump())), style_store.switched_on(request.app))
+    saved = await Styles.for_app(request.app).save(Style(**body.model_dump()))
+    profile.stale()                 # the name and what they wrote about themselves are in the profile that is held ready
+    return _out(saved, style_store.switched_on(request.app))
 
 
 @router.delete("", status_code=204, dependencies=_CHANGES)
