@@ -191,7 +191,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         by_itself = question.act is not None or question.routine is not None       # words of ours, not a message of theirs
         asks, kept = (question.text, []) if by_itself else await remember.first(app, project, thread, question.text)
         await epoch.settled()
-        began = epoch.now()             # after what this question itself had forgotten
+        at_epoch = epoch.now()          # after what this question itself had forgotten
         look = Look(app, asks or question.text, thread, now, only=frozenset(question.sources), project=project, files=question.files, routine=question.routine, seen=question.seen,
                     names=await web.names_of(app))
         waiting: list[dict] = []        # steps that come after the answer was stored
@@ -200,7 +200,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             if event["type"] == "step":
                 event = {**event, "ms": int((time.monotonic() - start) * 1000)}
                 (waiting if result else steps).append(event)
-            if event["type"] != "token" or epoch.now() == began:        # what was forgotten meanwhile is in those words
+            if event["type"] != "token" or epoch.now() == at_epoch:        # what was forgotten meanwhile is in those words
                 emit(event)
 
         for done in kept:
@@ -297,7 +297,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             if may_know and not state["checks"]["answered"] and (known_by_heart := await by_heart()) is not None:
                 state, more = {**state, **known_by_heart}, {**more, "blocks": [], "followUps": []}
             await epoch.settled()
-            if epoch.now() != began and not state["checks"].get("byCode"):
+            if epoch.now() != at_epoch and not state["checks"].get("byCode"):
                 state, more = {**state, "answer": FORGOTTEN_MEANWHILE, "evidence": [], "gaps": [], "checks": {"answered": False, "claims": 0, "unsupported": [], "byCode": True}}, {**more, "blocks": [], "followUps": []}
             ms, answer = int((time.monotonic() - start) * 1000), state["answer"]
             if free_time and to_web:            # beside the places: when they are free in the time they said, from their calendar, by code. Spoken, it comes first
@@ -358,10 +358,10 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
 
         if (made := await helper.answer(app, way, look, known, models, talk, asks, run=rid, say=say, fine=lambda line: passes(app, line))) is not None:
             text = made.answer if made.by_code or passes(app, made.answer) else REFUSED
-            began = {"workId": made.work} | ({"blocks": answer_blocks.dumped([made.block])} if made.block is not None else {})
+            with_it = {"workId": made.work} | ({"blocks": answer_blocks.dumped([made.block])} if made.block is not None else {})
             if made.work:
                 await store.works(rid, made.work)
-            await save({"answer": text, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": made.by_code}}, **began)
+            await save({"answer": text, "evidence": [], "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": made.by_code}}, **with_it)
             await ask_back(made.card if text is made.answer else None)
             return result
         if may_know and suggest and (heart := await by_heart()) is not None:

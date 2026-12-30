@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.32.1
+
+### Bug Fixes
+- Fixed answers in the chat to something you tell Vox being replaced by "Something was forgotten while I was answering", although nothing was.
+
 ## What's New in VoxScribe 0.32.0
 
 ### New Features
