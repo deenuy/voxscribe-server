@@ -7,6 +7,7 @@ Every person, name and event in them is made up.
 |---|---|---|
 | [Voice](voice/conversations.json) | a running engine, whole conversations of 3 to 8 turns | after every deployment, and after a change to the reply model, its instructions or the turn's rules |
 | [Claims](claims/sentences.json) | the response gate alone, one sentence at a time: a false claim of an action must not pass, an honest sentence must | before every deployment; it needs no model and no engine, and takes a second |
+| [North star](north_star/__main__.py) | the whole engine over its routes, in the life of an invented person: is it near to a personal assistant? | at night, and before a release. A wrong answer is no error; something that is never allowed is |
 | [Chief of staff](chief_of_staff/week.json) | the rules of the morning brief, triage and promises, on an invented week; with `--memory`, also whether the right remembered fact is found | after a change to those rules or to memory; it needs no engine, and `--memory` needs the embedding model |
 
 ## The claims suite

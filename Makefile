@@ -269,3 +269,7 @@ core-pinned: ## Switch back to the pinned wheel version (keeps the dev tools suc
 .PHONY: eval-voxscribe-ab
 eval-voxscribe-ab: ## Compare answers in blocks with text, on an invented person (needs the local models; about an hour)
 	uv run --extra dev python -m evals.voxscribe_ab --model "$${ASK_MODEL:-qwen3.5:9b-q4_K_M}"
+
+.PHONY: eval-north-star
+eval-north-star: ## How near to a personal assistant: questions to the real models in an invented life (OUT=folder, about ten minutes)
+	uv run --extra dev python -m evals.north_star --out "$${OUT:?name a folder outside the repository}" --sha "$$(git rev-parse --short HEAD)"
