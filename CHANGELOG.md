@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.37.4
+
+### Bug Fixes
+- Fixed "the airport" meaning one that is hours away when that one had the plainer name: the nearest international airport is meant, and it is told by its own name.
+
 ## What's New in VoxScribe 0.37.3
 
 ### Bug Fixes
