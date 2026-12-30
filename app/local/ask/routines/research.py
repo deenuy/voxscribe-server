@@ -427,7 +427,7 @@ async def look(app, r: s.Routine, seen: frozenset[str], *, models: Models | None
     return done
 
 
-def compose(r: s.Routine, items: list[dict], counts: Counter, now: datetime, *, old: int, opened_at: dict[str, datetime]) -> Looked:
+def compose(r: s.Routine, items: list[dict], counts: Counter, now: datetime, *, old: int, opened_at: dict[str, datetime], order: str = "the newest first") -> Looked:
     """The finds in their order, in the routine's form, by code. `old`: how many of them are older than what counts as fresh."""
     done, tz = Looked(items=items), zone(r.zone)
     times = sorted(opened_at[x["key"]].astimezone(tz) for x in items if x["key"] in opened_at) or [now.astimezone(tz)]
@@ -440,7 +440,7 @@ def compose(r: s.Routine, items: list[dict], counts: Counter, now: datetime, *, 
         part = "this morning" if local.hour < 12 else "this afternoon" if local.hour < 18 else "this evening"
         around = (roundup.before(len(items), said, part, old=old - undated, undated=undated, days=_days(r)) if items else "",
                   roundup.after(counts, no="a co-founder seat" if items and _FOUNDER.search(r.task) and not any(_FOUNDER.search(x["title"]) for x in items) else ""))
-    intro = f"{len(items)} new {said or ('find' if len(items) == 1 else 'finds')} on {local:%A} {local.day} {local:%B}, the newest first. Each link was opened {opened} and was open then."
+    intro = f"{len(items)} new {said or ('find' if len(items) == 1 else 'finds')} on {local:%A} {local.day} {local:%B}, {order}. Each link was opened {opened} and was open then."
     text = facts.render(r.template, [{"title": x["title"], "url": x["url"], **x["fields"]} for x in items], intro=intro, closing=_closing(counts),
                         more={"name": r.title, "date": f"{local:%A} {local.day} {local:%B}"})
     if not r.template.strip():

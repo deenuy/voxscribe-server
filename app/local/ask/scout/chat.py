@@ -35,6 +35,7 @@ ANSWER_S = 45
 _LEADIN = re.compile(r"^(?:(?:please|remember|note|and|also|ok|okay|yes|from now on|in future|that)[\s,:]+)+", re.I)
 _DRAFT = re.compile(r"\b(?:draft|write|compose|prepare)\b.*\b(?:intro\w*|note|message|outreach|e-?mail|letter|application|answer|reply)\b|\breach out\b", re.I)
 _LEARNED = re.compile(r"\bwhat (?:have|did) you learn\w*\b|\bwhat do you (?:look|know|search) (?:for|about)\b|\bmy preferences\b|\byour profile of me\b", re.I)
+_REMEMBER = re.compile(r"^(?:please )?(?:remember|note|forget)\b", re.I)
 _BACK = re.compile(r"\b(?:go|roll|change) back to version (\d{1,4})\b", re.I)
 _COMPANY = re.compile(r"\b(?:research|look into|find out about|dig into|what does)\b", re.I)
 _LATEST = re.compile(r"\bwhat (?:did|have) you (?:find|found|get|bring)\b|\b(?:show|give|tell) me (?:the |your |all )?(?:results?|roles?|finds?|latest|list)\b|\b(?:latest|new|any) (?:results?|roles?|finds?|jobs?|postings?)\b|\banything new\b", re.I)
@@ -114,6 +115,8 @@ def way_of(text: str, has: bool, one: int | None, r: Routine | None) -> str | No
     if one is not None and (_MORE.search(text) or any(rule.search(text) for _, rule in _MARKS)):
         return RESULTS
     if change_in(text) is not None:
+        return PREFERENCES
+    if _REMEMBER.search(text):
         return PREFERENCES
     if _COMPANY.search(text):
         return None
@@ -230,7 +233,9 @@ class Chat:
             if await profiles.version(version) is None:
                 return {"told": Told(f"There is no version {version}.")}
             return {"told": self._asks(f"Go back to version {version} of what I look for?", {"back": version}, now)}
-        if (change := change_in(self.q.text)) is None:
+        if (change := change_in(self.q.text)) is None and _REMEMBER.search(self.q.text):
+            return {"told": Told("I keep only what roles you want, in a few words, such as: no crypto companies, or: I prefer robotics. Tell anything else to Vox, who remembers it for all of your agents.")}
+        if change is None:
             return {"told": Told(told_of(now))}
         return {"told": self._asks(f"From the next time on I would {change.said}. Shall I keep that?", {"list": change.list, "term": change.term, "add": change.add}, now)}
 

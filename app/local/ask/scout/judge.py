@@ -85,7 +85,7 @@ def features(profile: Mapping, w: research.Wanted, title: str, fields: Mapping, 
     likes = profile["targets"].get("likes", [])
     return {
         "fit": judged["points"] / 10 if "points" in judged else 0.6 if judged.get("fits") else 0.4,
-        "seniority": 1.0 if _TOP.search(title) else 0.7 if _LEADS.search(title) else 0.3,
+        "seniority": 0.2 if "new grad" in str(fields.get("experience", "")).lower() else 1.0 if _TOP.search(title) else 0.7 if _LEADS.search(title) else 0.3,
         "field": min(1.0, len(set(w.terms) & set(offline.terms(f"{title} {fields.get('builds', '')}"))) / 2),
         "visa": _VISA.get(str(fields.get("visa", "")), 0.5),
         "fresh": 0.3 if age is None else 1.0 if age <= w.days else 0.7 if age <= 14 else 0.5 if age <= 31 else 0.2,

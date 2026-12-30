@@ -31,7 +31,7 @@ LOOK_S = 1.0
 NO_WORKER_S = 120               # nobody took it, and no worker is there: a start of the worker takes a quarter of a minute
 BUSY_WORKER_S = 2_700           # nobody took it, and a worker is there with something else
 GONE_S = 600                    # it was begun, and its worker is gone for so long
-_LATER = ("search_unavailable", "search_empty")         # faults of the search and not of the agent: the time is tried again, as before
+_LATER = ("search_unavailable", "search_empty", "network_off")         # faults of the search and not of the agent: the time is tried again, as before
 
 
 def key_of(routine: str, number: int) -> str:

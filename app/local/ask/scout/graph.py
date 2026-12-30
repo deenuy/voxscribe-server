@@ -32,6 +32,7 @@ from app.local.harness.gate import Clock
 from app.local.harness.tools import Toolbox
 from app.local.harness.worker import Context, Fault
 from app.local.tools import web_search
+from app.local.tools.network import network_decision
 
 log = logging.getLogger("app.local.ask.scout.graph")
 
@@ -117,6 +118,8 @@ class Steps:
     async def discover(self, state: ScoutState) -> dict:
         """The words that leave are the routine's own searches, which the person sees and can change. Nothing of the profile is in them."""
         await self._say("discover", state)
+        if not (await network_decision(self.app)).allowed:
+            raise Fault("network_off")                  # the person turned the web off since this was handed over
         counts, first = Counter(), state["round"] == 0
         asked = [q for q in state["queries"] if q not in state.get("asked", [])]
         r = replace(self.r, sources=tuple(dict.fromkeys([*self.r.sources, *await learning.watched(self.app)]))) if first else self.r
@@ -190,7 +193,7 @@ class Steps:
         counts["looked_at"] = len(state.get("extracted", [])) + sum(counts[k] for k in research.LEFT_OUT)
         for k in ("out_of_time", "out_of_fetches"):
             counts[k] = min(1, counts[k])
-        return research.compose(self.r, items, counts, datetime.now(UTC), old=sum(x["old"] for x in items), opened_at={x["key"]: datetime.fromisoformat(x["openedAt"]) for x in items})
+        return research.compose(self.r, items, counts, datetime.now(UTC), old=sum(x["old"] for x in items), opened_at={x["key"]: datetime.fromisoformat(x["openedAt"]) for x in items}, order="the best first")
 
     async def compose(self, state: ScoutState) -> dict:
         await self._say("compose", state)

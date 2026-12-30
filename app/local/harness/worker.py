@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import nullcontext
@@ -26,7 +27,7 @@ from app.local.observability import trace as traces
 
 log = logging.getLogger("app.local.harness.worker")
 
-IDLE_S, AGAIN_S = 2.0, 60
+IDLE_S, SAY_S, AGAIN_S = 2.0, 20.0, 60
 
 
 class Fault(Exception):
@@ -60,10 +61,13 @@ class Worker:
 
     async def forever(self, tenants: Callable[[], Awaitable[Sequence[str | None]]], *, leave: Callable[[], bool] = lambda: False) -> None:
         """Until it is cancelled, or `leave` says so between two pieces of work."""
+        said = float("-inf")
         while not leave():
             worked = False
             try:
-                await self._store.here(self._name, self._version)
+                if time.monotonic() - said > SAY_S:
+                    said = time.monotonic()
+                    await self._store.here(self._name, self._version)
                 for tenant in await tenants():
                     with tenancy.tenant_scope(tenant) if tenant else nullcontext():
                         worked = await self.once() or worked
