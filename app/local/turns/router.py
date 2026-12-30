@@ -267,8 +267,7 @@ class TurnRouter:
         if about in (None, "news_watch") and not any(d.has_pending(session_id) for d in (*self._asking, self.occasion)):
             busy = [task.request for task in self.lane.active()]
             if (told := await self.watch.handle(text, session_id=session_id, turn_id=turn_id, busy_with=busy)) is not None:
-                if speculation is not None:
-                    speculation.cancel()
+                _stop(speculation)
                 if trace is not None:
                     trace.routed(WATCH, since_ms=started)
                 return ReplyStream(sentences=_each(told) if isinstance(told, list) else told, source=WATCH, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
@@ -279,9 +278,7 @@ class TurnRouter:
         if (product_mode(self._app) == "personal" and not self.awaiting_answer(session_id) and not reminded_of(text)
                 and (asked := remind_me.told(text)) is not None):
             text = asked
-            if speculation is not None:         # it was asked with the words before
-                speculation.cancel()
-                speculation = None
+            speculation = _stop(speculation)    # it was asked with the words before
 
         if about is not None:
             sentences, source = await self._only(about, text, session_id, turn_id, hist, system_prefix, screen=screen)
