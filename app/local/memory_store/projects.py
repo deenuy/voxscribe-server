@@ -18,6 +18,8 @@ import re
 from collections.abc import Sequence
 from datetime import datetime
 
+from app.local import epoch
+from app.local.memory_store import forgetting
 from app.local.memory_store import records as r
 from app.local.memory_store.recall import COMMON
 from app.local.memory_store.store import (
@@ -131,10 +133,17 @@ class ProjectMemory(MemoryStore):
         return True
 
     async def forget_all(self, project: str) -> int:
-        now = self._clock()
-        async with self._pool.connection() as conn, conn.transaction():
-            await self._lock(conn)
-            gone = await self.empty(conn, project, now)
+        """All it remembers, in one transaction. Its conversations stay in the history, and none of them is read again."""
+        async def work() -> list[str]:
+            with epoch.forgetting():
+                async with self._pool.connection() as conn, conn.transaction():
+                    await self._lock(conn)
+                    gone = await self.empty(conn, project, self._clock())
+                    purge = await forgetting.whole_project(conn, gone, project) if gone else None
+                if purge is not None:
+                    await self._tell_open(purge)
+            return gone
+        gone = await self._to_its_end(work())
         if gone:
             self._changed(gone[0])
         return len(gone)
@@ -151,7 +160,7 @@ class ProjectMemory(MemoryStore):
 
     # ── what a session leaves ────────────────────────────────────────────────
 
-    async def learn(self, project: str, runs: Sequence[str], items: Sequence[r.NewItem], answered: Sequence[str] = ()) -> int:
+    async def learn(self, project: str, runs: Sequence[str], items: Sequence[r.NewItem], answered: Sequence[str] = (), only_if: int | None = None) -> int:
         """Keeps what was drawn from these questions and marks them read, together: an engine that stops in between reads the
         session again and has nothing twice. Nothing is kept when the person turned learning off, deleted the session or
         archived the project meanwhile. `answered`: open questions that this session answered; they are open no more.
@@ -159,6 +168,7 @@ class ProjectMemory(MemoryStore):
         now, changed = self._clock(), []
         async with self._pool.connection() as conn, conn.transaction():
             await self._lock(conn)
+            await self._still(conn, only_if)
             if not await _rows(conn, "SELECT 1 FROM projects WHERE id = %s AND learns AND archived_at IS NULL FOR SHARE", (project,)):
                 return 0
             read = await _rows(conn, "UPDATE ask_runs SET learned_at = %s WHERE id = ANY(%s::uuid[]) AND project_id = %s AND learned_at IS NULL RETURNING id",

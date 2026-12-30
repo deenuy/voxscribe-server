@@ -24,6 +24,7 @@ import re
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 from app.local import assembled
 from app.local.memory_store import jobs, known, profile, service
@@ -35,7 +36,7 @@ from app.local.memory_store.noticed import Noticed
 from app.local.memory_store.store import MemoryStore
 from app.local.notes.store import Notes
 from app.local.projects import conversation_notes, noticing
-from app.local.turns import one
+from app.local.turns import live, one
 
 log = logging.getLogger("app.local.memory")
 
@@ -164,7 +165,7 @@ async def remember(app, content: str, kind: str | None = None, source_turn_id: s
 
 
 async def forget(app, *, item_id: str | None = None, query: str | None = None, confirmed: bool = False) -> ForgetResult:
-    """One item, now. By words: what holds them all is shown, and removed only when `confirmed`."""
+    """One item, now, and everywhere: when this returns, no conversation that is open holds it (turns/live.py). By words: what holds them all is shown, and removed only when `confirmed`."""
     store = MemoryStore.for_app(app)
     if item_id is not None:
         return ForgetResult(removed=(item_id,) if await store.delete(item_id) else ())
@@ -183,34 +184,6 @@ async def close_session(app, session_id: str) -> None:
 
 
 # ── as the engine starts ─────────────────────────────────────────────────────
-
-_TASKS: set[asyncio.Task] = set()
-
-
-def _forgotten(item: r.Item) -> None:
-    """The notes of conversations that held it go with it (VOX-AGT-024 item 12). Beside whatever forgot it."""
-    if not _APPS or not item.content:
-        return
-    try:
-        task = asyncio.get_running_loop().create_task(_without(_APPS[0], item.content), name="memory-notes")
-    except RuntimeError:
-        return
-    _TASKS.add(task)
-    task.add_done_callback(_TASKS.discard)
-
-
-async def _without(app, content: str) -> None:
-    try:
-        words = [w for w in await MemoryStore.for_app(app).lexemes(content) if w not in recalling.COMMON]
-        from app.local.ask.store import AskStore
-
-        await AskStore(app.state.store.pool).leave_out(words)       # and what was said a moment ago no longer brings it back
-        assembled.wrote(app)
-        gone = await Notes.for_app(app).without(words)
-        log.info("memory: notes that held a forgotten item notes=%d", gone)
-    except Exception as exc:  # noqa: BLE001 - the item itself is gone; said so that it is seen
-        log.warning("memory: notes were not looked through after a forgetting error=%s", type(exc).__name__)
-
 
 async def _purge(app, _payload: dict) -> None:
     """Once a day while the person set a number of days: what Vox kept by itself longer ago than that is forgotten."""
@@ -231,13 +204,19 @@ async def purge_daily(app, *, tomorrow: bool = False) -> None:
 _APPS: list = []
 
 
+def stop_cleaning() -> None:
+    stores.PURGE[:] = [hook for hook in stores.PURGE if getattr(hook, "func", None) is not live.purge]
+
+
 def start(app) -> None:
-    """Holds the profile ready from now on and does what memory owes. Nothing when the switch is off."""
+    """Holds the profile ready from now on and does what memory owes. Nothing when the switch is off, but that a forgetting cleans the
+    conversations that are open: that holds always."""
+    stop_cleaning()
+    stores.PURGE.append(partial(live.purge, app))
     if not bool(getattr(getattr(app.state, "settings", None), "shared_memory", False)):
         return
     _APPS[:] = [app]
     profile.start(app)
-    stores.FORGOTTEN.append(_forgotten)
     # A conversation that just ended counts as over: the rounds are asked as of the moment when it will have been quiet long enough.
     jobs.handler("summarize", lambda app, _p: conversation_notes.round_for_tenant(app, now=datetime.now(UTC) + conversation_notes.QUIET))
     jobs.handler("extract", lambda app, _p: noticing.round_for_tenant(app, now=datetime.now(UTC) + noticing.QUIET))
@@ -248,7 +227,6 @@ def start(app) -> None:
 
 async def stop(app) -> None:
     app.state.memory_worker = None
-    if _forgotten in stores.FORGOTTEN:
-        stores.FORGOTTEN.remove(_forgotten)
+    stop_cleaning()
     profile.stop()
     _APPS.clear()

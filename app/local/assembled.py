@@ -171,7 +171,7 @@ async def _turns(app, minutes: int, but: str | None) -> tuple[tuple[str, str], .
     from app.local.ask.store import AskStore
 
     rows = await AskStore(app.state.store.pool).lately(minutes, TURNS, but)
-    said = ((r["question"], NOTHING_FOUND if r["answer"].startswith(NOT_FOUND) else r["answer"]) for r in rows)
+    said = ((r["question"], NOTHING_FOUND if not r["answer"] or r["answer"].startswith(NOT_FOUND) else r["answer"]) for r in rows)
     return (*((_cut(they, TURN_CHARS), _cut(you, TURN_CHARS)) for they, you in said), *await _checked_in(app))
 
 

@@ -23,17 +23,19 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field, replace
 
-from app.local import assembled
+from app.local import assembled, epoch
 from app.local.ask import aims, nearby
 from app.local.ask.store import SPOKEN, AskStore
 from app.local.cards import Progress
 from app.local.checkins import quiet
 from app.local.checkins import schedule as checkins
-from app.local.memory_store import jobs, profile
+from app.local.memory_store import forgetting, jobs, profile, uses
+from app.local.memory_store import voice as remembering
 from app.local.moods import service as moods
 from app.local.personal_style import warmth
 from app.local.places import service as places
 from app.local.tool_graphs.web_search import NOT_CLEAR
+from app.local.voice.host import current_session
 
 log = logging.getLogger("app.local.turns.one")
 
@@ -128,6 +130,21 @@ def _all(app) -> dict[str, Spoken]:
     return found
 
 
+def of(app, session_id: str) -> Spoken | None:
+    return _all(app).get(session_id)
+
+
+def let_go(s: Spoken) -> None:
+    """Something was forgotten: what this session holds of the person and of other conversations is read again at its next turn."""
+    s.known, s.fresh, s.fresh_at, s.owed, s.longer = None, (), None, "", {}
+
+
+def prompted(app, turn_id: str | None) -> None:
+    """The reply model is about to be given the person's profile: the items in it are noted for this answer."""
+    if (now := profile.held(app)) is not None:
+        uses.seen(turn_id, now.ids(), forgetting.USED_IN)
+
+
 async def session(app, session_id: str) -> Spoken:
     """The session's picture of the person, and the turns that came before it: read once."""
     every = _all(app)
@@ -138,7 +155,7 @@ async def session(app, session_id: str) -> Spoken:
     async with s.lock:
         now = assembled.typed(app)
         if s.known is None:
-            s.known, s.typed = await assembled.assemble(app, assembled.VOICE, recent_min=assembled.RECENT_MIN), now
+            s.known, s.typed = await assembled.assemble(app, assembled.VOICE, recent_min=assembled.RECENT_MIN, but=s.thread), now
         elif s.typed != now and (turns := await assembled.last_turns(app, s.thread)) is not None:
             before = s.known.turns              # one that is not there any more was forgotten, or is too old
             s.known, s.typed = replace(s.known, turns=tuple(t for t in before if t in turns)), now
@@ -277,24 +294,36 @@ def keep_later(app, session_id: str, text: str, said: str, model: str, *, wanted
     held = getattr(app.state, "one_vox_jobs", None)
     if held is None:
         held = app.state.one_vox_jobs = set()
-    job = asyncio.get_running_loop().create_task(_keep(app, session_id, text, said, model, turn), name="one-vox-keep")
+    began = _began(session_id)
+    job = asyncio.get_running_loop().create_task(_keep(app, session_id, text, said, model, turn, began), name="one-vox-keep")
     held.add(job)
     job.add_done_callback(held.discard)
 
 
-async def _keep(app, session_id: str, text: str, said: str, model: str, turn: str | None = None) -> None:
-    """A fault here costs the history one line and never the turn."""
+def _began(session_id: str) -> int:
+    """The epoch at which the turn that ends now was begun. One in which something was forgotten holds it, if only in the request."""
+    ctx = current_session()
+    return -1 if ctx is not None and ctx.session_id == session_id and getattr(ctx.history, "closed", False) else epoch.now()
+
+
+async def _keep(app, session_id: str, text: str, said: str, model: str, turn: str | None = None, began: int | None = None) -> None:
+    """A fault here costs the history one line and never the turn. A turn in which something was forgotten, or that was begun before
+    it, is in the history and is not read again."""
     try:
         s = _all(app).setdefault(session_id, Spoken())
         store, run = AskStore(app.state.store.pool), str(uuid.uuid4())
         async with s.lock:              # one turn after the other, so that the second finds the conversation of the first
-            thread, _, _ = await store.begin(run, text, s.thread, (), modality=SPOKEN)
+            thread, _, _ = await store.begin(run, remembering.as_kept(text), s.thread, (), modality=SPOKEN)
             s.thread = s.thread or thread
         if turn is not None:
             s.rows = {**dict(list(s.rows.items())[-ROWS_KEPT:]), turn: run}
+            if turn is not None:
+                await store.of_turn(run, turn, left_out=began == -1)
         await store.way(run, aims.TALK, "")
         longer = s.longer.pop(turn, "") if turn is not None else ""
         await store.save(run, {"answer": warmth.bare(said) + (f"\n\n{longer}" if longer else ""), "sources": [], "steps": [], "checks": _TALK_CHECKS, "gaps": [], "notices": [], "ms": 0}, model)
+        if turn is not None and began is not None and began != epoch.now():
+            await store.of_turn(run, turn, left_out=True)
     except Exception as exc:  # noqa: BLE001 - see above
         log.warning("one: a spoken turn was not added to its conversation error=%s", type(exc).__name__)
 
@@ -423,6 +452,8 @@ async def think(app, request: str, session_id: str | None, turn_id: str | None) 
     def emit(event: dict) -> None:
         if event.get("type") == "started":      # its row is there: the conversation is known from here on
             s.thread = s.thread or event.get("threadId")
+            if turn_id and event.get("id"):
+                _beside(app, AskStore(app.state.store.pool).of_turn(event["id"], turn_id))
             begun_row.set()
 
     job = None

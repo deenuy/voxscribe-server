@@ -14,7 +14,7 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator, Sequence
 
-from app.local import assembled, cards, reply_chain
+from app.local import assembled, cards, epoch, reply_chain
 from app.local.turns import one
 from app.local.turns.router import TASK_EVENT, TurnRouter, session_persona, session_register
 from app.local.usage.features import doing
@@ -104,6 +104,7 @@ class _Speculation:
 
     def __init__(self, source: AsyncIterator[str], beside: tuple[tuple[str, str], ...] = ()) -> None:
         self.beside = beside            # the turns of other conversations that it was given
+        self.epoch = epoch.now()        # what was forgotten since is in it: then it is not used
         self._q: asyncio.Queue[str | None] = asyncio.Queue()
         self._task = asyncio.create_task(self._drain(source), name="reply-speculation")
 

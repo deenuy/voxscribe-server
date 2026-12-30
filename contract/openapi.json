@@ -18634,7 +18634,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.30.4"
+    "version": "0.32.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -24583,7 +24583,7 @@
     },
     "/v1/memory/{item_id}": {
       "delete": {
-        "description": "Forget an item and every version of it, now.",
+        "description": "Forget an item and every version of it, now: also for the conversations that are open. The turns that held it stay in the chat\nhistory and are not read again; with `history` their words are removed there too.",
         "operationId": "delete_item_v1_memory__item_id__delete",
         "parameters": [
           {
@@ -24593,6 +24593,16 @@
             "schema": {
               "title": "Item Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "history",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "History",
+              "type": "boolean"
             }
           }
         ],

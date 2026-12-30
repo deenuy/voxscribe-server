@@ -199,23 +199,24 @@ async def rows(app, sql: str, params=()) -> list[dict]:
 async def over(app, now: datetime) -> list[dict]:
     """The sessions that are over and have questions nobody read, the oldest first."""
     return await rows(app, "SELECT r.project_id, r.thread_id FROM ask_runs r JOIN projects p ON p.id = r.project_id"
-                           " WHERE r.learned_at IS NULL AND p.learns AND p.archived_at IS NULL GROUP BY 1, 2"
+                           " WHERE r.learned_at IS NULL AND NOT r.left_out AND p.learns AND p.archived_at IS NULL GROUP BY 1, 2"
                            " HAVING max(greatest(r.created_at, r.finished_at)) < %s ORDER BY max(r.created_at) LIMIT %s", (now - QUIET, SESSIONS_AT_ONCE))
 
 
 async def read(app, project: str, thread: str, models: Models) -> int:
     """Reads one session and stores what it leaves. Raises ModelFailed when the model is not there: nothing was marked."""
-    found = await rows(app, "SELECT id, question, answer, checks, gaps FROM ask_runs WHERE thread_id = %s AND project_id = %s AND learned_at IS NULL"
+    memory = ProjectMemory.for_app(app)
+    epoch = await memory.epoch()
+    found = await rows(app, "SELECT id, question, CASE WHEN answer_left_out THEN '' ELSE answer END AS answer, checks, gaps FROM ask_runs WHERE thread_id = %s AND project_id = %s AND learned_at IS NULL AND NOT left_out"
                            " ORDER BY created_at DESC, id LIMIT %s", (thread, project, MOST_QUESTIONS * 5))
     session = [said_in(row) for row in reversed(found[:MOST_QUESTIONS])]
     notes: list[Note] = []
     if as_told(session):
         notes = notes_in(await models.ask("learn", f"{prompts.get('learn')}{TASK}{as_told(session)}", timeout_s=MODEL_TIMEOUT_S))
-    memory = ProjectMemory.for_app(app)
     still = await memory.newest(project, r.QUESTION, 100)
     answered = [q.id for q in still if any(_answers(s, q.content) for s in session)]
     items = [*kept(notes, session, project, thread), *open_questions(session, project, thread)]
-    stored = await memory.learn(project, [str(row["id"]) for row in found], items, answered)
+    stored = await memory.learn(project, [str(row["id"]) for row in found], items, answered, only_if=epoch)
     if stored:
         service.embed_soon(app)
     log.info("learning: read a session questions=%d notes=%d kept=%d", len(session), len(notes), stored)

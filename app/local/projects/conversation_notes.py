@@ -33,8 +33,8 @@ _ASK = ("SELECT 'ask' AS kind, r.thread_id::text AS ref, max(r.created_at) AS la
 _VOICE = ("SELECT 'voice' AS kind, t.meeting_id AS ref, max(t.started_at::timestamptz) AS last FROM turns t LEFT JOIN conversation_notes n ON n.kind = 'voice' AND n.ref = t.meeting_id"
           " WHERE coalesce(t.user_text, '') <> '' AND t.started_at::timestamptz >= %(since)s AND NOT coalesce(n.gone, false) GROUP BY t.meeting_id, n.at"
           " HAVING max(t.started_at::timestamptz) < %(quiet)s AND (n.at IS NULL OR max(t.started_at::timestamptz) > n.at)")
-_SAID = {"ask": "SELECT question AS said FROM ask_runs WHERE thread_id = %s::uuid AND created_at >= %s ORDER BY created_at DESC LIMIT %s",
-         "voice": "SELECT user_text AS said FROM turns WHERE meeting_id = %s AND started_at::timestamptz >= %s AND coalesce(user_text, '') <> '' ORDER BY turn_n DESC LIMIT %s"}
+_SAID = {"ask": "SELECT question AS said FROM ask_runs WHERE NOT left_out AND thread_id = %s::uuid AND created_at >= %s ORDER BY created_at DESC LIMIT %s",
+         "voice": "SELECT user_text AS said FROM turns WHERE NOT left_out AND meeting_id = %s AND started_at::timestamptz >= %s AND coalesce(user_text, '') <> '' ORDER BY turn_n DESC LIMIT %s"}
 
 
 def fit(note: str, said: Sequence[str]) -> str | None:
@@ -47,13 +47,14 @@ def fit(note: str, said: Sequence[str]) -> str | None:
 
 
 async def read(app, kind: str, ref: str, last: datetime, since: datetime, models: Models) -> bool:
+    epoch = await Notes.for_app(app).epoch()
     said = [" ".join(r["said"].split())[:SAID_CHARS] for r in reversed(await rows(app, _SAID[kind], (ref, since, MOST_SAID)))]
     said = [s for s in said if scan(s) is None]
     note = None
     if len(" ".join(said).split()) >= 8:                # fewer words are a greeting or one short question
         told = "\n".join(f"{n}. {s}" for n, s in enumerate(said, 1))
         note = fit(await models.ask("note", f"{prompts.get('note')}{TASK}{told}", timeout_s=TIMEOUT_S, most=120), said)
-    return await Notes.for_app(app).keep(kind, ref, last, note)
+    return await Notes.for_app(app).keep(kind, ref, last, note, only_if=epoch)
 
 
 async def round_for_tenant(app, now: datetime | None = None, models: Models | None = None) -> int:

@@ -563,7 +563,7 @@ class ClientSessions:
                                              category=reply.category, ended=ended)
         end_ms = max(0, int((started - s.opened_at) * 1000))
         await self._store.add_segment(s.id, TranscriptSegment(
-            id=str(uuid.uuid4()), text=text, end_ms=end_ms,
+            id=str(uuid.uuid4()), text=one.remembering.as_kept(text), end_ms=end_ms,
             start_ms=max(0, end_ms - int(speaking_s(text) * 1000))))
         outcome = ReplyOutcome(decision=reply.decision, category=reply.category, text=reply.text,
                                sentences=[x.text for x in reply.sent], started_ms=started_ms,

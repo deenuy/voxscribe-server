@@ -104,6 +104,28 @@ With `VOXSCRIBE_SHARED_MEMORY` on (and one Vox with it), `app/local/memory_servi
 - How Vox learns is the person's setting: `GET` and `PUT /v1/memory/settings` with `autoExtract` (`off`, `suggest`, `on`) and `retentionDays`. With `on`, what was noticed in the person's own words is in use at once and shown as concluded; health, money and what opens something always wait for a yes.
 - `POST /v1/memory/{id}/approve` is the yes to one that waits, `GET /v1/memory/profile` shows the core profile, and `GET /v1/memory?about=` lists one kind.
 
+### Forgetting
+
+"Forget that my boat is called Heron", the Memory screen's delete and `memory_service.forget` are one transaction (`forgetting.py`, migration 069), and the open
+conversations are clean before it returns (`app/local/turns/live.py`).
+
+| Step | What goes |
+|---|---|
+| The item | its words, embedding and every version; the ones that say the same; what was drawn from it, and the episodes it was drawn from |
+| The turns | `left_out`: the ones it came from, replies that said it, those that hold it by their words, and the request itself. Nothing reads them again, to answer or to learn. They stay in the history |
+| Replies that only had it in their instructions | `answer_left_out`: the person's own words in them are still read |
+| What was made from those turns | notes are made again from the turns that are left; waiting work is asked for anew; the core profile is emptied and made again |
+| The epoch | one higher (`memory_state`, `app/local/epoch.py`). A reply, a draft, a lookup or a note that was begun at an older one is not used |
+| The log | `forget_log`: identifiers of items and turns, and no word |
+| Open conversations | those turns, the notes and the profile in the instructions, drafts, lookups, and a reply under way in another conversation. One that cannot be cleaned starts empty |
+
+- **Several items hold the words:** nothing is forgotten. The person says the whole sentence, or chooses on the Memory screen.
+- **Only said, never kept:** with one Vox on, the turns that hold it are left out all the same.
+- **"Delete it from my history too"**, in the same breath or within a quarter of an hour, or `DELETE /v1/memory/{id}?history=true`: the stored words of those turns are replaced by `[removed]`.
+- **Told again later**, it is a new turn and can be remembered from there.
+- **By their words** means three fifths of the item's telling words, or, of the last three hours, one word of its value. A turn too many can go; no other item does.
+- A copy can still be in a backup until that expires, in pages and long work that were made from it, and in audio that a client has already received.
+
 ## Files
 
 - `app/local/memory_store/voice.py`: "remember" and "forget": the matchers and the executors
@@ -111,6 +133,7 @@ With `VOXSCRIBE_SHARED_MEMORY` on (and one Vox with it), `app/local/memory_servi
 - `app/local/memory_store/service.py`: the write, the read for a role, and the embeddings
 - `app/local/memory_store/scan.py`: what makes a write wait for the owner
 - `app/local/memory_store/store.py`, `records.py`: the rows and the rules (migration 032)
+- `app/local/memory_store/forgetting.py`, `app/local/epoch.py`, `app/local/turns/live.py`: forgetting, at once and everywhere (migration 069)
 - `app/local/memory_store/projects.py`: what one project remembers
 - `app/local/memory_store/upkeep.py`: expiry, missing embeddings and the nightly consolidation
 - `app/local/memory_store/known.py`, `app/local/routers/known.py`: the page, its text file, and adding to it
@@ -125,7 +148,7 @@ With `VOXSCRIBE_SHARED_MEMORY` on (and one Vox with it), `app/local/memory_servi
 - Out of `memory.remember`: `said`, one of the three lines above. `memory.recall` returns a count, and the items
   only to the code that says them. The others return nothing.
 - At most 4 items are read out; the rest are on the Memory screen.
-- Time limit: 1 s for `memory.recall`, 2 s for the others.
+- Time limit: 1 s for `memory.recall`, 6 s for `memory.forget`, 2 s for the others. A forgetting that takes longer goes on to its end.
 - "Forget that" and "forget it" with nothing after them are not these tools': they cancel.
 
 ## Permissions and what leaves the machine
