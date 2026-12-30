@@ -19,8 +19,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from app.local import tenancy
 from app.local.heartbeat.beat import Beat
+from app.local.heartbeat.rows import rows_of
 
 log = logging.getLogger("app.local.heartbeat")
 
@@ -74,12 +74,7 @@ class Periodic:
         self._tasks: set[asyncio.Task] = set()
 
     async def _sql(self, sql: str, params: Sequence = ()) -> list[tuple]:
-        with tenancy.system_scope():
-            async with self._app.state.store.pool.connection() as conn:
-                cur = await conn.execute(sql, params)
-                rows = await cur.fetchall() if cur.description else []
-                await conn.commit()
-                return rows
+        return await rows_of(self._app).all(sql, params)
 
     async def _begin(self, now: datetime) -> None:
         """Once for each start: a row for every job, what the last engine had in hand given back, and missed times left out that say so."""

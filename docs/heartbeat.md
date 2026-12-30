@@ -10,6 +10,7 @@ loop is alive, and how the work it does by itself outlives a restart.
 | The loop | `app/local/voice/due_scheduler.py` | Sleeps until the next due time, at most a minute, or until a row changes. Fires what is due |
 | The beat | `app/local/heartbeat/beat.py` | Each pass that ended, what was fired, what failed. In memory for `/health`, and in `engine_heartbeat` and `engine_log` |
 | Work that comes round | `app/local/heartbeat/periodic.py` | One row for each job in `periodic_jobs`: next time, lease, tries, and what becomes of a missed time |
+| Its rows | `app/local/heartbeat/rows.py` | One connection of its own, on the engine's schema. The pool is for a person's data, in that person's scope |
 | Which work | `app/local/heartbeat/service.py` | The list of jobs, and opening everyone's data before the first pass |
 | Asked from outside | `app/local/routers/heartbeat.py` | `GET /health` and `GET /v1/heartbeat` |
 

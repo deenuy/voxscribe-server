@@ -12,7 +12,7 @@ import time
 from collections import deque
 from datetime import UTC, datetime, timedelta
 
-from app.local import tenancy
+from app.local.heartbeat.rows import rows_of
 
 log = logging.getLogger("app.local.heartbeat")
 
@@ -71,12 +71,8 @@ class Beat:
     # ── the rows ──
 
     async def _do(self, work) -> bool:
-        async def run() -> None:
-            with tenancy.system_scope():
-                async with self._app.state.store.pool.connection() as conn, conn.transaction():
-                    await work(conn)
         try:
-            await asyncio.wait_for(run(), WRITE_S)
+            await asyncio.wait_for(rows_of(self._app).do(work), WRITE_S)
             return True
         except Exception as exc:  # noqa: BLE001 - a beat that could not be written down is still a beat
             log.warning("heartbeat: not written down error=%s", type(exc).__name__)
@@ -117,12 +113,11 @@ class Beat:
         async def work(conn) -> None:
             await conn.execute("UPDATE engine_log SET ended_at = now() WHERE kind = 'start' AND at = %s", (self.started_at,))
         await self._do(work)
+        await rows_of(self._app).close()
 
     async def logged(self, kind: str, most: int) -> list[tuple[datetime, str, str]]:
         """The newest rows of the log: (when, name, detail)."""
-        with tenancy.system_scope():
-            async with self._app.state.store.pool.connection() as conn:
-                return await (await conn.execute("SELECT at, name, detail FROM engine_log WHERE kind = %s ORDER BY at DESC LIMIT %s", (kind, most))).fetchall()
+        return await rows_of(self._app).all("SELECT at, name, detail FROM engine_log WHERE kind = %s ORDER BY at DESC LIMIT %s", (kind, most))
 
 
 def beat_of(app) -> Beat | None:
