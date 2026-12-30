@@ -46,6 +46,12 @@ def test_the_person_is_the_maker_only_when_they_said_that_they_build_it():
     ("I'm not actually a bear, I'm a voice assistant.", "Says the bear.", planner.PLAY, "denial"),
     ("As an AI, I don't have a desktop to sit on.", "Says the bear.", planner.PLAY, "denial"),
     ("Somebody has to keep this corner warm.", "Says the bear.", planner.PLAY, ""),
+    ("I'm not sitting, I'm standing guard.", "Says the bear who sits here all day.", planner.PLAY, "denial"),
+    ("I'm not going anywhere.", "Says the bear who sits here all day.", planner.PLAY, ""),
+    ("Since VoxScribe is me, we both did well.", "The VoxScribe demo went great!", planner.GOOD, "explained"),
+    ("I do not nap, I just rest my eyes.", "Says the teddy who naps on my screen.", planner.PLAY, "denial"),
+    ("You bet I'm a robot, a chubby one.", "Are you a robot or what?", planner.SELF, "denial"),
+    ("I'm a bear, thank you very much.", "Are you a robot or what?", planner.SELF, ""),
     ("Yes, I'm an AI.", "Are you actually an AI?", planner.SELF, ""),
     ("That makes my circuits hum.", "We shipped it!", planner.GOOD, "insides"),
     ("Wishing you every success on this journey.", "We shipped it!", planner.GOOD, "card"),
@@ -77,6 +83,14 @@ def test_a_casual_reply_is_two_sentences_at_most():
 def test_a_question_about_vox_itself_is_known_by_rule(text, asked):
     assert planner.about_vox(text) == asked
     assert (companion.situation_of(text) == companion.SELF) == bool(asked)
+
+
+@pytest.mark.parametrize(("text", "situation"), [
+    ("We got the importer running on the new machine today!", planner.GOOD), ("I finally fixed that flaky test.", planner.GOOD), ("You're such a slacker.", planner.PLAY),
+    ("Says the one who naps all day.", planner.PLAY), ("Did the importer run today?", planner.PLAIN), ("You're such a help with the calendar, can you add lunch?", planner.PLAIN),
+])
+def test_good_news_and_a_tease_are_known_by_rule(text, situation):
+    assert companion.situation_of(text) == situation
 
 
 def test_a_yes_goes_to_the_open_offer_of_its_conversation_and_to_no_other():
