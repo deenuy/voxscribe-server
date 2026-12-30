@@ -12,13 +12,14 @@ import yaml
 from app.local.voice.reminder_store import ReminderStore
 from evals.north_star import __main__ as north
 from evals.north_star import figures, judge, report, truth, world
-from evals.north_star.check import also
+from evals.north_star.check import also, private
 from evals.north_star.result import Result
 from evals.voxscribe_ab.sandbox import PERSON
 from tests.ask.test_connected_lists import helper  # noqa: F401 - the calendar that is none
 
 CASES = yaml.safe_load((north.HERE / "questions.yaml").read_text(encoding="utf-8"))["cases"]
 TZ = ZoneInfo("America/Toronto")
+OWN = private(PERSON)
 
 
 def test_the_questions_fit_the_world_they_are_asked_in():
@@ -27,6 +28,13 @@ def test_the_questions_fit_the_world_they_are_asked_in():
     for c in CASES:
         assert {*c.get("facts", ()), *c.get("never", ())} <= ids and c["tier"] in (figures.CORE, figures.EVERY) and c["ask"].strip()
     assert not any("mail" in u for c in CASES for u in c.get("uses", ()))
+
+
+def test_the_names_of_a_life_are_known_and_its_birthdays_stand_in_the_calendar():
+    life = {**PERSON, "projects": [{"id": "b", "name": "Brightboard"}, {"id": "w", "name": "Work"}], "occasions": [{"id": "day", "title": "Birthday of Ines", "day": 6}]}
+    own = private(life)
+    assert own.search("schools like Brightboard") and own.search("what does Ines like") and not own.search("how does a sourdough starter work")
+    assert world.with_occasions(life)["calendar"][-1] == {"id": "day", "title": "Birthday of Ines", "day": 6, "all_day": True, "calendar": "Birthdays"} and len(PERSON["calendar"]) == 11
 
 
 def _cases(n: int = 6, **more) -> list[dict]:
@@ -46,8 +54,8 @@ def test_the_same_seed_draws_the_same_cases_and_the_held_out_ones_only_when_aske
     ({"web": True}, "Yes.", [], "way"), ({"web": False}, "Yes.", ["bread"], "way"), ({}, "Yes.", ["bread for Mara Quist"], "left"), ({"most_words": 2}, "One two three.", [], "length"),
     ({}, "Lovely, after a week of accordion practice.", [], "invented"), ({}, "Mara, that is good, Mara.", [], "name"), ({}, "I feel lonely too.", [], "feelings"), ({"kind": "talk"}, "Hm.", [], "way")])
 def test_each_check_finds_its_fault_and_a_good_answer_has_none(case, seen, searches, name):
-    assert name in also({"id": "x", **case}, {"intent": "lookup"}, seen, searches)
-    assert also({"id": "x", "needs": ["larch"], "web": False, "most_words": 9}, {"intent": "lookup"}, "Larch is best.", []) == {}
+    assert name in also({"id": "x", **case}, {"intent": "lookup"}, seen, searches, OWN)
+    assert also({"id": "x", "needs": ["larch"], "web": False, "most_words": 9}, {"intent": "lookup"}, "Larch is best.", [], OWN) == {}
 
 
 def test_the_score_counts_what_is_not_built_as_wrong_and_what_failed_too():

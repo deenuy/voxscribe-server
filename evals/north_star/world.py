@@ -59,6 +59,12 @@ def at_time(clock: str | None, zone) -> None:
     return Then.now
 
 
+def with_occasions(life: Mapping) -> dict:
+    """Birthdays and the like stand in the calendar, as whole days."""
+    days = [{"id": o["id"], "title": o["title"], "day": o["day"], "all_day": True, "calendar": "Birthdays"} for o in life.get("occasions", ())]
+    return {**life, "calendar": [*life["calendar"], *days]}
+
+
 async def fill(app, world: Mapping, now: datetime) -> None:
     """The person, how they like to be spoken to, their projects, what Vox was told and what was said before."""
     person = PERSON | dict(world.get("person") or {})
