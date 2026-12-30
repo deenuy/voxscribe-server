@@ -245,9 +245,10 @@ def _when(app, said: Schedule) -> dict:
     if said.time is not None:
         found["at_minute"] = int(said.time[:2]) * 60 + int(said.time[3:])
     if said.timezone is not None:
-        if zone(said.timezone).key != said.timezone.strip() or not said.timezone.strip():
+        name = said.timezone.strip()
+        if not name or zone(name).key != name:
             raise InvalidRequestError("schedule.timezone: a name such as Europe/Lisbon")
-        found["zone"] = said.timezone.strip()
+        found["zone"] = name
     return found
 
 

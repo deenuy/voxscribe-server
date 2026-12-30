@@ -1,6 +1,6 @@
 # Changelog
 
-## What's New in VoxScribe 0.34.0
+## What's New in VoxScribe 0.33.0
 
 ### New Features
 - Added routines that research: on chosen weekdays at a time of day, in a time zone of its own, Vox searches the web and the job boards Ashby, Greenhouse and Lever, opens every find to see that it is still open, and tells only what is new. Pay, equity, stage and visa are copied from the page or written as "not stated". Off until switched on.
