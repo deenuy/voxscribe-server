@@ -17,7 +17,7 @@ from urllib.parse import urlencode
 
 from app.local import answer_blocks, assembled
 from app.local.places import kept, maps
-from app.local.places.saved import HOME, SavedPlace, SavedPlaces, meant
+from app.local.places.saved import FAVOURITE, HOME, SavedPlace, SavedPlaces, meant
 from app.local.places.service import on
 from app.local.tools import google_maps
 from app.local.tools import runtime as tool_runtime
@@ -43,7 +43,9 @@ _FROM = re.compile(r"\bfrom (?P<from>.+?)(?=\s+(?:to|by|on foot|with|in (?:the )
 _HOMEWARD = re.compile(rf"\b(?:{_GO}|time|commute|way) home\b", re.I)
 _KNOWN = re.compile(r"(?:the |my )?(?:nearest |closest )?(?:airport|train station|station|office|work|hospital|downtown|city cent(?:re|er)|mall|gym|school|home|house)\b", re.I)
 _LEAVE = re.compile(r"\b(?:at|around|by) (\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b", re.I)
-_ADDRESS = re.compile(r"^(?:my (?P<a>home|work)?\s*address|(?:the )?address of (?:my )?(?P<b>.+)|where (?:is|'s) (?:my )?(?P<c>home|house|office|work))$", re.I)
+_HI = re.compile(r"^(?:(?:hey|hi|ok|okay|so|and|please|vox|tell me|can you tell me|do you (?:know|remember))[\s,]+)*(?:what(?:'s| is| was)\s+)?", re.I)
+_ADDRESS = re.compile(r"^(?:my (?:(?P<a>home|work|office) )?address|(?:the |my )?(?P<d>home|work|office) address|(?:the )?address of (?:my )?(?P<b>.+)|where(?: is|'s) (?:my )?(?P<c>home|house|office|work))$", re.I)
+_NO_PLACE = re.compile(r"(?:bed|sleep|rest|eat|leave|sea)\b", re.I)
 _LIST = re.compile(r"^(?:my |which |the )?(?:saved|favou?rite) (?:places|locations)(?: (?:do i have|are saved|have i saved))?$", re.I)
 
 
@@ -72,7 +74,7 @@ def asks(text: str, places: list[SavedPlace] | None = None) -> Trip | None:
     else:
         return None
     to = to.strip(" ,")
-    if not to or len(to) > 120 or not (sure or re.match(r"[A-Z\d]", to) or _KNOWN.match(to) or meant(places or [], to)):
+    if not to or len(to) > 120 or _NO_PLACE.match(to) or not (sure or re.match(r"[A-Z\d]", to) or _KNOWN.match(to) or meant(places or [], to)):
         return None
     how = said.casefold()
     mode = (_WALK if re.search(r"\bwalk|on foot", how) else _BIKE if re.search(r"\b(?:bike|cycl|bicycle)", how)
@@ -120,6 +122,8 @@ async def _route(app, start: dict, to: dict, trip: Trip, now: datetime) -> tuple
 
 def _end(place: SavedPlace | None, words: str) -> tuple[dict, str, str]:
     """(for Google, as it is said, for the link)"""
+    if place is not None and place.kind == FAVOURITE:
+        return place.waypoint(), re.sub(r"^my ", "your ", words, flags=re.I), place.address         # "the gym", as they said it
     return (place.waypoint(), place.said, place.address) if place is not None else ({"address": words}, words, words)
 
 
@@ -139,14 +143,14 @@ def _plain(line: str) -> maps.Answer:
 
 async def _told(app, text: str) -> maps.Answer | None:
     said = _LEAD.sub("", " ".join(text.replace("’", "'").split())).strip(" .?!")
-    about_a_place, about_all = _ADDRESS.match(said), _LIST.match(said)
+    about_a_place, about_all = _ADDRESS.match(_HI.sub("", " ".join(text.replace("’", "'").split())).strip(" .?!")), _LIST.match(said)
     if about_a_place is None and about_all is None and _ASKS.match(said) is None:
         return None                     # nearly every sentence ends here: nothing was read
     places = await SavedPlaces.for_app(app).all()
     if about_all is not None:
         return _plain(f"You saved {', '.join(p.label for p in places)}." if places else "You have not saved a place yet. You can under Account, Home and favourite places.")
     if about_a_place is not None:
-        words = about_a_place["a"] or about_a_place["b"] or about_a_place["c"] or "home"
+        words = about_a_place["a"] or about_a_place["d"] or about_a_place["b"] or about_a_place["c"] or "home"
         if (place := meant(places, words)) is not None:
             return _plain(f"{'Your home address is' if place.kind == HOME else f'{place.label} is at'} {place.address}.")
         return _plain(NO_HOME) if re.fullmatch(r"home|house", words, re.I) else None

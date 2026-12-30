@@ -2478,6 +2478,44 @@
         "title": "BriefView",
         "type": "object"
       },
+      "Budget": {
+        "properties": {
+          "max_fetches": {
+            "default": 20,
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Max Fetches",
+            "type": "integer"
+          },
+          "max_minutes": {
+            "default": 10,
+            "maximum": 30.0,
+            "minimum": 1.0,
+            "title": "Max Minutes",
+            "type": "integer"
+          }
+        },
+        "title": "Budget",
+        "type": "object"
+      },
+      "BudgetOut": {
+        "properties": {
+          "maxFetches": {
+            "title": "Maxfetches",
+            "type": "integer"
+          },
+          "maxMinutes": {
+            "title": "Maxminutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "maxMinutes",
+          "maxFetches"
+        ],
+        "title": "BudgetOut",
+        "type": "object"
+      },
       "CalendarImportRequest": {
         "properties": {
           "calendarId": {
@@ -4668,6 +4706,82 @@
           "day"
         ],
         "title": "DayFigures",
+        "type": "object"
+      },
+      "Delivery": {
+        "properties": {
+          "briefing": {
+            "default": true,
+            "title": "Briefing",
+            "type": "boolean"
+          },
+          "chat": {
+            "default": true,
+            "title": "Chat",
+            "type": "boolean"
+          },
+          "item_word": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Item Word",
+            "type": "string"
+          },
+          "notification": {
+            "default": true,
+            "title": "Notification",
+            "type": "boolean"
+          },
+          "spoken_name": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Spoken Name",
+            "type": "string"
+          },
+          "voice_prompt": {
+            "default": true,
+            "title": "Voice Prompt",
+            "type": "boolean"
+          }
+        },
+        "title": "Delivery",
+        "type": "object"
+      },
+      "DeliveryOut": {
+        "properties": {
+          "briefing": {
+            "title": "Briefing",
+            "type": "boolean"
+          },
+          "chat": {
+            "title": "Chat",
+            "type": "boolean"
+          },
+          "itemWord": {
+            "title": "Itemword",
+            "type": "string"
+          },
+          "notification": {
+            "title": "Notification",
+            "type": "boolean"
+          },
+          "spokenName": {
+            "title": "Spokenname",
+            "type": "string"
+          },
+          "voicePrompt": {
+            "title": "Voiceprompt",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "chat",
+          "voicePrompt",
+          "notification",
+          "briefing",
+          "spokenName",
+          "itemWord"
+        ],
+        "title": "DeliveryOut",
         "type": "object"
       },
       "Device": {
@@ -11008,6 +11122,61 @@
         "title": "PipelineStep",
         "type": "object"
       },
+      "Place": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "home",
+              "work",
+              "favourite"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "placeId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placeid"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "label",
+          "address"
+        ],
+        "title": "Place",
+        "type": "object"
+      },
       "PlaceCited": {
         "properties": {
           "cited": {
@@ -11072,6 +11241,151 @@
           "ref"
         ],
         "title": "PlaceCited",
+        "type": "object"
+      },
+      "PlaceFound": {
+        "properties": {
+          "placeId": {
+            "title": "Placeid",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "placeId",
+          "title",
+          "url"
+        ],
+        "title": "PlaceFound",
+        "type": "object"
+      },
+      "PlaceList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Place"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PlaceList",
+        "type": "object"
+      },
+      "PlaceSave": {
+        "description": "`id`: the one to change. Without it a new one, and for home and work the one there is.",
+        "properties": {
+          "address": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Address",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "kind": {
+            "enum": [
+              "home",
+              "work",
+              "favourite"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "label": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Label",
+            "type": "string"
+          },
+          "placeId": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "pattern": "^[\\w-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Placeid"
+          }
+        },
+        "required": [
+          "kind",
+          "address"
+        ],
+        "title": "PlaceSave",
+        "type": "object"
+      },
+      "PlaceWords": {
+        "properties": {
+          "text": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "PlaceWords",
+        "type": "object"
+      },
+      "PlacesFound": {
+        "description": "`reasonCode` says why there are none: no_secret, credential_refused, allowance_used, unreachable, nothing.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceFound"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "source": {
+            "const": "Google Maps",
+            "default": "Google Maps",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "PlacesFound",
         "type": "object"
       },
       "PowerEvent": {
@@ -13016,6 +13330,9 @@
             "title": "Active",
             "type": "boolean"
           },
+          "budget": {
+            "$ref": "#/components/schemas/BudgetOut"
+          },
           "createdAt": {
             "format": "date-time",
             "title": "Createdat",
@@ -13028,8 +13345,25 @@
             "title": "Days",
             "type": "array"
           },
+          "dedupe": {
+            "default": true,
+            "title": "Dedupe",
+            "type": "boolean"
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/DeliveryOut"
+          },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "default": "web",
+            "enum": [
+              "web",
+              "research"
+            ],
+            "title": "Kind",
             "type": "string"
           },
           "lastAt": {
@@ -13061,6 +13395,21 @@
             ],
             "title": "Lastoutcome"
           },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoutineRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": {
+            "default": 5,
+            "title": "Maxitems",
+            "type": "integer"
+          },
           "nextAt": {
             "anyOf": [
               {
@@ -13073,6 +13422,19 @@
             ],
             "title": "Nextat"
           },
+          "outputTemplate": {
+            "default": "",
+            "title": "Outputtemplate",
+            "type": "string"
+          },
+          "quietIfEmpty": {
+            "default": true,
+            "title": "Quietifempty",
+            "type": "boolean"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ScheduleOut"
+          },
           "searches": {
             "items": {
               "type": "string"
@@ -13083,6 +13445,14 @@
           "sentTo": {
             "title": "Sentto",
             "type": "string"
+          },
+          "sources": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
           },
           "task": {
             "title": "Task",
@@ -13100,9 +13470,24 @@
             "title": "Title",
             "type": "string"
           },
+          "unread": {
+            "default": 0,
+            "title": "Unread",
+            "type": "integer"
+          },
+          "usualTemplate": {
+            "default": "{intro}\n- [{title} at {company}]({url}), {pay}, {equity}, {builds}, {stage}, {location}, {visa}\n{closing}",
+            "title": "Usualtemplate",
+            "type": "string"
+          },
           "when": {
             "title": "When",
             "type": "string"
+          },
+          "working": {
+            "default": false,
+            "title": "Working",
+            "type": "boolean"
           },
           "zone": {
             "title": "Zone",
@@ -13123,7 +13508,10 @@
           "active",
           "nextAt",
           "threadId",
-          "createdAt"
+          "createdAt",
+          "schedule",
+          "delivery",
+          "budget"
         ],
         "title": "Routine",
         "type": "object"
@@ -13153,6 +13541,16 @@
             ],
             "title": "Active"
           },
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Budget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "days": {
             "anyOf": [
               {
@@ -13171,6 +13569,99 @@
             ],
             "title": "Days"
           },
+          "dedupe": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dedupe"
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Delivery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "instruction": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instruction"
+          },
+          "max_items": {
+            "anyOf": [
+              {
+                "maximum": 10.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Items"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "output_template": {
+            "anyOf": [
+              {
+                "maxLength": 1200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Template"
+          },
+          "quiet_if_empty": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quiet If Empty"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Schedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "searches": {
             "anyOf": [
               {
@@ -13188,6 +13679,23 @@
               }
             ],
             "title": "Searches"
+          },
+          "sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "pattern": "^(?:web|ashby|greenhouse|lever)(?::[A-Za-z0-9][A-Za-z0-9._-]{0,79})?$",
+                  "type": "string"
+                },
+                "maxItems": 12,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sources"
           },
           "task": {
             "anyOf": [
@@ -13241,6 +13749,9 @@
             "title": "Active",
             "type": "boolean"
           },
+          "budget": {
+            "$ref": "#/components/schemas/BudgetOut"
+          },
           "createdAt": {
             "format": "date-time",
             "title": "Createdat",
@@ -13253,8 +13764,25 @@
             "title": "Days",
             "type": "array"
           },
+          "dedupe": {
+            "default": true,
+            "title": "Dedupe",
+            "type": "boolean"
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/DeliveryOut"
+          },
           "id": {
             "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "default": "web",
+            "enum": [
+              "web",
+              "research"
+            ],
+            "title": "Kind",
             "type": "string"
           },
           "lastAt": {
@@ -13286,6 +13814,21 @@
             ],
             "title": "Lastoutcome"
           },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoutineRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": {
+            "default": 5,
+            "title": "Maxitems",
+            "type": "integer"
+          },
           "nextAt": {
             "anyOf": [
               {
@@ -13298,12 +13841,25 @@
             ],
             "title": "Nextat"
           },
+          "outputTemplate": {
+            "default": "",
+            "title": "Outputtemplate",
+            "type": "string"
+          },
+          "quietIfEmpty": {
+            "default": true,
+            "title": "Quietifempty",
+            "type": "boolean"
+          },
           "runs": {
             "items": {
               "$ref": "#/components/schemas/RoutineRun"
             },
             "title": "Runs",
             "type": "array"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ScheduleOut"
           },
           "searches": {
             "items": {
@@ -13315,6 +13871,14 @@
           "sentTo": {
             "title": "Sentto",
             "type": "string"
+          },
+          "sources": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
           },
           "task": {
             "title": "Task",
@@ -13332,9 +13896,24 @@
             "title": "Title",
             "type": "string"
           },
+          "unread": {
+            "default": 0,
+            "title": "Unread",
+            "type": "integer"
+          },
+          "usualTemplate": {
+            "default": "{intro}\n- [{title} at {company}]({url}), {pay}, {equity}, {builds}, {stage}, {location}, {visa}\n{closing}",
+            "title": "Usualtemplate",
+            "type": "string"
+          },
           "when": {
             "title": "When",
             "type": "string"
+          },
+          "working": {
+            "default": false,
+            "title": "Working",
+            "type": "boolean"
           },
           "zone": {
             "title": "Zone",
@@ -13356,9 +13935,44 @@
           "nextAt",
           "threadId",
           "createdAt",
+          "schedule",
+          "delivery",
+          "budget",
           "runs"
         ],
         "title": "RoutineDetail",
+        "type": "object"
+      },
+      "RoutineItem": {
+        "properties": {
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "verifiedAt": {
+            "format": "date-time",
+            "title": "Verifiedat",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "url",
+          "fields",
+          "verifiedAt"
+        ],
+        "title": "RoutineItem",
         "type": "object"
       },
       "RoutineList": {
@@ -13374,6 +13988,11 @@
             "default": 3,
             "title": "Most",
             "type": "integer"
+          },
+          "research": {
+            "default": false,
+            "title": "Research",
+            "type": "boolean"
           }
         },
         "required": [
@@ -13382,8 +14001,123 @@
         "title": "RoutineList",
         "type": "object"
       },
+      "RoutineNew": {
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/Budget",
+            "default": {
+              "max_fetches": 20,
+              "max_minutes": 10
+            }
+          },
+          "dedupe": {
+            "default": true,
+            "title": "Dedupe",
+            "type": "boolean"
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/Delivery",
+            "default": {
+              "briefing": true,
+              "chat": true,
+              "item_word": "",
+              "notification": true,
+              "spoken_name": "",
+              "voice_prompt": true
+            }
+          },
+          "instruction": {
+            "maxLength": 2000,
+            "minLength": 2,
+            "title": "Instruction",
+            "type": "string"
+          },
+          "max_items": {
+            "default": 5,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Max Items",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Name",
+            "type": "string"
+          },
+          "output_template": {
+            "default": "",
+            "maxLength": 1200,
+            "title": "Output Template",
+            "type": "string"
+          },
+          "quiet_if_empty": {
+            "default": true,
+            "title": "Quiet If Empty",
+            "type": "boolean"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/Schedule"
+          },
+          "searches": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxLength": 120,
+                  "minLength": 2,
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The words that leave. Not said: made from what the instruction says about the thing, never about the person.",
+            "title": "Searches"
+          },
+          "sources": {
+            "default": [
+              "web",
+              "ashby",
+              "greenhouse",
+              "lever"
+            ],
+            "items": {
+              "pattern": "^(?:web|ashby|greenhouse|lever)(?::[A-Za-z0-9][A-Za-z0-9._-]{0,79})?$",
+              "type": "string"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "instruction",
+          "schedule"
+        ],
+        "title": "RoutineNew",
+        "type": "object"
+      },
       "RoutineRun": {
         "properties": {
+          "attempts": {
+            "default": 0,
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Counts",
+            "type": "object"
+          },
           "dueAt": {
             "format": "date-time",
             "title": "Dueat",
@@ -13401,9 +14135,33 @@
             ],
             "title": "Endedat"
           },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
           "found": {
             "title": "Found",
             "type": "integer"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RoutineItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "manual": {
+            "default": false,
+            "title": "Manual",
+            "type": "boolean"
           },
           "number": {
             "title": "Number",
@@ -13437,6 +14195,18 @@
             ],
             "title": "Runid"
           },
+          "seenAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seenat"
+          },
           "shown": {
             "title": "Shown",
             "type": "integer"
@@ -13445,6 +14215,17 @@
             "format": "date-time",
             "title": "Startedat",
             "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
           }
         },
         "required": [
@@ -13458,6 +14239,22 @@
           "runId"
         ],
         "title": "RoutineRun",
+        "type": "object"
+      },
+      "RoutineRuns": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RoutineRun"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "RoutineRuns",
         "type": "object"
       },
       "Row": {
@@ -13670,6 +14467,19 @@
         "title": "RunRequest",
         "type": "object"
       },
+      "RunStarted": {
+        "properties": {
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number"
+        ],
+        "title": "RunStarted",
+        "type": "object"
+      },
       "RunTool": {
         "properties": {
           "arguments": {
@@ -13754,6 +14564,85 @@
           "pieces"
         ],
         "title": "Sample",
+        "type": "object"
+      },
+      "Schedule": {
+        "description": "`cron`: one time of day on weekdays, such as \"0 8 * * 1-5\". Or `days` (1 Monday to 7 Sunday) and `time`. `timezone`: an IANA name;\nnot said: the engine's.",
+        "properties": {
+          "cron": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cron"
+          },
+          "days": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 7.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "maxItems": 7,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
+          "time": {
+            "anyOf": [
+              {
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          }
+        },
+        "title": "Schedule",
+        "type": "object"
+      },
+      "ScheduleOut": {
+        "properties": {
+          "cron": {
+            "title": "Cron",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cron",
+          "timezone"
+        ],
+        "title": "ScheduleOut",
         "type": "object"
       },
       "SearchGroup": {
@@ -18740,7 +19629,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.33.0"
+    "version": "0.34.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -22796,6 +23685,143 @@
           }
         },
         "summary": "Put Picture",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/places": {
+      "get": {
+        "operationId": "get_places_v1_me_places_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Places",
+        "tags": [
+          "me"
+        ]
+      },
+      "put": {
+        "operationId": "save_place_v1_me_places_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Place"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Place",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/places/find": {
+      "post": {
+        "description": "For a person who presses \"Find\": not while they type, since each counts as a search.",
+        "operationId": "find_place_v1_me_places_find_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceWords"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacesFound"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Find Place",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/places/{place_id}": {
+      "delete": {
+        "operationId": "remove_place_v1_me_places__place_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "place_id",
+            "required": true,
+            "schema": {
+              "title": "Place Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Place",
         "tags": [
           "me"
         ]
@@ -27658,6 +28684,45 @@
         "tags": [
           "routines"
         ]
+      },
+      "post": {
+        "operationId": "create_routine_v1_routines_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoutineNew"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Routine",
+        "tags": [
+          "routines"
+        ]
       }
     },
     "/v1/routines/{routine}": {
@@ -27784,6 +28849,155 @@
           }
         },
         "summary": "Change Routine",
+        "tags": [
+          "routines"
+        ]
+      }
+    },
+    "/v1/routines/{routine}/run": {
+      "post": {
+        "description": "Once now, beside its rhythm. 409 while a time of it runs, and for a routine that does not research.",
+        "operationId": "run_routine_v1_routines__routine__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "routine",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Routine",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStarted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Routine",
+        "tags": [
+          "routines"
+        ]
+      }
+    },
+    "/v1/routines/{routine}/runs": {
+      "get": {
+        "operationId": "routine_runs_v1_routines__routine__runs_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "routine",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Routine",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineRuns"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Routine Runs",
+        "tags": [
+          "routines"
+        ]
+      }
+    },
+    "/v1/routines/{routine}/seen": {
+      "post": {
+        "description": "The person opened what it found: this time, or without `number` every time. Its notifications are settled with it.",
+        "operationId": "routine_seen_v1_routines__routine__seen_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "routine",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Routine",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "number",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2000000000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutineDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Routine Seen",
         "tags": [
           "routines"
         ]

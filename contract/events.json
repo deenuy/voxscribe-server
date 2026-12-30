@@ -1277,6 +1277,26 @@
       "title": "RoutineChanged",
       "type": "object"
     },
+    "RoutineOpen": {
+      "additionalProperties": true,
+      "description": "The person said yes to \"want to look?\": the app opens what this time of the routine found. GET /v1/routines/{id}/runs has it.",
+      "properties": {
+        "number": {
+          "title": "Number",
+          "type": "integer"
+        },
+        "routineId": {
+          "title": "Routineid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "routineId",
+        "number"
+      ],
+      "title": "RoutineOpen",
+      "type": "object"
+    },
     "RunResultReady": {
       "additionalProperties": true,
       "description": "A run finished; GET /v1/runs/{id}/result has its sentences.",
@@ -1908,6 +1928,7 @@
     "reminder.line": "#/$defs/ReminderLine",
     "responsibility.changed": "#/$defs/ResponsibilityChanged",
     "routine.changed": "#/$defs/RoutineChanged",
+    "routine.open": "#/$defs/RoutineOpen",
     "run.result": "#/$defs/RunResultReady",
     "run.state": "#/$defs/RunStateChanged",
     "runtime.activity": "#/$defs/RuntimeActivity",

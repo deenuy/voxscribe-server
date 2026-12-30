@@ -1,5 +1,6 @@
 """The days and the time in what a person says, by rule: "every weekday at 7:30", "each Monday". Nothing is guessed in silence: the
-time that is assumed when none is said is in the read-back."""
+time that is assumed when none is said is in the read-back. And the same as a line of cron, for a routine that is set through the API:
+a time of day on chosen weekdays, and nothing else that cron can say."""
 from __future__ import annotations
 
 import re
@@ -72,3 +73,39 @@ def topic(text: str) -> str:
     said = _LEAD.sub("", " ".join(_AT.sub(" ", AGAIN.sub(" ", " ".join(text.split()))).split()).strip(" ,.;:"))
     said = _WANTED.sub("", said).strip(" ,.;:")
     return said or " ".join(text.split())
+
+
+# ── as a line of cron ────────────────────────────────────────────────────────
+
+_CRON_DAYS = {"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
+
+
+def _cron_day(said: str) -> int:
+    day = _CRON_DAYS[said[:3]] if said[:3] in _CRON_DAYS else int(said)
+    if not 0 <= day <= 7:
+        raise ValueError(said)
+    return day
+
+
+def from_cron(line: str) -> tuple[tuple[int, ...], int] | None:
+    """(the days, 1 Monday to 7 Sunday; minutes after midnight) of "0 8 * * 1-5". None for anything but one time of day on weekdays."""
+    parts = line.lower().split() if line.isascii() else []
+    if len(parts) != 5 or parts[2] not in ("*", "?") or parts[3] != "*" or not (parts[0].isdigit() and parts[1].isdigit()) or int(parts[0]) > 59 or int(parts[1]) > 23:
+        return None
+    days: set[int] = set()
+    try:
+        for piece in parts[4].split(","):
+            first, _, last = piece.partition("-")
+            lo, hi = (0, 6) if piece in ("*", "?") else (_cron_day(first), _cron_day(last or first))
+            if lo > hi:
+                return None
+            days |= {d or 7 for d in range(lo, hi + 1)}
+    except (KeyError, ValueError):
+        return None
+    return tuple(sorted(days)), int(parts[1]) * 60 + int(parts[0])
+
+
+def cron(days: tuple[int, ...], minute: int) -> str:
+    days = tuple(sorted(set(days)))
+    on = "*" if days == EVERY_DAY else "1-5" if days == WEEKDAYS else ",".join(str(d % 7) for d in sorted(days, key=lambda d: d % 7))
+    return f"{minute % 60} {minute // 60} * * {on}"

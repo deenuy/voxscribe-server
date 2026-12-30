@@ -20,6 +20,8 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, StringConstraints
 
+from app.local.ask.routines import prompt as routine_prompt
+from app.local.ask.routines import service as routines
 from app.local.checkins import schedule as checkins
 from app.local.checkins.store import Checkins
 from app.local.context import device_zone, zone
@@ -125,6 +127,10 @@ async def notification_line(request: Request, notification_id: str) -> Notificat
         sentence = await due.decided_line(app, notification_id, said, None) if said is not None else None
         if sentence is not None:        # decided by the gate and on record, as every line that Vox says by itself
             return NotificationLine(sentences=[SpokenSentence.of(sentence)], notificationId=notification_id, listen=True)
+    if notice is None and (asked := await routine_prompt.fetch(app, notification_id)) is not None:     # a routine has something new: said once, and an answer is listened for
+        sentence = await due.decided_line(app, notification_id, asked, None)
+        if sentence is not None:
+            return NotificationLine(sentences=[SpokenSentence.of(sentence)], notificationId=notification_id, listen=True)
     if notice is None and (line := getattr(app.state, "say_once", {}).pop(notification_id, None)) is not None:       # a line the person asked to hear (routers/moods.py)
         sentence = await due.decided_line(app, notification_id, line, None)
         if sentence is not None:
@@ -149,6 +155,8 @@ async def take_receipt(request: Request, notification_id: str, body: Receipt) ->
     if found is None:
         raise NotFoundError(f"notification {notification_id} not found")
     await Teller(app).received(found, body.state)
+    if found.kind == o.ROUTINE and body.state == o.SEEN:        # opened here: read everywhere (VOX-GOL-005)
+        await routines.seen(app, found.ref)
     scheduler = getattr(app.state, "due_scheduler", None)
     if scheduler is not None and found.waits:           # not told there: the next way is tried
         scheduler.notify()

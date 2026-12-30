@@ -32,7 +32,7 @@ def unsaid(text: str | None) -> str | None:
         if sentence in text:
             text = text.replace(sentence, instead)
             continue
-        cut = next((n for n in range(min(len(sentence), len(text)) - 1, _LEAST, -1) if text.endswith(sentence[:n])), 0)
+        cut = next((n for n in range(min(len(sentence) - 1, len(text)), _LEAST, -1) if text.endswith(sentence[:n])), 0)
         if cut:
             text = text[:-cut] + instead
     return text
