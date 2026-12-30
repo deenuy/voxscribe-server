@@ -86,6 +86,24 @@ background run (`app.state.run_memory` in `app/local/app.py`).
 The embedding that lets an item be found by its meaning is made after the answer. With the model server down the
 item is found by its words, and the embedding is made within the hour after the server is back.
 
+### One memory behind voice and writing
+
+With `VOXSCRIBE_SHARED_MEMORY` on (and one Vox with it), `app/local/memory_service.py` is the one way in: `open_session`, `recall`,
+`record_turn`, `remember`, `forget`, `update`, `close_session`. It adds no store.
+
+| Layer | Where it lives | Bound |
+|---|---|---|
+| Working memory | the session's own history, and what `turns/one.py` holds for it | the last ten messages go to the reply model; of what fell out, six of the person's sentences; gone 30 minutes after the session went quiet |
+| Core profile | `memory_store/profile.py`, held by the engine; the row `core_profile` is the same text | name, place, what they wrote about themselves, and at most eight things they asked to have remembered |
+| Facts | `memory_items` | as before |
+| Episodes | `conversation_notes`, when the person turned notes on | as before |
+
+- A spoken turn reads no database for the profile. A change in memory, or in Personalize, reaches a session that goes on at its next turn; a forgotten item is out of the held profile before the store's call returns.
+- Recall for a spoken reply has 100 ms. Past it the reply goes on without. A turn that is only "thanks" looks for nothing.
+- Work after a conversation (`memory_jobs`) is one row for one piece of work, taken while nobody speaks, and tried again after a restart.
+- How Vox learns is the person's setting: `GET` and `PUT /v1/memory/settings` with `autoExtract` (`off`, `suggest`, `on`) and `retentionDays`. With `on`, what was noticed in the person's own words is in use at once and shown as concluded; health, money and what opens something always wait for a yes.
+- `POST /v1/memory/{id}/approve` is the yes to one that waits, `GET /v1/memory/profile` shows the core profile, and `GET /v1/memory?about=` lists one kind.
+
 ## Files
 
 - `app/local/memory_store/voice.py`: "remember" and "forget": the matchers and the executors
@@ -158,21 +176,3 @@ Another phrase: extend the patterns in `voice.py` or `recall.py` and give `tests
 `tests/memory/test_recall.py` an example that must match and one that must not. To remove the spoken requests,
 delete the records in `builtin.py`, their
 entry in `TOOLS` and this page; the store and the Memory screen do not depend on them.
-
-## One memory behind voice and writing
-
-With `VOXSCRIBE_SHARED_MEMORY` on (and one Vox with it), `app/local/memory_service.py` is the one way in: `open_session`, `recall`,
-`record_turn`, `remember`, `forget`, `update`, `close_session`. It adds no store.
-
-| Layer | Where it lives | Bound |
-|---|---|---|
-| Working memory | the session's own history, and what `turns/one.py` holds for it | the last ten messages go to the reply model; of what fell out, six of the person's sentences; gone 30 minutes after the session went quiet |
-| Core profile | `memory_store/profile.py`, held by the engine; the row `core_profile` is the same text | name, place, what they wrote about themselves, and at most eight things they asked to have remembered |
-| Facts | `memory_items` | as before |
-| Episodes | `conversation_notes`, when the person turned notes on | as before |
-
-- A spoken turn reads no database for the profile. A change in memory, or in Personalize, reaches a session that goes on at its next turn; a forgotten item is out of the held profile before the store's call returns.
-- Recall for a spoken reply has 100 ms. Past it the reply goes on without. A turn that is only "thanks" looks for nothing.
-- Work after a conversation (`memory_jobs`) is one row for one piece of work, taken while nobody speaks, and tried again after a restart.
-- How Vox learns is the person's setting: `GET` and `PUT /v1/memory/settings` with `autoExtract` (`off`, `suggest`, `on`) and `retentionDays`. With `on`, what was noticed in the person's own words is in use at once and shown as concluded; health, money and what opens something always wait for a yes.
-- `POST /v1/memory/{id}/approve` is the yes to one that waits, `GET /v1/memory/profile` shows the core profile, and `GET /v1/memory?about=` lists one kind.
