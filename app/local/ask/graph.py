@@ -310,7 +310,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             if picture is not None and picture.name and project is None and not state["checks"].get("byCode") and about_me.denies(state["answer"]):
                 log.warning("about_me: an answer was about to say that it does not know them run=%s intent=%s", rid, way.intent)
                 emit({"type": "reset"})
-                state = {**state, "answer": await about_me.answer(app, asks, about_me.kind_of(asks) or about_me.KNOWN, manner=models.manner, passes=lambda line: passes(app, line)), "evidence": [], "gaps": [],
+                state = {**state, "answer": await about_me.answer(app, asks, about_me.kind_of(asks) or about_me.KNOWN, passes=lambda line: passes(app, line)), "evidence": [], "gaps": [],
                          "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}}
                 more = {**more, "blocks": [], "followUps": []}
             await epoch.settled()
