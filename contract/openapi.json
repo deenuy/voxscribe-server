@@ -11128,6 +11128,23 @@
             "title": "Address",
             "type": "string"
           },
+          "category": {
+            "default": "other",
+            "enum": [
+              "salon",
+              "doctor",
+              "gym",
+              "school",
+              "shopping",
+              "food",
+              "family",
+              "work_travel",
+              "vacation",
+              "other"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -11289,6 +11306,23 @@
             "maxLength": 300,
             "minLength": 3,
             "title": "Address",
+            "type": "string"
+          },
+          "category": {
+            "default": "other",
+            "enum": [
+              "salon",
+              "doctor",
+              "gym",
+              "school",
+              "shopping",
+              "food",
+              "family",
+              "work_travel",
+              "vacation",
+              "other"
+            ],
+            "title": "Category",
             "type": "string"
           },
           "id": {
@@ -18553,6 +18587,49 @@
         "title": "WatchSource",
         "type": "object"
       },
+      "Way": {
+        "description": "How long the way from home takes now. It is shown once and not kept.",
+        "properties": {
+          "line": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "reasonCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoncode"
+          },
+          "source": {
+            "const": "Google Maps",
+            "default": "Google Maps",
+            "title": "Source",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "url"
+        ],
+        "title": "Way",
+        "type": "object"
+      },
       "Weather": {
         "properties": {
           "days": {
@@ -19629,7 +19706,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.34.0"
+    "version": "0.35.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -23822,6 +23899,49 @@
           }
         },
         "summary": "Remove Place",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/places/{place_id}/way": {
+      "post": {
+        "operationId": "way_to_place_v1_me_places__place_id__way_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "place_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Place Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Way"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Way To Place",
         "tags": [
           "me"
         ]

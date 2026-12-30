@@ -1,7 +1,7 @@
 """The places a person gave a name: home, work, and favourites (Account, "Home and favourite places").
 
     SavedPlaces.for_app(app)    all(), save(...), remove(...)
-    meant(places, words)        the one that words like "home", "the office" or "my gym" mean, or None
+    meant(places, words)        those that words like "home", "the office", "my gym" or "the salon" mean: by its name, else by what it is for
     point_of(app, place)        where it lies. Asked of Google once and held in memory only: of what Google says, only the id may be kept
 
 An address is personal. It goes to Google when a way, the weather or something near it is asked for, and nowhere else: not to a model, a
@@ -19,6 +19,13 @@ from app.local import tenancy
 HOME, WORK, FAVOURITE = "home", "work", "favourite"
 MOST = 30
 NAMED = {HOME: "Home", WORK: "Work"}
+OTHER = "other"
+# What a favourite is for, and how somebody says it who does not say its name.
+CATEGORIES = {
+    "salon": r"salon|hair ?(?:salon|dresser|dresser's)|barber(?:'s| ?shop)?|spa|nail salon", "doctor": r"doctor(?:'s)?(?: office)?|clinic|dentist(?:'s)?|physio(?:therapist)?|hospital",
+    "gym": r"gym|fitness (?:club|studio)|pool", "school": r"school|daycare|day care|college|university", "shopping": r"(?:grocery |super)?(?:market|store|shop)|mall|grocery",
+    "food": r"restaurant|cafe|coffee shop|bar", "family": r"parents(?:'(?: house| place)?)?|family", "work_travel": r"work trip|client(?:'s)?(?: office| site)?|business trip",
+    "vacation": r"vacation(?: home| place)?|holiday (?:home|place)|cottage|resort", OTHER: r"(?!)"}
 _WORDS = {HOME: r"home|(?:my |the )?(?:house|flat|apartment|place)|my home(?: address)?|home address", WORK: r"(?:my |the )?(?:work|office|workplace|job)(?: address)?"}
 
 
@@ -37,6 +44,7 @@ class SavedPlace:
     label: str
     address: str
     place_id: str | None = None
+    category: str = OTHER
 
     @property
     def said(self) -> str:
@@ -57,11 +65,11 @@ class SavedPlaces:
 
     async def all(self) -> list[SavedPlace]:
         async with self._pool.connection() as conn:
-            rows = await (await conn.execute("SELECT id::text, kind, label, address, place_id FROM saved_places"
+            rows = await (await conn.execute("SELECT id::text, kind, label, address, place_id, category FROM saved_places"
                                              " ORDER BY array_position(ARRAY['home', 'work', 'favourite'], kind), lower(label)")).fetchall()
         return [SavedPlace(*row) for row in rows]
 
-    async def save(self, *, kind: str, label: str, address: str, place_id: str | None, place: str | None = None) -> SavedPlace:
+    async def save(self, *, kind: str, label: str, address: str, place_id: str | None, place: str | None = None, category: str = OTHER) -> SavedPlace:
         """A new one, or a change to `place`. Home and work are there once: saving one again changes it."""
         label = NAMED.get(kind) or " ".join(label.split())
         now = await self.all()
@@ -70,11 +78,11 @@ class SavedPlaces:
             raise PlaceRefused("label_taken")
         if there is None and len(now) >= MOST:
             raise PlaceRefused("too_many")
-        made = SavedPlace(there.id if there else str(uuid.uuid4()), kind, label, " ".join(address.split()), place_id)
+        made = SavedPlace(there.id if there else str(uuid.uuid4()), kind, label, " ".join(address.split()), place_id, category if kind == FAVOURITE and category in CATEGORIES else OTHER)
         async with self._pool.connection() as conn:
-            await conn.execute("INSERT INTO saved_places (id, kind, label, address, place_id) VALUES (%s, %s, %s, %s, %s) ON CONFLICT (id) DO UPDATE"
-                               " SET kind = excluded.kind, label = excluded.label, address = excluded.address, place_id = excluded.place_id, updated_at = now()",
-                               (made.id, made.kind, made.label, made.address, made.place_id))
+            await conn.execute("INSERT INTO saved_places (id, kind, label, address, place_id, category) VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (id) DO UPDATE"
+                               " SET kind = excluded.kind, label = excluded.label, address = excluded.address, place_id = excluded.place_id, category = excluded.category, updated_at = now()",
+                               (made.id, made.kind, made.label, made.address, made.place_id, made.category))
             await conn.commit()
         return made
 
@@ -89,12 +97,14 @@ async def home(app) -> SavedPlace | None:
     return next((p for p in await SavedPlaces.for_app(app).all() if p.kind == HOME), None)
 
 
-def meant(places: Sequence[SavedPlace], words: str) -> SavedPlace | None:
+def meant(places: Sequence[SavedPlace], words: str) -> list[SavedPlace]:
+    """One, when the words are a name. Of those that are only named by what they are for there can be several: then the person is asked."""
     said = " ".join(words.replace("’", "'").split()).strip(" .,?!").casefold()
     for p in places:
         if said == p.label.casefold() or re.fullmatch(rf"(?:my |the )?{re.escape(p.label.casefold())}", said) or p.kind in _WORDS and re.fullmatch(_WORDS[p.kind], said):
-            return p
-    return None
+            return [p]
+    bare = re.sub(r"^(?:my |the )", "", said)
+    return [p for p in places if p.kind == FAVOURITE and re.fullmatch(CATEGORIES.get(p.category, r"(?!)"), bare)]
 
 
 _POINTS: dict[tuple[str | None, str], tuple[float, float]] = {}
