@@ -39,12 +39,13 @@ _DISTRESS = re.compile(r"\b(?:can't (?:cope|go on|do this any ?more|stop crying|
 _WRONG = re.compile(r"^(?:no|nope|nah|hey)?[,.! ]*(?:that(?:'s| is| was)|this (?:is|was)|it(?:'s| is))? ?(?:not (?:what|the thing) i (?:asked|meant|said|wanted)|not (?:right|it|true)[.! ]*$|wrong\b)|\byou (?:misunderstood|got (?:that|it|me) wrong|didn't (?:listen|understand|answer)|aren't listening|keep (?:getting|saying))", _I)
 _HONEST = re.compile(r"\b(?:be honest|honestly|be frank|(?:tell me )?the truth|your honest|what do you (?:really |honestly )?think)\b", _I)
 _GOOD = re.compile(r"\b(?:went (?:really |so |very |super |pretty )?(?:well|great|good|smoothly|perfectly)|nailed it|crushed it|(?:got|landed|won) (?:the|my|a|an|our) (?:\w+ ){0,2}(?:job|offer|role|deal|contract|funding|grant|visa|award|client)|(?:i|we) (?:won|did it|made it|shipped|launched|passed|closed|got in)"
-                   r"|got (?:accepted|promoted|funded|hired)|(?:great|good|amazing|big) news|finally (?:works?|done|finished|working|fixed|got|out|live|shipped|released|merged)|it (?:worked|works)|(?:i|we) (?:finally |just )?(?:fixed|finished|solved|cracked|merged|deployed|released)|(?:got|have) (?:\w+ ){1,4}(?:running|working|fixed|merged|deployed|live)|so (?:happy|proud|excited)|i'm (?:happy|proud|excited|thrilled|relieved))\b", _I)
+                   r"|got (?:accepted|promoted|funded|hired)|(?:great|good|amazing|big) news|finally (?:works?|done|finished|working|fixed|got|out|live|shipped|released|merged)|it (?:worked|works)|(?:i|we) (?:finally |just )?(?:fixed|finished|solved|cracked|merged|deployed|released)|(?:got|have) (?:\w+ ){1,4}(?:running|working|fixed|merged|deployed|live)|so (?:happy|proud|excited)|i'm (?:happy|proud|excited|thrilled|relieved))\b|\bguess what\b"
+                   r"|^(?:[\w']+,? ){0,3}(?:i|we) (?:finally |just |actually |really )?(?:got|did|made|moved|built|finished|fixed|shipped|launched|won|passed|closed|merged|deployed|released|solved|landed|nailed|cracked)\b[^?]*!\s*$", _I)     # told with an exclamation mark
 _HARD = re.compile(r"\b(?:(?:long|hard|rough|tough|bad|terrible|awful|crazy|exhausting) (?:day|week|night|morning|afternoon|meeting|call)|tired|exhaust\w*|drained|worn out|burn(?:ed|t) out|stress\w*|overwhelm\w*|swamped|frustrat\w*|worried|anxious|nervous|sad|upset|angry|disappoint\w*|lonely|fed up"
                    r"|can't (?:sleep|focus|keep up)|didn't (?:go|sleep) well|(?:meetings?|calls?) (?:all|the whole)|back[- ]to[- ]back|got rejected|too much (?:to do|work|going on))\b", _I)
 _STRONG = re.compile(r"\b(?:so|really|very|completely|totally|absolutely|exhausted|overwhelmed|awful|terrible|fed up)\b", _I)
 _PLAY = re.compile(r"\b(?:ha(?:ha)+|lol|lmao|just kidding|joking|joke|funny|for a (?:\w+ )?" + _KINDS + r")\b"
-                   r"|^(?:(?:hey|ha|wow|vox|well|oh)[, ]+)*you(?:'re|r| are| look| seem| sound) (?:pretty |quite |so |very |really |such an? |a bit |an? )?(?:\w+ )?(?:smart|clever|cute|funny|silly|blue|small|adorable|good|great|the best|sweet|cheeky|bossy|lazy|slow|weird|dramatic|sleepy|grumpy|fluffy|round|chubby|smug|bored|tiny|little|nosy|loud|quiet)\b|^(?:(?:hey|ha|wow|vox|well|oh)[, ]+)*you(?:'re|r| are) (?:such|quite|just|basically|totally) an? [\w-]+(?: [\w-]+)?[.! ]*(?:,? aren't you\??)?$|\bat least i\b|\bsays (?:the|you)\b|^(?:oh )?really\?*$|\blook who's talking\b", _I)
+                   r"|^(?:(?:hey|ha|wow|vox|well|oh)[, ]+)*you(?:'re|r| are| look| seem| sound) (?:pretty |quite |so |very |really |such an? |a bit |an? )?(?:\w+ )?(?:smart|clever|cute|funny|silly|blue|small|adorable|good|great|the best|sweet|cheeky|bossy|lazy|slow|weird|dramatic|sleepy|grumpy|fluffy|round|chubby|smug|bored|tiny|little|nosy|loud|quiet)\b|^(?:(?:hey|ha|wow|vox|well|oh)[, ]+)*you(?:'re|r| are) (?:such|quite|just|basically|totally) an? [\w-]+(?: [\w-]+)?[.! ]*(?:,? aren't you\??)?$|\bat least i\b|\bsays (?:the|you)\b|\bcoming from (?:an? |the |you\b|some(?:one|body) )|^(?:oh )?really\?*$|\blook who's talking\b", _I)
 # Asked in earnest whether it is an AI, a program or a person: the one question that is answered out of character.
 _SINCERE = re.compile(r"\bare you (?:actually |really |truly |even |just |secretly )*(?:an? |some (?:kind|sort) of )?(?:ai|a\.i\.|artificial\w*|bot|chat ?bot|program|software|language model|llm|human|person|real|alive|conscious|sentient)\b"
                       r"|\bam i (?:talking|speaking|chatting) (?:to|with) (?:an? )?(?:ai|human|person|bot|machine|program|real)\b|\bis (?:this|there) (?:an? )?(?:ai|a real person|human)\b", _I)
@@ -167,9 +168,14 @@ def situation_of(text: str) -> str:
     return PLAIN
 
 
+def of_its_life(text: str) -> bool:
+    """ "Don't you get lonely when I close the laptop?": asked of Vox about its own life. It answers for itself, and nothing is looked up."""
+    return _OF_VOX.match(" ".join(text.replace("\u2019", "'").split())) is not None
+
+
 def is_told(text: str) -> bool:
-    """Good news, a hard day, or that Vox got it wrong: told and not asked, so it is answered and nothing is looked up for it."""
-    return "?" not in text and len(text.split()) <= 25 and (situation_of(text) in (GOOD, STRESS, DISTRESS, WRONG) or _AGAIN.search(text) is not None and re.match(r"(?:i|i've|we)\b", text.strip(), _I) is not None)
+    """Good news, a hard day, a tease, or that Vox got it wrong: told and not asked, so it is answered and nothing is looked up for it."""
+    return "?" not in text and len(text.split()) <= 25 and (situation_of(text) in (GOOD, STRESS, DISTRESS, WRONG, PLAY) or _AGAIN.search(text) is not None and re.match(r"(?:i|i've|we)\b", text.strip(), _I) is not None)
 
 
 def eased(text: str) -> str | None:

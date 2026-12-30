@@ -94,6 +94,17 @@ def test_good_news_and_a_tease_are_known_by_rule(text, situation):
     assert companion.situation_of(text) == situation
 
 
+@pytest.mark.parametrize(("text", "talk"), [
+    ("Guess what, we got the importer onto the new machine!", True), ("Cute, coming from a teddy who lounges on my screen.", True), ("Don't you get lonely when I close the laptop?", True),
+    ("Do you ever get bored of my meetings?", False), ("What is identity resolution?", False), ("What do my books say about memory?", False), ("We got a new machine, can you find its manual?", False),
+])
+def test_small_talk_in_other_words_is_answered_and_not_looked_up(text, talk):
+    from app.local.ask import talk as talking
+
+    assert talking.fits(text) is talk
+    assert (companion.is_told(text) or companion.of_its_life(text)) or not talk         # the helper lets it through with "my" and "we" in it
+
+
 def test_a_yes_goes_to_the_open_offer_of_its_conversation_and_to_no_other():
     companion.clear()
     companion.offer("free_stretch", "week", {"day": ""}, key="ask:one")
