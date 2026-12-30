@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.30.3
+
+### Bug Fixes
+- Fixed the spoken answer about places near you ending after the time you are free: the places are named in the same answer.
+
 ## What's New in VoxScribe 0.30.2
 
 ### Bug Fixes
