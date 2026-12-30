@@ -1,5 +1,15 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.12
+
+### New Features
+- Added the AI staff board (`GET /v1/staff/board`): Vox as Chief of AI Staff, every agent, each piece of work with its state, what needs you, and what closed lately. Off until `VOXSCRIBE_STAFF_BOARD` is on. Migration 080 only adds tables.
+- Added one place to pause, resume, give more time to, cancel or run a piece of work now (`POST /v1/assignments/{id}/{action}`), and one to see its timeline and its runs.
+- Added the answer to "What is my team working on?", typed or spoken, from the same board.
+
+### Improvements
+- Improved a routine that begins at its time: the screens hear at once that it works. With the board on, a watch without a last day ends after 30 days, and says so before you agree.
+
 ## What's New in VoxScribe 0.38.11
 
 ### New Features

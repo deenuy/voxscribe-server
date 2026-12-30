@@ -111,6 +111,17 @@ async def change(app, watch_id: str, *, every_s: int | None = None, wakes: bool 
     return w
 
 
+async def until(app, watch_id: str, at: datetime) -> s.Watch | None:
+    """Another last day. None: there is none that goes on."""
+    store = s.Store.for_app(app)
+    w = await store.get(watch_id)
+    if w is None or not w.live:
+        return None
+    w = await store.set(watch_id, now_of(app), until_at=at)
+    s.tell_app(watch_id, w.state)
+    return w
+
+
 class Keeper:
     """Once for each tenant after a start: every watch that is looked after has its time (AlsoDue)."""
 

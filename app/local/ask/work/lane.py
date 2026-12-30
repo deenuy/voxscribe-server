@@ -108,6 +108,14 @@ class Lane:
         self.wake()
         return True
 
+    async def leave(self, work: str) -> bool:
+        """The choice that it waits for is not made: it is done with the pages it has."""
+        store = s.Store.for_app(self._app)
+        if not await store.leave(work):
+            return False
+        _tell(await store.get(work), s.DONE)
+        return True
+
     async def answer(self, work: str, answer: dict, kind: str, title: str, run: str, labels: list[str] | None = None) -> bool:
         """A person's choice, for a work that waits for it. False: it does not wait any more."""
         store = s.Store.for_app(self._app)

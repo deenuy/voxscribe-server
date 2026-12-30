@@ -102,6 +102,9 @@ class WatchDialog:
         if (kind := questions.asked(text)) is not None:
             log.info("responsibilities: asked=%s", kind)
             return await report.answer(self._app, kind, busy_with=busy_with)
+        for told in getattr(self._app.state, "also_told", ()):      # other work of Vox that is told from rows by rule, typed and spoken alike (staff/say.py)
+            if (said := await told(text)) is not None:
+                return said
         asked = words.request(text, now=now_of(self._app), tz=self._tz)
         if asked is not None:
             return await self._take(asked, ctx)
@@ -126,6 +129,8 @@ class WatchDialog:
         if len(await self._store.live()) >= s.MOST_WATCHES:
             return [lines.TOO_MANY]
         every_s = asked.every_s or self._app.state.settings.watch_every_s
+        if asked.until is None and (lasts := getattr(self._app.state, "watch_lasts", None)) is not None:       # with the staff board each watch has an end (staff/chief.py), and it is read back
+            asked = replace(asked, until=now_of(self._app) + lasts)
         topic = ev.topic(asked.subject, asked.role, asked.event, asked.event_words)
         args = {"text": topic[:300], "every_s": every_s}
         said = lines.read_back(topic, sources.names(sources.usual(self._app)), every_s, asked.until, asked.shares, now=now_of(self._app), tz=self._tz)
