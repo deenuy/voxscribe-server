@@ -8,6 +8,22 @@
 - Added the week in chat, grouped by day, with clashes and free times marked. Travel from home is worked out for in-person events once the calendar helper sends their places.
 - Added reminders due in the week: VoxScribe's own reminders and the open Apple Reminders that fall in the range, named aloud in one clause and listed in chat.
 
+## What's New in VoxScribe 0.37.2
+
+### Improvements
+- Improved "tell me more about the second one": what they do, whether they ask for US work authorization, and Y Combinator's batch said in words.
+
+### Bug Fixes
+- Fixed a day being named for a posting whose page only says "about 1 month".
+
+## What's New in VoxScribe 0.37.1
+
+### Improvements
+- Improved what a routine tells: "on-site" or "hybrid" when the words of the posting say so, a title without the place that stands in the line anyway, and a word when none of the finds is the co-founder seat you asked for.
+
+### Bug Fixes
+- Fixed a posting in the right place being left out because the local model took it for another one.
+
 ## What's New in VoxScribe 0.37.0
 
 ### New Features

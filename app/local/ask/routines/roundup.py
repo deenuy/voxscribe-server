@@ -22,6 +22,7 @@ _NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight"
 _AMOUNT = re.compile(r"(?P<mark>US\$|CA\$|C\$|A\$|\$|£|€|USD|CAD|GBP|EUR)?\s?(?P<n>\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?(?P<k>[kKmM])?\b")
 _MARKS = {"USD": "$", "US$": "$", "GBP": "£", "EUR": "€", "CAD": "CA$", "C$": "CA$"}
 _SITES = (("ycombinator", "ycombinator.com"), ("ashby", "ashbyhq.com"), ("greenhouse", "greenhouse.io"), ("lever", "lever.co"))
+_TAIL = re.compile(r"\s*(?:\(([^()]+)\)|\s[-–|]\s+([^-–|()]+))$")
 _COUNTRY = re.compile(r",?\s*\b(?:CA|NY|WA|MA|TX|California|US|USA|United States)\b(?=\s*(?:,|/|;|\(|$))")
 
 
@@ -115,16 +116,17 @@ def _about(n: int) -> str:
     return number(n) if n <= 10 else f"about {round(n / 10) * 10 if n < 100 else round(n / 50) * 50}"
 
 
-def after(counts: Counter | Mapping[str, int]) -> str:
-    """One or two sentences on what was left out, the most telling first."""
+def after(counts: Counter | Mapping[str, int], *, no: str = "") -> str:
+    """One or two sentences on what was left out, the most telling first. `no`: a kind that was asked for and that none of the finds is."""
     gone = counts.get("closed", 0) + counts.get("stale", 0)
     kinds = [said for key, said in (("junior", "too junior"), ("citizens_only", "only for US citizens"), ("other_place", "in another place"), ("did_not_fit", "not what you asked for")) if counts.get(key)]
     parts = [f"{_about(gone)} posting{'' if gone == 1 else 's'} that {_is(gone)} closed or older than three months"] if gone else []
     if kinds:
         what = f"{', '.join(kinds[:-1])} or {kinds[-1]}" if len(kinds) > 1 else kinds[0]
         parts.append(f"roles that were {what}")
-    said = [f"I skipped {', along with '.join(parts)}."] if parts else []
-    more = [x for x in ((f"{_about(counts['already_sent'])} you had before" if counts.get("already_sent") else ""), (f"{_about(counts['behind_login'])} behind a sign-in" if counts.get("behind_login") else ""),
+    said = [f"None of these is {no}."] if no else []
+    said += [f"I skipped {', along with '.join(parts)}."] if parts else []
+    more = [x for x in ((f"{_about(counts['already_sent'])} that I had looked at before" if counts.get("already_sent") else ""), (f"{_about(counts['behind_login'])} behind a sign-in" if counts.get("behind_login") else ""),
                         (f"{_about(counts['unread'])} that did not open" if counts.get("unread") else "")) if x]
     if more:
         said.append(f"I also left out {', '.join(more[:-1])}{' and ' if len(more) > 1 else ''}{more[-1]}.")
@@ -143,5 +145,8 @@ def block(summary: str, items: Sequence[Mapping]) -> answer_blocks.Roundup | Non
 
 
 def titled(item: Mapping) -> str:
-    company = " ".join(str((item.get("fields") or {}).get("company") or "").split())
-    return f"{item['title']} at {company}" if company and company.casefold() not in item["title"].casefold() else item["title"]
+    fields = item.get("fields") or {}
+    company, title = " ".join(str(fields.get("company") or "").split()), item["title"]
+    if (m := _TAIL.search(title)) and set(re.findall(r"\w+", (m[1] or m[2]).lower())) <= set(re.findall(r"\w+", f"{fields.get('location', '')} sf ca onsite".lower())):
+        title = title[:m.start()]           # "(San Francisco, CA)": the line says where it is
+    return f"{title} at {company}" if company and company.casefold() not in title.casefold() else title
