@@ -143,9 +143,14 @@ async def _named(app, words: str, lives: SavedPlace | None) -> tuple[dict, str, 
     """A place in the person's words. "The airport" and "the nearest station" name none by themselves: the first near their home is meant."""
     if _KNOWN.match(words) is None or lives is None or (point := await point_of(app, lives)) is None:
         return _end(None, words)
-    looked_for = re.sub(r"\bairport\b", "international airport", re.sub(r"^(?:the|my) ", "", words, flags=re.I), flags=re.I)       # and not a private terminal
-    _out, spots, _about = await maps.search(app, looked_for, point, google_maps.FARTHEST_M)
-    return ({"placeId": spots[0].id}, maps.for_the_ear(spots[0].name), spots[0].name) if spots else _end(None, words)
+    what = re.sub(r"^(?:the |my )?(?:nearest |closest )?", "", words.casefold())
+    _out, spots, _about = await maps.search(app, what, point, google_maps.FARTHEST_M)
+    # Google also finds what only has to do with it. One that is called so counts, and of airports an international one before a small one.
+    called = sorted((s for s in spots if what.split()[-1] in s.name.casefold()), key=lambda s: what == "airport" and "international" not in s.name.casefold())
+    if not (called or spots):
+        return _end(None, words)
+    best = (called or spots)[0]
+    return {"placeId": best.id}, maps.for_the_ear(best.name), best.name
 
 
 def _end(place: SavedPlace | None, words: str) -> tuple[dict, str, str]:

@@ -20,14 +20,16 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.local.ask import web
+from app.local.ask.routines import yc
 from app.local.version import engine_version
 
 log = logging.getLogger("app.local.ask.routines.boards")
 
 ASHBY, GREENHOUSE, LEVER = "ashby", "greenhouse", "lever"
-BOARDS = (ASHBY, GREENHOUSE, LEVER)
-SITES = {ASHBY: "jobs.ashbyhq.com", GREENHOUSE: "greenhouse.io", LEVER: "jobs.lever.co"}      # where a search looks for their postings
-SENT_TO = "the job boards Ashby, Greenhouse and Lever"
+YC = "ycombinator"
+BOARDS = (YC, ASHBY, GREENHOUSE, LEVER)
+SITES = {YC: yc.SITE, ASHBY: "jobs.ashbyhq.com", GREENHOUSE: "greenhouse.io", LEVER: "jobs.lever.co"}      # where a search looks for their postings
+SENT_TO = "the job boards Y Combinator, Ashby, Greenhouse and Lever"
 READ_S, MOST_BYTES = 12.0, 8_000_000
 TEXT_CHARS = 20_000
 TRANSPORT: httpx.AsyncBaseTransport | None = None       # a test puts its own here
@@ -72,6 +74,11 @@ class Posting:
     posted_at: datetime | None
     text: str                   # the words of the posting, without marks of layout
     pay: str = ""               # as the board states it in a field of its own; empty: it has none
+    equity: str = ""            # the same of a share in the company
+    visa: tuple[str, str] | None = None     # the same of visas, as facts.visa gives it
+    about: str = ""             # what the company says of itself in a line
+    stage: str = ""
+    workplace: str = ""         # hybrid, on site or remote, as the board states it; empty: it does not say
 
 
 def ref_of(url: str) -> Ref | None:
@@ -79,6 +86,8 @@ def ref_of(url: str) -> Ref | None:
     p = urlsplit(url.strip())
     if p.scheme not in ("http", "https") or not p.hostname:
         return None
+    if (found := yc.ref_of(f"{p.hostname}{p.path.rstrip('/')}")) is not None:
+        return Ref(YC, *found)
     for board, pattern in _PAGES:
         if m := pattern.match(f"{p.hostname.removeprefix('www.')}{p.path.rstrip('/')}"):
             return Ref(board, m[1], m[2])
@@ -109,13 +118,26 @@ def _name(org: str) -> str:
     return " ".join(w[:1].upper() + w[1:] for w in re.split(r"[-_.]+", org) if w)
 
 
+_WORKPLACE = {"hybrid": "hybrid", "onsite": "on site", "remote": "remote"}
+
+
+def _place(location, workplace, remote=None, more=()) -> tuple[str, str]:
+    """(where it is, as it is told; how one works there: hybrid, on site, remote, or "" when the board does not say). What the board
+    says of the workplace comes first; its yes or no to "remote" only counts without that."""
+    places = "; ".join(dict.fromkeys(x for x in (_line(location), *(_line(m) for m in more)) if x))
+    how = _WORKPLACE.get(re.sub(r"[^a-z]", "", str(workplace or "").lower()), "")
+    said = how or ("remote possible" if remote is True else "")
+    return (f"{places} ({said})" if places and said else places or said), how or ("remote" if remote is True and not places else "")
+
+
 def _ashby(ref: Ref, j: dict) -> Posting:
     money = j.get("compensation") if isinstance(j.get("compensation"), dict) and j.get("shouldDisplayCompensationOnJobPostings", True) else {}
     tiers = _line(money.get("compensationTierSummary"))        # "140K to 180K, offers equity": it stands on the posting, so it is part of its words
     words = _plain(j.get("descriptionPlain")) + (f"\nCompensation: {tiers}" if tiers else "")
-    return Posting(Ref(ASHBY, ref.org, str(j.get("id") or "")), str(j.get("jobUrl") or ""), _line(j.get("title")), _name(ref.org),
-                   _line(j.get("location")) + (" (remote possible)" if j.get("isRemote") else ""), _when(j.get("publishedAt")), words,
-                   _line(money.get("scrapeableCompensationSalarySummary")) or tiers.split("•")[0].strip())
+    more = [x.get("location") for x in j.get("secondaryLocations") or [] if isinstance(x, dict)]
+    where, how = _place(j.get("location"), j.get("workplaceType"), j.get("isRemote"), more)
+    return Posting(Ref(ASHBY, ref.org, str(j.get("id") or "")), str(j.get("jobUrl") or ""), _line(j.get("title")), _name(ref.org), where, _when(j.get("publishedAt")), words,
+                   _line(money.get("scrapeableCompensationSalarySummary")) or tiers.split("•")[0].strip(), workplace=how)
 
 
 def _greenhouse(ref: Ref, j: dict) -> Posting:
@@ -130,8 +152,9 @@ def _lever(ref: Ref, j: dict) -> Posting:
         pay = f"{money.get('currency') or ''} {money['min']:,.0f} to {money['max']:,.0f} {_line(money.get('interval')).replace('-', ' ')}".strip()
     words = "\n".join(_plain(x) for x in (j.get("descriptionPlain"), lists, j.get("additionalPlain"), j.get("salaryDescriptionPlain")) if x)
     categories = j.get("categories") if isinstance(j.get("categories"), dict) else {}
+    where, how = _place(categories.get("location"), j.get("workplaceType"), None, categories.get("allLocations") if isinstance(categories.get("allLocations"), list) else ())
     return Posting(Ref(LEVER, ref.org, str(j.get("id") or "")), str(j.get("hostedUrl") or ""), _line(j.get("text")), _name(ref.org),
-                   _line(categories.get("location")), _when(j.get("createdAt")), words[:TEXT_CHARS], pay)
+                   where, _when(j.get("createdAt")), words[:TEXT_CHARS], pay, workplace=how)
 
 
 def _line(words) -> str:
@@ -145,7 +168,7 @@ class Reader:
         self.most, self.opened = most, 0
         self._lists: dict[tuple[str, str], list[dict]] = {}
 
-    async def _get(self, url: str) -> object | None:
+    async def _get(self, url: str, *, words: bool = False) -> object | None:
         """What the board answered, None for "there is no such thing". Raises Unread and Spent."""
         if self.opened >= self.most:
             raise Spent
@@ -153,7 +176,7 @@ class Reader:
         try:
             async with asyncio.timeout(READ_S):
                 async with httpx.AsyncClient(timeout=READ_S, transport=TRANSPORT, follow_redirects=False, trust_env=False,
-                                             headers={"User-Agent": f"VoxScribe/{engine_version()}", "Accept": "application/json"}) as client:
+                                             headers={"User-Agent": f"VoxScribe/{engine_version()}", "Accept": "text/html" if words else "application/json"}) as client:
                     async with client.stream("GET", url) as reply:
                         if reply.status_code == 404:
                             return None
@@ -164,7 +187,7 @@ class Reader:
                             got += piece
                             if len(got) > MOST_BYTES:
                                 raise Unread("too_long")
-            return json.loads(bytes(got))
+            return bytes(got).decode("utf-8", "replace") if words else json.loads(bytes(got))
         except (TimeoutError, httpx.HTTPError, httpx.InvalidURL) as exc:
             log.info("boards: not read error=%s", type(exc).__name__)
             raise Unread(type(exc).__name__) from None
@@ -185,6 +208,13 @@ class Reader:
 
     async def one(self, ref: Ref) -> Posting | None:
         """The posting as it stands on its board now. None: the board does not list it any more. Raises Unread and Spent."""
+        if ref.board == YC:
+            url = yc.address(ref.org, ref.post)
+            page = await self._get(url, words=True)
+            if (p := yc.parse(page) if isinstance(page, str) else None) is None:
+                return None
+            where, how = _place(p["location"].split(" / ")[0], "remote" if re.fullmatch(r"remote\b.*", p["location"], re.I) else "", None, p["location"].split(" / ")[1:])
+            return Posting(ref, url, p["title"], p["company"], where, p["posted_at"], p["text"], p["pay"], p["equity"], p["visa"], p["one_liner"], f"YC {p['batch']}" if p["batch"] else "", how)
         if ref.board == ASHBY:          # it has no address for one posting
             found = next((j for j in await self._list(ref) if str(j.get("id")) == ref.post), None)
         else:
@@ -194,6 +224,14 @@ class Reader:
             return None
         made = {ASHBY: _ashby, GREENHOUSE: _greenhouse, LEVER: _lever}[ref.board](ref, found)
         return made if made.url.startswith("https://") and made.title else None
+
+    async def listed(self, words: str) -> list[tuple[Ref, str]]:
+        """(posting, its title) from the lists of Y Combinator that fit the words."""
+        out = []
+        for url in yc.lists(words):
+            page = await self._get(url, words=True)
+            out += [(Ref(YC, company, post), title) for company, post, title in yc.parse_list(page)] if isinstance(page, str) else []
+        return list(dict.fromkeys(out))
 
     async def titles(self, ref: Ref) -> list[tuple[Ref, str]]:
         """(posting, its title) for all that a company has open, to choose from before any is opened."""
