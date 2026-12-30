@@ -82,9 +82,9 @@ class Checkins:
 
     # ── each one ─────────────────────────────────────────────────────────────
 
-    async def make(self, text: str, style: str) -> str:
+    async def make(self, text: str, style: str, mood: str = "", mood_source: str = "") -> str:
         made = str(uuid.uuid4())
-        await self._do("INSERT INTO checkins (id, text, style) VALUES (%s, %s, %s)", (made, text, style))
+        await self._do("INSERT INTO checkins (id, text, style, mood, mood_source) VALUES (%s, %s, %s, %s, %s)", (made, text, style, mood, mood_source))
         return made
 
     async def last(self, n: int = LAST) -> list[Checkin]:

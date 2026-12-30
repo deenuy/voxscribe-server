@@ -1,5 +1,15 @@
 # Changelog
 
+## What's New in VoxScribe 0.27.0
+
+### New Features
+- Added moods, off until they are switched on and you turn the timetable on: how Vox speaks follows your day, from a bright start in the morning over focused hours to a quiet night, by a timetable for weekdays and one for weekends that you set.
+- Added nine moods that you can change, set back and copy: Fresh Start, Focus, Recharge, Steady, Unwind, Charm, Wind Down, Curious and Comfort. A mood changes how Vox says something, and never what is true or what it may do.
+- Added your own choice of a mood on the screen or by saying "work mode", "let's relax", "be playful" or "back to auto". It ends with the block it was made in, or after two hours.
+- Added the rules for a serious moment: when you sound upset Vox turns to Comfort at once, and for work, money, health or the law it drops the banter for that answer.
+- Added Charm as a mood that is yours to allow, off until you turn it on, with three strengths. It is light and never explicit, steps aside for serious matters, and never writes a check-in or anything that goes to someone else. "Tone it down" and "stop flirting" work at once, and "Discreet" is one click.
+- Added moods to check-ins: they are written in the manner of the mood that holds, come less often in Focus, and not at all in Wind Down.
+
 ## What's New in VoxScribe 0.26.0
 
 ### New Features

@@ -125,6 +125,10 @@ async def notification_line(request: Request, notification_id: str) -> Notificat
         sentence = await due.decided_line(app, notification_id, said, None) if said is not None else None
         if sentence is not None:        # decided by the gate and on record, as every line that Vox says by itself
             return NotificationLine(sentences=[SpokenSentence.of(sentence)], notificationId=notification_id, listen=True)
+    if notice is None and (line := getattr(app.state, "say_once", {}).pop(notification_id, None)) is not None:       # a line the person asked to hear (routers/moods.py)
+        sentence = await due.decided_line(app, notification_id, line, None)
+        if sentence is not None:
+            return NotificationLine(sentences=[SpokenSentence.of(sentence)], notificationId=notification_id, listen=False)
     watch = notice is not None and notice.kind == o.WATCH
     teller = WatchTeller(app) if watch else Teller(app)
     opening = (await teller.opening(notice) if watch else await teller.opening(notification_id)) if notice is not None else None

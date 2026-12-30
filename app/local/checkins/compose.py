@@ -33,7 +33,7 @@ STYLES = {
     "steady": "a calm word that they can rely on you",
 }
 _SYSTEM = (
-    "You are Vox, a warm personal assistant. By yourself, without being asked, you check in on the person you work for, as a caring friend would. "
+    "You are Vox, a personal assistant. By yourself, without being asked, you check in on the person you work for, as a caring friend would. "
     "Write one or two short sentences, at most 28 words in all. This time, make it {style}. {when} {name}{day}{strain}"
     "Do not mention health, money, emails or other people. State nothing about their day beyond what stands here. No guilt, no pressure, no "
     "urgency, nothing about being an AI, and no list. Do not begin with: {not_these}. Write only the sentences.")
@@ -114,10 +114,11 @@ def fits(text: str, name: str, earlier: list[str]) -> bool:
     return not same_again(text, earlier)
 
 
-def style_for(last_styles: list[str], rng: random.Random) -> str:
-    """One that the last three did not have."""
-    free = [s for s in STYLES if s not in last_styles[:3]]
-    return rng.choice(free or list(STYLES))
+def style_for(last_styles: list[str], rng: random.Random, only: tuple[str, ...] = ()) -> str:
+    """One that the last three did not have. `only`: the manners of the mood that holds; with fewer than four of them, the last one is not taken again."""
+    wanted = [s for s in STYLES if s in only] or list(STYLES)
+    free = [s for s in wanted if s not in last_styles[:3 if len(wanted) > 3 else 1]]
+    return rng.choice(free or wanted)
 
 
 def from_pool(style: str, now: datetime, name: str, earlier: list[str], rng: random.Random) -> Written:
@@ -130,14 +131,14 @@ def from_pool(style: str, now: datetime, name: str, earlier: list[str], rng: ran
 
 
 async def write(app, *, name: str, now: datetime, day: str, strained: bool, earlier: list[str], last_styles: list[str],
-                rng: random.Random | None = None) -> Written:
-    """Never raises: the pool is always there."""
+                rng: random.Random | None = None, manner: str = "", only: tuple[str, ...] = ()) -> Written:
+    """Never raises: the pool is always there. `manner` and `only`: the mood that holds, as a persona and its manners (app/local/moods)."""
     rng = rng or random.Random()
-    style = style_for(last_styles, rng)
+    style = style_for(last_styles, rng, only)
     settings = getattr(app.state, "settings", None)
     if getattr(settings, "providers", "") == "fake":
         return from_pool(style, now, name, earlier, rng)
-    system = _SYSTEM.format(
+    system = (f"{manner} " if manner else "") + _SYSTEM.format(
         style=STYLES[style], when=f"It is {now:%A} {part_of_day(now)}.", name=f"Their name is {name}: say it once. " if name else "",
         day={"busy": "Their day is busy. ", "open": "Their day is open. "}.get(day, ""),
         strain="Earlier today they said that they were under strain: be gentle, and do not ask them to explain. " if strained else "",

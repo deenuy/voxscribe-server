@@ -1980,6 +1980,25 @@
         "title": "Avatar",
         "type": "object"
       },
+      "AvatarIn": {
+        "properties": {
+          "motionScale": {
+            "anyOf": [
+              {
+                "maximum": 1.3,
+                "minimum": 0.4,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motionscale"
+          }
+        },
+        "title": "AvatarIn",
+        "type": "object"
+      },
       "AvatarOut": {
         "properties": {
           "available": {
@@ -2134,6 +2153,26 @@
           "offsetMs"
         ],
         "title": "Block",
+        "type": "object"
+      },
+      "BlockIn": {
+        "properties": {
+          "mood": {
+            "pattern": "^[a-z][a-z0-9-]{1,30}$",
+            "title": "Mood",
+            "type": "string"
+          },
+          "start": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "mood"
+        ],
+        "title": "BlockIn",
         "type": "object"
       },
       "Blocked": {
@@ -2944,6 +2983,51 @@
           "durationMs"
         ],
         "title": "CheckedPart",
+        "type": "object"
+      },
+      "CheckinIn": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "every": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 0.5,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Every"
+          },
+          "styles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 7,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Styles"
+          }
+        },
+        "title": "CheckinIn",
         "type": "object"
       },
       "CheckinSettings": {
@@ -4334,6 +4418,48 @@
         "title": "CreateThreadRequest",
         "type": "object"
       },
+      "Current": {
+        "properties": {
+          "mood": {
+            "description": "Empty: no mood holds, and Vox is as it always is.",
+            "title": "Mood",
+            "type": "string"
+          },
+          "motionScale": {
+            "title": "Motionscale",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "required": [
+          "mood",
+          "name",
+          "source",
+          "until",
+          "motionScale"
+        ],
+        "title": "Current",
+        "type": "object"
+      },
       "DashboardView": {
         "properties": {
           "activeRunId": {
@@ -4640,6 +4766,90 @@
           "requests"
         ],
         "title": "DeviceRequests",
+        "type": "object"
+      },
+      "Dials": {
+        "properties": {
+          "energy": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy"
+          },
+          "flirt": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flirt"
+          },
+          "formality": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formality"
+          },
+          "playfulness": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Playfulness"
+          },
+          "verbosity": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verbosity"
+          },
+          "warmth": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warmth"
+          }
+        },
+        "title": "Dials",
         "type": "object"
       },
       "DraftRequest": {
@@ -8709,6 +8919,84 @@
         "title": "ModelView",
         "type": "object"
       },
+      "MoodsPage": {
+        "properties": {
+          "auto": {
+            "title": "Auto",
+            "type": "boolean"
+          },
+          "charm": {
+            "title": "Charm",
+            "type": "boolean"
+          },
+          "charmAloud": {
+            "title": "Charmaloud",
+            "type": "boolean"
+          },
+          "charmLevel": {
+            "title": "Charmlevel",
+            "type": "string"
+          },
+          "current": {
+            "$ref": "#/components/schemas/Current"
+          },
+          "discreet": {
+            "title": "Discreet",
+            "type": "boolean"
+          },
+          "moods": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Moods",
+            "type": "array"
+          },
+          "on": {
+            "description": "Whether this engine has moods at all (VOXSCRIBE_MOODS).",
+            "title": "On",
+            "type": "boolean"
+          },
+          "suggestions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
+          "weekday": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Weekday",
+            "type": "array"
+          },
+          "weekend": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Weekend",
+            "type": "array"
+          }
+        },
+        "required": [
+          "on",
+          "auto",
+          "charm",
+          "charmLevel",
+          "charmAloud",
+          "discreet",
+          "current",
+          "weekday",
+          "weekend",
+          "moods",
+          "suggestions"
+        ],
+        "title": "MoodsPage",
+        "type": "object"
+      },
       "NewCommitment": {
         "properties": {
           "direction": {
@@ -9643,6 +9931,24 @@
           "page"
         ],
         "title": "OutlineItem",
+        "type": "object"
+      },
+      "OverrideIn": {
+        "properties": {
+          "mood": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9-]{1,30}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mood"
+          }
+        },
+        "title": "OverrideIn",
         "type": "object"
       },
       "Page": {
@@ -10721,6 +11027,166 @@
           "answer"
         ],
         "title": "Previewed",
+        "type": "object"
+      },
+      "ProfileIn": {
+        "properties": {
+          "avatar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AvatarIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "avoid": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avoid"
+          },
+          "checkin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckinIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dials": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Dials"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "keywords": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keywords"
+          },
+          "like": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9-]{1,30}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a new mood: the one it is a copy of.",
+            "title": "Like"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "persona": {
+            "anyOf": [
+              {
+                "maxLength": 240,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Persona"
+          },
+          "sampleLines": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Samplelines"
+          },
+          "topicsAvoid": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topicsavoid"
+          },
+          "topicsWelcome": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 8,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topicswelcome"
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VoiceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "ProfileIn",
         "type": "object"
       },
       "Project": {
@@ -13152,6 +13618,104 @@
           "nextCursor"
         ],
         "title": "SessionList",
+        "type": "object"
+      },
+      "SettingsIn": {
+        "properties": {
+          "auto": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auto"
+          },
+          "charm": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Charm"
+          },
+          "charmAloud": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Charmaloud"
+          },
+          "charmLevel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "subtle",
+                  "playful",
+                  "bold"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Charmlevel"
+          },
+          "discreet": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discreet"
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BlockIn"
+                },
+                "maxItems": 12,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekday"
+          },
+          "weekend": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BlockIn"
+                },
+                "maxItems": 12,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekend"
+          }
+        },
+        "title": "SettingsIn",
         "type": "object"
       },
       "SetupDone": {
@@ -16049,6 +16613,38 @@
         "title": "Verdict",
         "type": "object"
       },
+      "VoiceIn": {
+        "properties": {
+          "energy": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Energy"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "maximum": 1.15,
+                "minimum": 0.85,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          }
+        },
+        "title": "VoiceIn",
+        "type": "object"
+      },
       "VoiceTurnRequest": {
         "properties": {
           "about": {
@@ -17408,6 +18004,25 @@
         "title": "Switch",
         "type": "object"
       },
+      "app__local__routers__moods__Preview": {
+        "properties": {
+          "spoken": {
+            "description": "Whether a voice client was asked to say it.",
+            "title": "Spoken",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "spoken"
+        ],
+        "title": "Preview",
+        "type": "object"
+      },
       "app__local__routers__notes__Switch": {
         "properties": {
           "forget": {
@@ -17660,7 +18275,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.26.0"
+    "version": "0.27.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -23736,6 +24351,243 @@
         "summary": "Select Model",
         "tags": [
           "models"
+        ]
+      }
+    },
+    "/v1/moods": {
+      "get": {
+        "operationId": "read_moods_v1_moods_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoodsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "The moods, the timetables and what holds now",
+        "tags": [
+          "moods"
+        ]
+      }
+    },
+    "/v1/moods/override": {
+      "post": {
+        "operationId": "override_v1_moods_override_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OverrideIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoodsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Choose a mood by hand, or go back to the timetable",
+        "tags": [
+          "moods"
+        ]
+      }
+    },
+    "/v1/moods/profiles/{mood_id}": {
+      "delete": {
+        "operationId": "drop_profile_v1_moods_profiles__mood_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mood_id",
+            "required": true,
+            "schema": {
+              "title": "Mood Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoodsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "A mood as it came, or one of your own removed",
+        "tags": [
+          "moods"
+        ]
+      },
+      "put": {
+        "operationId": "write_profile_v1_moods_profiles__mood_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mood_id",
+            "required": true,
+            "schema": {
+              "title": "Mood Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoodsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change a mood, or make one",
+        "tags": [
+          "moods"
+        ]
+      }
+    },
+    "/v1/moods/settings": {
+      "put": {
+        "operationId": "write_settings_v1_moods_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoodsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change the settings of the moods",
+        "tags": [
+          "moods"
+        ]
+      }
+    },
+    "/v1/moods/{mood_id}/preview": {
+      "post": {
+        "operationId": "preview_v1_moods__mood_id__preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "mood_id",
+            "required": true,
+            "schema": {
+              "title": "Mood Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/app__local__routers__moods__Preview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "An example line of a mood",
+        "tags": [
+          "moods"
         ]
       }
     },

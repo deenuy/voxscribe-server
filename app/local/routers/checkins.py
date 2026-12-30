@@ -25,6 +25,7 @@ from app.local import assembled, events
 from app.local.checkins import schedule
 from app.local.checkins import store as s
 from app.local.errors import EngineError
+from app.local.moods import service as moods
 from app.local.routers._control import may_change, personal_only
 
 router = APIRouter(prefix="/v1/checkins", tags=["checkins"], dependencies=[Depends(personal_only)])
@@ -146,9 +147,10 @@ async def shown(request: Request, checkin_id: str, body: ShownBy | None = None) 
     taken = await store.show(_known(checkin_id), body.device if body else "")
     if taken is None:
         raise EngineError("already_shown", "another device has it, or it is too old to show", 409)
-    if (await store.settings()).spoken:         # the voice client asks for the words (routers/notifications.py), when nobody speaks
+    spoken = (await store.settings()).spoken and (await moods.for_checkin(request.app)).aloud
+    if spoken:          # the voice client asks for the words (routers/notifications.py), when nobody speaks
         events.publish("notification.line", {"notificationId": taken.id})
-    return Shown(id=taken.id, text=taken.text, spoken=(await store.settings()).spoken)
+    return Shown(id=taken.id, text=taken.text, spoken=spoken)
 
 
 @router.post("/{checkin_id}/blocked", status_code=204, summary="The device cannot show it now", dependencies=[Depends(may_change)])

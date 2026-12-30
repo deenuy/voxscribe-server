@@ -313,6 +313,8 @@ class TurnRouter:
         if fixed is None:
             remembered = await recall.for_reply(self._app, text, turn_id)
             persona, anew = one.persona(self._app, session_persona())
+            persona, system_note, moved = one.mooded(self._app, persona, text, system_note)
+            anew = anew or moved
             if (remembered or anew) and speculation is not None:      # it was asked without what is remembered, or with what was forgotten
                 speculation.cancel()
                 speculation = None
@@ -490,6 +492,8 @@ class TurnRouter:
         lane = self.lane
         if self._bridged is not None and (took := await self._answered(text, submit, ctx)) is not None:
             return took, "delegate", True
+        if (changed := await one.moods.said(self._app, text)) is not None:          # "work mode", "back to auto": the mood, by the person's words
+            return [changed], "delegate", False
         if offered is not None and dl.is_affirmative(text):
             refusal = await submit(offered.request)
             return [refusal or dl.RERUN_PHRASE], "delegate", True
