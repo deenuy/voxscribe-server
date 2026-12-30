@@ -207,6 +207,9 @@ async def act(app, id_: str, action: str, *, days: int | None = None, until: dat
     await source.act(source_id, action, until)
     log.info("staff: done kind=%s action=%s", a.source_kind, action)
     after = next((x for x in await source.assignments(now - CLOSED_FOR) if x.id == id_), None)
-    if after is None and action == st.CANCEL:
-        await Rows.for_app(app).close(a, st.CANCELLED, now, BY_PERSON)
+    if after is None:                           # its row is gone, or the work is so old that its source tells of it no longer
+        after = await Rows.for_app(app).get(id_)
+        if action == st.CANCEL and (after is None or after.open):
+            await Rows.for_app(app).close(a, st.CANCELLED, now, BY_PERSON)
+            after = None
     return shown(after) if after is not None else None

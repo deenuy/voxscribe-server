@@ -1,6 +1,13 @@
 # Changelog
 
-## What's New in VoxScribe 0.38.15
+## What's New in VoxScribe 0.38.17
+
+### New Features
+- Added Career Scout, an agent that finds and assesses founding and engineering leadership roles, with a memory of its own and a process of its own. Off until `VOXSCRIBE_SCOUT_AGENT_ENABLED` is on. Migrations 082 and 083 only add tables.
+- Added a harness for such agents (`app/local/harness/`): work that survives a crash, budgets, a list of tools, and a model that is asked only while nobody is talking.
+- Added what the agent learned, in versions that can be edited and gone back to (`GET /v1/scout`), and a trial of its work that is told to nobody.
+
+## What's New in VoxScribe 0.38.16
 
 ### New Features
 - Added the AI staff board (`GET /v1/staff/board`): Vox as Chief of AI Staff, every agent, each piece of work with its state, what needs you, and what closed lately. Off until `VOXSCRIBE_STAFF_BOARD` is on. Migration 080 only adds tables.
@@ -9,6 +16,8 @@
 
 ### Improvements
 - Improved a routine that begins at its time: the screens hear at once that it works. With the board on, a watch without a last day ends after 30 days, and says so before you agree.
+
+## What's New in VoxScribe 0.38.15
 
 ### Bug Fixes
 - Fixed small talk in unusual words being looked up instead of answered: good news told with an exclamation mark, a tease about where it comes from, and questions about the life of Vox itself.
