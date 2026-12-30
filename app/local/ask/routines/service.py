@@ -2,6 +2,9 @@
 
 The row is the truth and the timing is a copy (responsibilities/timing.py): each step writes the row first, and `Keeper` puts back at a
 start what a stop between the two left out. The next time is stored before the work of this one begins, so a failure ends no rhythm.
+
+A routine that researches (research.py) takes minutes, longer than the timing holds a row. Its work runs beside the scheduler: the timing
+asks each minute whether it ended, and the number goes on only then. After a stop the same number is begun again, three times at most.
 """
 from __future__ import annotations
 
@@ -9,14 +12,16 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
 from app.local import events, tenancy
+from app.local.ask.routines import research
 from app.local.ask.routines import store as s
 from app.local.ask.store import AskStore
 from app.local.context import device_zone
-from app.local.errors import NotFoundError
+from app.local.errors import ConflictError, NotFoundError
 from app.local.outbox import store as o
 from app.local.responsibilities.timing import LeasedTiming, Next
 from app.local.tools.network import network_decision, product_mode
@@ -29,6 +34,7 @@ LATE = timedelta(hours=6)               # one that was missed by more is not mad
 SHOWN_FOR = timedelta(days=2)
 CHANGED = "routine.changed"
 FULL = "full"
+POLL_S = 60                             # how often the timing asks whether research has ended
 
 
 def now_of(app) -> datetime:
@@ -63,6 +69,8 @@ async def begin(app, plan: dict, thread: str) -> tuple[s.Routine | None, str]:
     r = s.Routine(id=str(uuid.uuid4()), title=plan["title"], task=plan["task"], searches=tuple(plan["searches"]), about=plan.get("about", ""),
                   days=tuple(plan["days"]), at_minute=plan["at_minute"], zone=device_zone(app.state.settings), thread_id=thread, state=s.ACTIVE,
                   next_number=1, next_at=None, created_at=now)
+    if research.on(app) and research.JOBS.search(f"{r.title} {r.task}"):       # postings are opened and checked one by one
+        r = replace(r, kind=s.RESEARCH, sources=research.SOURCES)
     r = s.Routine(**{**r.__dict__, "next_at": r.after(now)})
     if not await store.add(r, now):
         return await store.named(plan["title"]), "already"
@@ -72,8 +80,27 @@ async def begin(app, plan: dict, thread: str) -> tuple[s.Routine | None, str]:
     return r, "new"
 
 
+async def create(app, **values) -> s.Routine | str:
+    """A routine that researches, as the person set it out themselves (POST /v1/routines). FULL, or "already" for a name that is taken.
+    `values`: title, task, searches, days, at_minute, zone, sources, template, max_items, dedupe, quiet_if_empty, delivery, budget."""
+    store, now = s.Store.for_app(app), now_of(app)
+    if await store.named(values["title"]) is not None:
+        return "already"
+    if await store.active() >= s.MOST:
+        return FULL
+    r = s.Routine(id=str(uuid.uuid4()), about="", thread_id=str(uuid.uuid4()), state=s.ACTIVE, next_number=1, next_at=None, created_at=now, kind=s.RESEARCH, **values)
+    r = replace(r, next_at=r.after(now))
+    if not await store.add(r, now):
+        return "already"
+    await _set_time(app, r)
+    _tell(r.id, r.state)
+    log.info("routine: created id=%s days=%d sources=%d", r.id, len(r.days), len(r.sources))
+    return r
+
+
 async def change(app, routine: str, *, active: bool | None = None, **values) -> s.Routine | None | str:
-    """`values`: title, task, searches, about, days, at_minute. FULL when one more cannot be active."""
+    """`values`: title, task, searches, about, days, at_minute, and of one that researches also zone, sources, template, max_items, dedupe,
+    quiet_if_empty, delivery, budget. FULL when one more cannot be active."""
     store, now = s.Store.for_app(app), now_of(app)
     r = await store.get(routine)
     if r is None:
@@ -93,6 +120,9 @@ async def change(app, routine: str, *, active: bool | None = None, **values) -> 
 
 async def remove(app, routine: str) -> bool:
     """Gone with its history and what it has seen. What it put into conversations stays, as answers of theirs."""
+    for key, task in list(_under_way(app).items()):
+        if key[1] == routine:
+            task.cancel()
     await timing(app).drop(routine)
     gone = await s.Store.for_app(app).remove(routine)
     if gone:
@@ -111,6 +141,8 @@ async def work(app, routine: str, number: int) -> Next | None:
         return None
     if number < r.next_number:                  # done; only its next time was not written into the alarm
         return Next(max(0, int(((r.next_at or now) - now).total_seconds())), r.next_number)
+    if r.kind == s.RESEARCH:
+        return await _research(app, r, number)
     due, after = r.next_at or now, r.after(max(now, r.next_at or now))
     await store.set(r.id, now, next_number=number + 1, next_at=after)
     if now - due > LATE:
@@ -121,6 +153,135 @@ async def work(app, routine: str, number: int) -> Next | None:
         await store.set(r.id, now_of(app), next_number=number, next_at=due)      # the same time once more
         return Next(AGAIN_S, number)
     return Next(max(0, int((after - now_of(app)).total_seconds())), number + 1)
+
+
+# ── one time of a routine that researches ────────────────────────────────────
+
+
+def _under_way(app) -> dict[tuple[str | None, str, int], asyncio.Task]:
+    """The research that runs now: (whose, routine, number). In memory only: after a stop the row says that it did not end."""
+    found = getattr(app.state, "routine_research", None)
+    if found is None:
+        found = app.state.routine_research = {}
+    return found
+
+
+def working(app, routine: str) -> bool:
+    return any(key[:2] == (tenancy.current_tenant(), routine) and not task.done() for key, task in _under_way(app).items())
+
+
+async def forget(app, tenant: str | None) -> None:
+    """Their data is erased: what runs for them is stopped first."""
+    mine = [task for key, task in _under_way(app).items() if key[0] == tenant and not task.done()]
+    for task in mine:
+        task.cancel()
+    await asyncio.gather(*mine, return_exceptions=True)
+
+
+async def _onward(app, r: s.Routine, number: int, due: datetime) -> Next:
+    """This time is over: the number after it, at the routine's next time."""
+    now = now_of(app)
+    after = r.after(max(now, due))
+    await store_of(app).set(r.id, now, next_number=number + 1, next_at=after)
+    return Next(max(0, int((after - now).total_seconds())), number + 1)
+
+
+def store_of(app) -> s.Store:
+    return s.Store.for_app(app)
+
+
+async def _research(app, r: s.Routine, number: int) -> Next | None:
+    """Begin the time `number`, or say that it still runs. Asked again each minute until it has ended."""
+    key, now, due = (tenancy.current_tenant(), r.id, number), now_of(app), r.next_at or now_of(app)
+    if (task := _under_way(app).get(key)) is not None and not task.done():
+        return Next(POLL_S, number)
+    if not research.on(app):                    # switched off: its rhythm goes on, and nothing is looked for
+        return await _onward(app, r, number, due)
+    began = await store_of(app).try_once(r.id, number, due, now)
+    if began is None:                           # it ended, and only the number was not written
+        return await _onward(app, r, number, due)
+    if now - due > LATE or began[1] > research.MOST_TRIES:
+        log.info("routine: not done id=%s number=%d tries=%d", r.id, number, began[1])
+        await research.gave_up(app, r, number, "missed" if now - due > LATE else "cut_off")
+        _tell(r.id, r.state)
+        return await _onward(app, r, number, due)
+    _start(app, key, _research_time(app, r, number, began[0], due, began[1]))
+    return Next(POLL_S, number)
+
+
+def _start(app, key: tuple, work: Awaitable[None]) -> None:
+    """Beside the scheduler, in the scope of the person it is for. Kept, so that it is not collected while it runs."""
+    task = asyncio.get_running_loop().create_task(work, name="routine-research")
+    _under_way(app)[key] = task
+    task.add_done_callback(lambda done: _under_way(app).pop(key, None) if _under_way(app).get(key) is done else None)
+
+
+async def _research_time(app, r: s.Routine, number: int, run: str, due: datetime, tries: int, *, manual: bool = False) -> None:
+    lock = getattr(app.state, "routine_one_at_a_time", None)
+    if lock is None:
+        lock = app.state.routine_one_at_a_time = asyncio.Lock()
+    code = "failed"
+    try:
+        async with lock:                        # one local model, one page at a time
+            done = await research.once(app, r, number, run, manual=manual)
+    except asyncio.CancelledError:
+        raise                                   # its row has no end: it is begun again
+    except Exception as exc:  # noqa: BLE001 - its rhythm goes on; the history says that this one failed
+        log.warning("routine: a time failed id=%s number=%d error=%s", r.id, number, type(exc).__name__)
+        done, code = False, type(exc).__name__
+    store = store_of(app)
+    if not done and not manual and tries < research.MOST_TRIES and now_of(app) - due < TRIES_FOR:
+        if code != "failed":                    # else the work itself noted why
+            await store.note(r.id, number, error=code)
+        await timing(app).wake(r.id, AGAIN_S, number)       # the same time once more
+        _tell(r.id, r.state)
+        return
+    if not done:
+        await research.gave_up(app, r, number, (await store.run(r.id, number) or {}).get("error") or code, manual=manual)
+    now_is = await store.get(r.id)
+    if not manual and now_is is not None and now_is.next_number == number:
+        then = await _onward(app, now_is, number, due)
+        if now_is.state == s.ACTIVE:
+            await timing(app).wake(r.id, then.after_s, then.number)
+    _tell(r.id, now_is.state if now_is is not None else "deleted")
+
+
+async def research_now(app, routine: str) -> int:
+    """Because the person asked for it (POST /v1/routines/{id}/run): the number of the time that was begun. It is told in its conversation
+    and in the list, without a banner. It replaces a time of today that failed and waits to be tried again."""
+    store, now = store_of(app), now_of(app)
+    r = await store.get(routine)
+    if r is None:
+        raise NotFoundError("there is no routine with that id")
+    if r.kind != s.RESEARCH or not research.on(app):
+        raise ConflictError("this routine is run from its conversation in Ask")
+    if working(app, r.id):
+        raise ConflictError("it is working now")
+    number = r.next_number
+    then = None if r.state != s.ACTIVE else r.next_at if r.next_at is not None and r.next_at > now else r.after(now)
+    began = await store.try_once(r.id, number, now, now, manual=True)
+    changed = await store.set(r.id, now, next_number=number + 1, next_at=then)
+    if changed is not None:
+        await _set_time(app, changed)
+    if began is not None:
+        _start(app, (tenancy.current_tenant(), r.id, number), _research_time(app, r, number, began[0], now, research.MOST_TRIES, manual=True))
+    _tell(r.id, r.state)
+    return number
+
+
+async def seen(app, routine: str, number: int | None = None) -> bool:
+    """The person opened what it found, anywhere: it is read everywhere. Its notifications are settled with it."""
+    store, now = store_of(app), now_of(app)
+    r = await store.get(routine)
+    if r is None:
+        return False
+    if await store.see(routine, number, now):
+        box = o.Outbox.for_app(app)
+        for notice in await box.all_about(routine):
+            if notice.kind == o.ROUTINE and notice.state != o.SEEN:
+                await box.receipt(notice.id, o.LIST, o.SEEN, now)
+        _tell(routine, r.state)
+    return True
 
 
 async def run_now(app, routine: str, emit: Callable[[dict], None], question) -> dict | None:

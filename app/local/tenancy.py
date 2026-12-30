@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 _SYSTEM = "<system>"
 TRIAL = "vox_trial"             # the schema for trying things (routers/trial.py). No person's key looks like it
 TRIAL_HEADER = "X-VoxScribe-Trial"
-TRIAL_PATHS = ("/v1/voice/", "/v1/ask", "/v1/memory", "/v1/settings", "/v1/checkins", "/v1/moods", "/v1/trial")
+TRIAL_PATHS = ("/v1/voice/", "/v1/ask", "/v1/memory", "/v1/settings", "/v1/checkins", "/v1/moods", "/v1/routines", "/v1/trial")
 _current: contextvars.ContextVar[str | None] = contextvars.ContextVar("voxscribe_tenant", default=None)
 
 

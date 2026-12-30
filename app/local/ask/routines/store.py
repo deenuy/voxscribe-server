@@ -1,13 +1,14 @@
-"""The rows of routines (migration 048), in the tenant's scope. No word of theirs goes to a log or an event."""
+"""The rows of routines (migrations 048 and 071), in the tenant's scope. No word of theirs goes to a log or an event."""
 from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 from app.local import tenancy
 from app.local.context import zone
@@ -16,6 +17,7 @@ ACTIVE, PAUSED = "active", "paused"
 NEW, NOTHING_NEW, FAILED, NETWORK_OFF = "new", "nothing_new", "failed", "network_off"
 MOST = 3                        # active at a time (VOX-AGT-012 item 5)
 HISTORY = 30
+WEB, RESEARCH = "web", "research"       # the kind: one answer of Ask, or research.py
 
 
 @dataclass(frozen=True)
@@ -33,6 +35,14 @@ class Routine:
     next_number: int
     next_at: datetime | None
     created_at: datetime
+    kind: str = WEB
+    sources: tuple[str, ...] = ()
+    template: str = ""
+    max_items: int = 5
+    dedupe: bool = True
+    quiet_if_empty: bool = True
+    delivery: dict = field(default_factory=dict)
+    budget: dict = field(default_factory=dict)
 
     def after(self, moment: datetime) -> datetime:
         """The next time after `moment`, on the clock of its zone. A time that the clock change skips comes an hour later."""
@@ -46,11 +56,14 @@ class Routine:
         raise ValueError("a routine without a day")
 
 
-_COLUMNS = "id::text, title, task, searches, about, days, at_minute, zone, thread_id::text, state, next_number, next_at, created_at"
+_COLUMNS = ("id::text, title, task, searches, about, days, at_minute, zone, thread_id::text, state, next_number, next_at, created_at,"
+            " kind, sources, template, max_items, dedupe, quiet_if_empty, delivery, budget")
+_RUN = ("id::text, number, due_at, started_at, ended_at, outcome, found, shown, ask_run_id::text, attempts, error, summary, counts, seen_at, manual,"
+        " failure_told, prompt_asked_at, prompt_tries, prompted_at")
 
 
 def _routine(r: dict) -> Routine:
-    return Routine(**{**r, "searches": tuple(r["searches"]), "days": tuple(r["days"])})
+    return Routine(**{**r, "searches": tuple(r["searches"]), "days": tuple(r["days"]), "sources": tuple(r["sources"])})
 
 
 class Store:
@@ -73,10 +86,11 @@ class Store:
         """False: there is one with this name."""
         try:
             await self._all(
-                "INSERT INTO routines (id, tenant, title, task, searches, about, days, at_minute, zone, thread_id, state, next_number, next_at, created_at, changed_at)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "INSERT INTO routines (id, tenant, title, task, searches, about, days, at_minute, zone, thread_id, state, next_number, next_at, created_at, changed_at,"
+                " kind, sources, template, max_items, dedupe, quiet_if_empty, delivery, budget)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (r.id, tenancy.current_tenant(), r.title, r.task, list(r.searches), r.about, list(r.days), r.at_minute, r.zone, r.thread_id, r.state,
-                 r.next_number, r.next_at, now, now))
+                 r.next_number, r.next_at, now, now, r.kind, list(r.sources), r.template, r.max_items, r.dedupe, r.quiet_if_empty, Jsonb(r.delivery), Jsonb(r.budget)))
         except UniqueViolation:
             return False
         return True
@@ -100,7 +114,7 @@ class Store:
 
     async def set(self, routine: str, now: datetime, **values) -> Routine | None:
         """`values` are columns, named by this program and never by a caller."""
-        values = {k: list(v) if isinstance(v, tuple) else v for k, v in values.items()}
+        values = {k: list(v) if isinstance(v, tuple) else Jsonb(v) if isinstance(v, dict) else v for k, v in values.items()}
         names = ", ".join(f"{k} = %({k})s" for k in values)
         rows = await self._all(f"UPDATE routines SET {names}, changed_at = %(now)s WHERE id = %(id)s RETURNING {_COLUMNS}", {**values, "now": now, "id": routine})
         return _routine(rows[0]) if rows else None
@@ -122,8 +136,55 @@ class Store:
                         (now, outcome, found, shown, run, routine, number))
 
     async def history(self, routine: str) -> list[dict]:
-        return await self._all("SELECT number, due_at, started_at, ended_at, outcome, found, shown, ask_run_id::text FROM routine_runs WHERE routine_id = %s"
-                               " ORDER BY number DESC LIMIT %s", (routine, HISTORY))
+        return await self._all(f"SELECT {_RUN} FROM routine_runs WHERE routine_id = %s ORDER BY number DESC LIMIT %s", (routine, HISTORY))
+
+    # ── a time of the kind research (migration 071) ──────────────────────────
+
+    async def try_once(self, routine: str, number: int, due: datetime, now: datetime, *, manual: bool = False) -> tuple[str, int] | None:
+        """(the row of this time, how often it was begun with this one). None: it has ended."""
+        rows = await self._all(
+            "INSERT INTO routine_runs (id, tenant, routine_id, number, due_at, started_at, attempts, manual) VALUES (%s, %s, %s, %s, %s, %s, 1, %s)"
+            " ON CONFLICT (routine_id, number) DO UPDATE SET started_at = EXCLUDED.started_at, attempts = routine_runs.attempts + 1"
+            " WHERE routine_runs.ended_at IS NULL RETURNING id::text, attempts", (str(uuid.uuid4()), tenancy.current_tenant(), routine, number, due, now, manual))
+        return (rows[0]["id"], rows[0]["attempts"]) if rows else None
+
+    async def note(self, routine: str, number: int, **values) -> None:
+        """`values` are columns of a time, named by this program: error, summary, counts, seen_at, failure_told and those of the spoken question."""
+        values = {k: Jsonb(v) if isinstance(v, dict) else v for k, v in values.items()}
+        names = ", ".join(f"{k} = %({k})s" for k in values)
+        await self._all(f"UPDATE routine_runs SET {names} WHERE routine_id = %(routine)s AND number = %(number)s", {**values, "routine": routine, "number": number})
+
+    async def run(self, routine: str, number: int) -> dict | None:
+        rows = await self._all(f"SELECT {_RUN} FROM routine_runs WHERE routine_id = %s AND number = %s", (routine, number))
+        return rows[0] if rows else None
+
+    async def see(self, routine: str, number: int | None, now: datetime) -> list[int]:
+        """The person opened it: this time, or with None every one that had something. The numbers that were unread until now."""
+        rows = await self._all("UPDATE routine_runs SET seen_at = %s WHERE routine_id = %s AND seen_at IS NULL AND ended_at IS NOT NULL"
+                               " AND (%s::int IS NULL OR number = %s) RETURNING number", (now, routine, number, number))
+        return [r["number"] for r in rows]
+
+    async def keep(self, run: str, routine: str, items: Sequence[dict], now: datetime) -> None:
+        """What one time found, in its order: {key, title, url, fields}."""
+        for position, x in enumerate(items):
+            await self._all("INSERT INTO routine_items (id, tenant, run_id, routine_id, position, dedupe_key, title, url, fields, verified_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                            " ON CONFLICT (run_id, dedupe_key) DO NOTHING",
+                            (str(uuid.uuid4()), tenancy.current_tenant(), run, routine, position, x["key"], x["title"], x["url"], Jsonb(x["fields"]), now))
+
+    async def items(self, routine: str) -> dict[str, list[dict]]:
+        """The finds of its last times, by the row of the time."""
+        found: dict[str, list[dict]] = {}
+        for r in await self._all("SELECT run_id::text, title, url, fields, verified_at FROM routine_items WHERE routine_id = %s AND run_id IN"
+                                 " (SELECT id FROM routine_runs WHERE routine_id = %s ORDER BY number DESC LIMIT %s) ORDER BY run_id, position", (routine, routine, HISTORY)):
+            found.setdefault(r["run_id"], []).append(r)
+        return found
+
+    async def to_prompt(self, since: datetime) -> list[dict]:
+        """Times with something new that nobody opened and that were not yet said aloud, of routines that want that; the oldest first."""
+        return await self._all(
+            "SELECT r.id::text AS routine, r.title, r.delivery, x.number, x.shown, x.ended_at, x.prompt_asked_at, x.prompt_tries FROM routine_runs x JOIN routines r ON r.id = x.routine_id"
+            " WHERE r.kind = 'research' AND x.outcome = 'new' AND x.seen_at IS NULL AND x.prompted_at IS NULL AND NOT x.manual AND x.ended_at > %s"
+            " AND coalesce((r.delivery->>'voice_prompt')::boolean, true) ORDER BY x.ended_at", (since,))
 
     async def seen(self, routine: str) -> frozenset[str]:
         return frozenset(r["key"] for r in await self._all("SELECT key FROM routine_seen WHERE routine_id = %s", (routine,)))

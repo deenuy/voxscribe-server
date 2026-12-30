@@ -1,5 +1,17 @@
 # Changelog
 
+## What's New in VoxScribe 0.33.0
+
+### New Features
+- Added routines that research: on chosen weekdays at a time of day, in a time zone of its own, Vox searches the web and the job boards Ashby, Greenhouse and Lever, opens every find to see that it is still open, and tells only what is new. Pay, equity, stage and visa are copied from the page or written as "not stated". Off until switched on.
+- Added making, running and reading a routine through the API: create one, run it once now, and read what each time found, with each address that was checked.
+- Added the form of the result, sources, the number of finds, where it is told, and limits of minutes and pages, all of which can be changed later.
+- Added one spoken sentence when a routine has something new: say yes to open it, "read them" to hear the first three, or "later". It is asked once, and never on a quiet day.
+
+### Improvements
+- Improved a routine that fails: it is tried three times, and you are told once, not again each day.
+- Improved what is read: opening a result anywhere marks it read everywhere.
+
 ## What's New in VoxScribe 0.32.2
 
 ### UX Improvements

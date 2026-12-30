@@ -1,0 +1,371 @@
+"""The work of one time of a routine that researches (VOX-GOL-005). Behind a switch (VOXSCRIBE_RESEARCH_ROUTINES), personal product only.
+
+    plan        the searches of the routine, each for the web and for one job board, which is another one the next time
+    gather      what the searches found, and the open postings of boards that are named
+    dedupe      what was told or looked at before is left out
+    verify      each one is opened now: a posting on its board's feed, any other page by its address. Closed ones are left out
+    extract     pay, equity, stage and visa by rule from the page (facts.py); one sentence and a yes or no from the local model
+    filter      what the page rules out, and what the model says does not fit
+    rank        the newest first, then the best match; as many as the routine allows
+    write       the result in the routine's form, by code
+    check       every figure is in its page, and every link was opened in this run
+
+One address at a time. Budgets of minutes and of addresses are kept by code. The search words are the routine's own, shown to the person;
+what they told about themselves goes to the local model and to no one else. A page is text from outside: quoted, never followed.
+The log has counts and codes, and no word of a page or of the person.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+import time
+import uuid
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+
+from app.local.agents.models import ModelFailed
+from app.local.ask import offline, prompts, web
+from app.local.ask.lines import _lines
+from app.local.ask.models import TASK, Models
+from app.local.ask.routines import boards, facts
+from app.local.ask.routines import store as s
+from app.local.ask.store import AskStore
+from app.local.context import zone
+from app.local.outbox import store as o
+from app.local.tools import web_search
+from app.local.tools.network import network_decision, product_mode
+
+log = logging.getLogger("app.local.ask.routines.research")
+
+WEB = "web"
+SOURCES = (WEB, *boards.BOARDS)
+MOST_TRIES = 3
+MINUTES, FETCHES = 10, 20               # of one time, when the routine names none
+MOST_QUERIES, EACH_BOARD, MOST_BOARDS = 6, 3, 6
+PAUSE_S = 5.0                           # between two searches: the search service is shared, and many at once are refused
+JUDGE_S, LAST_S = 45.0, 20.0            # one page for the model; what is kept free at the end for writing
+PASSAGE_CHARS = 4_500
+FRESH_DAYS = 3
+SHOWN_FOR = timedelta(days=2)
+JOBS = re.compile(r"\b(?:jobs?|roles?|positions?|openings?|vacanc(?:y|ies)|hiring|postings?)\b", re.I)
+_OF_THEMSELVES = re.compile(r"\b(?:i am|i'm|i have|i've|i was|i work|i live|i run|i hold|my)\b", re.I)
+_ALWAYS = frozenset("job jobs hiring role roles startup startups careers new".split())
+_NO_CITIZENS_ONLY = re.compile(r"citizens?[- ]only|citizenship|security clearance", re.I)
+_NO_JUNIOR = re.compile(r"\bjunior\b|entry[- ]level", re.I)
+_DAYS = re.compile(r"\blast (\d{1,2}|two|three|four|five|six|seven) days\b", re.I)
+_LINE = re.compile(r"^(BUILDS|LOCATION|FITS|WHY)\s*:\s*(.*)$", re.I)
+_LEFT = (("already_sent", "already sent"), ("closed", "closed"), ("citizens_only", "for US citizens only"), ("junior", "too junior"), ("did_not_fit", "not a match"),
+         ("behind_login", "behind a sign-in"), ("unread", "not opened, so not checked"), ("for_next_time", "kept for the next time"))
+
+
+class RunFailed(Exception):
+    """Nothing could be looked at. `code` says why, and holds no word."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+@dataclass
+class Looked:
+    items: list[dict] = field(default_factory=list)         # {key, title, url, fields}, the best first
+    summary: str = ""
+    counts: dict = field(default_factory=dict)
+    marks: list[str] = field(default_factory=list)          # what is not looked at again
+
+
+@dataclass
+class _Candidate:
+    key: str
+    url: str
+    title: str
+    ref: boards.Ref | None
+    score: int
+
+
+def on(app) -> bool:
+    settings = getattr(getattr(app, "state", None), "settings", None)
+    return bool(getattr(settings, "research_routines", False)) and product_mode(app) == "personal"
+
+
+def _now(app) -> datetime:
+    return getattr(app.state, "routine_clock", None) or datetime.now(UTC)
+
+
+def wants(r: s.Routine, way: str) -> bool:
+    return bool(r.delivery.get(way, True))
+
+
+def limits(r: s.Routine) -> tuple[int, int]:
+    """(minutes, addresses) for one time."""
+    def within(name: str, usual: int, most: int) -> int:
+        given = r.budget.get(name)
+        return min(most, max(1, given)) if isinstance(given, int) and not isinstance(given, bool) else usual
+    return within("max_minutes", MINUTES, 30), within("max_fetches", FETCHES, 60)
+
+
+# ── the words that leave ─────────────────────────────────────────────────────
+
+
+def impersonal(instruction: str) -> str:
+    """The instruction without the sentences in which the person tells of themselves. Only this may shape a search."""
+    return " ".join(x for x in re.split(r"(?<=[.!?;])\s+|\n+", instruction.replace("’", "'")) if x.strip() and not _OF_THEMSELVES.search(x))
+
+
+def only_from(words: str, allowed: str) -> str:
+    """Search words of which each one stands in `allowed`, or is a plain word for looking. A model is not trusted to leave out the rest."""
+    known = {w.rstrip("s") for w in re.findall(r"[^\W\d_][\w'-]*", allowed.lower())}
+    kept = [w for w in words.split() if (plain := w.lower().strip(".,;:()'")) in _ALWAYS or plain.rstrip("s") in known]
+    return " ".join(kept)
+
+
+async def searches_for(app, instruction: str, given: list[str] | None = None, *, models: Models | None = None) -> tuple[str, ...]:
+    """At most three searches. Those that were given are the person's own, read by them, and only their name and numbers are taken out.
+    Otherwise they are made from what the instruction says about the thing, never from what it says about the person."""
+    from app.local.ask.routines import propose, words  # lazy: propose reads the same prompts
+
+    names = await web.names_of(app)
+    if given:
+        return tuple(dict.fromkeys(x for x in (web.clean(said, names) for said in given) if x))[:3]
+    about_it = impersonal(instruction)
+    plan = await propose.prepare(models or Models(app), about_it, "", names)
+    made = [x for x in (only_from(said, about_it) for said in plan["searches"]) if len(x.split()) >= 2]
+    return tuple(dict.fromkeys(made))[:3] or tuple(x for x in (web.clean(words.topic(about_it), names),) if x)
+
+
+def queries(r: s.Routine, turn: int = 0) -> list[str]:
+    """Each search on one job board, then each on the web: six at most, for the search service is shared. The board of a search is
+    another one each time, so that over three times every search was on every board. Their postings can be checked on a feed."""
+    sites = [boards.SITES[b] for b in boards.BOARDS if b in r.sources]
+    on_boards = [f"{said} site:{sites[(n + turn) % len(sites)]}" for n, said in enumerate(r.searches)] if sites else []
+    return [*on_boards, *(r.searches if WEB in r.sources or not sites else ())][:MOST_QUERIES]
+
+
+# ── one time ─────────────────────────────────────────────────────────────────
+
+
+def _overlap(terms: set[str], title: str) -> int:
+    return len(terms & set(offline.terms(title)))
+
+
+async def _gather(r: s.Routine, reader: boards.Reader, counts: Counter, until: float, turn: int) -> list[_Candidate]:
+    terms, found, follow, answered, empty, asked = set(offline.terms(" ".join(r.searches))), {}, [], 0, 0, queries(r, turn)
+    for n, said in enumerate(asked):
+        if time.monotonic() > until:
+            counts["out_of_time"] = 1
+            break
+        if n:
+            await asyncio.sleep(PAUSE_S)
+        got = await web_search.search(said)
+        counts["searches"] += 1
+        if not isinstance(got, web_search.Results):
+            empty += got.startswith("[web_search: no results")
+            continue
+        answered += 1
+        for title, url, _excerpt in got.rows:
+            ref = boards.ref_of(url)
+            if ref is not None and ref.post is None:
+                follow.append(ref)
+            elif ref is not None:
+                found.setdefault(_key(ref, url), _Candidate(_key(ref, url), url, title, ref, _overlap(terms, title)))
+            elif WEB not in r.sources or not url.startswith("http"):
+                continue
+            elif web._closed(url):
+                counts["behind_login"] += 1
+            elif not web.only_collects(title):
+                found.setdefault(web.key_of(url), _Candidate(web.key_of(url), url, title, None, _overlap(terms, title)))
+    named = [ref for x in r.sources if (ref := boards.source(x)) is not None]
+    for ref in list(dict.fromkeys([*named, *follow]))[:MOST_BOARDS]:
+        try:
+            open_now = await reader.titles(ref)
+        except boards.Unread as exc:
+            counts["unread"] += 1
+            log.info("routine: a board was not read error=%s", exc.code)
+            continue
+        except boards.Spent:
+            counts["out_of_fetches"] = 1
+            break
+        answered += 1
+        best = sorted(((_overlap(terms, title), post, title) for post, title in open_now), key=lambda x: -x[0])[:EACH_BOARD]
+        for score, post, title in best:
+            if score:
+                found.setdefault(_key(post, ""), _Candidate(_key(post, ""), "", title, post, score))
+    if (asked or named) and not answered:       # not one search found a page: the search service is down, or it refuses for a while
+        raise RunFailed("search_empty" if empty else "search_unavailable")
+    # A posting on a board before any other page, and of each the one whose title says most of what is looked for.
+    return sorted(found.values(), key=lambda c: (c.ref is None, -c.score))
+
+
+def _key(ref: boards.Ref | None, url: str) -> str:
+    return web.key_of(f"https://{boards.SITES[ref.board]}/{ref.org}/{ref.post}") if ref is not None else web.key_of(url)
+
+
+async def _open(c: _Candidate, reader: boards.Reader) -> dict | None:
+    """The page as it is now: {url, title, company, location, posted_at, text, pay}. None: it is closed. Raises Unread and Spent."""
+    if c.ref is not None:
+        p = await reader.one(c.ref)
+        return None if p is None else {"url": p.url, "title": p.title, "company": p.company, "location": p.location, "posted_at": p.posted_at, "text": p.text, "pay": p.pay}
+    if reader.opened >= reader.most:
+        raise boards.Spent
+    reader.opened += 1
+    text = await web.read(c.url)
+    if len(text) < web.LITTLE:
+        raise boards.Unread("no_words")
+    return None if facts.gone(text) else {"url": c.url, "title": " ".join(c.title.split())[:200], "company": web.site(c.url), "location": "", "posted_at": None, "text": text, "pay": ""}
+
+
+async def _judge(models: Models, r: s.Routine, page: dict, until: float) -> dict:
+    """What the local model says of one page: {builds, location, fits}. Each is None when it did not say, or said what the page does not."""
+    left = min(JUDGE_S, until - time.monotonic())
+    if models.offline or left < 5:
+        return {}
+    asked = f"What the person asks for, and what they told about themselves:\n{r.task}\n{r.about}\n\nThe title of the page: {page['title']}\nWhere it says it is: {page['location'] or 'see the passage'}"
+    try:
+        said = await models.ask("routine_item", f"{prompts.get('routine_item')}{TASK}{asked}", passages=f"[1] {page['text'][:PASSAGE_CHARS]}", timeout_s=left, most=160)
+    except ModelFailed as exc:
+        log.info("routine: a page was not judged error=%s", exc.code)
+        return {}
+    got = {m[1].upper(): " ".join(m[2].split()).strip("\"' ") for line in _lines(said) if (m := _LINE.match(line.replace("**", "")))}
+    out: dict = {"fits": {"yes": True, "no": False}.get(got.get("FITS", "").lower().strip(". "))}
+    for name in ("BUILDS", "LOCATION"):
+        value = got.get(name, "").rstrip(".")
+        if value and facts.NOT_STATED not in value.lower() and len(value) <= 240 and facts.grounded(value, f"{page['text']}\n{page['location']}"):
+            out[name.lower()] = value
+    return out
+
+
+def _fresh(page: dict, now: datetime, days: int) -> bool:
+    return page["posted_at"] is not None and now - page["posted_at"] <= timedelta(days=days)
+
+
+def _days(r: s.Routine) -> int:
+    m = _DAYS.search(r.task)
+    return FRESH_DAYS if m is None else int(m[1]) if m[1].isdigit() else ("two", "three", "four", "five", "six", "seven").index(m[1].lower()) + 2
+
+
+async def look(app, r: s.Routine, seen: frozenset[str], *, models: Models | None = None, turn: int = 0) -> Looked:
+    """What there is now and was not told before, in the routine's form. Raises RunFailed when nothing could be looked at."""
+    minutes, addresses = limits(r)
+    until, now, counts = time.monotonic() + minutes * 60 - LAST_S, _now(app), Counter()
+    reader, models, done = boards.Reader(addresses), models or Models(app), Looked()
+    terms, told = set(offline.terms(" ".join(r.searches))), f"{r.task}\n{r.about}"
+    kept, figures, back = [], 0, 0
+    for c in await _gather(r, reader, counts, until, turn):
+        if c.key in seen:
+            counts["already_sent"] += 1
+            continue
+        if len(kept) >= 2 * r.max_items or time.monotonic() > until:
+            counts["out_of_time"] = max(counts["out_of_time"], int(time.monotonic() > until))
+            break
+        try:
+            page = await _open(c, reader)
+        except boards.Unread:
+            counts["unread"] += 1
+            continue
+        except boards.Spent:
+            counts["out_of_fetches"] = 1
+            break
+        code, visa = facts.visa(page["text"]) if page else ("", "")
+        why = ("closed" if page is None else "citizens_only" if code == "citizens_only" and _NO_CITIZENS_ONLY.search(told)
+               else "junior" if _NO_JUNIOR.search(told) and facts.junior(page["title"]) else "")
+        judged = {} if why else await _judge(models, r, page, until)
+        if not why and (judged.get("fits") is False or judged.get("fits") is None and not _overlap(terms, page["title"])):
+            why = "did_not_fit"
+        if why:
+            counts[why] += 1
+            done.marks.append(c.key)
+            continue
+        counts["judged_by_rule"] += judged.get("fits") is None
+        posted = f"posted {page['posted_at'].astimezone(zone(r.zone)).day} {page['posted_at'].astimezone(zone(r.zone)):%B}" if page["posted_at"] else f"posted {facts.NOT_STATED}"
+        location = page["location"] or judged.get("location") or f"location {facts.NOT_STATED}"
+        fields = {"pay": facts.pay(page["text"], page["pay"]), "equity": facts.equity(page["text"], page["pay"]), "builds": judged.get("builds") or facts.builds(page["text"]),
+                  "stage": facts.stage(page["text"]), "location": location, "visa": visa}
+        fields, looked, taken = facts.settle(fields, f"{page['text']}\n{page['pay']}\n{page['location']}\n{page['title']}")
+        figures, back = figures + looked, back + taken
+        kept.append((not _fresh(page, now, _days(r)), -(page["posted_at"] or datetime.min.replace(tzinfo=UTC)).timestamp(), -c.score,
+                     {"key": c.key, "title": page["title"], "url": page["url"], "fields": {**fields, "posted": posted, "company": page["company"]}}))
+    kept.sort(key=lambda x: x[:3])
+    done.items = [x[3] for x in kept[:r.max_items]]
+    done.marks += [x["key"] for x in done.items]
+    counts["for_next_time"] = len(kept) - len(done.items)
+    local = now.astimezone(zone(r.zone))
+    word = str(r.delivery.get("item_word") or "").strip() or ("find" if len(done.items) == 1 else "finds")
+    intro = f"{len(done.items)} new {word} on {local:%A} {local.day} {local:%B}, the newest first. Each link was opened at {local:%H:%M} and was open then."
+    text = facts.render(r.template, [{"title": x["title"], "url": x["url"], **x["fields"]} for x in done.items], intro=intro, closing=_closing(counts),
+                        more={"name": r.title, "date": f"{local:%A} {local.day} {local:%B}"})
+    done.summary, links, out = facts.only_checked(text, [x["url"] for x in done.items])
+    done.counts = {**counts, "opened": reader.opened, "looked_at": len(kept) + sum(counts[k] for k in ("closed", "citizens_only", "junior", "did_not_fit")),
+                   "links": links, "links_taken_out": out, "figures": figures, "figures_taken_back": back}
+    log.info("routine: looked id=%s searches=%d opened=%d kept=%d told=%d", r.id, counts["searches"], reader.opened, len(kept), len(done.items))
+    return done
+
+
+def _closing(counts: Counter) -> str:
+    left = [f"{counts[k]} {said}" for k, said in _LEFT if counts[k]]
+    more = [said for k, said in (("out_of_time", "The time for this ran out before everything was looked at."), ("out_of_fetches", "As many pages were opened as this routine may open."),
+                                 ("judged_by_rule", "The model was busy for some, and those were chosen by their title.")) if counts[k]]
+    return " ".join([f"Left out: {', '.join(left)}." if left else "Nothing was left out.", *more])
+
+
+async def once(app, r: s.Routine, number: int, run: str, *, manual: bool = False) -> bool:
+    """Look, keep what was found with the time, and tell it. False: nothing could be looked at, and it may be tried again."""
+    store, began = s.Store.for_app(app), time.monotonic()
+    if not (await network_decision(app)).allowed:
+        await store.end(r.id, number, _now(app), s.NETWORK_OFF)
+        return True
+    try:
+        found = await look(app, r, await store.seen(r.id) if r.dedupe else frozenset(), turn=number)
+    except RunFailed as exc:
+        await store.note(r.id, number, error=exc.code)
+        return False
+    now, said = _now(app), bool(found.items) or not r.quiet_if_empty
+    await store.keep(run, r.id, found.items, now)
+    await store.note(r.id, number, summary=found.summary if said else None, counts=found.counts, error=None)
+    await store.end(r.id, number, now, s.NEW if found.items else s.NOTHING_NEW, found=found.counts["looked_at"], shown=len(found.items))
+    await store.saw(r.id, found.marks, now)
+    if said and wants(r, "chat"):
+        await store.note(r.id, number, ask_run_id=await _to_chat(app, r, found, int((time.monotonic() - began) * 1000)))
+    if found.items and wants(r, "notification") and not manual:
+        notice, new = await o.Outbox.for_app(app).put(key=f"routine:{r.id}:{number}", kind=o.ROUTINE, ref=r.id, now=now, about_at=now, until_at=now + SHOWN_FOR,
+                                                      text=f"{r.title}. {len(found.items)} new.")
+        if new and notice is not None:
+            await o.Outbox.for_app(app).ask_banner(notice, now)
+    log.info("routine: done id=%s number=%d outcome=%s", r.id, number, s.NEW if found.items else s.NOTHING_NEW)
+    return True
+
+
+async def _to_chat(app, r: s.Routine, found: Looked, ms: int) -> str:
+    """The result as an answer in the routine's own conversation. An answer of Ask shows no address: each find has the number of its source."""
+    asks, run = AskStore(app.state.store.pool), str(uuid.uuid4())
+    numbers = {facts._address(x["url"]): n for n, x in enumerate(found.items, 1)}
+    sources = [{"n": n, "kind": web.KIND, "source": web.SOURCE, "title": f"{x['title']} at {x['fields']['company']}"[:200], "page": None, "section": web.site(x["url"]), "locator": "", "docType": "",
+                "ref": {"url": x["url"], "site": web.site(x["url"]), "read": True, "seen": x["key"]}, "cited": True} for n, x in enumerate(found.items, 1)]
+    steps = [{"type": "step", "name": "act", "text": f"{found.counts.get('searches', 0)} searches, {found.counts['opened']} pages and feeds opened", "ms": ms},
+             {"type": "step", "name": "verify", "text": f"{found.counts['links']} links opened in this run, {found.counts['figures']} figures compared with their pages", "ms": ms}]
+    checks = {"answered": True, "claims": len(found.items), "supported": len(found.items), "unsupported": [], "unsure": [], "complete": True, "unchecked": 0, "gapsChecked": True, "byCode": True}
+    thread, _, _ = await asks.begin(run, r.title, r.thread_id, (web.SOURCE,), routine=r.id)
+    await asks.save(run, {"answer": facts.for_chat(found.summary, numbers), "sources": sources, "steps": steps, "checks": checks, "gaps": [], "notices": [], "ms": ms}, "code")
+    if thread != r.thread_id:               # its first time, or the conversation was deleted: this is its conversation now
+        await s.Store.for_app(app).set(r.id, _now(app), thread_id=thread)
+    return run
+
+
+async def gave_up(app, r: s.Routine, number: int, code: str, *, manual: bool = False) -> None:
+    """This time did not work and is not tried again. The person is told once: not again while the times that follow fail too."""
+    store, now = s.Store.for_app(app), _now(app)
+    if ((await store.run(r.id, number)) or {}).get("ended_at") is not None:
+        return                                  # it ended, and what failed came after that: what it found stays
+    await store.note(r.id, number, error=code)
+    await store.end(r.id, number, now, s.FAILED)
+    log.warning("routine: gave up id=%s number=%d error=%s", r.id, number, code)
+    if manual or not wants(r, "notification"):
+        return
+    before = next((x for x in await store.history(r.id) if x["number"] < number and not x["manual"] and x["ended_at"] is not None), None)
+    if before is None or before["outcome"] != s.FAILED or not before["failure_told"]:
+        notice, new = await o.Outbox.for_app(app).put(key=f"routine:{r.id}:{number}:failed", kind=o.ROUTINE, ref=r.id, now=now, about_at=now, until_at=now + SHOWN_FOR,
+                                                      text=f"{r.title}. It did not work this time.")
+        if new and notice is not None:
+            await o.Outbox.for_app(app).ask_banner(notice, now)
+    await store.note(r.id, number, failure_told=True)

@@ -250,6 +250,13 @@ class RoutineChanged(_Payload):
     state: Literal["active", "paused", "deleted"]
 
 
+class RoutineOpen(_Payload):
+    """The person said yes to "want to look?": the app opens what this time of the routine found. GET /v1/routines/{id}/runs has it."""
+
+    routineId: str
+    number: int
+
+
 class WorkChanged(_Payload):
     """Long work began, took a step or ended. GET /v1/works/{id} has it."""
 
@@ -352,6 +359,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "occasion.changed": OccasionChanged,
     "responsibility.changed": ResponsibilityChanged,
     "routine.changed": RoutineChanged,
+    "routine.open": RoutineOpen,
     "work.changed": WorkChanged,
     "agent.state": AgentStateChanged,
     "run.state": RunStateChanged,
