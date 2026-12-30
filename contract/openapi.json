@@ -1951,6 +1951,18 @@
             "pattern": "^[a-z][a-z0-9-]{0,31}$",
             "title": "Avatar",
             "type": "string"
+          },
+          "colour": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z][a-z0-9-]{0,31}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Colour"
           }
         },
         "required": [
@@ -1966,13 +1978,17 @@
             "type": "boolean"
           },
           "avatar": {
-            "pattern": "^[a-z][a-z0-9-]{0,31}$",
             "title": "Avatar",
+            "type": "string"
+          },
+          "colour": {
+            "title": "Colour",
             "type": "string"
           }
         },
         "required": [
           "avatar",
+          "colour",
           "available"
         ],
         "title": "AvatarOut",
@@ -17028,7 +17044,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.20.0"
+    "version": "0.21.0"
   },
   "openapi": "3.1.0",
   "paths": {

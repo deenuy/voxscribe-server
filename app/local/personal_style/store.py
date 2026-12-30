@@ -16,7 +16,7 @@ from app.local.tools.network import product_mode
 
 log = logging.getLogger("app.local.personal_style")
 _COLUMNS = tuple(f.name for f in fields(Style))
-CLASSIC = "classic"
+CLASSIC, MATCH = "classic", "match"
 
 
 class Styles:
@@ -43,22 +43,27 @@ class Styles:
 
     async def clear(self) -> None:
         async with self._pool.connection() as conn:
-            avatar = await (await conn.execute("DELETE FROM personal_style RETURNING avatar")).fetchone()
-            if avatar and avatar[0] != CLASSIC:
-                await conn.execute("INSERT INTO personal_style (avatar) VALUES (%s)", avatar)
+            worn = await (await conn.execute("DELETE FROM personal_style RETURNING avatar, avatar_colour")).fetchone()
+            if worn and tuple(worn) != (CLASSIC, MATCH):
+                await conn.execute("INSERT INTO personal_style (avatar, avatar_colour) VALUES (%s, %s)", worn)
             await conn.commit()
 
-    async def avatar(self) -> str:
+    async def worn(self) -> tuple[str, str]:
+        """The avatar and its colour."""
         async with self._pool.connection() as conn:
-            row = await (await conn.execute("SELECT avatar FROM personal_style")).fetchone()
-        return row[0] if row else CLASSIC
+            row = await (await conn.execute("SELECT avatar, avatar_colour FROM personal_style")).fetchone()
+        return (row[0], row[1]) if row else (CLASSIC, MATCH)
 
-    async def wear(self, avatar: str) -> str:
+    async def wear(self, avatar: str, colour: str | None = None) -> tuple[str, str]:
+        """Without a colour, the one it has stays."""
         async with self._pool.connection() as conn:
-            await conn.execute("INSERT INTO personal_style (avatar) VALUES (%s) ON CONFLICT (only_row) DO UPDATE SET avatar = excluded.avatar, updated_at = now()", (avatar,))
+            row = await (await conn.execute(
+                "INSERT INTO personal_style (avatar, avatar_colour) VALUES (%(avatar)s, coalesce(%(colour)s::text, 'match'))"
+                " ON CONFLICT (only_row) DO UPDATE SET avatar = excluded.avatar, avatar_colour = coalesce(%(colour)s::text, personal_style.avatar_colour),"
+                " updated_at = now() RETURNING avatar, avatar_colour", {"avatar": avatar, "colour": colour})).fetchone()
             await conn.commit()
-        events.publish("avatar.changed", {"avatar": avatar})
-        return avatar
+        events.publish("avatar.changed", {"avatar": row[0], "colour": row[1]})
+        return row[0], row[1]
 
 
 def switched_on(app) -> bool:
