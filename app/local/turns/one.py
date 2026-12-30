@@ -26,6 +26,7 @@ from app.local import assembled
 from app.local.ask import aims, nearby
 from app.local.ask.store import SPOKEN, AskStore
 from app.local.cards import Progress
+from app.local.checkins import schedule as checkins
 from app.local.memory_store import jobs, profile
 from app.local.personal_style import warmth
 from app.local.tools import web_search
@@ -228,6 +229,8 @@ def keep_later(app, session_id: str, text: str, said: str, model: str, *, wanted
     """The turn as a row of its conversation, written beside the turn: the person does not wait for it. Not for a turn that is
     no part of a conversation, such as "louder" or one that the gate answered, and not for one whose request the answer graph
     took: that keeps the question and its whole answer. Started inside the turn, so it is in the person's scope."""
+    if wanted:
+        checkins.heard(app, text)       # "I'm stressed" makes the check-ins of this day gentler
     if not wanted or not assembled.on(app) or not text.strip() or not said.strip():
         return
     if turn is not None and (s := _all(app).get(session_id)) is not None and turn in s.asked:
