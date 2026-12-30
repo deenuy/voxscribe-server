@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.6
+
+### Bug Fixes
+- Fixed a routine leaving out what a job site prints beside an offer: visa sponsorship, the share of the company, the years asked for and whether remote work is possible.
+
 ## What's New in VoxScribe 0.38.5
 
 ### Improvements
