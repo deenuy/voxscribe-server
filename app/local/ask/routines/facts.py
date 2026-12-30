@@ -47,6 +47,27 @@ _LINK = re.compile(r"\[([^\]\n]*)\]\(([^)\s]+)\)")
 _PLACE = re.compile(r"\{(\w+)\}")
 
 
+# What a job site prints in fields of its own beside the words of the offer: "$60k - $80k, 15% - 30%", "Visa Sponsorship / Available".
+_OTHERS = re.compile(r"^(?:similar|related|recommended|other|more) (?:jobs|roles|positions|openings)\b(?: (?:at|you|like|in)\b.*)?$", re.I | re.M)
+_SHARE_BESIDE = re.compile(rf"^{_MONEY}[^\n%]{{0,30}}[•·|,]\s*({_SHARE})", re.I | re.M)
+_VISA_FIELD = re.compile(r"^visa sponsorship:?\s*(not available|not offered|available|offered|yes|no)\s*$", re.I | re.M)
+_YEARS_FIELD = re.compile(r"^\W*(\d{1,2}\+?) years? of exp(?:erience)?\s*$", re.I | re.M)
+_WHERE_FIELD = re.compile(r"^remote work policy:?\s*(onsite or remote|remote only|in office|onsite|hybrid)\b", re.I | re.M)
+_WHERE = {"onsite or remote": "remote possible", "remote only": "remote", "in office": "on site", "onsite": "on site", "hybrid": "hybrid"}
+
+
+def beside(shown: str) -> dict:
+    """{equity, visa, experience, workplace} as the page shows them in fields of its own. Only the part about this offer is read: the pay and
+    the share of the other offers below it are not this one's."""
+    ends = [m.start() for m in _OTHERS.finditer(shown) if m.start() > 400]
+    shown = shown[:min(ends, default=len(shown))]
+    share, help_, years, where = (x.search(shown) for x in (_SHARE_BESIDE, _VISA_FIELD, _YEARS_FIELD, _WHERE_FIELD))
+    told = None
+    if help_:
+        told = ("no_sponsorship", "no visa sponsorship") if help_[1].lower().startswith("no") else ("sponsorship", "visa sponsorship offered")
+    return {"equity": _said(share[1]) if share else "", "visa": told, "experience": f"{years[1]} years" if years else "", "workplace": _WHERE[where[1].lower()] if where else ""}
+
+
 def _said(words: str) -> str:
     return " ".join(re.sub(r"\s*[–—]\s*", " - ", words).split()).strip(" ,;:")        # a long dash of the page is written as a plain one
 

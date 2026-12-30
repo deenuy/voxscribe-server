@@ -253,8 +253,13 @@ async def _open(c: _Candidate, reader: boards.Reader, jobs: bool) -> dict | None
     reader.opened += 1
     raw = await web.read(c.url, raw=True)
     if (p := jobposting.parse(raw)) is not None:
-        text = p["text"] if len(p["text"]) >= web.LITTLE else web.text_of(raw)
-        return None if p["closed"] or facts.gone(web.text_of(raw)) else {**p, "url": c.url, "text": text, "equity": "", "visa": None, "about": "", "stage": "", "experience": ""}
+        shown = web.text_of(raw)
+        if p["closed"] or facts.gone(shown):
+            return None
+        more = facts.beside(shown)
+        if (how := more.pop("workplace")) and "(" not in p["location"]:
+            p["location"] += f" ({how})" if p["location"] else ""
+        return {**p, "url": c.url, "text": p["text"] if len(p["text"]) >= web.LITTLE else shown, "about": "", "stage": "", **more}
     if jobs and raw:
         raise boards.Unread("no_company")               # an offer whose page does not say as data whose it is: not told
     text = web.text_of(raw)
