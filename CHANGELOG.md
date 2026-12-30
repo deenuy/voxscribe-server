@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.20.0
+
+### New Features
+- Added a nightly evaluation that asks VoxScribe a day's questions in the life of an invented person, so you see whether it comes nearer to a personal assistant, what went wrong and what to fix next.
+
 ## What's New in VoxScribe 0.19.0
 
 ### New Features

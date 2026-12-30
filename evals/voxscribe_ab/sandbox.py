@@ -44,24 +44,24 @@ class Item:
     end: datetime | date | None = None
 
 
-def _at(row: dict, now: datetime) -> datetime:
+def _at(row: dict, now: datetime, zone: str = PERSON["time_zone"]) -> datetime:
     if "in_minutes" in row:
         return (now + timedelta(minutes=row["in_minutes"])).replace(second=0, microsecond=0)
     hour, minute = map(int, row["at"].split(":"))
-    return datetime.combine(now.date() + timedelta(days=row["day"]), datetime.min.time(), ZoneInfo(row.get("zone", PERSON["time_zone"]))).replace(hour=hour, minute=minute)
+    return datetime.combine(now.date() + timedelta(days=row["day"]), datetime.min.time(), ZoneInfo(row.get("zone", zone))).replace(hour=hour, minute=minute)
 
 
-def items(now: datetime) -> dict[str, Item]:
-    out = {}
-    for r in PERSON["calendar"]:
+def items(now: datetime, person: dict = PERSON) -> dict[str, Item]:
+    out, zone = {}, person["time_zone"]
+    for r in person["calendar"]:
         if r.get("all_day"):
             first = now.date() + timedelta(days=r["day"])
             out[r["id"]] = Item(r["id"], r["title"], first, first + timedelta(days=1))
         else:
-            start = _at(r, now)
+            start = _at(r, now, zone)
             out[r["id"]] = Item(r["id"], r["title"], start, start + timedelta(minutes=r["minutes"]))
-    out |= {r["id"]: Item(r["id"], r["text"], _at(r, now)) for r in PERSON["reminders"]}
-    out |= {r["id"]: Item(r["id"], r["what"], now.date() + timedelta(days=r["day"])) for r in PERSON["promises"]}
+    out |= {r["id"]: Item(r["id"], r["text"], _at(r, now, zone)) for r in person["reminders"]}
+    out |= {r["id"]: Item(r["id"], r["what"], now.date() + timedelta(days=r["day"])) for r in person["promises"]}
     return out
 
 
@@ -94,7 +94,7 @@ class Ledger:
 
 
 @contextlib.asynccontextmanager
-async def sandbox(schema: str, *, port: int | None = None):
+async def sandbox(schema: str, *, port: int | None = None, person: dict = PERSON):
     """(app, http, ledger, the records of the person)."""
     async with engine(schema) as (app, http):
         helper = await FakeHelper().start()
@@ -102,25 +102,25 @@ async def sandbox(schema: str, *, port: int | None = None):
             library._look_up = look_up
             library.attach(app)
             app.state.apple_helper_dir = helper.folder
-            app.state.settings.vox_timezone = PERSON["time_zone"]
+            app.state.settings.vox_timezone = person["time_zone"]
             await app.state.due_scheduler.stop()        # nothing is told to anybody, and the pretend calendar is asked by questions alone
             only_pretend(app, helper)
-            now = datetime.now(TZ)
-            known = items(now)
+            now = datetime.now(ZoneInfo(person["time_zone"]))
+            known = items(now, person)
             stamp = "%Y-%m-%dT%H:%M:%SZ"
-            for r in PERSON["calendar"]:
+            for r in person["calendar"]:
                 i = known[r["id"]]
                 whole = not isinstance(i.start, datetime)
                 helper.events.append({"id": i.id, "title": i.title, "calendar": r["calendar"], "allDay": whole, "start": i.start.isoformat() if whole else i.start.astimezone(UTC).strftime(stamp),
                                       "end": i.end.isoformat() if whole else i.end.astimezone(UTC).strftime(stamp)})
             store, before = ReminderStore.for_pool(app.state.store.pool), set()
-            for r in PERSON["reminders"]:
+            for r in person["reminders"]:
                 i = known[r["id"]]
                 if i.start > now:
-                    before.add((await store.add(kind="reminder", text=i.title, fire_at=i.start, time_zone=PERSON["time_zone"], created_at=now)).id)
+                    before.add((await store.add(kind="reminder", text=i.title, fire_at=i.start, time_zone=person["time_zone"], created_at=now)).id)
                 else:
                     known.pop(r["id"])
-            for r in PERSON["promises"]:
+            for r in person["promises"]:
                 await _promise(Commitments.for_app(app), r, known[r["id"]].start)
             try:
                 yield app, http, Ledger(app, helper, before), known
