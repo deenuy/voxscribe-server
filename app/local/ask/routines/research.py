@@ -247,7 +247,7 @@ async def _open(c: _Candidate, reader: boards.Reader, jobs: bool) -> dict | None
     if c.ref is not None:
         p = await reader.one(c.ref)
         return None if p is None else {"url": p.url, "title": p.title, "company": p.company, "location": p.location, "posted_at": p.posted_at, "text": p.text, "pay": p.pay, "equity": p.equity,
-                                          "visa": p.visa, "about": p.about, "stage": p.stage, "experience": p.experience, "workplace": p.workplace}
+                                          "visa": p.visa, "about": p.about, "stage": p.stage, "since": p.since, "experience": p.experience, "workplace": p.workplace}
     if reader.opened >= reader.most:
         raise boards.Spent
     reader.opened += 1
@@ -334,7 +334,7 @@ async def look(app, r: s.Routine, seen: frozenset[str], *, models: Models | None
         posted, at = f"posted {facts.NOT_STATED}", _now(app).astimezone(zone(r.zone))
         if page["posted_at"]:
             on = page["posted_at"].astimezone(zone(r.zone))
-            posted = f"posted {on.day} {on:%B}{'' if on.year == at.year else f' {on.year}'}"
+            posted = f"posted {page['since']} ago" if page.get("since") else f"posted {on.day} {on:%B}{'' if on.year == at.year else f' {on.year}'}"
         opened_at.append((c.key, at))
         if page["location"] and not page["workplace"] and "(" not in page["location"] and (how := facts.workplace(page["text"])):
             page["location"] += f" ({how})"

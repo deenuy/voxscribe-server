@@ -1,5 +1,13 @@
 # Changelog
 
+## What's New in VoxScribe 0.37.2
+
+### Improvements
+- Improved "tell me more about the second one": what they do, whether they ask for US work authorization, and Y Combinator's batch said in words.
+
+### Bug Fixes
+- Fixed a day being named for a posting whose page only says "about 1 month".
+
 ## What's New in VoxScribe 0.37.1
 
 ### Improvements
