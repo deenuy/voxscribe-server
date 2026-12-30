@@ -267,6 +267,19 @@ and `--speed` to choose), writes each as `<list>-<name>.wav` under `--out`, prin
 with `--play`, plays them in turn. To strike one, delete its name from its list in
 `app/local/voice/expression.py`: it is gone from the assistant and from the audition.
 
+### Read a script aloud
+
+For a talk or a demo that is prepared beforehand. The script goes in as text, and sound files come back:
+
+```bash
+echo '{"steps": ["First, we open the page.", "Then we ask a question."], "say": {"evals": "ee-vals"}}' \
+  | uv run python -m app.local.voice.read_aloud --wpm 165 | tar -xf - -C ./sound
+```
+
+Each step becomes `step-01.wav` with its text beside it, all in one Kokoro voice at one speed. The text is written into no log and no
+file of the engine. When something fails there is no sound at all, one line says why, and the exit status is not 0
+(`app/local/voice/read_aloud.py` lists them). It is a program of its own: the engine does not have to run, and is not touched.
+
 ## API
 
 ### Voice assistant
