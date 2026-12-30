@@ -432,10 +432,9 @@ def spoken_of(answer: str) -> str:
 
 
 def spoken_of_code(answer: str) -> str:
-    """The same for an answer that code wrote: what comes before its list of places says the nearest of them already."""
+    """The same for an answer that code wrote: what stands before its list of places is meant for the ear, all of it."""
     lead, _, listed = answer.partition(places.LIST)
-    said = spoken_of(lead)
-    return f"{said} {MORE}" if listed and said and not said.endswith(MORE) else said
+    return f"{' '.join(lead.split())} {MORE}" if listed else spoken_of(answer)
 
 
 async def think(app, request: str, session_id: str | None, turn_id: str | None) -> str:

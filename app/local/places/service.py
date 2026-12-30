@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 import re
 
+from app.local.places import maps
 from app.local.places.osm import CREDIT, Osm, Place, Unavailable
 from app.local.tools.network import network_decision, product_mode
 
@@ -77,6 +78,11 @@ def written(found: list[Place], called: str, town: str, metres: int, *, times: b
     more = f" There are {len(found) - TOLD} more." if len(found) > TOLD else ""
     return (lead + (f" {NO_TIMES}" if times else "") + "\n\n" + "\n".join(rows)
             + f"\n\nWithin {metres / 1000:g} km of the middle of {town}, the nearest first. The map has no reviews, and hours can be out of date.{more} Data: {CREDIT}.")
+
+
+async def on_google(app, places, town: str, *, spoken: bool) -> maps.Answer | None:
+    """The answer from Google Maps, for any kind of place, or None: then `near` is asked, and after it the web."""
+    return await maps.near(app, places, town, metres_of(places.within), spoken=spoken) if on(app) and town else None
 
 
 async def near(app, places, town: str) -> str | None:

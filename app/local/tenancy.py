@@ -28,6 +28,9 @@ from psycopg import sql
 log = logging.getLogger(__name__)
 
 _SYSTEM = "<system>"
+TRIAL = "vox_trial"             # the schema for trying things (routers/trial.py). No person's key looks like it
+TRIAL_HEADER = "X-VoxScribe-Trial"
+TRIAL_PATHS = ("/v1/voice/", "/v1/ask", "/v1/memory", "/v1/settings", "/v1/checkins", "/v1/moods", "/v1/trial")
 _current: contextvars.ContextVar[str | None] = contextvars.ContextVar("voxscribe_tenant", default=None)
 
 
@@ -152,6 +155,10 @@ class _Borrow:
             if scope is None:
                 raise TenantRequiredError("no tenant in scope: refusing to touch the database")
             self._key = None if scope == _SYSTEM else scope
+        elif scope == TRIAL:
+            if not owner.trial_open:
+                raise TenantRequiredError("the trial is over")
+            self._key = TRIAL
         if self._key:
             await owner.provisioner.ensure(self._key)
         self._cm = owner.pool.connection(**self._kwargs)
@@ -201,6 +208,7 @@ class TenantPool:
     def __init__(self, pool, *, database_url: str, enforced: bool, base_schema: str | None = None):
         self.pool = pool
         self.enforced = enforced
+        self.trial_open = False         # from the first request of a trial until it is ended
         self.base_schema = base_schema
         self.database_url = database_url
         self.provisioner = _Provisioner(database_url)

@@ -11,14 +11,18 @@
 - Improved "forget that ..." for something you only said and never asked to keep: it is not read again either.
 
 ### Bug Fixes
-- Fixed a statement such as "my calendar is full today" being taken for something told: only a plain sentence that names or describes something of yours is.
-
-## What's New in VoxScribe 0.30.4
-
-### Bug Fixes
 - Fixed voice not knowing what you typed in the chat a moment ago: a conversation that is already open hears of it from its next turn on, and an answer that is begun while you still speak knows it too.
 - Fixed something you tell Vox in the chat, such as "my boat is called Heron", being looked up instead of answered. What the chat found nothing for also counts as said.
 - Fixed names of places with abbreviations being cut into pieces when they are spoken. The voice stops before the list, which the chat holds with the names as they are on the map.
+
+## What's New in VoxScribe 0.31.0
+
+### New Features
+- Added Google Maps to the tools. Put your key in under Tools, Google Maps, and places near you come from there, for any kind of place: the voice says the first three, the chat shows up to five. Without a key, after 100 searches in a day or when Google does not answer, it goes on as before.
+- Added a space for trying things apart from your data: what is tried there never stands in your history or memory, and is deleted in one step.
+
+### Bug Fixes
+- Fixed the spoken answer about places near you beginning to read out the list after the sentence that already names them.
 
 ## What's New in VoxScribe 0.30.3
 

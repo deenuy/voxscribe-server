@@ -22,6 +22,7 @@ from voxscribe.session.ports import ReplyOutcome, TranscriptSegment, TurnRecord
 
 from app.local import gate_records, reply_chain
 from app.local.observability import trace as traces
+from app.local.places.kept import unsaid
 from app.local.voice import replying
 from app.local.voice.adapters.scope import scoped_pool
 from app.local.voice.barge_in import Interruption
@@ -106,7 +107,7 @@ class PostgresSessionStore:
         from app.local.models import Segment
 
         db = Segment(id=segment.id, startMs=segment.start_ms, endMs=segment.end_ms,
-                     source=segment.source, speaker=segment.speaker, text=segment.text,
+                     source=segment.source, speaker=segment.speaker, text=unsaid(segment.text),
                      state=segment.state)
         try:
             await self._meetings().upsert_segment(session_id, db)
@@ -191,12 +192,12 @@ class PostgresSessionStore:
         """interruption: set when a barge-in cut the reply short (T13); outcome.text is then
         what was heard, and the heard and full texts are written beside it."""
         await reply_chain.finish_reply(
-            self._pool, turn.handle, reply_text=outcome.text, decision=outcome.decision,
+            self._pool, turn.handle, reply_text=unsaid(outcome.text), decision=outcome.decision,
             category=outcome.category, turn_end_ms=turn_end_ms, asr_final_ms=asr_final_ms,
             llm_request_sent_ms=outcome.started_ms, llm_first_token_ms=outcome.first_sentence_ms,
             tts_first_audio_ms=outcome.first_audio_ms, playback_end_ms=outcome.playback_end_ms,
-            played_text=interruption.played_text if interruption else None,
-            full_text=interruption.full_text if interruption else None)
+            played_text=unsaid(interruption.played_text) if interruption else None,
+            full_text=unsaid(interruption.full_text) if interruption else None)
         if (trace := traces.current()) is not None:
             for kind, at in (("first_sentence", outcome.first_sentence_ms), ("first_audio", outcome.first_audio_ms)):
                 if at is not None:
@@ -208,7 +209,7 @@ class PostgresSessionStore:
         try:
             async with self._pool.connection() as conn:
                 await conn.execute("UPDATE replies SET text=%s, barge_in=true, played_text=%s, full_text=%s WHERE id=%s",
-                                   (played, played, full, turn.handle.reply_id))
+                                   (unsaid(played), unsaid(played), unsaid(full), turn.handle.reply_id))
                 await conn.commit()
         except Exception as exc:  # noqa: BLE001 - the conversation itself is put right in memory
             log.error("voice store: what was heard was not written error=%s", type(exc).__name__)
@@ -292,7 +293,7 @@ class PostgresDelegateTaskStore:
                         " result = EXCLUDED.result, delivered_at ="
                         " COALESCE(delegate_tasks.delivered_at, EXCLUDED.delivered_at)",
                         (task.task_id, task.session_id, task.request, task.status.value,
-                         task.result, delivered, task.task_id),
+                         unsaid(task.result), delivered, task.task_id),
                     )
                     await conn.commit()
             except Exception:

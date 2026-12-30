@@ -26,7 +26,7 @@ CONNECTORS: tuple[Connector, ...] = (
     Connector("icloud_reminders", "account_and_password", NOT_CONFIRMED),
     Connector("google_gmail", "consent", NOT_CONFIRMED),
     Connector("google_calendar", "consent", NOT_CONFIRMED),
-    Connector("google_maps", "api_key", NO_KEY),
+    Connector("google_maps", "api_key"),       # app/local/tools/google_maps.py
     Connector("weather", "api_key", NO_PROVIDER),
     Connector("books", "api_key"),       # Bookhound's own connector, on this machine (VOX-TLS-016)
 )

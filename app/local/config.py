@@ -324,6 +324,8 @@ class Config:
     moods: bool = False
     # Places near the person from OpenStreetMap before the web is asked (app/local/places/). Off until switched on (VOXSCRIBE_PLACES).
     places: bool = False
+    # The key for Google Maps, asked before that map (app/local/places/maps.py, VOXSCRIBE_GOOGLE_MAPS_KEY). Empty: it is not asked.
+    google_maps_key: str = dataclasses.field(default="", repr=False)
     # What Vox has to tell goes to the phone while no app is connected (app/local/phone/). Off without an address and a topic: VOXSCRIBE_NTFY_URL,
     # VOXSCRIBE_NTFY_TOPIC and, for a server that asks for one, VOXSCRIBE_NTFY_TOKEN. Whoever knows the topic reads the messages: never in a log.
     ntfy_url: str = dataclasses.field(default="", repr=False)
@@ -638,7 +640,8 @@ class Config:
                                 ("VOXSCRIBE_AVATARS", "avatars"), ("VOXSCRIBE_ONE_VOX", "one_vox"), ("VOXSCRIBE_SHARED_MEMORY", "shared_memory"), ("VOXSCRIBE_FEEDS", "feeds"), ("VOXSCRIBE_CHECKINS", "checkins"), ("VOXSCRIBE_MOODS", "moods"), ("VOXSCRIBE_PLACES", "places")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
-        for env_name, field in (("VOXSCRIBE_TMDB_KEY", "tmdb_key"), ("VOXSCRIBE_NTFY_URL", "ntfy_url"), ("VOXSCRIBE_NTFY_TOPIC", "ntfy_topic"), ("VOXSCRIBE_NTFY_TOKEN", "ntfy_token")):
+        for env_name, field in (("VOXSCRIBE_TMDB_KEY", "tmdb_key"), ("VOXSCRIBE_NTFY_URL", "ntfy_url"), ("VOXSCRIBE_NTFY_TOPIC", "ntfy_topic"), ("VOXSCRIBE_NTFY_TOKEN", "ntfy_token"),
+                                ("VOXSCRIBE_GOOGLE_MAPS_KEY", "google_maps_key")):
             if given := env_vars.get(env_name, "").strip():
                 config_dict[field] = given
         for env_name, field, choices in (("VOXSCRIBE_TURN_HINT", "turn_hint", ("off", "watch", "on")), ("VOXSCRIBE_ANSWER_MODE", "answer_mode", ("blocks", "prose")),
