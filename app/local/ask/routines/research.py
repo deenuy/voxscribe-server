@@ -30,7 +30,7 @@ from app.local.agents.models import ModelFailed
 from app.local.ask import offline, prompts, web
 from app.local.ask.lines import _lines
 from app.local.ask.models import TASK, Models
-from app.local.ask.routines import boards, facts, places, roundup
+from app.local.ask.routines import boards, facts, jobposting, places, roundup
 from app.local.ask.routines import store as s
 from app.local.ask.store import AskStore
 from app.local.context import zone
@@ -66,6 +66,9 @@ _LEFT = (("already_sent", "already sent"), ("closed", "closed"), ("citizens_only
 
 # The kinds of role that an instruction names, and how a title says them. With one of them named, a title that says none is not opened.
 _ROLES = (r"found(?:ing|er)s?|co-?founders?", r"head(?: of)?", r"vps?|vice presidents?", r"ctos?|chief technology officers?", r"directors?", r"managers?", r"leads?", r"principal", r"staff")
+
+
+_OWNER = re.compile(r"\bco-?founder\b|\bcto\b|chief technology", re.I)      # these name their field by themselves
 
 
 class RunFailed(Exception):
@@ -144,11 +147,15 @@ async def searches_for(app, instruction: str, given: list[str] | None = None, *,
 
 
 def queries(r: s.Routine, turn: int = 0) -> list[str]:
-    """Each search on one job board, then each on the web: six at most, for the search service is shared. The board of a search is
-    another one each time, so that over three times every search was on every board. Their postings can be checked on a feed."""
-    sites = [boards.SITES[b] for b in boards.BOARDS if b in r.sources]
+    """Six at most, for the search service is shared. Each search on the pages of Y Combinator, whose answers fit best; then each on one of
+    the other boards, another one each time; then on the open web, beginning with another search each time."""
+    first = [f"{said} site:{boards.SITES[boards.YC]}" for said in r.searches] if boards.YC in r.sources else []
+    sites = [boards.SITES[b] for b in boards.BOARDS if b in r.sources and b != boards.YC]
     on_boards = [f"{said} site:{sites[(n + turn) % len(sites)]}" for n, said in enumerate(r.searches)] if sites else []
-    return [*on_boards, *(r.searches if WEB in r.sources or not sites else ())][:MOST_QUERIES]
+    n = turn % max(1, len(r.searches))
+    on_web = [*r.searches[n:], *r.searches[:n]] if WEB in r.sources or not (first or sites) else []
+    kept = 1 if on_web and first and on_boards else 0           # the web keeps its turn beside the boards
+    return [*first, *on_boards[:MOST_QUERIES - len(first) - kept], *on_web][:MOST_QUERIES]
 
 
 # ── one time ─────────────────────────────────────────────────────────────────
@@ -158,6 +165,14 @@ def roles_of(told: str) -> re.Pattern[str] | None:
     """What a title has to say, when the instruction asks for kinds of role. "Too junior" and the like ask for none."""
     named = [x for x in _ROLES if re.search(rf"\b(?:{x})\b", told, re.I)]
     return re.compile(rf"\b(?:{'|'.join(named)})\b", re.I) if named and JOBS.search(told) else None
+
+
+def suits(title: str, roles: re.Pattern[str] | None, terms: set[str]) -> bool:
+    """A title that names a kind of role that was asked for, and a word of its field: "Head of Engineering" and not "Head of Sales"."""
+    if roles is None:
+        return True
+    rest = roles.sub(" ", title)
+    return roles.search(title) is not None and (rest == title or _OWNER.search(title) is not None or _overlap(terms, rest) > 0)
 
 
 def _overlap(terms: set[str], title: str) -> int:
@@ -210,14 +225,14 @@ async def _gather(r: s.Routine, reader: boards.Reader, counts: Counter, until: f
             counts["out_of_fetches"] = 1
             break
         answered += 1
-        best = sorted(((_overlap(terms, title), post, title) for post, title in open_now), key=lambda x: -x[0])[:EACH_BOARD]
+        best = sorted(((_overlap(terms, title), post, title) for post, title in open_now if suits(title, roles, terms)), key=lambda x: -x[0])[:EACH_BOARD]
         for score, post, title in best:
             if score:
                 found.setdefault(_key(post, ""), _Candidate(_key(post, ""), "", title, post, score))
     if (asked or named) and not answered:       # not one search found a page: the search service is down, or it refuses for a while
         raise RunFailed("search_empty" if empty else "search_unavailable")
     # A posting on a board before any other page, and of each the one whose title says most of what is looked for.
-    fitting = [c for c in found.values() if roles is None or roles.search(c.title)]
+    fitting = [c for c in found.values() if suits(c.title, roles, terms)]
     counts["did_not_fit"] += len(found) - len(fitting)          # their title names another kind of role: not opened
     return sorted(fitting, key=lambda c: (c.ref is None, -c.score))
 
@@ -226,19 +241,25 @@ def _key(ref: boards.Ref | None, url: str) -> str:
     return web.key_of(f"https://{boards.SITES[ref.board]}/{ref.org}/{ref.post}") if ref is not None else web.key_of(url)
 
 
-async def _open(c: _Candidate, reader: boards.Reader) -> dict | None:
+async def _open(c: _Candidate, reader: boards.Reader, jobs: bool) -> dict | None:
     """The page as it is now: {url, title, company, location, posted_at, text, pay}. None: it is closed. Raises Unread and Spent."""
     if c.ref is not None:
         p = await reader.one(c.ref)
         return None if p is None else {"url": p.url, "title": p.title, "company": p.company, "location": p.location, "posted_at": p.posted_at, "text": p.text, "pay": p.pay, "equity": p.equity,
-                                          "visa": p.visa, "about": p.about, "stage": p.stage, "workplace": p.workplace}
+                                          "visa": p.visa, "about": p.about, "stage": p.stage, "experience": p.experience, "workplace": p.workplace}
     if reader.opened >= reader.most:
         raise boards.Spent
     reader.opened += 1
-    text = await web.read(c.url)
+    raw = await web.read(c.url, raw=True)
+    if (p := jobposting.parse(raw)) is not None:
+        text = p["text"] if len(p["text"]) >= web.LITTLE else web.text_of(raw)
+        return None if p["closed"] or facts.gone(web.text_of(raw)) else {**p, "url": c.url, "text": text, "equity": "", "visa": None, "about": "", "stage": "", "experience": ""}
+    if jobs and raw:
+        raise boards.Unread("no_company")               # an offer whose page does not say as data whose it is: not told
+    text = web.text_of(raw)
     if len(text) < web.LITTLE:
         raise boards.Unread("no_words")
-    return None if facts.gone(text) else {"url": c.url, "title": " ".join(c.title.split())[:200], "company": web.site(c.url), "location": "", "posted_at": None, "text": text, "pay": "", "equity": "", "visa": None, "about": "", "stage": "", "workplace": ""}
+    return None if facts.gone(text) else {"url": c.url, "title": " ".join(c.title.split())[:200], "company": web.site(c.url), "location": "", "posted_at": None, "text": text, "pay": "", "equity": "", "visa": None, "about": "", "stage": "", "experience": "", "workplace": ""}
 
 
 async def _judge(models: Models, r: s.Routine, page: dict, until: float) -> dict:
@@ -287,7 +308,7 @@ async def look(app, r: s.Routine, seen: frozenset[str], *, models: Models | None
             counts["out_of_time"] = max(counts["out_of_time"], int(time.monotonic() > until))
             break
         try:
-            page = await _open(c, reader)
+            page = await _open(c, reader, JOBS.search(r.task) is not None)
         except boards.Unread:
             counts["unread"] += 1
             continue
@@ -314,14 +335,14 @@ async def look(app, r: s.Routine, seen: frozenset[str], *, models: Models | None
         opened_at.append((c.key, at))
         location = page["location"] or judged.get("location") or f"location {facts.NOT_STATED}"
         fields = {"pay": facts.pay(page["text"], page["pay"]), "equity": f"equity {page['equity']}" if page["equity"] else facts.equity(page["text"], page["pay"]),
-                  "builds": judged.get("builds") or page["about"] or facts.builds(page["text"]), "stage": page["stage"] or facts.stage(page["text"]), "location": location, "visa": visa}
+                  "experience": page["experience"], "builds": judged.get("builds") or page["about"] or facts.builds(page["text"]), "stage": page["stage"] or facts.stage(page["text"]), "location": location, "visa": visa}
         fields, looked, taken = facts.settle(fields, f"{page['text']}\n{page['pay']}\n{page['equity']}\n{page['stage']}\n{page['about']}\n{page['location']}\n{page['title']}")
         fields["line"] = roundup.line(fields, tn=re.search(r"\bTN\b", told) is not None, jobs=JOBS.search(r.task) is not None)
         figures, back = figures + looked, back + taken
-        kept.append((not _fresh(page, now, _days(r)), -(page["posted_at"] or datetime.min.replace(tzinfo=UTC)).timestamp(), -c.score,
+        kept.append((not _fresh(page, now, _days(r)), "new grad" in page["experience"].lower(), -(page["posted_at"] or datetime.min.replace(tzinfo=UTC)).timestamp(), -c.score,
                      {"key": c.key, "title": page["title"], "url": page["url"], "fields": {**fields, "posted": posted, "company": page["company"]}}))
-    kept.sort(key=lambda x: x[:3])
-    done.items = [x[3] for x in kept[:r.max_items]]
+    kept.sort(key=lambda x: x[:4])
+    done.items = [x[4] for x in kept[:r.max_items]]
     times = sorted(at for key, at in opened_at if key in {x["key"] for x in done.items}) or [now.astimezone(zone(r.zone))]
     opened = f"at {times[0]:%H:%M}" if f"{times[0]:%H:%M}" == f"{times[-1]:%H:%M}" else f"between {times[0]:%H:%M} and {times[-1]:%H:%M}"
     done.marks += [x["key"] for x in done.items]
@@ -330,7 +351,7 @@ async def look(app, r: s.Routine, seen: frozenset[str], *, models: Models | None
     word = str(r.delivery.get("item_word") or "").strip() or ("find" if len(done.items) == 1 else "finds")
     chosen = kept[:r.max_items]
     if not r.template.strip():
-        undated = sum(x[3]["fields"]["posted"].endswith(facts.NOT_STATED) for x in chosen)
+        undated = sum(x[4]["fields"]["posted"].endswith(facts.NOT_STATED) for x in chosen)
         part = "this morning" if local.hour < 12 else "this afternoon" if local.hour < 18 else "this evening"
         around = (roundup.before(len(chosen), str(r.delivery.get("item_word") or "").strip(), part, old=sum(x[0] for x in chosen) - undated, undated=undated, days=_days(r)) if chosen else "", roundup.after(counts))
     intro = f"{len(done.items)} new {word} on {local:%A} {local.day} {local:%B}, the newest first. Each link was opened {opened} and was open then."

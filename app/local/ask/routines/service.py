@@ -15,6 +15,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from functools import partial
+from math import ceil
 
 from app.local import events, tenancy
 from app.local.ask.routines import research
@@ -61,7 +62,7 @@ def _tell(routine: str, state: str) -> None:
 
 async def _set_time(app, r: s.Routine) -> None:
     if r.state == s.ACTIVE and r.next_at is not None:
-        await timing(app).wake(r.id, max(0, int((r.next_at - now_of(app)).total_seconds())), r.next_number)
+        await timing(app).wake(r.id, max(0, ceil((r.next_at - now_of(app)).total_seconds())), r.next_number)
     else:
         await timing(app).drop(r.id)
 
@@ -147,7 +148,7 @@ async def work(app, routine: str, number: int) -> Next | None:
     if r is None or r.state != s.ACTIVE or product_mode(app) != "personal":
         return None
     if number < r.next_number:                  # done; only its next time was not written into the alarm
-        return Next(max(0, int(((r.next_at or now) - now).total_seconds())), r.next_number)
+        return Next(max(0, ceil(((r.next_at or now) - now).total_seconds())), r.next_number)
     if r.kind == s.RESEARCH:
         return await _research(app, r, number)
     due, after = r.next_at or now, r.after(max(now, r.next_at or now))
@@ -159,7 +160,7 @@ async def work(app, routine: str, number: int) -> Next | None:
     elif await store.begin(r.id, number, due, now) and not await _do(app, r, number, again=now - due < TRIES_FOR):
         await store.set(r.id, now_of(app), next_number=number, next_at=due)      # the same time once more
         return Next(AGAIN_S, number)
-    return Next(max(0, int((after - now_of(app)).total_seconds())), number + 1)
+    return Next(max(0, ceil((after - now_of(app)).total_seconds())), number + 1)
 
 
 # ── one time of a routine that researches ────────────────────────────────────
@@ -190,7 +191,7 @@ async def _onward(app, r: s.Routine, number: int, due: datetime) -> Next:
     now = now_of(app)
     after = r.after(max(now, due))
     await store_of(app).set(r.id, now, next_number=number + 1, next_at=after)
-    return Next(max(0, int((after - now).total_seconds())), number + 1)
+    return Next(max(0, ceil((after - now).total_seconds())), number + 1)
 
 
 def store_of(app) -> s.Store:
@@ -300,7 +301,7 @@ async def run_now(app, routine: str, emit: Callable[[dict], None], question) -> 
         raise NotFoundError("this routine is not there any more")
     await store.set(r.id, now, next_number=r.next_number + 1)
     if r.state == s.ACTIVE and r.next_at is not None:
-        await timing(app).wake(r.id, max(0, int((r.next_at - now).total_seconds())), r.next_number + 1)
+        await timing(app).wake(r.id, max(0, ceil((r.next_at - now).total_seconds())), r.next_number + 1)
     await store.begin(r.id, r.next_number, now, now)
     return await _do(app, r, r.next_number, emit=emit, question=question)
 

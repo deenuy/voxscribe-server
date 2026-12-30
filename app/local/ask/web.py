@@ -142,7 +142,7 @@ def text_of(html: str) -> str:
     return "\n".join(line for line in lines if line)
 
 
-async def _open(client: httpx.AsyncClient, url: str) -> str:
+async def _open(client: httpx.AsyncClient, url: str, *, raw: bool = False) -> str:
     for _ in range(MOST_REDIRECTS + 1):
         p = urlsplit(url)
         if p.scheme not in ("http", "https") or not p.hostname or p.port not in (None, 80, 443) or p.username:
@@ -162,19 +162,20 @@ async def _open(client: httpx.AsyncClient, url: str) -> str:
                 if len(got) > MOST_BYTES:
                     break
             words = bytes(got).decode(reply.charset_encoding or "utf-8", errors="replace")
-            return text_of(words) if kind != "text/plain" else words
+            return text_of(words) if kind != "text/plain" and not raw else words
     return ""
 
 
-async def read(url: str, seconds: float = READ_S) -> str:
-    """The words of a page, or nothing: it is then told by its excerpt. Every address on the way is one of the open internet."""
+async def read(url: str, seconds: float = READ_S, *, raw: bool = False) -> str:
+    """The words of a page, or nothing: it is then told by its excerpt. Every address on the way is one of the open internet.
+    `raw`: the page as it was sent, for a reader of the data in it (routines/jobposting.py)."""
     if _closed(url):
         return ""
     try:
         async with asyncio.timeout(seconds):
             async with httpx.AsyncClient(timeout=seconds, transport=TRANSPORT, follow_redirects=False, trust_env=False,
                                          headers={"User-Agent": AGENT, "Accept": "text/html,text/plain;q=0.9", "Accept-Language": "en"}) as client:
-                return await _open(client, url)
+                return await _open(client, url, raw=raw)
     except (TimeoutError, httpx.HTTPError, httpx.InvalidURL, UnicodeError, LookupError, ValueError) as exc:
         log.info("ask: a page was not read error=%s", type(exc).__name__)
         return ""

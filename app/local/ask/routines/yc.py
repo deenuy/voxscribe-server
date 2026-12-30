@@ -22,7 +22,7 @@ _PAGE = re.compile(r"^(?:www\.)?ycombinator\.com/companies/([a-z0-9][a-z0-9-]{0,
 _DATA = re.compile(r'data-page="([^"]+)"')
 _AGO = re.compile(r"(?:about |over |almost )?(\d+|an?)\s*(minute|hour|day|month|year)s?", re.I)
 _DAYS = {"minute": 0, "hour": 0, "day": 1, "month": 30, "year": 365}
-_ROLES = (("engineering-manager", re.compile(r"\b(?:head|vp|vice president|director|manager|lead|cto|chief)\b", re.I)), ("software-engineer", re.compile(r"\b(?:engineer|engineering|developer|technical)\b", re.I)),
+_ROLES = (("software-engineer", re.compile(r"\b(?:engineer|engineering|developer|technical|cto)\b", re.I)),
           ("science", re.compile(r"\b(?:scientist|research)\b", re.I)), ("product", re.compile(r"\bproduct\b", re.I)), ("designer", re.compile(r"\bdesign", re.I)), ("sales", re.compile(r"\bsales\b", re.I)),
           ("marketing", re.compile(r"\bmarketing\b", re.I)))
 _PLACES = (("san-francisco", re.compile(r"\b(?:sf|san francisco|bay area)\b", re.I)), ("new-york", re.compile(r"\bnew york|nyc\b", re.I)), ("los-angeles", re.compile(r"\blos angeles\b", re.I)),
@@ -43,9 +43,10 @@ def address(company: str, posting: str) -> str:
 
 
 def lists(words: str) -> list[str]:
-    """At most two lists: the kinds of role that the words name, in the place that they name."""
+    """At most two lists. That of the place comes first, for it holds the most and the rarest titles; those of a role are one list for all of engineering."""
     place = next((slug for slug, rule in _PLACES if rule.search(words)), None)
-    return [f"{HOST}/jobs/role/{role}" + (f"/{place}" if place else "") for role, rule in _ROLES if rule.search(words)][:2]
+    at = [f"{HOST}/jobs/location/{place}"] if place and place != "remote" else []
+    return [*at, *(f"{HOST}/jobs/role/{role}" + (f"/{place}" if place else "") for role, rule in _ROLES if rule.search(words))][:2]
 
 
 def _props(text: str) -> dict:

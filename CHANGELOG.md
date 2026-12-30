@@ -1,5 +1,16 @@
 # Changelog
 
+## What's New in VoxScribe 0.36.1
+
+### Improvements
+- Improved where a routine finds roles: Y Combinator's pages and its list for the place come first, then the company boards, then the open web.
+- Improved a find from the open web: title, company, day, place and pay come from the data in the page. An offer whose page names no company is not told.
+- Improved the order of finds: the newest first, and roles that welcome new graduates last, with a word about it.
+- Improved asking Vox whether a search ran: when you have one routine, "did my job search run?" means it, also when its name has other words.
+
+### Bug Fixes
+- Fixed a routine beginning a second before its time, which its history showed as a minute early.
+
 ## What's New in VoxScribe 0.36.0
 
 ### New Features
