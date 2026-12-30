@@ -197,6 +197,26 @@
       "title": "CaptureHealthPayload",
       "type": "object"
     },
+    "CheckinDue": {
+      "additionalProperties": true,
+      "description": "Vox wants to look in on the person. The first device that asks has it (POST /v1/checkins/{checkinId}/shown gives the words),\nand one that cannot show it says so (POST /v1/checkins/{checkinId}/blocked). An identifier only.",
+      "properties": {
+        "checkinId": {
+          "title": "Checkinid",
+          "type": "string"
+        },
+        "spoken": {
+          "default": false,
+          "title": "Spoken",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "checkinId"
+      ],
+      "title": "CheckinDue",
+      "type": "object"
+    },
     "Citation": {
       "properties": {
         "chunkId": {
@@ -1844,6 +1864,7 @@
     "avatar.changed": "#/$defs/AvatarChanged",
     "brief.ready": "#/$defs/BriefReady",
     "capture_health": "#/$defs/CaptureHealthPayload",
+    "checkin.due": "#/$defs/CheckinDue",
     "commitment.changed": "#/$defs/CommitmentChanged",
     "connector.token_needed": "#/$defs/ConnectorTokenNeeded",
     "idea.delete": "#/$defs/IdeaDelete",

@@ -144,7 +144,17 @@ async def _turns(app, minutes: int, but: str | None) -> tuple[tuple[str, str], .
     from app.local.ask.store import AskStore
 
     rows = await AskStore(app.state.store.pool).lately(minutes, TURNS, but)
-    return tuple((_cut(r["question"], TURN_CHARS), _cut(r["answer"], TURN_CHARS)) for r in rows)
+    return (*((_cut(r["question"], TURN_CHARS), _cut(r["answer"], TURN_CHARS)) for r in rows), *await _checked_in(app))
+
+
+async def _checked_in(app) -> tuple[tuple[str, str], ...]:
+    """A check-in that was shown a moment ago and not answered: what they say now may be the answer to it (app/local/checkins)."""
+    if not getattr(getattr(app.state, "settings", None), "checkins", False):
+        return ()
+    from app.local.checkins.store import Checkins
+
+    said = await Checkins.for_app(app).recent_unanswered()
+    return (("(nothing: you looked in on them by yourself, and they have not answered yet)", said),) if said else ()
 
 
 async def assemble(app, modality: str, *, recent_min: int = 0, but: str | None = None) -> Assembled:

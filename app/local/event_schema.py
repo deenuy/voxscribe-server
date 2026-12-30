@@ -206,6 +206,14 @@ class NotificationLine(_Payload):
     notificationId: str
 
 
+class CheckinDue(_Payload):
+    """Vox wants to look in on the person. The first device that asks has it (POST /v1/checkins/{checkinId}/shown gives the words),
+    and one that cannot show it says so (POST /v1/checkins/{checkinId}/blocked). An identifier only."""
+
+    checkinId: str
+    spoken: bool = False
+
+
 class AvatarChanged(_Payload):
     """The person chose another avatar for Vox, or another colour. Every window that shows Vox wears it from now on."""
 
@@ -330,6 +338,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "reminder.line": ReminderLine,
     "notification.changed": NotificationChanged,
     "notification.line": NotificationLine,
+    "checkin.due": CheckinDue,
     "avatar.changed": AvatarChanged,
     "occasion.changed": OccasionChanged,
     "responsibility.changed": ResponsibilityChanged,

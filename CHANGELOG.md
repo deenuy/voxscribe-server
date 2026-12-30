@@ -1,5 +1,13 @@
 # Changelog
 
+## What's New in VoxScribe 0.26.0
+
+### New Features
+- Added check-ins, off until they are switched on and you turn them on: about once an hour Vox looks in on you with one or two warm sentences, written fresh each time, that fit the time of day and repeat none of the last twenty.
+- Added the rules for when a check-in stays away: outside your hours, while it is put off, while you speak with Vox or did in the last half hour, and when something in your calendar runs or begins within ten minutes. It then tries again a quarter of an hour later, and none is kept for later.
+- Added three answers to a check-in: "I'm good", "Need help", which opens a conversation that begins with it, and "Later", which puts them off for two hours. After two unanswered in a row they come half as often for the rest of the day.
+- Added check-ins by voice for those who choose it: Vox says the words when nobody speaks, and listens for your answer without the wake phrase.
+
 ## What's New in VoxScribe 0.25.0
 
 ### New Features
