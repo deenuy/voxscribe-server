@@ -117,12 +117,12 @@ class Waiting:
 
 async def waiting(app, session_id: str | None = None) -> Waiting:
     """For "did you find it?". "It" is what was asked in this conversation, or a short while ago: an older result stays on the Runs screen
-    and is not read out as the answer to something else."""
+    and is not read out as the answer to something else. Without a conversation it is the newest that nobody was given."""
     if not await runs_here(app):
         return Waiting()
     store, since = AgentStore.for_app(app), datetime.now(UTC) - STILL_MEANT
     for run in await store.runs(state=r.FINISHED, limit=5):
-        if (session_id is None or run.session_id != session_id) and run.finished_at is not None and run.finished_at < since:
+        if session_id is not None and run.session_id != session_id and run.finished_at is not None and run.finished_at < since:
             continue
         given = await delivery.result(app, run)
         if given.first:

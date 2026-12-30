@@ -18634,7 +18634,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.30.0"
+    "version": "0.30.1"
   },
   "openapi": "3.1.0",
   "paths": {
