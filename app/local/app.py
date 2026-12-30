@@ -150,6 +150,8 @@ async def lifespan(app: FastAPI):
         app.state.also_due += [responsibilities.Keeper(app), responsibilities.timing(app), WatchTeller(app)]    # VOX-WCH
         from app.local.ask.routines import service as routines
         app.state.also_due += [routines.Keeper(app), routines.timing(app)]      # VOX-GOL-005
+        from app.local.ask.routines.prompt import Prompter
+        app.state.also_due += [Prompter(app)]                                   # the spoken word about a result: nothing with its switch off
         from app.local.ask.work import lane as work
         app.state.also_due += [work.Keeper(app)]                                # VOX-WRK-002
         from app.local.checkins.schedule import Keeper as CheckinKeeper

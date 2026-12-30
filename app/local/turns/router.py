@@ -71,6 +71,8 @@ from app.local.agents import rules
 from app.local.agents import turns as runs
 from app.local.agents.approval_dialog import ApprovalDialog
 from app.local.agents.library import recent
+from app.local.ask.routines.prompt import ROUTE as ROUTINE
+from app.local.ask.routines.prompt import PromptDialog
 from app.local.feeds import movies
 from app.local.memory_store import recall
 from app.local.observability import trace as traces
@@ -190,6 +192,7 @@ class TurnRouter:
         self.approvals = ApprovalDialog(app, clock=clock)
         self.occasion = OccasionDialog(app)
         self.watch = WatchDialog.of(app)
+        self.routine = PromptDialog(app)
         self.recall = recall.RecallDialog(app)
         self.tools = ToolDesk(app)
 
@@ -233,6 +236,13 @@ class TurnRouter:
                 trace.routed(CALENDAR, since_ms=started)
             return ReplyStream(sentences=_each(rest), source=CALENDAR, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
         text = self.rest.whole(session_id, text)
+
+        if (told := await self.routine.answered(text)) is not None:        # yes, "read them" or "later" to "want to look?" (ask/routines/prompt.py)
+            if (cancel := getattr(speculation, "cancel", None)) is not None:
+                cancel()
+            if trace is not None:
+                trace.routed(ROUTINE, since_ms=started)
+            return ReplyStream(sentences=_each(told), source=ROUTINE, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
 
         if not any(d.has_pending(session_id) for d in (*self._asking, self.watch)):
             said = await self.occasion.handle(text, session_id=session_id, turn_id=turn_id)
@@ -693,6 +703,7 @@ class TurnRouter:
         self.approvals.forget()
         self.occasion.forget()
         self.watch.forget()
+        self.routine.forget()
         self.recall.forget()
         self.tools.forget()
         with contextlib.suppress(RuntimeError):         # no running loop: nothing runs either
@@ -712,7 +723,7 @@ class TurnRouter:
     def awaiting_answer(self, session_id: str) -> bool:
         """True while a read-back, a question of a dialog or an offer waits for this session's next turn, so
         the host lets a one-word "yes" or "no" through its speech guard."""
-        return any(d.has_pending(session_id) for d in (*self._asking, self.occasion, self.watch, self.closer))
+        return any(d.has_pending(session_id) for d in (*self._asking, self.occasion, self.watch, self.closer, self.routine))
 
     @property
     def _asking(self) -> tuple:

@@ -1,0 +1,197 @@
+"""What a page itself says, read by rule, and the result in its form (VOX-GOL-005).
+
+Pay, equity, the stage of a company and what it says about visas are copied from the words of the page, or written as "not stated".
+No model writes them, so none can be made up. The one sentence a model writes is compared with the page before it is kept
+(`grounded`). Every figure of a finished line is looked for in the page once more (`settle`), and every link of the result has to be one
+that was opened in this run (`only_checked`).
+
+No model, no network, no row.
+"""
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+
+from app.local.ask import offline
+
+NOT_STATED = "not stated"
+FIELDS = ("pay", "equity", "builds", "stage", "location", "visa", "posted")
+TEMPLATE = "{intro}\n- [{title} at {company}]({url}), {pay}, {equity}, {builds}, {stage}, {location}, {visa}\n{closing}"
+TEMPLATE_CHARS = 1_200
+
+_MONEY = r"(?:US\$|CA\$|C\$|A\$|\$|USD ?|CAD ?|£|€)\s?\d{2,3}(?:[,.]\d{3})*(?:\.\d+)?\s?[kK]?\b"
+_PAY = re.compile(rf"{_MONEY}(?:\s*(?:-|–|—|to|and)\s*(?:{_MONEY}|\d{{2,3}}(?:,\d{{3}})*\s?[kK]?\b))?(?!\s?(?:m|mm|mn|million|b|bn|billion)\b)", re.I)
+_SHARE = r"\d+(?:\.\d+)?\s?%(?:\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s?%)?"
+_EQUITY_SHARE = re.compile(rf"({_SHARE})\s*(?:of\s+|in\s+)?(?:equity|ownership)|(?:equity|ownership)[^.\n%]{{0,40}}?({_SHARE})", re.I)
+_EQUITY = re.compile(r"\b(?:equity|stock options?|RSUs?|ownership stake)\b", re.I)
+_US = r"(?:u\.?s\.?a?\.?|united states|american)"
+_CITIZENS = re.compile(rf"\b{_US} citizens?(?:hip)?\b[^.\n]{{0,40}}\b(?:required|only|must)\b|\bmust be an? {_US} citizen\b|\b{_US} citizens only\b"
+                       r"|\bsecurity clearance\b[^.\n]{0,30}\brequired\b|\b(?:active|current) (?:secret|top secret|ts/sci)\b", re.I)
+_NO_SPONSOR = re.compile(r"\b(?:not|unable to|cannot|can't|can not|won't|will not|do not|does not|don't|doesn't|no)\b[^.\n]{0,50}\bsponsor(?:ship)?\b"
+                         r"|\bwithout (?:the need for |requiring |needing )?(?:visa |employer )?sponsorship\b", re.I)
+_SPONSOR = re.compile(r"\bsponsor(?:ship|s)?\b[^.\n]{0,40}\b(?:visas?|available|offered|provided|h-?1b|tn)\b|\b(?:visas?|h-?1b|tn|immigration)\b[^.\n]{0,40}\bsponsor(?:ship|ed|s)?\b"
+                      r"|\bwe (?:do |can |will |are able to )?sponsor\b", re.I)
+_AUTHORIZED = re.compile(rf"\b(?:authori[sz]ed|eligible|permitted)\b[^.\n]{{0,20}}\bto work in the {_US}\b", re.I)
+_STAGE = re.compile(r"\b(pre-?seed|seed(?:-| )(?:stage|round|funded|funding)|series [A-H]\b|stealth|bootstrapped|early[- ]stage|growth[- ]stage|publicly traded|YC [SWFX]\d{2}|Y Combinator)", re.I)
+_JUNIOR = re.compile(r"\b(?:intern(?:ship)?|junior|jr\.?|new grad(?:uate)?|graduate|entry[- ]level|associate|apprentice(?:ship)?|trainee)\b", re.I)
+_GONE = re.compile(r"\b(?:no longer (?:available|accepting|open|active|exists?)|(?:position|role) has been filled|(?:job|posting|position|role|listing) (?:has |is )?(?:been )?(?:closed|expired|removed|filled)"
+                   r"|page (?:was )?not found|404)\b", re.I)
+_BUILDS = re.compile(r"\b(?:we(?: are|'re|’re)? build(?:ing)?|is building|builds|our (?:platform|product|mission)|is (?:a|an|the) [^.\n]{0,60}(?:platform|company|startup|lab))\b", re.I)
+_NOT_BUILDS = re.compile(r"\b(?:you|your|offer|visa|salary|benefits?|apply|applicants?|candidates?|interview)\b", re.I)
+_FIGURE = re.compile(r"\d[\d,.]*\d|\d")
+_LINK = re.compile(r"\[([^\]\n]*)\]\(([^)\s]+)\)")
+_PLACE = re.compile(r"\{(\w+)\}")
+
+
+def _said(words: str) -> str:
+    return " ".join(words.split()).strip(" ,;:")
+
+
+def _amount(money: str) -> float:
+    digits = re.sub(r"[^\d.kK]", "", money.replace(",", ""))
+    try:
+        return float(digits.rstrip("kK").rstrip(".") or 0) * (1_000 if digits[-1:] in ("k", "K") else 1)
+    except ValueError:
+        return 0.0
+
+
+def pay(text: str, stated: str = "") -> str:
+    """The pay as the board states it in a field of its own, else the first amount of a year's pay in the words of the page."""
+    if stated.strip():
+        return f"pay {_said(stated)}"
+    for m in _PAY.finditer(text):
+        if _amount(re.split(r"-|–|—|\bto\b|\band\b", m[0])[0]) >= 20_000:
+            return f"pay {_said(m[0])}"
+    return f"pay {NOT_STATED}"
+
+
+def equity(text: str, stated: str = "") -> str:
+    if m := _EQUITY_SHARE.search(text):
+        return f"equity {_said(m[1] or m[2])}"
+    return "equity offered, share not stated" if _EQUITY.search(f"{text}\n{stated}") else f"equity {NOT_STATED}"
+
+
+def visa(text: str) -> tuple[str, str]:
+    """(a code, the words). The codes: citizens_only, no_sponsorship, sponsorship, authorization, not_stated."""
+    if _CITIZENS.search(text):
+        return "citizens_only", "US citizens only"
+    if _NO_SPONSOR.search(text):
+        return "no_sponsorship", "no visa sponsorship"
+    if _SPONSOR.search(text):
+        return "sponsorship", "visa sponsorship offered"
+    if _AUTHORIZED.search(text):
+        return "authorization", "US work authorization asked, sponsorship not stated"
+    return "not_stated", f"visa {NOT_STATED}"
+
+
+def stage(text: str) -> str:
+    m = _STAGE.search(text)
+    return f"{_said(m[1])[:1].upper()}{_said(m[1])[1:]}" if m else f"stage {NOT_STATED}"
+
+
+def junior(title: str) -> bool:
+    return _JUNIOR.search(title) is not None
+
+
+def gone(text: str) -> bool:
+    """A page that says of itself that it is closed, at its beginning."""
+    return _GONE.search(text[:1_500]) is not None
+
+
+def sentences(text: str) -> list[str]:
+    return [s for x in re.split(r"(?<=[.!?])\s+|\n", text) if (s := _said(x))]
+
+
+def builds(text: str) -> str:
+    """The first sentence of the page that says what the company makes, in the page's own words."""
+    for s in sentences(text[:6_000]):
+        if 30 <= len(s) <= 260 and _BUILDS.search(s) and not _NOT_BUILDS.search(s):
+            return s.rstrip(".")
+    return f"what they build is {NOT_STATED}"
+
+
+def figures(words: str) -> list[str]:
+    return [m.replace(",", "") for m in _FIGURE.findall(words)]
+
+
+def grounded(sentence: str, text: str) -> bool:
+    """Whether a sentence that a model wrote says only what the page says: its figures stand there, and most of its words."""
+    words, plain = offline.terms(sentence), text.replace(",", "")
+    if not words or any(f not in plain for f in figures(sentence)):
+        return False
+    page = set(offline.terms(text))
+    return sum(w in page for w in words) >= 0.75 * len(words)
+
+
+def settle(fields: Mapping[str, str], source: str) -> tuple[dict[str, str], int, int]:
+    """(the fields with every figure found in the source, how many figures were looked for, how many fields were taken back)."""
+    plain, kept, looked, back = source.replace(",", ""), {}, 0, 0
+    for name, value in fields.items():
+        found = figures(value)
+        looked += len(found)
+        if all(f in plain for f in found):
+            kept[name] = value
+        else:
+            kept[name], back = f"{name} {NOT_STATED}", back + 1
+    return kept, looked, back
+
+
+# ── the form ─────────────────────────────────────────────────────────────────
+
+
+def _for_link(words: str) -> str:
+    return _said(words).replace("[", "(").replace("]", ")")
+
+
+def _address(url: str) -> str:
+    return url.replace("(", "%28").replace(")", "%29").replace(" ", "%20")
+
+
+def _filled(line: str, values: Mapping[str, str]) -> str:
+    """Each place once. What a value holds is never read as a place."""
+    return _PLACE.sub(lambda m: values.get(m[1], m[0]), line)
+
+
+def render(template: str, items: Sequence[Mapping[str, str]], *, intro: str, closing: str, more: Mapping[str, str] | None = None) -> str:
+    """The result: the lines before the line of a find, that line once for each find, and the lines after it. A form without such a
+    line is taken as the opening words, and the usual line and closing follow."""
+    lines = (template.strip() or TEMPLATE).splitlines()
+    at = next((i for i, x in enumerate(lines) if "{url}" in x or "{title}" in x), None)
+    if at is None:
+        usual = TEMPLATE.splitlines()
+        lines, at = [*lines, *usual[1:]], len(lines)
+    around = {"intro": intro, "closing": closing, "count": str(len(items)), **(more or {})}
+    out = [_filled(x, around) for x in lines[:at]]
+    for item in items:
+        values = {**{name: f"{name} {NOT_STATED}" for name in FIELDS}, **item, "title": _for_link(item["title"]), "company": _for_link(item.get("company", "")), "url": _address(item["url"])}
+        out.append(_filled(lines[at], values))
+    out += [_filled(x, around) for x in lines[at + 1:]]
+    return "\n".join(x for x in out if x.strip())
+
+
+def only_checked(text: str, urls: Sequence[str]) -> tuple[str, int, int]:
+    """(the text in which every link is one of `urls`, how many links it has, how many were taken out). A link that was not opened in
+    this run keeps its words and loses its address."""
+    known, kept, out = {_address(u) for u in urls}, 0, 0
+
+    def one(m: re.Match) -> str:
+        nonlocal kept, out
+        if m[2] in known:
+            kept += 1
+            return m[0]
+        out += 1
+        return m[1]
+
+    return _LINK.sub(one, text), kept, out
+
+
+def for_chat(text: str, numbers: Mapping[str, int]) -> str:
+    """The same for a conversation of Ask, which shows no address in an answer: the name in bold, and the number of its source."""
+    return _LINK.sub(lambda m: f"**{m[1]}** [{numbers[m[2]]}]" if m[2] in numbers else m[1], text)
+
+
+def by_ear(item: Mapping[str, str]) -> str:
+    """One find as a sentence to be heard: no address, and nothing that is not stated."""
+    said = [f"{item['title']} at {item['company']}" if item.get("company") else item["title"]]
+    said += [item[name] for name in ("location", "pay") if item.get(name) and NOT_STATED not in item[name]]
+    return ", ".join(said) + "."
