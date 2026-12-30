@@ -9,6 +9,8 @@ Names of jobs, times and kinds of errors. Never a word of anybody's.
 from __future__ import annotations
 
 import logging
+import os
+import sys
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
@@ -64,6 +66,7 @@ class HeartbeatView(BaseModel):
     due: list[Due] = Field(description="What comes next, the soonest first: the engine's own work, and what the person set.")
     failures: list[Entry]
     starts: list[Entry] = Field(description="name: start, restart, watchdog (it did not answer and was started again) or crash (it ended by itself).")
+    calendarPaused: bool = Field(description="On a Mac: nobody is logged in on the engine's computer, and the part that reads the calendar starts at login.")
     restartsToday: int = Field(description="Starts in the last 24 hours after a crash or by the watchdog.")
 
 
@@ -75,6 +78,14 @@ async def get_health(request: Request, response: Response) -> Health:
     response.status_code = 503
     return Health(status="unhealthy", version=engine_version(), ageS=int(beat.age_s) if beat is not None else 0,
                   error="heartbeat_stale", detail="the scheduler did not end a pass for too long")
+
+
+def _nobody_logged_in() -> bool:
+    """macOS gives the console to the person who is logged in, and to root while nobody is."""
+    try:
+        return sys.platform == "darwin" and os.stat("/dev/console").st_uid != os.getuid()
+    except OSError:
+        return False
 
 
 async def _persons(app) -> list[Due]:
@@ -111,4 +122,5 @@ async def get_heartbeat(request: Request) -> HeartbeatView:
     return HeartbeatView(**said, staleAfterS=int(STALE_S), due=sorted(due, key=lambda d: d.at)[:MOST_DUE],
                          failures=[Entry(at=at, name=name, detail=detail) for at, name, detail in failures],
                          starts=[Entry(at=at, name=name) for at, name, _ in starts],
+                         calendarPaused=_nobody_logged_in(),
                          restartsToday=sum(1 for at, name, _ in starts if name in ("crash", "watchdog") and at >= since))

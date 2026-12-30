@@ -35,6 +35,8 @@ main() {
   echo "1. the watchdog"
   if [ -x "$home/scripts/engine-watchdog.sh" ]; then "$home/scripts/engine-watchdog.sh" uninstall </dev/null; fi
   if launchctl print "$agent" >/dev/null 2>&1; then stop "the watchdog is still loaded. The engine was not changed."; fi
+  # As a system service only root can unload it. It leaves a note instead, and then looks at nothing.
+  if launchctl print system/com.voxscribe.watchdog >/dev/null 2>&1 && [ ! -f "$home/watchdog/off" ]; then stop "the watchdog is a system service and still watches. The engine was not changed."; fi
 
   echo "2. a backup"
   "$home/scripts/engine-backup.sh" now "$settings" </dev/null || stop "no good backup. The engine was not changed, and the watchdog is unloaded."

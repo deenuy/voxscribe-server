@@ -1,5 +1,12 @@
 # Changelog
 
+## What's New in VoxScribe 0.30.0
+
+### New Features
+- Added places near you from OpenStreetMap, off until switched on: massage, restaurants, pharmacies, cafes, gyms and dentists with distance, address and hours, beside the times you are free. The web search answers when the map has nothing.
+- Added messages to your phone through ntfy, off until an address and a topic are set: reminders, check-ins, what waits for your yes and what you did not get yet, once each, while no app of yours is connected.
+- Added to the heartbeat whether the calendar waits for a login on the engine's computer.
+
 ## What's New in VoxScribe 0.29.0
 
 ### New Features
