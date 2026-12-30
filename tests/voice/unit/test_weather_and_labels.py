@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from app.local.tools import builtin, labels, weather
+from app.local.tools.google_maps import MAPS_RECORDS
 from app.local.tools.registry import default_registry
 from app.local.tools.spec import ToolSpec, ToolSpecError
 from app.local.tools.watching import WATCH_LOOK
@@ -95,7 +96,7 @@ def test_which_tools_carry_which_label():
     assert {s.name for s in specs if s.private_result} == {
         builtin.REMINDER_LIST, *builtin.BOOKS_TOOLS, builtin.APPLE_EVENTS, builtin.APPLE_REMINDERS, builtin.THINGS_LIST, builtin.THINGS_FIND,
         builtin.MEMORY_RECALL, builtin.COMMITMENT_LIST, builtin.BRIEF_READ, builtin.ADDED_CALL}
-    assert {s.name for s in specs if s.sends_composed_text} == {builtin.WEB_SEARCH, builtin.WEATHER, builtin.ADDED_CALL, WATCH_LOOK}
+    assert {s.name for s in specs if s.sends_composed_text} == {builtin.WEB_SEARCH, builtin.WEATHER, *(r["name"] for r in MAPS_RECORDS), builtin.ADDED_CALL, WATCH_LOOK}
 
 
 def test_after_private_content_what_sends_text_must_be_proposed():

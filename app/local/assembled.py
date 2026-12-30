@@ -73,6 +73,7 @@ class Assembled:
     place: str = ""             # the town or area they said they live in
     about: str = ""             # what they wrote about themselves under Personalize
     turns: tuple[tuple[str, str], ...] = ()     # (they, you): the last exchanges of the conversation, typed or spoken
+    saved: str = ""             # which places they gave a name (places/saved.py): never an address
     facts: tuple[str, ...] = ()                 # the few things they asked to have remembered (memory_store/profile.py)
 
     def moment(self) -> str:
@@ -86,6 +87,8 @@ class Assembled:
             lines.append(f"Their name is {self.name}. Say it at most once in an answer, and not in every answer.")
         if self.place:
             lines.append(f"They live in {self.place}.")
+        if self.saved:
+            lines.append(self.saved)
         if self.about:
             lines.append(f"About them, in their words: {self.about}")
         if self.facts:
@@ -164,6 +167,12 @@ async def last_turns(app, but: str | None) -> tuple[tuple[str, str], ...] | None
         return None
 
 
+async def _saved(app) -> str:
+    from app.local.places import saved
+
+    return await saved.names(app)
+
+
 async def _turns(app, minutes: int, but: str | None) -> tuple[tuple[str, str], ...]:
     if minutes <= 0:
         return ()
@@ -201,7 +210,7 @@ async def assemble(app, modality: str, *, recent_min: int = 0, but: str | None =
 async def parts(app) -> dict:
     """The name, the place and what they wrote about themselves, each read by itself."""
     found: dict = {}
-    for key, read in (("name", _name), ("place", _place), ("about", _about)):
+    for key, read in (("name", _name), ("place", _place), ("about", _about), ("saved", _saved)):
         try:
             found[key] = await read(app)
         except Exception as exc:  # noqa: BLE001 - one that cannot be read costs only itself

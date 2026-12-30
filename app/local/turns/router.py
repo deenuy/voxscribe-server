@@ -75,6 +75,7 @@ from app.local.feeds import movies
 from app.local.memory_store import recall
 from app.local.observability import trace as traces
 from app.local.occasions.answers import OccasionDialog
+from app.local.places import where
 from app.local.responsibilities.dialog import ROUTE as WATCH
 from app.local.responsibilities.dialog import WatchDialog
 from app.local.tool_graphs import added as added_graph
@@ -83,7 +84,7 @@ from app.local.tools.builtin import APPLE_EVENTS, MEMORY_RECALL, WEB_SEARCH
 from app.local.tools.network import product_mode
 from app.local.tools.runtime import CallContext
 from app.local.turns import about as page_of
-from app.local.turns import background, bridge, closer, live, local_tools, one
+from app.local.turns import background, bridge, closer, live, local_tools, map_page, one
 from app.local.voice import delegate_lane as dl
 from app.local.voice import expression, opening, remind_me, spare
 from app.local.voice import reminder_store as rs
@@ -252,6 +253,11 @@ class TurnRouter:
                 if trace is not None:
                     trace.routed(said.route, since_ms=started)
                 return ReplyStream(sentences=_each(said.sentences), source=said.route, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
+
+        if about is None and not self.awaiting_answer(session_id) and (found := await where.told(self._app, text)) is not None:       # the way somewhere, a saved place
+            if (cancel := getattr(speculation, "cancel", None)) is not None:
+                cancel()
+            return ReplyStream(sentences=_each([where.spoken(found)]), source=where.ROUTE, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
 
         # A watch is taken here, before a search or a reminder can have its words, and what Vox does by itself is told
         # from rows and never by the reply model, which made it up (VOX-WCH-001, 007).
@@ -437,6 +443,8 @@ class TurnRouter:
         if (added := await page_of.connector(self._app, about)) is not None and product_mode(self._app) == "personal":
             found = Found(added_graph.GRAPH, added_graph.match(text, [added]) or {"connector": added, "words": text})
             return self._first_then(found, text, ctx), added_graph.GRAPH.route
+        if about == "google_maps":
+            return await map_page.answer(self._app, text) or page_of.cannot(about), where.ROUTE
         if owns(WEB_SEARCH) or rules.plan(text, recent=recent.here(), about=about) is not None:
             refusal = await self._submitter(text, session_id, turn_id, hist, about)(text)
             return [refusal or self._begun(session_id)], "delegate"

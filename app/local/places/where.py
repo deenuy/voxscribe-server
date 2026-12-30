@@ -1,0 +1,182 @@
+"""Questions about the person's saved places and the way somewhere, answered by rule and code (docs/tools/google_maps.md).
+
+    told(app, text)     "how long does it take to Kitchener", "how far is the airport from work", "what is my home address": the answer, or
+                        None when the words ask for something else or nobody can say. The caller then goes on as before
+
+The way starts at their home address when they name no other start. By car it counts the traffic, now or at the time they said. What Google
+says of a way is shown and said and not kept (places/kept.py).
+"""
+from __future__ import annotations
+
+import logging
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from urllib.parse import urlencode
+
+from app.local import answer_blocks, assembled
+from app.local.places import kept, maps
+from app.local.places.saved import HOME, SavedPlace, SavedPlaces, meant
+from app.local.places.service import on
+from app.local.tools import google_maps
+from app.local.tools import runtime as tool_runtime
+from app.local.tools.runtime import CallContext, ToolFailed, ToolResult
+
+log = logging.getLogger("app.local.places")
+
+ROUTE = "maps"
+NO_HOME = "I don't know your home address yet. Add it under Account, Home and favourite places, and ask me again."
+KEPT = "I looked up the way on Google Maps."
+_DRIVE, _WALK, _BIKE, _TRANSIT = "DRIVE", "WALK", "BICYCLE", "TRANSIT"
+_BY = {_DRIVE: "by car", _WALK: "on foot", _BIKE: "by bike", _TRANSIT: "by public transport"}
+_LINK = {_DRIVE: "driving", _WALK: "walking", _BIKE: "bicycling", _TRANSIT: "transit"}
+
+_LEAD = re.compile(r"^(?:(?:hey|hi|ok|okay|so|and|please|vox|tell me|show me|can you tell me|do you know|check|what(?:'s| is| would be) (?:the |my )?)[\s,]+)*", re.I)
+_ASKS = re.compile(r"^(?:how (?:long|much time|many minutes|far)\b|(?:(?:travel|driving|drive|walking|commute|trip)(?: time)?|time|distance|eta)\b(?= (?:to|from|between|home)\b))", re.I)
+_GO = r"(?:get|go|drive|walk|cycle|bike|travel|commute|head|reach|come|be)"
+_STOP = r"(?=\s+(?:from|by|on foot|with|in (?:the )?traffic|right now|now|today|tomorrow|tonight|if|when|leaving|at \d|around \d|walking|driving|cycling)\b|$)"
+_TO = re.compile(rf"\bto (?P<go>{_GO} (?:to |at )?)?(?P<to>(?!{_GO}\b).+?){_STOP}", re.I)
+_REACH = re.compile(rf"\bto reach (?P<to>.+?){_STOP}|\bbetween (?P<from>.+?) and (?P<to2>.+?){_STOP}", re.I)
+_HOW_FAR = re.compile(rf"^how far (?:away )?(?:is|are) (?!it\b)(?P<to>.+?){_STOP}", re.I)
+_FROM = re.compile(r"\bfrom (?P<from>.+?)(?=\s+(?:to|by|on foot|with|in (?:the )?traffic|right now|now|today|tomorrow|tonight|if|when|leaving|at \d|around \d)\b|$)", re.I)
+_HOMEWARD = re.compile(rf"\b(?:{_GO}|time|commute|way) home\b", re.I)
+_KNOWN = re.compile(r"(?:the |my )?(?:nearest |closest )?(?:airport|train station|station|office|work|hospital|downtown|city cent(?:re|er)|mall|gym|school|home|house)\b", re.I)
+_LEAVE = re.compile(r"\b(?:at|around|by) (\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b", re.I)
+_ADDRESS = re.compile(r"^(?:my (?P<a>home|work)?\s*address|(?:the )?address of (?:my )?(?P<b>.+)|where (?:is|'s) (?:my )?(?P<c>home|house|office|work))$", re.I)
+_LIST = re.compile(r"^(?:my |which |the )?(?:saved|favou?rite) (?:places|locations)(?: (?:do i have|are saved|have i saved))?$", re.I)
+
+
+@dataclass(frozen=True)
+class Trip:
+    to: str
+    start: str = ""                 # empty: from home
+    mode: str = _DRIVE
+    leave: tuple[int, int, int] | None = None       # hour, minute, days from today
+
+
+def asks(text: str, places: list[SavedPlace] | None = None) -> Trip | None:
+    """The way that the words ask for, or None. "How long to boil an egg" asks for none: what comes after "to" has to be a place."""
+    said = _LEAD.sub("", " ".join(text.replace("’", "'").split())).strip(" .?!")
+    if _ASKS.match(said) is None:
+        return None
+    sure, start = False, (m["from"] if (m := _FROM.search(said)) else "")
+    if m := _HOW_FAR.match(said):
+        to, sure = m["to"], bool(start)
+    elif m := _REACH.search(said):
+        to, start, sure = m["to"] or m["to2"], m["from"] or start, True
+    elif m := _TO.search(said):
+        to, sure = m["to"], m["go"] is not None or bool(start)
+    elif _HOMEWARD.search(said):
+        to = "home"
+    else:
+        return None
+    to = to.strip(" ,")
+    if not to or len(to) > 120 or not (sure or re.match(r"[A-Z\d]", to) or _KNOWN.match(to) or meant(places or [], to)):
+        return None
+    how = said.casefold()
+    mode = (_WALK if re.search(r"\bwalk|on foot", how) else _BIKE if re.search(r"\b(?:bike|cycl|bicycle)", how)
+            else _TRANSIT if re.search(r"\b(?:bus|train|transit|subway|metro|tram|public transport)\b(?! station)", how) else _DRIVE)
+    leave = None
+    if m := _LEAVE.search(said):
+        hour, half = int(m[1]), m[3].lower()[0]
+        if 1 <= hour <= 12:
+            leave = (hour % 12 + (12 if half == "p" else 0), int(m[2] or 0), 1 if "tomorrow" in how else 0)
+    return Trip(to, start.strip(" ,"), mode, leave)
+
+
+def _minutes(seconds: float) -> str:
+    n = max(1, round(seconds / 60))
+    if n < 60:
+        return f"{n} minute{'' if n == 1 else 's'}"
+    h, m = divmod(n, 60)
+    return f"{h} hour{'' if h == 1 else 's'}" + (f" and {m} minutes" if m else "")
+
+
+async def _route(app, start: dict, to: dict, trip: Trip, now: datetime) -> tuple[float, int] | None:
+    """(seconds, metres), or None."""
+    args = {"origin": start, "destination": to, "travelMode": trip.mode}
+    if trip.mode in (_DRIVE, _TRANSIT):
+        args["routingPreference"] = "ROUTING_PREFERENCE_TRAFFIC_AWARE_OPTIMAL"
+    if trip.leave is not None:
+        at = now.replace(hour=trip.leave[0], minute=trip.leave[1], second=0, microsecond=0) + timedelta(days=trip.leave[2])
+        if at > now:
+            args["departureTime"] = at.isoformat()
+    got: list = []
+
+    async def look(_args: dict) -> ToolResult:
+        try:
+            found = await google_maps.ask(app, args, tool="compute_routes")
+        except google_maps.MapsFailed as exc:
+            raise ToolFailed(exc.code) from None
+        routes = found.get("routes") if isinstance(found, Mapping) else None
+        if isinstance(routes, list) and routes and (m := re.fullmatch(r"(\d+(?:\.\d+)?)s", str(routes[0].get("duration") or ""))):
+            got.append((float(m[1]), int(routes[0].get("distanceMeters") or 0)))
+        return ToolResult(fields={"result_count": len(got)})
+    out = await tool_runtime.call(app, google_maps.MAPS_ROUTE, {"mode": trip.mode}, CallContext(session_id=None, turn_id=None), look)
+    log.info("maps: way status=%s code=%s found=%d", out.status, out.error_code, len(got))
+    return got[0] if out.executed and got else None
+
+
+def _end(place: SavedPlace | None, words: str) -> tuple[dict, str, str]:
+    """(for Google, as it is said, for the link)"""
+    return (place.waypoint(), place.said, place.address) if place is not None else ({"address": words}, words, words)
+
+
+async def told(app, text: str) -> maps.Answer | None:
+    if not on(app):
+        return None
+    try:
+        return await _told(app, text)
+    except Exception as exc:  # noqa: BLE001 - whoever asked goes on as before
+        log.warning("maps: a way was not told error=%s", type(exc).__name__)
+        return None
+
+
+def _plain(line: str) -> maps.Answer:
+    return maps.Answer(line, None, line, None)
+
+
+async def _told(app, text: str) -> maps.Answer | None:
+    said = _LEAD.sub("", " ".join(text.replace("’", "'").split())).strip(" .?!")
+    about_a_place, about_all = _ADDRESS.match(said), _LIST.match(said)
+    if about_a_place is None and about_all is None and _ASKS.match(said) is None:
+        return None                     # nearly every sentence ends here: nothing was read
+    places = await SavedPlaces.for_app(app).all()
+    if about_all is not None:
+        return _plain(f"You saved {', '.join(p.label for p in places)}." if places else "You have not saved a place yet. You can under Account, Home and favourite places.")
+    if about_a_place is not None:
+        words = about_a_place["a"] or about_a_place["b"] or about_a_place["c"] or "home"
+        if (place := meant(places, words)) is not None:
+            return _plain(f"{'Your home address is' if place.kind == HOME else f'{place.label} is at'} {place.address}.")
+        return _plain(NO_HOME) if re.fullmatch(r"home|house", words, re.I) else None
+    if (trip := asks(text, places)) is None or await google_maps.state(app) is not None:
+        return None
+    start = meant(places, trip.start) if trip.start and not re.fullmatch(r"(?:here|my (?:current )?location)", trip.start, re.I) else next((p for p in places if p.kind == HOME), None)
+    if start is None and not (trip.start and not re.fullmatch(r"(?:here|home|my (?:home|house|current location|location))", trip.start, re.I)):
+        return _plain(NO_HOME)
+    begins, from_said, from_link = _end(start, trip.start)
+    ends, to_said, to_link = _end(meant(places, trip.to), trip.to)
+    if ends == begins:
+        return None
+    now = assembled.now_of(app)
+    if (found := await _route(app, begins, ends, trip, now)) is None:
+        return None
+    seconds, metres = found
+    later = trip.leave is not None and now.replace(hour=trip.leave[0], minute=trip.leave[1]) + timedelta(days=trip.leave[2]) > now
+    traffic = "" if trip.mode != _DRIVE else " with the traffic expected then" if later else " with the traffic now"
+    far = f"{metres / 1000:.0f} km" if metres >= 10_000 else f"{metres / 1000:.1f} km"
+    line = f"From {from_said} it takes about {_minutes(seconds)} {_BY[trip.mode]} to {to_said}{traffic}, {far}."
+    kept.mark(line, KEPT)
+    url = "https://www.google.com/maps/dir/?" + urlencode({"api": 1, "origin": from_link, "destination": to_link, "travelmode": _LINK[trip.mode]})
+    title = f"{from_said[0].upper()}{from_said[1:]} to {to_said}"
+    item = answer_blocks.MapPlace(id="way", title="Open the way in Google Maps", url=url)
+    return maps.Answer(
+        text=f"{line}\n\n{maps.NAME}",
+        block=answer_blocks.MapPlaces(title=title, about=line, note=maps.NOTICE, items=[item]),
+        kept=KEPT, kept_block=answer_blocks.MapPlaces(title=title, note="Google's rules let me keep only the link.", items=[item]))
+
+
+def spoken(answer: maps.Answer) -> str:
+    return answer.text.split("\n\n", 1)[0]
+

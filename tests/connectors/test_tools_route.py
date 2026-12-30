@@ -86,7 +86,7 @@ async def test_one_entry_per_tool_with_every_action_of_the_registry(tools):
 async def test_what_leaves_the_machine_is_said_in_plain_words(tools):
     assert {i: r["sends"] for i, r in (await tools()).items() if r["sends"] is not None} == {
         "weather": "The place you ask about, to Open-Meteo",
-        "google_maps": "What you look for, the time you want and the middle of your town, to Google",
+        "google_maps": "What you look for, the time you want, and your town or a saved address, to Google",
         "web_search": "The words you ask to look up, to public search engines",
         "news_watch": "The company or person and the event you asked for, to the news sources it named"}
 

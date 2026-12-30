@@ -2,6 +2,8 @@
 
     GET    /v1/me            who they are and how much is kept for them
     POST   /v1/me            save it. Only what is sent is changed. PATCH does the same
+    GET    /v1/me/places     home, work and favourite places. PUT saves one, DELETE /{id} takes one away
+    POST   /v1/me/places/find    what Google Maps knows by these words, to pick from. Nothing of it is kept
     GET    /v1/me/picture    PUT with the image itself as the body, DELETE to go back to the initials
 
 It is the row of whoever is asking: with sign-in, the schema of their account; without it, the owner of this machine.
@@ -16,7 +18,9 @@ from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
 from app.local import people
-from app.local.errors import InvalidRequestError, NotFoundError
+from app.local.errors import EngineError, InvalidRequestError, NotFoundError
+from app.local.memory_store import profile
+from app.local.places import maps, saved
 from app.local.routers._control import may_change
 
 router = APIRouter(prefix="/v1/me", tags=["me"])
@@ -132,3 +136,83 @@ async def put_picture(request: Request) -> Me:
 async def delete_picture(request: Request) -> Me:
     await people.People.for_app(request.app).set_picture(None)
     return await _me(request)
+
+
+# ── home, work and favourite places ──────────────────────────────────────────
+
+
+class Place(BaseModel):
+    id: str
+    kind: Literal["home", "work", "favourite"]
+    label: str
+    address: str
+    placeId: str | None = None          # Google's id, when it was picked from Google Maps
+    url: str | None = None              # opens it there
+
+
+class PlaceList(BaseModel):
+    items: list[Place]
+
+
+class PlaceSave(BaseModel):
+    """`id`: the one to change. Without it a new one, and for home and work the one there is."""
+
+    id: str | None = Field(None, max_length=64)
+    kind: Literal["home", "work", "favourite"]
+    label: str = Field("", max_length=60)
+    address: str = Field(min_length=3, max_length=300)
+    placeId: str | None = Field(None, max_length=300, pattern=r"^[\w-]+$")
+
+
+class PlaceWords(BaseModel):
+    text: str = Field(min_length=3, max_length=300)
+
+
+class PlaceFound(BaseModel):
+    placeId: str
+    title: str
+    url: str
+
+
+class PlacesFound(BaseModel):
+    """`reasonCode` says why there are none: no_secret, credential_refused, allowance_used, unreachable, nothing."""
+
+    items: list[PlaceFound]
+    source: Literal["Google Maps"] = "Google Maps"
+    reasonCode: str | None = None
+
+
+def _place(p: saved.SavedPlace) -> Place:
+    return Place(id=p.id, kind=p.kind, label=p.label, address=p.address, placeId=p.place_id, url=maps.link(p.place_id, p.address) if p.place_id else None)
+
+
+@router.get("/places", response_model=PlaceList)
+async def get_places(request: Request) -> PlaceList:
+    return PlaceList(items=[_place(p) for p in await saved.SavedPlaces.for_app(request.app).all()])
+
+
+@router.put("/places", response_model=Place, dependencies=[Depends(may_change)])
+async def save_place(request: Request, body: PlaceSave) -> Place:
+    if body.kind == "favourite" and not body.label.strip():
+        raise InvalidRequestError("label: a favourite place needs a name")
+    try:
+        kept = await saved.SavedPlaces.for_app(request.app).save(kind=body.kind, label=body.label, address=body.address, place_id=body.placeId, place=body.id)
+        profile.stale()                 # what Vox is told about them has the names of their places
+        return _place(kept)
+    except saved.PlaceRefused as exc:
+        raise EngineError(exc.code, "another place has that name" if exc.code == "label_taken" else "there are as many places as can be saved", 409) from None
+
+
+@router.delete("/places/{place_id}", status_code=204, dependencies=[Depends(may_change)])
+async def remove_place(request: Request, place_id: str) -> Response:
+    if not await saved.SavedPlaces.for_app(request.app).remove(place_id):
+        raise NotFoundError("there is no such place")
+    profile.stale()
+    return Response(status_code=204)
+
+
+@router.post("/places/find", response_model=PlacesFound, dependencies=[Depends(may_change)])
+async def find_place(request: Request, body: PlaceWords) -> PlacesFound:
+    """For a person who presses "Find": not while they type, since each counts as a search."""
+    out, spots, _about = await maps.search(request.app, " ".join(body.text.split()), None, 50_000)
+    return PlacesFound(items=[PlaceFound(placeId=s.id, title=s.name, url=s.url) for s in spots], reasonCode=None if spots else out.error_code or "nothing")

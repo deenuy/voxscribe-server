@@ -20,7 +20,8 @@ from dataclasses import dataclass
 from datetime import time
 from urllib.parse import quote, urlsplit
 
-from app.local import answer_blocks
+from app.local import answer_blocks, assembled
+from app.local.places import saved
 from app.local.places.kept import KEPT, LEAD
 from app.local.places.osm import Osm, Unavailable, _km, _line
 from app.local.tools import google_maps
@@ -30,6 +31,7 @@ from app.local.tools.runtime import CallContext, ToolFailed, ToolResult
 
 log = logging.getLogger("app.local.places")
 
+HOME = "@home"                  # in the place of a town, when only their address is known: it is never a word of a search
 MOST, SPOKEN = 5, 3             # more than five on a page costs twice as much
 TELL_AGAIN_DAYS = 180           # how often it has to be said aloud that answers can come from Google Maps
 SUMMARY_CHARS = 700
@@ -56,9 +58,9 @@ class Answer:
     """`text` and `block` are shown and said; `kept` and `kept_block` are written down."""
 
     text: str
-    block: answer_blocks.MapPlaces
+    block: answer_blocks.MapPlaces | None
     kept: str
-    kept_block: answer_blocks.MapPlaces
+    kept_block: answer_blocks.MapPlaces | None
 
 
 # ── the question and the answer ──────────────────────────────────────────────
@@ -128,61 +130,75 @@ def _away(spot: Spot) -> str:
     return "" if spot.km is None else ", under 100 m away" if spot.km < 0.1 else f", {spot.km:.1f} km away"
 
 
+def titled(place: answer_blocks.MapPlace) -> str:
+    return place.title if place.km is None else f"{_CREDIT.sub('', place.title)}, {place.km:.1f} km"
+
+
 def for_the_ear(name: str) -> str:
     """No point that would end the sentence in which the name stands."""
     return " ".join(_POINT.sub("", _CREDIT.sub("", name)).split()) or name
 
 
-def written(spots: list[Spot], about: str, query: str, town: str, *, times: bool, tell: bool) -> Answer:
+def written(spots: list[Spot], about: str, query: str, town: str, *, times: bool, tell: bool, from_home: bool = False) -> Answer:
     first = [f"{for_the_ear(s.name)}{_away(s)}" for s in spots[:SPOKEN]]
     lead = LEAD + ("; ".join(first[:-1]) + f"; and {first[-1]}" if len(first) > 1 else first[0]) + "."
     after = " ".join(filter(None, (NO_TIMES if times else "", TOLD if tell else "")))
     rows = "\n".join(f"- **{_CREDIT.sub('', s.name)}**{_away(s)}" for s in spots)
-    notes = [f"Distances are from the middle of {town}." if any(s.km is not None for s in spots) else "", NOTICE, NO_TIMES if times else ""]
+    near = "Near your home" if from_home else f"Near {town}"
+    notes = [f"Distances are from {'your home' if from_home else f'the middle of {town}'}, as the crow flies." if any(s.km is not None for s in spots) else "", NOTICE, NO_TIMES if times else ""]
     note = " ".join(filter(None, notes))
     text = f"{lead}{f' {after}' if after else ''}\n\n{rows}" + (f"\n\n{about}" if about else "") + f"\n\n{NAME}\n\n{note}"
     links = [link(s.id, query) for s in spots]
     return Answer(
         text=text,
-        block=answer_blocks.MapPlaces(title=f"Near {town}", about=about or None, note=note,
+        block=answer_blocks.MapPlaces(title=near, about=about or None, note=note,
                                       items=[answer_blocks.MapPlace(id=s.id, title=s.name, url=s.url, km=s.km) for s in spots]),
         kept=f"{KEPT} {KEPT_NOTE}\n\n" + "\n".join(f"- Place {n}: {u}" for n, u in enumerate(links, 1)),
-        kept_block=answer_blocks.MapPlaces(title=f"Near {town}", note=KEPT_NOTE,
+        kept_block=answer_blocks.MapPlaces(title=near, note=KEPT_NOTE,
                                            items=[answer_blocks.MapPlace(id=s.id, title=f"Place {n}", url=u) for n, (s, u) in enumerate(zip(spots, links, strict=True), 1)]))
 
 
-async def search(app, query: str, point: tuple[float, float] | None, metres: int, ctx: CallContext | None = None) -> tuple[tool_runtime.ToolOutcome, list[Spot], str]:
-    """One search through the tool runtime, which permits, bounds and records it."""
-    got: list = [[], ""]
+async def look(app, query: str, point: tuple[float, float] | None, metres: int, ctx: CallContext | None = None) -> tuple[tool_runtime.ToolOutcome, list[Spot], str, list]:
+    """One search through the tool runtime, which permits, bounds and records it. The last is what Google said of each place, as it is."""
+    got: list = [[], "", []]
 
-    async def look(args: dict) -> ToolResult:
+    async def ask(args: dict) -> ToolResult:
         try:
             found = await google_maps.ask(app, arguments(args["query"], point, args["within_m"]))
         except google_maps.MapsFailed as exc:
             raise ToolFailed(exc.code) from None
-        got[:] = read(found, args["query"], point, args["within_m"])
+        got[:] = (*read(found, args["query"], point, args["within_m"]), [p for p in (found.get("places") or []) if isinstance(p, Mapping)] if isinstance(found, Mapping) else [])
         return ToolResult(fields={"result_count": len(got[0])}, items=tuple(got[0]))
 
-    out = await tool_runtime.call(app, google_maps.MAPS_SEARCH, {"query": query, "within_m": min(FARTHEST_M, metres)}, ctx or CallContext(session_id=None, turn_id=None), look)
+    out = await tool_runtime.call(app, google_maps.MAPS_SEARCH, {"query": query, "within_m": min(FARTHEST_M, metres)}, ctx or CallContext(session_id=None, turn_id=None), ask)
     return out, *got
+
+
+async def search(app, query: str, point: tuple[float, float] | None, metres: int) -> tuple[tool_runtime.ToolOutcome, list[Spot], str]:
+    return (await look(app, query, point, metres))[:3]
 
 
 async def near(app, places, town: str, metres: int, *, spoken: bool) -> Answer | None:
     """The answer for a question about places near them, or None: then the next source answers. Never raises."""
     try:
-        if not town or await google_maps.state(app) is not None:
+        if await google_maps.state(app) is not None:
             return None
-        point = None
-        try:
-            point = await Osm(app.state.store.pool).town(town)
-        except Unavailable:
-            pass                    # then the town goes with the words
+        lives = await saved.home(app) if town == HOME or town == await assembled.place_of(app) else None      # near them means near their home, when they saved it
+        point = await saved.point_of(app, lives) if lives is not None else None
+        from_home = point is not None
+        if not from_home and town == HOME:
+            return None
+        if not from_home:
+            try:
+                point = await Osm(app.state.store.pool).town(town)
+            except Unavailable:
+                pass                # then the town goes with the words
         query = words(places, town, near_a_point=point is not None)
         out, spots, about = await search(app, query, point, metres)
         log.info("maps: status=%s code=%s found=%d", out.status, out.error_code, len(spots))
         if not out.executed or not spots:
             return None
-        return written(spots, about, query, town, times=places.window is not None, tell=spoken and await google_maps.tell(app, TELL_AGAIN_DAYS))
+        return written(spots, about, query, town, from_home=from_home, times=places.window is not None, tell=spoken and await google_maps.tell(app, TELL_AGAIN_DAYS))
     except Exception as exc:  # noqa: BLE001 - the other sources are there
         log.warning("maps: not looked up error=%s", type(exc).__name__)
         return None
