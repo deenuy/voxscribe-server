@@ -68,6 +68,7 @@ _LEFT = (("already_sent", "already sent"), ("closed", "closed"), ("citizens_only
 _ROLES = (r"found(?:ing|er)s?|co-?founders?", r"head(?: of)?", r"vps?|vice presidents?", r"ctos?|chief technology officers?", r"directors?", r"managers?", r"leads?", r"principal", r"staff")
 
 
+_FOUNDER = re.compile(r"\bco-?founders?\b", re.I)
 _OWNER = re.compile(r"\bco-?founder\b|\bcto\b|chief technology", re.I)      # these name their field by themselves
 
 
@@ -274,7 +275,7 @@ async def _judge(models: Models, r: s.Routine, page: dict, until: float) -> dict
         log.info("routine: a page was not judged error=%s", exc.code)
         return {}
     got = {m[1].upper(): " ".join(m[2].split()).strip("\"' ") for line in _lines(said) if (m := _LINE.match(line.replace("**", "")))}
-    out: dict = {"fits": {"yes": True, "no": False}.get(got.get("FITS", "").lower().strip(". "))}
+    out: dict = {"fits": {"yes": True, "no": False}.get(got.get("FITS", "").lower().strip(". ")), "why": got.get("WHY", "").lower().strip(". ")}
     for name in ("BUILDS", "LOCATION"):
         value = got.get(name, "").rstrip(".")
         if value and facts.NOT_STATED not in value.lower() and len(value) <= 240 and facts.grounded(value, f"{page['text']}\n{page['location']}"):
@@ -321,6 +322,8 @@ async def look(app, r: s.Routine, seen: frozenset[str], *, models: Models | None
                else "stale" if recent and page["posted_at"] is not None and now - page["posted_at"] > STALE
                else "other_place" if not places.fits(page["location"], page["workplace"], where, remote_ok) else "")
         judged = {} if why else await _judge(models, r, page, until)
+        if judged.get("fits") is False and judged.get("why") == "place" and any(places._names(n, page["location"]) for n in where):
+            judged["fits"] = True                   # code read the place on the page, and it is the one that was asked for
         if not why and (judged.get("fits") is False or judged.get("fits") is None and not _overlap(terms, page["title"])):
             why = "did_not_fit"
         if why:
@@ -333,6 +336,8 @@ async def look(app, r: s.Routine, seen: frozenset[str], *, models: Models | None
             on = page["posted_at"].astimezone(zone(r.zone))
             posted = f"posted {on.day} {on:%B}{'' if on.year == at.year else f' {on.year}'}"
         opened_at.append((c.key, at))
+        if page["location"] and not page["workplace"] and "(" not in page["location"] and (how := facts.workplace(page["text"])):
+            page["location"] += f" ({how})"
         location = page["location"] or judged.get("location") or f"location {facts.NOT_STATED}"
         fields = {"pay": facts.pay(page["text"], page["pay"]), "equity": f"equity {page['equity']}" if page["equity"] else facts.equity(page["text"], page["pay"]),
                   "experience": page["experience"], "builds": judged.get("builds") or page["about"] or facts.builds(page["text"]), "stage": page["stage"] or facts.stage(page["text"]), "location": location, "visa": visa}
@@ -353,7 +358,8 @@ async def look(app, r: s.Routine, seen: frozenset[str], *, models: Models | None
     if not r.template.strip():
         undated = sum(x[4]["fields"]["posted"].endswith(facts.NOT_STATED) for x in chosen)
         part = "this morning" if local.hour < 12 else "this afternoon" if local.hour < 18 else "this evening"
-        around = (roundup.before(len(chosen), str(r.delivery.get("item_word") or "").strip(), part, old=sum(x[0] for x in chosen) - undated, undated=undated, days=_days(r)) if chosen else "", roundup.after(counts))
+        around = (roundup.before(len(chosen), str(r.delivery.get("item_word") or "").strip(), part, old=sum(x[0] for x in chosen) - undated, undated=undated, days=_days(r)) if chosen else "",
+                  roundup.after(counts, no="a co-founder seat" if chosen and _FOUNDER.search(r.task) and not any(_FOUNDER.search(x[4]["title"]) for x in chosen) else ""))
     intro = f"{len(done.items)} new {word} on {local:%A} {local.day} {local:%B}, the newest first. Each link was opened {opened} and was open then."
     text = facts.render(r.template, [{"title": x["title"], "url": x["url"], **x["fields"]} for x in done.items], intro=intro, closing=_closing(counts),
                         more={"name": r.title, "date": f"{local:%A} {local.day} {local:%B}"})

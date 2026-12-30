@@ -1,5 +1,13 @@
 # Changelog
 
+## What's New in VoxScribe 0.37.1
+
+### Improvements
+- Improved what a routine tells: "on-site" or "hybrid" when the words of the posting say so, a title without the place that stands in the line anyway, and a word when none of the finds is the co-founder seat you asked for.
+
+### Bug Fixes
+- Fixed a posting in the right place being left out because the local model took it for another one.
+
 ## What's New in VoxScribe 0.37.0
 
 ### New Features
