@@ -134,6 +134,11 @@ def titled(place: answer_blocks.MapPlace) -> str:
     return place.title if place.km is None else f"{_CREDIT.sub('', place.title)}, {place.km:.1f} km"
 
 
+def bare_name(title: str) -> str:
+    """The name of a place without Google's own at its end."""
+    return _CREDIT.sub("", title).strip() or title
+
+
 def for_the_ear(name: str) -> str:
     """No point that would end the sentence in which the name stands."""
     return " ".join(_POINT.sub("", _CREDIT.sub("", name)).split()) or name
@@ -158,16 +163,16 @@ def written(spots: list[Spot], about: str, query: str, town: str, *, times: bool
                                            items=[answer_blocks.MapPlace(id=s.id, title=f"Place {n}", url=u) for n, (s, u) in enumerate(zip(spots, links, strict=True), 1)]))
 
 
-async def look(app, query: str, point: tuple[float, float] | None, metres: int, ctx: CallContext | None = None) -> tuple[tool_runtime.ToolOutcome, list[Spot], str, list]:
-    """One search through the tool runtime, which permits, bounds and records it. The last is what Google said of each place, as it is."""
-    got: list = [[], "", []]
+async def look(app, query: str, point: tuple[float, float] | None, metres: int, ctx: CallContext | None = None) -> tuple[tool_runtime.ToolOutcome, list[Spot], str, Mapping]:
+    """One search through the tool runtime, which permits, bounds and records it. The last is Google's answer as it is."""
+    got: list = [[], "", {}]
 
     async def ask(args: dict) -> ToolResult:
         try:
             found = await google_maps.ask(app, arguments(args["query"], point, args["within_m"]))
         except google_maps.MapsFailed as exc:
             raise ToolFailed(exc.code) from None
-        got[:] = (*read(found, args["query"], point, args["within_m"]), [p for p in (found.get("places") or []) if isinstance(p, Mapping)] if isinstance(found, Mapping) else [])
+        got[:] = (*read(found, args["query"], point, args["within_m"]), found if isinstance(found, Mapping) else {})
         return ToolResult(fields={"result_count": len(got[0])}, items=tuple(got[0]))
 
     out = await tool_runtime.call(app, google_maps.MAPS_SEARCH, {"query": query, "within_m": min(FARTHEST_M, metres)}, ctx or CallContext(session_id=None, turn_id=None), ask)

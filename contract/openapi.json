@@ -750,6 +750,41 @@
         "title": "AgentTool",
         "type": "object"
       },
+      "Alternative": {
+        "properties": {
+          "distance_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Km"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Alternative",
+        "type": "object"
+      },
       "Answer": {
         "properties": {
           "at": {
@@ -4788,6 +4823,52 @@
         "title": "DeliveryOut",
         "type": "object"
       },
+      "Destination": {
+        "properties": {
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Area"
+          },
+          "maps_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maps Url"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "Destination",
+        "type": "object"
+      },
       "Device": {
         "properties": {
           "kind": {
@@ -5250,6 +5331,185 @@
           "name"
         ],
         "title": "Entry",
+        "type": "object"
+      },
+      "Estimate": {
+        "description": "What everybody is told of a way: the voice and the chat say these fields and no others.",
+        "properties": {
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/Alternative"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "arrive_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrive At"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "const": "Google Maps",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "computed_at": {
+            "format": "date-time",
+            "title": "Computed At",
+            "type": "string"
+          },
+          "depart_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depart At"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Destination"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "distance_km": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Km"
+          },
+          "distance_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "route",
+                  "straight_line"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Type"
+          },
+          "duration_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Min"
+          },
+          "duration_typical_min": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "the same way without the traffic of that hour, by car",
+            "title": "Duration Typical Min"
+          },
+          "mode": {
+            "default": "drive",
+            "enum": [
+              "drive",
+              "walk",
+              "cycle",
+              "transit"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Origin"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "const": "google_maps",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "needs_choice",
+              "no_home",
+              "not_found",
+              "degraded",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "traffic": {
+            "anyOf": [
+              {
+                "enum": [
+                  "lighter",
+                  "normal",
+                  "heavier"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Traffic"
+          }
+        },
+        "required": [
+          "status",
+          "computed_at"
+        ],
+        "title": "Estimate",
         "type": "object"
       },
       "Event": {
@@ -10265,6 +10525,31 @@
           "problem"
         ],
         "title": "Opened",
+        "type": "object"
+      },
+      "Origin": {
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "home",
+              "work",
+              "saved",
+              "place",
+              "address"
+            ],
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "type"
+        ],
+        "title": "Origin",
         "type": "object"
       },
       "Outline": {
@@ -17259,6 +17544,62 @@
         "title": "Traces",
         "type": "object"
       },
+      "TravelAsk": {
+        "properties": {
+          "arrive_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Arrive At"
+          },
+          "depart_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depart At"
+          },
+          "destination": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Destination",
+            "type": "string"
+          },
+          "mode": {
+            "default": "drive",
+            "enum": [
+              "drive",
+              "walk",
+              "cycle",
+              "transit"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "origin": {
+            "default": "home",
+            "maxLength": 200,
+            "title": "Origin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "destination"
+        ],
+        "title": "TravelAsk",
+        "type": "object"
+      },
       "Trouble": {
         "description": "The tool did not answer: the sentences say why, and `reasonCode` is why as a code. It stands alone: when something\ndid come back, that is shown.",
         "properties": {
@@ -19832,7 +20173,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.36.1"
+    "version": "0.37.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -23990,6 +24331,48 @@
           }
         },
         "summary": "Find Place",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/v1/me/places/travel": {
+      "post": {
+        "description": "Never with their home address or coordinates in it. It counts as one search and up to five ways of the limits for Google Maps.",
+        "operationId": "estimate_travel_v1_me_places_travel_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TravelAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Estimate"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Estimate Travel",
         "tags": [
           "me"
         ]

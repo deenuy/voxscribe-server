@@ -212,7 +212,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         if told is None and asks and not by_itself:
             told = clock.told(asks, now)
             told = None if told is None else [told]
-            if told is None and (found := await where.told(app, asks)) is not None:       # the way somewhere, or a place they saved
+            if told is None and (found := await where.told(app, asks, f"ask:{thread}")) is not None:       # the way somewhere, or a place they saved
                 on_map, told = found if found.block is not None else None, [found.text]
             for kept_ready in () if told is not None else (moods.typed, quiet.typed, *helper.BY_RULE):      # "work mode", "back to auto": the mood, changed by the person's words
                 if (told := await kept_ready(app, asks)) is not None:
