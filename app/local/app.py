@@ -477,6 +477,14 @@ async def create_app(
 
             request.state.token = token
 
+        if request.headers.get(tenancy.TRIAL_HEADER):
+            if enforced or not path.startswith(tenancy.TRIAL_PATHS):
+                return JSONResponse(status_code=400, content={"error": "no_trial", "detail": "this cannot be tried apart from the person's data"})
+            app.state.store.pool.trial_open = True
+            request.state.tenant = tenancy.TRIAL
+            with tenancy.tenant_scope(tenancy.TRIAL):
+                return await call_next(request)
+
         if not enforced:
             return await call_next(request)  # tenant isolation is off: one shared scope
 

@@ -53,9 +53,10 @@ In the settings file, `on` or `off`, then restart. Off keeps the data: `VOXSCRIB
 
 `$HOME/voxscribe/.env.server.local`, readable by its owner only. Edit it with `nano`; never print, copy or commit it. Every name is in `app/local/config.py`. The ones
 that matter here: `VOXSCRIBE_DATABASE_URL`, `VOXSCRIBE_SERVER_DIR`, `VOXSCRIBE_ENGINE_PORT`, `VOXSCRIBE_TOKEN`, `VOXSCRIBE_BACKUPS_DIR`, `VOXSCRIBE_LLM_MODEL`,
-`VOXSCRIBE_VOICE_REPLY_MODEL`, `VOXSCRIBE_EMBED_MODEL`, `VOX_TIMEZONE`, `VOX_LOCATION`, the switches above, and two that you get yourself:
+`VOXSCRIBE_VOICE_REPLY_MODEL`, `VOXSCRIBE_EMBED_MODEL`, `VOX_TIMEZONE`, `VOX_LOCATION`, the switches above, and three that you get yourself:
 
 - `VOXSCRIBE_TMDB_KEY`: themoviedb.org, account settings, API. Either the key or the read access token. Restart afterwards.
+- The Google Maps key: in the app, Tools, Google Maps, "Password or key". No restart, and it is kept encrypted. Or `VOXSCRIBE_GOOGLE_MAPS_KEY` here, then restart. In Google Cloud: billing on, the service "Maps Experience agent tools" (`mapstools.googleapis.com`) enabled, and the key restricted to it.
 - `VOXSCRIBE_DEADMAN_URL`: healthchecks.io, a new check, period 5 minutes, grace 10 minutes, its ping address. No restart needed.
 
 ## Messages to the phone

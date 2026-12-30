@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 import re
 
+from app.local.places import maps
 from app.local.places.osm import CREDIT, Osm, Place, Unavailable
 from app.local.tools.network import network_decision, product_mode
 
@@ -14,6 +15,7 @@ log = logging.getLogger("app.local.places")
 
 FAR_KM, FARTHEST_KM = 5.0, 25.0
 TOLD = 8
+LIST = "\n\n- **"                # where the list begins, which the voice does not read
 NO_TIMES = "I can't see their bookings, so ask them for a time."
 _CUISINES = {"italian": "italian", "pizza": "pizza", "indian": "indian", "chinese": "chinese", "japanese": "japanese|sushi", "sushi": "sushi", "thai": "thai", "mexican": "mexican",
              "korean": "korean", "vietnamese": "vietnamese", "greek": "greek", "french": "french", "turkish": "turkish", "lebanese": "lebanese", "spanish": "spanish", "ethiopian": "ethiopian"}
@@ -68,6 +70,11 @@ def written(found: list[Place], called: str, town: str, metres: int, *, times: b
     more = f" There are {len(found) - TOLD} more." if len(found) > TOLD else ""
     return (lead + (f" {NO_TIMES}" if times else "") + "\n\n" + "\n".join(rows)
             + f"\n\nWithin {metres / 1000:g} km of the middle of {town}, the nearest first. The map has no reviews, and hours can be out of date.{more} Data: {CREDIT}.")
+
+
+async def on_google(app, places, town: str, *, spoken: bool) -> maps.Answer | None:
+    """The answer from Google Maps, for any kind of place, or None: then `near` is asked, and after it the web."""
+    return await maps.near(app, places, town, metres_of(places.within), spoken=spoken) if on(app) and town else None
 
 
 async def near(app, places, town: str) -> str | None:

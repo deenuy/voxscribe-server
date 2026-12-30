@@ -20,7 +20,7 @@ from tests.voice.unit.tool_fakes import ToolPool, load_profile, settings  # noqa
 
 APPLE = "apple-calendar-and-reminders"
 IDS = ["web_search", "reminders", "timers", "memory", "commitments", "morning_brief", "calculator", "weather",
-       "book_library", APPLE, "things", "news_watch"]
+       "google_maps", "book_library", APPLE, "things", "news_watch"]
 
 
 @pytest.fixture
@@ -77,6 +77,7 @@ async def test_one_entry_per_tool_with_every_action_of_the_registry(tools):
         "morning_brief": ("builtin", "none", "everyday", None, False),
         "calculator": ("builtin", "none", "everyday", "calculator", False),
         "weather": ("mcp", "remote", "everyday", "weather", False),
+        "google_maps": ("builtin", "remote", "places", "google_maps", True),
         "book_library": ("mcp", "local", "knowledge", "books", True),
         APPLE: ("builtin", "none", "calendar", None, False),
         "things": ("builtin", "none", "everyday", None, False)}
@@ -85,6 +86,7 @@ async def test_one_entry_per_tool_with_every_action_of_the_registry(tools):
 async def test_what_leaves_the_machine_is_said_in_plain_words(tools):
     assert {i: r["sends"] for i, r in (await tools()).items() if r["sends"] is not None} == {
         "weather": "The place you ask about, to Open-Meteo",
+        "google_maps": "What you look for, the time you want and the middle of your town, to Google",
         "web_search": "The words you ask to look up, to public search engines",
         "news_watch": "The company or person and the event you asked for, to the news sources it named"}
 
@@ -94,6 +96,7 @@ async def test_the_states_of_a_new_engine(tools):
         "web_search": ("ready", None), "reminders": ("ready", None), "timers": ("ready", None),
         "memory": ("ready", None), "commitments": ("ready", None), "morning_brief": ("ready", None),
         "calculator": ("ready", None), "weather": ("not_available", "not_configured"),
+        "google_maps": ("needs_setup", "no_secret"),
         "book_library": ("needs_setup", "no_secret"), APPLE: ("needs_setup", "helper_absent"),
         "things": ("degraded", "device_away"), "news_watch": ("ready", None)}
 

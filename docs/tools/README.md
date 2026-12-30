@@ -274,6 +274,7 @@ In the engine's log, look for lines that start with `tools: call` and `connector
 |---|---|---|
 | [Calculator](calculator.md) | in the engine, and as a tool server | nothing |
 | [Weather](weather.md) | tool server | The place you ask about, to Open-Meteo |
+| [Google Maps](google_maps.md) | Google's MCP server | What you look for, the time you want and the middle of your town, to Google |
 | [Book library](book_library.md) | a service on this machine | nothing |
 | [Reminders](reminders.md) | in the engine | nothing |
 | [Timers](timers.md) | in the engine | nothing |

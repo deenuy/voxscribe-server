@@ -148,8 +148,8 @@ class ServiceLink(httpx2.AsyncBaseTransport):
                429: "too_many_calls"}
     _GOODBYE_S = 1.0
 
-    def __init__(self, credential: str | None, host: str, max_bytes: int) -> None:
-        self._credential, self._host, self._max_bytes = credential, host, max_bytes
+    def __init__(self, credential: str | None, host: str, max_bytes: int, header: str = "authorization") -> None:
+        self._credential, self._host, self._max_bytes, self._header = credential, host, max_bytes, header
         self._inner = httpx2.AsyncHTTPTransport(retries=0, trust_env=False)
         self.problem: str | None = None
 
@@ -158,7 +158,7 @@ class ServiceLink(httpx2.AsyncBaseTransport):
             return httpx2.Response(405, request=request)
         request.headers["host"] = self._host
         if self._credential is not None:
-            request.headers["authorization"] = f"Bearer {self._credential}"
+            request.headers[self._header] = f"Bearer {self._credential}" if self._header == "authorization" else self._credential
         request.headers["accept-encoding"] = "identity"
         if request.method != "POST":          # leaving: it may not keep anyone waiting
             try:
@@ -281,10 +281,11 @@ async def open_service(address: str, credential: str | None, *,
 
 
 @asynccontextmanager
-async def open_hosted(address: str, credential: str | None = None, *, max_bytes: int = MAX_MESSAGE_BYTES) -> AsyncIterator[Session]:
-    """Shake hands with a server on the internet, with a credential when it needs one. As open_service()."""
+async def open_hosted(address: str, credential: str | None = None, *, max_bytes: int = MAX_MESSAGE_BYTES, header: str = "authorization") -> AsyncIterator[Session]:
+    """Shake hands with a server on the internet, with a credential when it needs one. As open_service(). `header`: where the credential
+    goes, for a server that wants a key in a header of its own."""
     parts = urlsplit(address)
-    link = ServiceLink(credential, parts.netloc, max_bytes)
+    link = ServiceLink(credential, parts.netloc, max_bytes, header)
     try:
         if parts.scheme != "https" or not parts.hostname or parts.username is not None or parts.query:
             link.problem = "wrong_address"

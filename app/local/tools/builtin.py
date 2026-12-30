@@ -9,6 +9,7 @@
   timer.cancel     "cancel the timer": cancelled and announced at once (announce)
   calc.evaluate    arithmetic: in the engine for a voice turn, through a tool server for a run
   weather.forecast the weather for a named place (delegate lane, remote network)
+  maps.search_places places near the person, from Google Maps (delegate lane, remote network; asked by code only)
   books.*          the person's library, read-only (delegate lane, on this network)
   apple.*          this Mac's calendars and Apple Reminders: read, and add one entry on a yes (ask)
   things.*         the to-do app Things on the person's own Mac: read, and add one to-do on a yes (ask)
@@ -33,6 +34,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+from app.local.tools.google_maps import MAPS_RECORD, MAPS_SENDS
 from app.local.tools.watching import SENDS, WATCH_RECORDS
 
 WEB_SEARCH = "web.search"
@@ -94,6 +96,7 @@ TOOLS: dict[str, Tool] = {
     "web": Tool("web_search", "Web search", "Looks up current facts on the web.", "web",
                 sends="The words you ask to look up, to public search engines"),
     "watch": Tool("news_watch", "News watch", "Watches the news for one event and tells you.", "web", sends=SENDS),
+    "maps": Tool("google_maps", "Google Maps", "Finds places near you.", "places", sends=MAPS_SENDS),
     "books": Tool("book_library", "Book library", "Search your books by title, author or topic.", "knowledge"),
     "commitment": Tool("commitments", "Commitments", "Keeps what you promised and what you are waiting for.", "everyday"),
     "brief": Tool("morning_brief", "Morning brief", "Says what matters today, and reviews the week.", "everyday"),
@@ -243,15 +246,13 @@ FIRST_PARTY: tuple[dict, ...] = (
         "summary": "Search the web for current facts, weather, news, prices or recent events.",
         "args": {
             "type": "object",
-            "properties": {"query": {"type": "string", "maxLength": 500,
-                                     "description": "a short question or keywords"}},
+            "properties": {"query": {"type": "string", "maxLength": 500, "description": "a short question or keywords"}},
             "required": ["query"],
             "additionalProperties": False,
         },
         "result": {
             "type": "object",
-            "properties": {"text": {"type": "string", "maxLength": 20_000},
-                           "result_count": {"type": "integer", "minimum": 0, "maximum": 100}},
+            "properties": {"text": {"type": "string", "maxLength": 20_000}, "result_count": {"type": "integer", "minimum": 0, "maximum": 100}},
             "required": ["text", "result_count"],
             "additionalProperties": False,
         },
@@ -693,8 +694,7 @@ FIRST_PARTY: tuple[dict, ...] = (
         "args": _args({"place": {"type": "string", "maxLength": 100,
                                  "pattern": r"[^\W_][\w .,'\-]*",
                                  "description": "a town or city, with its region if needed"},
-                       "period": {"type": "string", "maxLength": 8,
-                                  "enum": ["today", "tomorrow", "week"]}},
+                       "period": {"type": "string", "maxLength": 8, "enum": ["today", "tomorrow", "week"]}},
                       "place", "period"),
         "result": _args({"summary": {"type": "string", "maxLength": 1_000}, "source": {"type": "string", "maxLength": 100},
                          "forecast": {"type": "string", "maxLength": 2_000},     # the numbers as JSON, for a screen
@@ -717,6 +717,7 @@ FIRST_PARTY: tuple[dict, ...] = (
         "private_result": False,
         "sends_composed_text": True,
     },
+    MAPS_RECORD,
     {
         "name": ADDED_CALL,
         "summary": "Use one tool of an MCP server that the person added.",

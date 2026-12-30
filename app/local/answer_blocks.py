@@ -122,6 +122,27 @@ class FreeSlots(_Part):
     source: Source | None = None
 
 
+# ── places on Google Maps ────────────────────────────────────────────────────
+
+
+class MapPlace(_Part):
+    id: str                     # Google's id of the place: the one thing of Google's that is kept
+    title: str
+    url: str = Field(pattern=r"^https://")
+    km: float | None = None
+
+
+class MapPlaces(_Part):
+    """Shown with its source right under it. The stored form has no names: Google's rules let only the ids be kept (places/maps.py)."""
+
+    type: Literal["map_places"] = "map_places"
+    title: str
+    items: list[MapPlace] = Field(max_length=MOST)
+    about: str | None = None    # what Google writes about them
+    source: Literal["Google Maps"] = "Google Maps"      # shown as it stands: never translated, wrapped or changed
+    note: str = ""
+
+
 # ── something to be done, after a yes ───────────────────────────────────────
 
 
@@ -160,7 +181,7 @@ class ResultCard(_Part):
     line: str
 
 
-Block = Annotated[Summary | Markdown | ListBlock | Steps | Table | Abstain | Agenda | EventCard | FreeSlots | ActionCard | ResultCard, Field(discriminator="type")]
+Block = Annotated[Summary | Markdown | ListBlock | Steps | Table | Abstain | Agenda | EventCard | FreeSlots | MapPlaces | ActionCard | ResultCard, Field(discriminator="type")]
 
 
 class AnswerBlocks(_Part):
