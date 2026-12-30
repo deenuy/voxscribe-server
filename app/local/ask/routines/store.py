@@ -1,4 +1,4 @@
-"""The rows of routines (migrations 048 and 071), in the tenant's scope. No word of theirs goes to a log or an event."""
+"""The rows of routines (migrations 048, 071 and 074), in the tenant's scope. No word of theirs goes to a log or an event."""
 from __future__ import annotations
 
 import uuid
@@ -18,6 +18,8 @@ NEW, NOTHING_NEW, FAILED, NETWORK_OFF = "new", "nothing_new", "failed", "network
 MOST = 3                        # active at a time (VOX-AGT-012 item 5)
 HISTORY = 30
 WEB, RESEARCH = "web", "research"       # the kind: one answer of Ask, or research.py
+OK, PARTIAL, EMPTY = "ok", "partial", "empty"       # how a time of research ended, beside FAILED
+SAVE, SKIP, UP, DOWN = "save", "skip", "up", "down"     # what a person says of a find
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,8 @@ class Routine:
     quiet_if_empty: bool = True
     delivery: dict = field(default_factory=dict)
     budget: dict = field(default_factory=dict)
+    item_type: str = "job_posting"
+    filters: dict = field(default_factory=dict)
 
     def after(self, moment: datetime) -> datetime:
         """The next time after `moment`, on the clock of its zone. A time that the clock change skips comes an hour later."""
@@ -57,9 +61,9 @@ class Routine:
 
 
 _COLUMNS = ("id::text, title, task, searches, about, days, at_minute, zone, thread_id::text, state, next_number, next_at, created_at,"
-            " kind, sources, template, max_items, dedupe, quiet_if_empty, delivery, budget")
+            " kind, sources, template, max_items, dedupe, quiet_if_empty, delivery, budget, item_type, filters")
 _RUN = ("id::text, number, due_at, started_at, ended_at, outcome, found, shown, ask_run_id::text, attempts, error, summary, counts, seen_at, manual,"
-        " failure_told, prompt_asked_at, prompt_tries, prompted_at")
+        " failure_told, prompt_asked_at, prompt_tries, prompted_at, status, outputs")
 
 
 def _routine(r: dict) -> Routine:
@@ -87,10 +91,10 @@ class Store:
         try:
             await self._all(
                 "INSERT INTO routines (id, tenant, title, task, searches, about, days, at_minute, zone, thread_id, state, next_number, next_at, created_at, changed_at,"
-                " kind, sources, template, max_items, dedupe, quiet_if_empty, delivery, budget)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                " kind, sources, template, max_items, dedupe, quiet_if_empty, delivery, budget, item_type, filters)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (r.id, tenancy.current_tenant(), r.title, r.task, list(r.searches), r.about, list(r.days), r.at_minute, r.zone, r.thread_id, r.state,
-                 r.next_number, r.next_at, now, now, r.kind, list(r.sources), r.template, r.max_items, r.dedupe, r.quiet_if_empty, Jsonb(r.delivery), Jsonb(r.budget)))
+                 r.next_number, r.next_at, now, now, r.kind, list(r.sources), r.template, r.max_items, r.dedupe, r.quiet_if_empty, Jsonb(r.delivery), Jsonb(r.budget), r.item_type, Jsonb(r.filters)))
         except UniqueViolation:
             return False
         return True
@@ -165,17 +169,20 @@ class Store:
         return [r["number"] for r in rows]
 
     async def keep(self, run: str, routine: str, items: Sequence[dict], now: datetime) -> None:
-        """What one time found, in its order: {key, title, url, fields}."""
+        """What one time found, in its order: {key, title, url, fields, evidence, score, reason}. Twice is once."""
         for position, x in enumerate(items):
-            await self._all("INSERT INTO routine_items (id, tenant, run_id, routine_id, position, dedupe_key, title, url, fields, verified_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
-                            " ON CONFLICT (run_id, dedupe_key) DO NOTHING",
-                            (str(uuid.uuid4()), tenancy.current_tenant(), run, routine, position, x["key"], x["title"], x["url"], Jsonb(x["fields"]), now))
+            await self._all("INSERT INTO routine_items (id, tenant, run_id, routine_id, position, dedupe_key, title, url, fields, verified_at, evidence, score, reason)"
+                            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (run_id, dedupe_key) DO NOTHING",
+                            (str(uuid.uuid4()), tenancy.current_tenant(), run, routine, position, x["key"], x["title"], x["url"], Jsonb(x["fields"]), now,
+                             Jsonb(x.get("evidence") or {}), x.get("score"), x.get("reason") or ""))
 
     async def items(self, routine: str) -> dict[str, list[dict]]:
         """The finds of its last times, by the row of the time."""
         found: dict[str, list[dict]] = {}
-        for r in await self._all("SELECT run_id::text, title, url, fields, verified_at FROM routine_items WHERE routine_id = %s AND run_id IN"
-                                 " (SELECT id FROM routine_runs WHERE routine_id = %s ORDER BY number DESC LIMIT %s) ORDER BY run_id, position", (routine, routine, HISTORY)):
+        for r in await self._all("SELECT i.run_id::text, i.dedupe_key AS key, i.title, i.url, i.fields, i.verified_at, i.evidence, i.score, i.reason,"
+                                 " (SELECT array_agg(f.action ORDER BY f.action) FROM routine_item_feedback f WHERE f.routine_id = i.routine_id AND f.item_key = i.dedupe_key) AS feedback"
+                                 " FROM routine_items i WHERE i.routine_id = %s AND i.run_id IN"
+                                 " (SELECT id FROM routine_runs WHERE routine_id = %s ORDER BY number DESC LIMIT %s) ORDER BY i.run_id, i.position", (routine, routine, HISTORY)):
             found.setdefault(r["run_id"], []).append(r)
         return found
 
@@ -192,3 +199,60 @@ class Store:
     async def saw(self, routine: str, keys: Sequence[str], now: datetime) -> None:
         for key in dict.fromkeys(keys):
             await self._all("INSERT INTO routine_seen (routine_id, key, tenant, at) VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING", (routine, key, tenancy.current_tenant(), now))
+
+    # ── the harness (migration 074) ──────────────────────────────────────────
+
+    async def step(self, run: str, node: str, now: datetime, *, key: str = "", round_: int = 0, status: str = "ok", model: str | None = None,
+                   latency_ms: int = 0, error: str | None = None) -> None:
+        """What one step of a time did, or one find in it. Codes and numbers only. Done again after a stop, it is the same row."""
+        await self._all("INSERT INTO routine_run_steps (run_id, tenant, node, item_key, round, status, model, latency_ms, error, at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+                        " ON CONFLICT (run_id, node, item_key, round) DO UPDATE SET status = EXCLUDED.status, model = EXCLUDED.model, latency_ms = EXCLUDED.latency_ms,"
+                        " error = EXCLUDED.error, at = EXCLUDED.at", (run, tenancy.current_tenant(), node, key, round_, status, model, latency_ms, error, now))
+
+    async def steps(self, run: str) -> list[dict]:
+        return await self._all("SELECT node, item_key, round, status, model, tokens, latency_ms, error, at FROM routine_run_steps WHERE run_id = %s ORDER BY at, node, item_key", (run,))
+
+    async def checked(self, run: str, results: Sequence[tuple[str, bool, dict]], now: datetime) -> None:
+        for name, passed, detail in results:
+            await self._all("INSERT INTO routine_eval_results (run_id, tenant, name, passed, detail, at) VALUES (%s, %s, %s, %s, %s, %s)"
+                            " ON CONFLICT (run_id, name) DO UPDATE SET passed = EXCLUDED.passed, detail = EXCLUDED.detail, at = EXCLUDED.at",
+                            (run, tenancy.current_tenant(), name, passed, Jsonb(detail), now))
+
+    async def checks(self, run: str) -> list[dict]:
+        return await self._all("SELECT name, passed, detail, at FROM routine_eval_results WHERE run_id = %s ORDER BY name", (run,))
+
+    async def feedback(self, routine: str, key: str, action: str, now: datetime) -> bool:
+        """False: this routine never found such a thing. Saying the opposite takes the earlier word back."""
+        if not await self._all("SELECT 1 FROM routine_items WHERE routine_id = %s AND dedupe_key = %s LIMIT 1", (routine, key)):
+            return False
+        against = {SAVE: SKIP, SKIP: SAVE, UP: DOWN, DOWN: UP}[action]
+        await self._all("DELETE FROM routine_item_feedback WHERE routine_id = %s AND item_key = %s AND action = %s", (routine, key, against))
+        await self._all("INSERT INTO routine_item_feedback (routine_id, tenant, item_key, action, at) VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                        (routine, tenancy.current_tenant(), key, action, now))
+        return True
+
+    async def quality(self, routine: str, since: datetime) -> list[dict]:
+        """Week by week, the newest first: how the times ended, what the checks said, and what the person said of the finds. Numbers only."""
+        weeks: dict[str, dict] = {}
+
+        def of(at: datetime) -> dict:
+            year, week, _ = at.isocalendar()
+            return weeks.setdefault(f"{year}-W{week:02d}", dict.fromkeys(("runs", "ok", "partial", "empty", "failed", "items", "checksPassed", "checksFailed", "saved", "skipped"), 0))
+
+        for x in await self._all("SELECT started_at, status, outcome, shown FROM routine_runs WHERE routine_id = %s AND started_at > %s", (routine, since)):
+            w = of(x["started_at"])
+            w["runs"], w["items"] = w["runs"] + 1, w["items"] + x["shown"]
+            if (how := FAILED if x["outcome"] == FAILED else x["status"]) in w:
+                w[how] += 1
+        for x in await self._all("SELECT y.started_at, e.passed FROM routine_eval_results e JOIN routine_runs y ON y.id = e.run_id WHERE y.routine_id = %s AND y.started_at > %s", (routine, since)):
+            of(x["started_at"])["checksPassed" if x["passed"] else "checksFailed"] += 1
+        for x in await self._all("SELECT action, at FROM routine_item_feedback WHERE routine_id = %s AND at > %s", (routine, since)):
+            if x["action"] in (SAVE, SKIP):
+                of(x["at"])["saved" if x["action"] == SAVE else "skipped"] += 1
+        return [{"week": k, **v} for k, v in sorted(weeks.items(), reverse=True)]
+
+    async def unended(self) -> list[dict]:
+        """Times of research without an end, with what their routine says now: to take up again after a start of the engine, or to end."""
+        return await self._all(
+            "SELECT x.id::text AS run, x.routine_id::text AS routine, x.number, x.attempts, x.manual, x.due_at, r.state, r.next_number FROM routine_runs x JOIN routines r ON r.id = x.routine_id"
+            " WHERE r.kind = 'research' AND x.ended_at IS NULL ORDER BY x.started_at")

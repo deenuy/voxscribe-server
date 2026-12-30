@@ -1,0 +1,17 @@
+# Any page on a subject: news, a notice, an article. The steps are those of every kind; only what is read and said differs.
+name: page
+words: [find, finds]
+boards: []
+found_by: ""
+fields:
+  - {name: about, rule: about, model: BUILDS}
+  - {name: site, rule: site}
+  - {name: posted, rule: posted}
+line: "- [{title}]({url}), {site}, {about}"
+exclude: {}
+max_age_days: 7
+rank: {fresh: 30, title: 45, fit: 25}
+voice:
+  name: "{title}"
+  facts: [about]
+card: [site]

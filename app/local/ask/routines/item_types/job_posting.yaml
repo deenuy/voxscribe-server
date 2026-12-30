@@ -1,0 +1,33 @@
+# One kind of thing that a routine looks for: a posting for a job. A new kind is a file like this one, and no new program:
+# the steps are the same for every kind (app/local/ask/routines/harness.py), and this says what is read, left out, ranked and said.
+name: job_posting
+words: [role, roles]                  # what one find is called, one and several
+boards: [ashby, greenhouse, lever]    # public feeds that hold this kind (boards.py)
+found_by: jobs                        # the instruction speaks of this kind when it has one of these words (research.KINDS)
+
+# What is read from a page, in the order of the usual line. `rule` is a rule of facts.py that copies it from the page's own words.
+# `model`: the local model may also say it, and its words are kept only when they stand in the page.
+fields:
+  - {name: pay, rule: pay}
+  - {name: equity, rule: equity}
+  - {name: builds, rule: builds, model: BUILDS}
+  - {name: stage, rule: stage}
+  - {name: location, rule: location, model: LOCATION}
+  - {name: visa, rule: visa}
+  - {name: posted, rule: posted}
+line: "- [{title} at {company}]({url}), {pay}, {equity}, {builds}, {stage}, {location}, {visa}"
+
+# What the person may ask to have left out. `asked`: the words of the instruction that ask for it. `rule`: how a page shows it.
+exclude:
+  junior: {asked: '\bjunior\b|entry[- ]level', rule: junior}
+  citizens_only: {asked: 'citizens?[- ]only|citizenship|security clearance', rule: citizens_only}
+max_age_days: 3                       # "new" when the instruction names no number of days
+
+# Points for the order, 100 in all. Each is given by code from what was read (harness.score).
+rank: {fresh: 30, title: 25, fit: 25, visa: 10, pay: 10}
+
+# By ear: the name of a find, and which facts may follow it, in this order. Two at most are said.
+voice:
+  name: "{title} at {company}"
+  facts: [builds, pay, visa]
+card: [location, pay]                 # beside the name on the card
