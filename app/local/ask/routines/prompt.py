@@ -32,6 +32,7 @@ log = logging.getLogger("app.local.ask.routines.prompt")
 LINE_EVENT, OPEN_EVENT = "notification.line", "routine.open"
 ROUTE = "routine"
 AGAIN = timedelta(minutes=15)
+NOT_NOW = timedelta(minutes=5)          # after the gate said no, before it is asked again
 MOST_ASKS = 3
 FETCH = timedelta(minutes=1)            # for a voice client to fetch the line
 ANSWER = timedelta(minutes=2)
@@ -84,6 +85,8 @@ class Prompter:
         if not research.on(self._app):
             return None
         now = _now(self._app)
+        if (wait := _held(self._app, "routine_not_before").get(tenancy.current_tenant())) is not None and now < wait:
+            return None
         waits = [x for x in await s.Store.for_app(self._app).to_prompt(now - research.SHOWN_FOR)
                  if x["prompt_tries"] < MOST_ASKS and (x["prompt_asked_at"] is None or now - x["prompt_asked_at"] >= AGAIN)]
         return partial(self._ask, waits[0]) if waits and events.somebody_listens() else None
@@ -92,6 +95,7 @@ class Prompter:
         app, now = self._app, _now(self._app)
         book = Checkins.for_app(app)
         if (why := await checkins.blocked_by(app, book, await book.settings(), now)) is not None:
+            _held(app, "routine_not_before")[tenancy.current_tenant()] = now + NOT_NOW
             log.info("routine: not said now reason=%s", why)
             return
         try:
@@ -132,8 +136,8 @@ class PromptDialog:
         return self._waits() is not None
 
     def forget(self) -> None:
-        _held(self._app, "routine_asked").clear()
-        _held(self._app, "routine_lines").clear()
+        for name in ("routine_asked", "routine_lines", "routine_not_before"):
+            _held(self._app, name).clear()
 
     async def answered(self, text: str) -> list[str] | None:
         """The sentences, or None when no question of ours waits or the words are no answer to it."""

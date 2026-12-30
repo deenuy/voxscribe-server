@@ -231,8 +231,10 @@ async def _research_time(app, r: s.Routine, number: int, run: str, due: datetime
         done, code = False, type(exc).__name__
     store = store_of(app)
     if not done and not manual and tries < research.MOST_TRIES and now_of(app) - due < TRIES_FOR:
-        await store.note(r.id, number, error=code)
+        if code != "failed":                    # else the work itself noted why
+            await store.note(r.id, number, error=code)
         await timing(app).wake(r.id, AGAIN_S, number)       # the same time once more
+        _tell(r.id, r.state)
         return
     if not done:
         await research.gave_up(app, r, number, (await store.run(r.id, number) or {}).get("error") or code, manual=manual)
