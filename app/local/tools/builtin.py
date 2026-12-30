@@ -498,7 +498,7 @@ FIRST_PARTY: tuple[dict, ...] = (
         "name": MEMORY_FORGET,
         "summary": "Remove the one remembered thing that holds these words.",
         "args": _args({"what": _REMEMBERED, "history": {"type": "boolean", "description": "also remove it from the chat history"}}, "what"),
-        "result": _args({"said": {"type": "string", "enum": [FORGOTTEN, FORGOTTEN_OFFER, FORGOTTEN_EVERYWHERE, FORGOTTEN_IN_HISTORY]}}, "said"),
+        "result": _args({"said": {"type": "string", "maxLength": 160, "enum": [FORGOTTEN, FORGOTTEN_OFFER, FORGOTTEN_EVERYWHERE, FORGOTTEN_IN_HISTORY]}}, "said"),
         "side_effect": "write",
         "confirm": "announce",
         "modes": ["personal"],
