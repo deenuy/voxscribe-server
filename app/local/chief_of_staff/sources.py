@@ -141,9 +141,10 @@ async def _rows(app, sql: str, params: tuple) -> list[tuple]:
 
 
 async def tasks(app, window: Window) -> Reading:
-    """The person's own open tasks whose day is today or past."""
+    """Open tasks the person wrote whose day is today or past. A task drafted from a recording is a suggestion: it
+    counts once the person keeps it, and is then a promise (VOX-AGT-015)."""
     rows = await _rows(
-        app, "SELECT id, title, due_date FROM tasks WHERE status <> 'done' AND due_date <= %s"
+        app, "SELECT id, title, due_date FROM tasks WHERE source = 'manual' AND status <> 'done' AND due_date <= %s"
              " AND (owner IS NULL OR lower(btrim(owner)) = ANY(%s)) ORDER BY due_date, created_at, id LIMIT %s",
         (window.start.date(), list(_ME), MOST_READ))
     return Reading(OK, tuple(Task(str(r[0]), r[1], r[2]) for r in rows))

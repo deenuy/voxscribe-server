@@ -21,6 +21,7 @@ a line, so it says nothing that is not in a record, and it works with every mode
 ```
 
 - A line has points: how late it is, the rank of the priority it is about, whether a person who matters is in it.
+- Due tasks are those the person wrote. One drafted from a recording counts once it is kept as a promise.
 - At most three priorities, each with a reason from a record: a promise or task that is late or due, an overlap, an
   event about something written down as mattering, or a written priority. Mail never becomes one.
 - `agenda.py` gives the count of events with an hour, the first, the overlaps and the free stretches of 90 minutes or
