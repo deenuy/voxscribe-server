@@ -140,6 +140,12 @@ def free_words(items: list[dict], begins: datetime, ends: datetime, day: str) ->
     return f"On your calendar {span}: {stands}. " + (f"You are free {free}." if slots else "No half hour of it is free.")
 
 
+def free_said(paragraph: str) -> str:
+    """The same for the ear: when they are free, and not what stands in the calendar. The places need the room, and a title is not read out unasked."""
+    at = max(paragraph.rfind("You are free "), paragraph.rfind("No half hour of it "))
+    return paragraph[at:] if at > 0 else paragraph
+
+
 async def free(look: Look, places: Places) -> str:
     """When the person is free in the window they said, from their calendar. Empty when it cannot be read: the places are still told."""
     if places.window is None:

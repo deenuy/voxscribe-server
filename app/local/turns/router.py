@@ -521,7 +521,7 @@ class TurnRouter:
             if working:
                 topic = dl.request_topic(working[-1].request)
                 return [dl.STILL_WORKING_PHRASE.format(topic=topic)], "delegate", False
-            run = await runs.waiting(self._app)
+            run = await runs.waiting(self._app, ctx.session_id)
             if run.sentences:
                 return list(run.sentences), "delivery", False
             if run.decision:
@@ -538,7 +538,8 @@ class TurnRouter:
 
         if is_clock:
             return [route[1]], "clock", True
-        if graph is None and local is None and (films := await movies.told(self._app, asked)) is not None:     # what a feed keeps ready
+        about_films = graph is None and local is None and movies.wants_web(self._app, asked)
+        if about_films and (films := await movies.told(self._app, asked)) is not None:     # what a feed keeps ready
             one.more(self._app, ctx.session_id, ctx.turn_id, films.full)
             return films.sentences, "feeds", True
         if graph is not None:
@@ -551,7 +552,7 @@ class TurnRouter:
             if tool.tool == APPLE_EVENTS:
                 said = self.rest.told(ctx.session_id, said, screen=screen)
             return said, tool.route, not self.rest.has_pending(ctx.session_id)     # nothing is told after an offer
-        if (route is not None or dl.delegation_signal(text) or one.starts(self._app, text, ctx.session_id)
+        if (route is not None or about_films or dl.delegation_signal(text) or one.starts(self._app, text, ctx.session_id)
                 or runs.asks_for_run(text) and await runs.runs_here(self._app)):
             explicit = kind is IntentKind.CHANGE and intent.explicit
             refusal = await submit(intent.request if explicit else text)

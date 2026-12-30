@@ -656,8 +656,7 @@ class MemoryStore:
 
     async def _rivals(self, conn, place: dict, subject: str | None, predicate: str | None, *,
                       but: str | None = None, content: str | None = None) -> list[r.Item]:
-        """The active facts about the same thing in the same place. In a project also those that give another
-        value of what `content` says."""
+        """The active facts about the same thing in the same place, and those that give another value of what `content` says."""
         if place["type"] != r.SEMANTIC:
             return []
         found = [i for i in await self._select(
@@ -665,8 +664,9 @@ class MemoryStore:
             {**place, "subject": subject, "predicate": predicate, "limit": None}) if i.id != but]
         if content is not None:
             ((words,),) = await _rows(conn, "SELECT tsvector_to_array(to_tsvector('english', %s))", (content,))
-            near = await self._by_words(conn, f"{_SAME_PLACE} AND state = 'active' AND kind <> 'question'", {**place, "limit": 50}, words)
-            found += [i for i, _ in near if i.id != but and i.id not in {f.id for f in found} and r.other_value(i.content, content)]
+            near = await self._by_words(conn, f"{_SAME_PLACE} AND state = 'active' AND kind IS DISTINCT FROM 'question'", {**place, "limit": 50}, words)
+            other = r.other_value if place["scope"] == r.PROJECT else lambda old, new: r.replaces(new, old)
+            found += [i for i, _ in near if i.id != but and i.id not in {f.id for f in found} and other(i.content, content)]
         return found
 
     async def _supersede(self, conn, items: Sequence[r.Item], now: datetime) -> None:
@@ -706,5 +706,9 @@ def _place(item: r.Item) -> dict:
 
 
 def _value_of(item: r.Item | r.NewItem, content: str | None = None) -> str | None:
-    """The words to look for another value of, for _rivals: those of an item of a project that states something."""
-    return (content or item.content) if item.scope == r.PROJECT and item.kind != r.QUESTION else None
+    """The words to look for another value of, for _rivals: those of an item of a project that states something, and a sentence of the
+    person's on what a thing of theirs is."""
+    said = content or item.content
+    if item.scope == r.PROJECT:
+        return said if item.kind != r.QUESTION else None
+    return said if item.scope == r.PERSON and r.says_what_it_is(said) else None

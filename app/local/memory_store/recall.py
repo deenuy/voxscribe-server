@@ -152,6 +152,8 @@ _KIN = (r"(?:sister|brother|mother|father|mum|mom|dad|son|daughter|wife|husband|
 _TRAIT = r"(?:(?:full |first |last |middle )?name|birthday|age|address|(?:phone |mobile )?number|shoe size|job|favou?rite \w+)"
 _PERSONAL = re.compile(rf"(?:my|our) (?:{_KIN}(?: \w+)?(?:'s|s)? )?{_TRAIT}", re.IGNORECASE)
 
+_MY_NAME = re.compile(r"my (?:first )?name", re.IGNORECASE)
+
 _WHEN = re.compile(r"\d|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day|\b(?:january|february|march|april|may|june|july|august|september|october"
                    r"|november|december|noon|midnight|morning|afternoon|evening|night|daily|weekly|every|one|two|three|four|five|six|seven"
                    r"|eight|nine|ten|eleven|twelve|spring|summer|autumn|winter|tomorrow|week|month|year)\b", re.IGNORECASE)
@@ -310,6 +312,8 @@ class RecallDialog:
             return named
         if asked is None:
             return None
+        if asked.topic is not None and _MY_NAME.fullmatch(asked.topic) and assembled.on(self._app) and (name := (await assembled.parts(self._app)).get("name")):
+            return [f"You're {name}."]              # what Vox calls them, whether or not they ever said "remember"
         found: list[r.Item] = []
 
         async def look(args: dict) -> ToolResult:

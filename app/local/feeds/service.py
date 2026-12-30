@@ -15,6 +15,7 @@ def start(app) -> None:
         return
     if movies.typed not in helper.BY_RULE:
         helper.BY_RULE.append(movies.typed)         # a typed question is answered from what is kept, like a spoken one
+        helper.TO_WEB.append(movies.wants_web)      # and when nothing kept fits, the web is asked, not the person's own documents
     app.state.feeds = Refresher(app)
     log.info("feeds: started key=%s", "set" if getattr(app.state.settings, "tmdb_key", "") else "none")
 
