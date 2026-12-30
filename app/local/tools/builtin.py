@@ -653,7 +653,7 @@ FIRST_PARTY: tuple[dict, ...] = (
             "refused": "I don't have a brief here.",
             "invalid": "I couldn't tell which brief you want.",
         },
-        "audit": {"store": ["kind"], "hash": []},
+        "audit": {"store": ["kind", "part"], "hash": []},
         "untrusted_result": True,
         "private_result": True,
         "sends_composed_text": False,
