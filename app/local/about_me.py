@@ -196,7 +196,7 @@ async def _worded(app, me: AboutMe, text: str, kind: str, *, said: str, tease: b
         if kind == IDENTITY and len(reply.split()) > MOST_WORDS:
             reply = companion.state_sentences(reply)[0]         # it went on after the answer: the answer alone is kept
         why = guard.fine(reply, known=f"{known} {said} {me.relationship} {me_too.name} {me_too.product} {me_too.kind} {me_too.look}", asked=text, name=me.name, most=most, joking=tease, named=named and not said and kind in (IDENTITY, KNOWN))
-        why = why or guard.broke(reply, companion.Plan(companion.PLAIN, False, heard=text, card=me_too)) or ("long" if kind == IDENTITY and len(reply.split()) > MOST_WORDS else "wrong_name" if me.name and guard.misnamed(reply, me.name) else "no_bond" if kind in (IDENTITY, KNOWN) and times < 2 and not said and not guard.bonded(reply)
+        why = why or guard.broke(reply, companion.Plan(companion.PLAIN, False, called=me.name, heard=text, card=me_too)) or ("long" if kind == IDENTITY and len(reply.split()) > MOST_WORDS else "wrong_name" if me.name and guard.misnamed(reply, me.name) else "no_bond" if kind in (IDENTITY, KNOWN) and times < 2 and not said and not guard.bonded(reply)
                       else "again" if kind not in (SUMMARY, TALKED) and guard.repeats(reply) else "twice" if said and me.name in reply
                       else "copied" if like and (guard.copied(reply, like) or guard.borrowed(reply, like, f"{known} {text}")) else "no_question" if kind == TRAIT and "?" not in reply and re.search(r"\b(?:haven't|not) told\b", reply) else "")
         if not why and passes(reply):

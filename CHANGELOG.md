@@ -1,6 +1,6 @@
 # Changelog
 
-## What's New in VoxScribe 0.38.15
+## What's New in VoxScribe 0.38.16
 
 ### New Features
 - Added the AI staff board (`GET /v1/staff/board`): Vox as Chief of AI Staff, every agent, each piece of work with its state, what needs you, and what closed lately. Off until `VOXSCRIBE_STAFF_BOARD` is on. Migration 080 only adds tables.
@@ -9,6 +9,12 @@
 
 ### Improvements
 - Improved a routine that begins at its time: the screens hear at once that it works. With the board on, a watch without a last day ends after 30 days, and says so before you agree.
+
+## What's New in VoxScribe 0.38.15
+
+### Bug Fixes
+- Fixed small talk in unusual words being looked up instead of answered: good news told with an exclamation mark, a tease about where it comes from, and questions about the life of Vox itself.
+- Fixed an answer to "who am I?" that spoke about you instead of to you.
 
 ## What's New in VoxScribe 0.38.14
 

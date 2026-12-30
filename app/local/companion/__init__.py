@@ -22,6 +22,7 @@ from app.local.companion.planner import (
     WRONG,
     Plan,
     is_told,
+    of_its_life,
     plan,
     situation_of,
 )
@@ -29,5 +30,5 @@ from app.local.companion.selfcard import SelfCard
 from app.local.companion.state import clear, counted, offer, offered, on, state, withdrawn
 from app.local.companion.state import sentences as state_sentences
 
-__all__ = ["DISTRESS", "GOOD", "PLAIN", "PLAY", "Plan", "SELF", "STRESS", "SelfCard", "WRONG", "borrowed", "broke", "clear", "copied", "counted", "is_told", "offer", "offered", "on", "passed", "plan", "situation_of", "state",
+__all__ = ["DISTRESS", "GOOD", "PLAIN", "PLAY", "Plan", "SELF", "STRESS", "SelfCard", "WRONG", "borrowed", "broke", "clear", "copied", "counted", "is_told", "of_its_life", "offer", "offered", "on", "passed", "plan", "situation_of", "state",
            "state_sentences", "stream", "tidy", "withdrawn", "wrong"]

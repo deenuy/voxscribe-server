@@ -71,8 +71,8 @@ def fits(text: str, *, went_on: bool = False) -> bool:
         return True
     if (_TOLD.match(said) or _MINE.match(said) and not _KEPT.search(said)) and not asks and not _WANTS.search(said):
         return True
-    if companion.situation_of(said) == companion.SELF and not _KEPT.search(said):
-        return True             # "what do you look like?": Vox answers for itself
+    if (companion.situation_of(said) == companion.SELF or companion.of_its_life(said)) and not _KEPT.search(said):
+        return True             # "what do you look like?", "don't you get lonely?": Vox answers for itself
     if not asks and _HI.match(said) and not _KEPT.search(said) and not _WANTS.search(said):
         return True             # a greeting with a pet name in it
     if not asks and companion.situation_of(said) == companion.PLAY and not _KEPT.search(said) and not _WANTS.search(said) and len(said.split()) <= 25:

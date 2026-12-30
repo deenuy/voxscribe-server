@@ -58,6 +58,8 @@ def test_the_person_is_the_maker_only_when_they_said_that_they_build_it():
     ("Wishing you every success on this journey.", "We shipped it!", planner.GOOD, "card"),
     ("The blue bear on your screen is very proud.", "We shipped it!", planner.GOOD, "third"),
     ("Sam built me, so blame them.", "Who made you?", planner.SELF, "aside"),
+    ("Sam is your best friend, and I'm your companion.", "Who am I?", planner.PLAIN, "aside"),
+    ("Is this a test, Sam? Because I'm passing.", "Who am I?", planner.PLAIN, ""),
 ])
 def test_a_sentence_out_of_character_is_known(sentence, heard, situation, why):
     assert guard.broke(sentence, _plan(situation, heard)) == why
@@ -92,6 +94,17 @@ def test_a_question_about_vox_itself_is_known_by_rule(text, asked):
 ])
 def test_good_news_and_a_tease_are_known_by_rule(text, situation):
     assert companion.situation_of(text) == situation
+
+
+@pytest.mark.parametrize(("text", "talk"), [
+    ("Guess what, we got the importer onto the new machine!", True), ("Cute, coming from a teddy who lounges on my screen.", True), ("Don't you get lonely when I close the laptop?", True),
+    ("Do you ever get bored of my meetings?", False), ("What is identity resolution?", False), ("What do my books say about memory?", False), ("We got a new machine, can you find its manual?", False),
+])
+def test_small_talk_in_other_words_is_answered_and_not_looked_up(text, talk):
+    from app.local.ask import talk as talking
+
+    assert talking.fits(text) is talk
+    assert (companion.is_told(text) or companion.of_its_life(text)) or not talk         # the helper lets it through with "my" and "we" in it
 
 
 def test_a_yes_goes_to_the_open_offer_of_its_conversation_and_to_no_other():
