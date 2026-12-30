@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import uuid
+from datetime import UTC, datetime
 
 from app.local import events, tenancy
 from app.local.ask import scout
@@ -87,7 +88,7 @@ async def shadow(app, routine: str) -> t.Task | None:
     rows = await store._all("SELECT key FROM routine_seen WHERE routine_id = %s AND (%s::timestamptz IS NULL OR at < %s)", (r.id, last["started_at"] if last else None, last["started_at"] if last else None))
     number = last["number"] if last else 0
     ident = str(uuid.uuid4())
-    made = await t.Tasks.for_app(app).put(t.Delegate(ident, ID, r.title, {**handover.inputs_of(r, frozenset(x["key"] for x in rows), number), "against": number}, reply_to={}, key=f"shadow:{ident}", shadow=True), handover.SPEC.version)
+    made = await t.Tasks.for_app(app).put(t.Delegate(ident, ID, r.title, {**handover.inputs_of(r, frozenset(x["key"] for x in rows), number), "against": number}, deadline=datetime.now(UTC) + handover.LASTS, key=f"shadow:{ident}", shadow=True), handover.SPEC.version)
     board.changed(app)
     return made
 

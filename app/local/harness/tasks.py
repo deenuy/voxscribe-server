@@ -168,10 +168,11 @@ class Tasks:
             await self._rows("INSERT INTO agent_workers (name, version, beat_at) VALUES (%s, %s, now()) ON CONFLICT (name) DO UPDATE SET version = excluded.version, beat_at = now()", (name, version))
 
     async def claim(self, agents: Sequence[str], me: uuid.UUID) -> Task | None:
-        """The oldest that waits, or whose worker is gone. It is then this worker's for LEASE_S."""
+        """The oldest that waits, or whose worker is gone. It is then this worker's for LEASE_S. One that is past its deadline is left: whoever
+        wanted it has gone on without it."""
         rows = await self._rows(
             f"UPDATE agent_tasks SET state = 'working', lease_by = %(me)s, lease_until = now() + make_interval(secs => %(s)s), attempts = attempts + 1, started_at = coalesce(started_at, now())"
-            " WHERE id = (SELECT id FROM agent_tasks WHERE agent = ANY(%(a)s) AND (state = 'queued' AND coalesce(not_before, now()) <= now() OR state = 'working' AND lease_until < now())"
+            " WHERE id = (SELECT id FROM agent_tasks WHERE agent = ANY(%(a)s) AND coalesce(deadline > now(), true) AND (state = 'queued' AND coalesce(not_before, now()) <= now() OR state = 'working' AND lease_until < now())"
             f" ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING {_COLUMNS}", {"me": me, "s": LEASE_S, "a": list(agents)})
         return Task(**rows[0]) if rows else None
 

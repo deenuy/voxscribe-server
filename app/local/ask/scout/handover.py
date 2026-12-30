@@ -12,6 +12,7 @@ import asyncio
 import logging
 import uuid
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 
@@ -30,6 +31,7 @@ EVENT = "agent.task"
 LOOK_S = 1.0
 NO_WORKER_S = 120               # nobody took it, and no worker is there: a start of the worker takes a quarter of a minute
 BUSY_WORKER_S = 2_700           # nobody took it, and a worker is there with something else
+LASTS = timedelta(hours=6)      # after that nobody wants it any more: the routine makes up for no older time either
 GONE_S = 600                    # it was begun, and its worker is gone for so long
 _LATER = ("search_unavailable", "search_empty", "network_off")         # faults of the search and not of the agent: the time is tried again, as before
 
@@ -60,7 +62,7 @@ async def with_goal(app, r: s.Routine, goal: str) -> s.Routine:
 async def hand_over(app, r: s.Routine, seen: frozenset[str], number: int, *, goal: str = "") -> t.Task:
     """Once for each time of the routine: the second call gets the row of the first."""
     asked = await with_goal(app, r, goal)
-    return await t.Tasks.for_app(app).put(t.Delegate(str(uuid.uuid4()), ID, goal or r.title, inputs_of(asked, seen, number, goal), reply_to={"routine": r.id, "number": number, "thread": r.thread_id}, key=key_of(r.id, number)), SPEC.version)
+    return await t.Tasks.for_app(app).put(t.Delegate(str(uuid.uuid4()), ID, goal or r.title, inputs_of(asked, seen, number, goal), deadline=datetime.now(UTC) + LASTS, reply_to={"routine": r.id, "number": number, "thread": r.thread_id}, key=key_of(r.id, number)), SPEC.version)
 
 
 async def found(app, r: s.Routine, seen: frozenset[str], number: int) -> tuple[s.Routine, research.Looked | None]:

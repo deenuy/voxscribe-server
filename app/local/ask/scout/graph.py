@@ -21,7 +21,8 @@ from datetime import UTC, datetime
 from typing import Annotated, TypedDict
 
 from app.local import graph_library
-from app.local.ask.models import Models
+from app.local.agents.models import ModelFailed
+from app.local.ask.models import BUSY, Models
 from app.local.ask.routines import boards, facts, research, spoken
 from app.local.ask.routines import store as s
 from app.local.ask.scout import evidence, learning
@@ -94,7 +95,10 @@ class Steps:
     async def _model(self, purpose: str, task: str, *, passages: str, timeout_s: float, most: int) -> str:
         """One call, when nobody is talking. Given up and made again when somebody begins."""
         self.calls += 1
-        return await self.ctx.gate.ask(lambda: self.models.ask(purpose, task, passages=passages, timeout_s=timeout_s, most=most), self.ctx.clock)
+        try:
+            return await self.ctx.gate.ask(lambda: self.models.ask(purpose, task, passages=passages, timeout_s=timeout_s, most=most), self.ctx.clock)
+        except TimeoutError:
+            raise ModelFailed(BUSY) from None
 
     def left(self) -> float:
         return self.ctx.clock.left() - LAST_S
