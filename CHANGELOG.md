@@ -1,5 +1,21 @@
 # Changelog
 
+## What's New in VoxScribe 0.24.0
+
+### New Features
+- Added one memory behind voice and writing, off until it is switched on: what you asked Vox to remember is part of every spoken and typed answer, held ready so that no spoken turn waits for it.
+- Added a setting for how Vox learns: not at all, by asking for your yes, or by keeping what it noticed in your own words. Health, money and passwords always wait for your yes.
+- Added a number of days after which what Vox kept by itself is removed, if you set one.
+- Added a view of what Vox is told about you in every answer.
+
+### Bug Fixes
+- Fixed something you asked Vox to forget staying in a conversation that was still going on, and in the notes of earlier conversations.
+- Fixed a spoken conversation being noted twice when notes are on.
+
+### UX Improvements
+- Improved long spoken conversations: what you said before the last few turns stays known to Vox.
+- Improved how fast a spoken answer begins when memory is slow: after a tenth of a second it goes on without.
+
 ## What's New in VoxScribe 0.23.0
 
 ### New Features

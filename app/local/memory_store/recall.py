@@ -27,8 +27,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from app.local import assembled, cards
+from app.local.memory_store import profile, service, uses
 from app.local.memory_store import records as r
-from app.local.memory_store import service, uses
 from app.local.memory_store.scan import scan
 from app.local.memory_store.store import MemoryStore
 from app.local.observability import trace as traces
@@ -48,6 +48,10 @@ REPLY_ITEMS = 3
 REPLY_CHARS = 400               # pinned blocks and items together
 EMBED_WAIT_S = 0.06
 TURN_WAIT_S = 0.15              # all of it, a slow database included: past it the reply goes without
+SHARED_WAIT_S = 0.10            # the same with shared memory on (VOX-AGT-023 item 4)
+# A turn that is only this looks for nothing (VOX-AGT-024 item 6).
+_NOTHING_ASKED = re.compile(r"^\s*(?:(?:ok(?:ay)?|thanks?(?: you)?(?: (?:so|very) much| a lot)?|yes|yeah|yep|no|nope|sure|great|good|nice|cool|right|alright|fine|perfect"
+                            r"|got it|i see|hi|hello|hey|bye|goodbye|good (?:morning|afternoon|evening|night)|please|vox)\b[\s,.!?]*)+$", re.IGNORECASE)
 MIN_SIMILARITY = 0.62           # of nomic-embed-text; below it two sentences only share a language
 
 # Words that say nothing about what a turn is about, as the database's stemmer writes them.
@@ -69,9 +73,12 @@ async def for_reply(app, text: str, turn_id: str | None = None) -> str | None:
     for longer than TURN_WAIT_S. What it was given is noted on the turn, for its receipt (uses.py)."""
     if product_mode(app) != "personal":
         return None
+    shared, embedded = profile.on(app), {}
+    if shared and _NOTHING_ASKED.match(text):
+        return None
     started = time.monotonic()
     try:
-        async with asyncio.timeout(TURN_WAIT_S):
+        async with asyncio.timeout(SHARED_WAIT_S if shared else TURN_WAIT_S):
             store = MemoryStore.for_app(app)
             if not await store.has_stated():
                 return None
@@ -84,10 +91,12 @@ async def for_reply(app, text: str, turn_id: str | None = None) -> str | None:
                 question.cancel()
             items = await store.stated(words, **embedded, least=MIN_SIMILARITY, limit=REPLY_ITEMS)
     except Exception as exc:  # noqa: BLE001 - a reply without memory is still a reply
-        log.warning("memory: nothing for the reply error=%s", type(exc).__name__)
+        log.warning("memory: nothing for the reply error=%s timed_out=%s ms=%d", type(exc).__name__, isinstance(exc, TimeoutError),
+                    int((time.monotonic() - started) * 1000))
         return None
+    said = now.ids() if shared and (now := profile.held(app)) is not None else frozenset()     # the profile says these already
     lines, given, left = [], [], REPLY_CHARS
-    for item in items:
+    for item in (i for i in items if i.id not in said):
         line = " ".join(item.content.split())
         if len(line) <= left:
             lines.append(f'- "{line}"')
@@ -95,6 +104,7 @@ async def for_reply(app, text: str, turn_id: str | None = None) -> str | None:
             left -= len(line)
     if given:
         uses.given(turn_id, given, text, COMMON)
+        profile.used_soon(app, [i.id for i in given])
     took = int((time.monotonic() - started) * 1000)
     log.info("memory: for the reply items=%d by_meaning=%s ms=%d", len(lines), bool(embedded), took)
     if (trace := traces.current()) is not None:

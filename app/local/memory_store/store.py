@@ -50,7 +50,10 @@ _READABLE = """
 
 # What the assistant itself may bring up in a conversation: what the person stated or confirmed about
 # themselves or their household. Never a role's conclusion, never what came from outside.
-_STATED = ("deleted_at IS NULL AND state = 'active' AND scope <> 'project' AND trust IN ('user_stated', 'owner_asserted')"
+# Also what Vox noticed in their own words and kept by itself, which only happens when they turned that on (noticed.py): such an
+# item is active, concluded and from a session. One that still waits for their yes is quarantined and stays out.
+_STATED = ("deleted_at IS NULL AND state = 'active' AND scope <> 'project'"
+           " AND (trust IN ('user_stated', 'owner_asserted') OR (trust = 'agent_inferred' AND source_kind = 'session' AND scope = 'person'))"
            " AND ((scope = 'person' AND person IS NULL) OR scope = 'tenant')")
 
 # No embedding of the model in use. Written as ranges, which the index on embedding_model answers;
@@ -78,6 +81,21 @@ def _now() -> datetime:
 
 async def _rows(conn, sql: str, params=()) -> list[tuple]:
     return await (await conn.execute(sql, params)).fetchall()
+
+
+STATED, rows = _STATED, _rows
+# Whoever holds something made from memory is told here when an item changed, and, with its words while they are still known,
+# when one was forgotten (profile.py). Called after the change is in the database. A hook that fails costs only itself.
+CHANGED: list[Callable[[str], None]] = []
+FORGOTTEN: list[Callable[[r.Item], None]] = []
+
+
+def _tell(hooks: list, about) -> None:
+    for hook in list(hooks):
+        try:
+            hook(about)
+        except Exception as exc:  # noqa: BLE001 - see above
+            log.warning("memory: a hook failed error=%s", type(exc).__name__)
 
 
 def _vector(values: Sequence[float]) -> str:
@@ -407,6 +425,7 @@ class MemoryStore:
             if item is None:
                 return False
             await self._delete(conn, item, now)
+        _tell(FORGOTTEN, item)
         self._changed(item.id)
         return True
 
@@ -424,6 +443,7 @@ class MemoryStore:
             if len(found) != 1:
                 return None
             await self._delete(conn, found[0], now)
+        _tell(FORGOTTEN, found[0])
         self._changed(found[0].id)
         return found[0].id
 
@@ -594,6 +614,7 @@ class MemoryStore:
 
     def _changed(self, item_id: str) -> None:
         self._publish("memory.changed", {"itemId": item_id})
+        _tell(CHANGED, item_id)
 
     # ── inside a transaction ─────────────────────────────────────────────────
 

@@ -3900,6 +3900,49 @@
         "title": "Conversations",
         "type": "object"
       },
+      "CoreProfile": {
+        "properties": {
+          "builtAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Builtat"
+          },
+          "itemIds": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Itemids",
+            "type": "array"
+          },
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          },
+          "text": {
+            "default": "",
+            "title": "Text",
+            "type": "string"
+          },
+          "version": {
+            "default": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "CoreProfile",
+        "type": "object"
+      },
       "Correction": {
         "properties": {
           "content": {
@@ -6079,6 +6122,19 @@
       },
       "KnownItem": {
         "properties": {
+          "about": {
+            "default": "fact",
+            "enum": [
+              "preference",
+              "person",
+              "goal",
+              "fact",
+              "constraint",
+              "event"
+            ],
+            "title": "About",
+            "type": "string"
+          },
           "agent": {
             "anyOf": [
               {
@@ -7627,6 +7683,19 @@
       },
       "MemoryItem": {
         "properties": {
+          "about": {
+            "default": "fact",
+            "enum": [
+              "preference",
+              "person",
+              "goal",
+              "fact",
+              "constraint",
+              "event"
+            ],
+            "title": "About",
+            "type": "string"
+          },
           "agent": {
             "anyOf": [
               {
@@ -7830,6 +7899,35 @@
           "nextCursor"
         ],
         "title": "MemoryList",
+        "type": "object"
+      },
+      "MemorySettings": {
+        "properties": {
+          "autoExtract": {
+            "default": "off",
+            "enum": [
+              "off",
+              "suggest",
+              "on"
+            ],
+            "title": "Autoextract",
+            "type": "string"
+          },
+          "retentionDays": {
+            "anyOf": [
+              {
+                "maximum": 3650.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retentiondays"
+          }
+        },
+        "title": "MemorySettings",
         "type": "object"
       },
       "MemoryVersion": {
@@ -10536,6 +10634,19 @@
       },
       "ProjectMemoryItem": {
         "properties": {
+          "about": {
+            "default": "fact",
+            "enum": [
+              "preference",
+              "person",
+              "goal",
+              "fact",
+              "constraint",
+              "event"
+            ],
+            "title": "About",
+            "type": "string"
+          },
           "agent": {
             "anyOf": [
               {
@@ -15222,6 +15333,19 @@
       },
       "UsedItem": {
         "properties": {
+          "about": {
+            "default": "fact",
+            "enum": [
+              "preference",
+              "person",
+              "goal",
+              "fact",
+              "constraint",
+              "event"
+            ],
+            "title": "About",
+            "type": "string"
+          },
           "agent": {
             "anyOf": [
               {
@@ -17053,7 +17177,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.23.0"
+    "version": "0.24.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -21978,6 +22102,30 @@
               ],
               "title": "Cursor"
             }
+          },
+          {
+            "in": "query",
+            "name": "about",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "preference",
+                    "person",
+                    "goal",
+                    "fact",
+                    "constraint",
+                    "event"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "About"
+            }
           }
         ],
         "responses": {
@@ -22239,6 +22387,89 @@
         ]
       }
     },
+    "/v1/memory/profile": {
+      "get": {
+        "description": "The little about the person that every answer is given, as it was last made, and the items it rests on.",
+        "operationId": "core_profile_v1_memory_profile_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoreProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Core Profile",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/v1/memory/settings": {
+      "get": {
+        "operationId": "read_settings_v1_memory_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemorySettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Settings",
+        "tags": [
+          "memory"
+        ]
+      },
+      "put": {
+        "description": "How Vox learns: not at all, by asking for a yes, or by keeping what it noticed in the person's own words. And after how\nmany days what it kept by itself is removed. Health, money and what opens something always wait for a yes.",
+        "operationId": "write_settings_v1_memory_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemorySettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemorySettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Write Settings",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
     "/v1/memory/uses": {
       "get": {
         "operationId": "receipts_v1_memory_uses_get",
@@ -22365,6 +22596,49 @@
           }
         },
         "summary": "Correct Item",
+        "tags": [
+          "memory"
+        ]
+      }
+    },
+    "/v1/memory/{item_id}/approve": {
+      "post": {
+        "description": "The owner's yes to something that waits. The same as confirm.",
+        "operationId": "approve_item_v1_memory__item_id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryItem"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Item",
         "tags": [
           "memory"
         ]

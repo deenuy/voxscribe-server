@@ -310,6 +310,9 @@ class Config:
     # One Vox behind voice and writing (app/local/assembled.py, turns/one.py): the same picture of the person, one conversation, and the
     # answer graph of Ask behind a spoken request. Off until switched on (VOXSCRIBE_ONE_VOX). With it off nothing is said or kept that was not before.
     one_vox: bool = False
+    # One memory behind voice and writing (app/local/memory_service.py): the profile held ready, recall within its time, work kept in a table.
+    # Off until switched on (VOXSCRIBE_SHARED_MEMORY), and only with one Vox.
+    shared_memory: bool = False
     # A warm word about once an hour (app/local/checkins/). Off until switched on (VOXSCRIBE_CHECKINS), and then only when the person turned it on.
     checkins: bool = False
 
@@ -618,7 +621,7 @@ class Config:
                 config_dict[field] = given
         for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause"),
                                 ("VOXSCRIBE_QUALITY_DASHBOARD", "quality_dashboard"), ("VOXSCRIBE_WARMTH", "warmth"),
-                                ("VOXSCRIBE_AVATARS", "avatars"), ("VOXSCRIBE_ONE_VOX", "one_vox"), ("VOXSCRIBE_CHECKINS", "checkins")):
+                                ("VOXSCRIBE_AVATARS", "avatars"), ("VOXSCRIBE_ONE_VOX", "one_vox"), ("VOXSCRIBE_SHARED_MEMORY", "shared_memory"), ("VOXSCRIBE_CHECKINS", "checkins")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
         for env_name, field, choices in (("VOXSCRIBE_TURN_HINT", "turn_hint", ("off", "watch", "on")), ("VOXSCRIBE_ANSWER_MODE", "answer_mode", ("blocks", "prose")),

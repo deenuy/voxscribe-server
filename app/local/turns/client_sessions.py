@@ -604,7 +604,7 @@ class ClientSessions:
                 more = step.pop("attributes", {})
                 tracer(self._app).emit(trace=spans.trace_id(turn_id), attributes={"turn": turn_id, "session": s.id, "sound": report.sound, **more}, **step)
             if report.cut and report.clauses < hearing.total(spoken.sentences):
-                await self._store.heard_only(spoken.record, played=text, full=" ".join(spoken.sentences))
+                await one.heard_only(self._app, s.id, turn_id, text, self._store.heard_only(spoken.record, played=text, full=" ".join(spoken.sentences)))
         if report.cut and spoken.entry is not None:
             spoken.entry["content"] = text
             s.context.history[:] = [e for e in s.context.history if e is not spoken.entry or text]

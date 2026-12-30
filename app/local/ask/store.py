@@ -60,6 +60,10 @@ class AskStore:
                        (_text(result["answer"]), Jsonb(result["sources"]), Jsonb(result["steps"]), Jsonb(result["checks"]),
                         result["gaps"], Jsonb(result["notices"]), model, result["ms"], Jsonb(result.get("blocks") or []), Jsonb(result.get("followUps") or []), run))
 
+    async def heard_only(self, run: str, heard: str) -> None:
+        """The person spoke into a spoken answer: its row holds what they heard of it (VOX-RPL-006 item 2)."""
+        await self._do("UPDATE ask_runs SET answer = %s, interrupted = true WHERE id = %s AND modality = %s", (_text(heard), run, SPOKEN))
+
     async def put_closer(self, run: str, text: str) -> None:
         await self._do("UPDATE ask_runs SET closer = %s WHERE id = %s", (text, run))
 

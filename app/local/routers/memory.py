@@ -15,8 +15,9 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from app.local import memory_service
 from app.local.errors import ConflictError, InvalidRequestError, NotFoundError
-from app.local.memory_store import records
+from app.local.memory_store import noticed, profile, records
 from app.local.memory_store.store import MemoryStore
 from app.local.routers._control import cursor_for, may_change, read_cursor
 
@@ -27,6 +28,7 @@ Kind = Literal["fact", "decision", "preference", "question"]
 ItemType = Literal["episodic", "semantic", "procedural", "pinned_profile"]
 Trust = Literal["owner_asserted", "user_stated", "agent_inferred", "external_untrusted"]
 ItemState = Literal["active", "quarantined", "conflict", "superseded"]
+About = Literal["preference", "person", "goal", "fact", "constraint", "event"]
 
 
 class MemoryVersion(BaseModel):
@@ -55,6 +57,7 @@ class MemoryItem(MemoryVersion):
     conflictsWith: Contradicted | None  # for state conflict: the item in use that it contradicts
     projectId: str | None           # for scope project: whose it is
     kind: Kind | None
+    about: About = "fact"           # what kind of thing it is, read from its words (memory_service.about_of)
 
 
 class MemoryList(BaseModel):
@@ -92,7 +95,7 @@ async def _views(store: MemoryStore, items: list[records.Item]) -> list[MemoryIt
     versions, against = await store.earlier_versions(items), await store.contradicted(items)
     return [MemoryItem(**_version(item), scope=item.scope, type=item.type, sourceKind=item.source_kind,
                        sourceRef=item.source_ref, supersedesId=item.supersedes_id, state=item.state,
-                       projectId=item.project_id, kind=item.kind,
+                       projectId=item.project_id, kind=item.kind, about=memory_service.about_of(item),
                        versions=[MemoryVersion(**_version(v)) for v in versions[item.id]],
                        conflictsWith=(Contradicted(id=other.id, content=other.content)
                                       if (other := against.get(item.id)) else None)) for item in items]
@@ -102,7 +105,7 @@ async def _views(store: MemoryStore, items: list[records.Item]) -> list[MemoryIt
 async def list_memory(request: Request, scope: Scope | None = None, type: ItemType | None = None,
                       trust: Trust | None = None, q: str | None = Query(None, max_length=200),
                       state: ItemState | None = None, limit: int = Query(50, ge=1, le=100),
-                      cursor: str | None = None) -> MemoryList:
+                      cursor: str | None = None, about: About | None = None) -> MemoryList:
     """Newest first. `q` finds items that hold all its words. Without `state`, every item but earlier
     versions, which come under the item that replaced them. What projects remember is on their own pages, and
     here only with `scope=project`. A full page has a cursor; the page after the
@@ -110,7 +113,7 @@ async def list_memory(request: Request, scope: Scope | None = None, type: ItemTy
     store = MemoryStore.for_app(request.app)
     found = await store.items(scope=scope, type=type, trust=trust, q=(q or "").strip() or None, state=state,
                               limit=limit, before=read_cursor(cursor))
-    return MemoryList(items=await _views(store, found),
+    return MemoryList(items=[v for v in await _views(store, found) if about is None or v.about == about],     # of this page: one may be short
                       nextCursor=cursor_for(found[-1].created_at, found[-1].id) if len(found) == limit else None)
 
 
@@ -152,6 +155,52 @@ async def _changed(store: MemoryStore, change) -> MemoryItem:
     if item is None:
         raise NotFoundError("there is no remembered item with that id")
     return (await _views(store, [item]))[0]
+
+
+class CoreProfile(BaseModel):
+    on: bool                        # shared memory is switched on for this engine
+    version: int = 0
+    text: str = ""                  # as a model is given it for a spoken turn
+    itemIds: list[str] = []
+    builtAt: datetime | None = None
+
+
+class MemorySettings(BaseModel):
+    autoExtract: Literal["off", "suggest", "on"] = "off"
+    retentionDays: int | None = Field(None, ge=1, le=3650)
+
+
+@router.get("/profile", response_model=CoreProfile)
+async def core_profile(request: Request) -> CoreProfile:
+    """The little about the person that every answer is given, as it was last made, and the items it rests on."""
+    if not profile.on(request.app):
+        return CoreProfile(on=False)
+    await profile.get(request.app)
+    row = await profile.row(request.app) or {}
+    return CoreProfile(on=True, version=row.get("version", 0), text=row.get("text", ""), itemIds=[str(i) for i in row.get("itemIds") or []], builtAt=row.get("builtAt"))
+
+
+@router.get("/settings", response_model=MemorySettings)
+async def read_settings(request: Request) -> MemorySettings:
+    mode, days = await noticed.Noticed.for_app(request.app).mode()
+    return MemorySettings(autoExtract=mode, retentionDays=days)
+
+
+@router.put("/settings", response_model=MemorySettings, dependencies=[Depends(may_change)])
+async def write_settings(request: Request, body: MemorySettings) -> MemorySettings:
+    """How Vox learns: not at all, by asking for a yes, or by keeping what it noticed in the person's own words. And after how
+    many days what it kept by itself is removed. Health, money and what opens something always wait for a yes."""
+    mode, days = await noticed.Noticed.for_app(request.app).set_mode(body.autoExtract, body.retentionDays)
+    if days:
+        await memory_service.purge_daily(request.app)
+    return MemorySettings(autoExtract=mode, retentionDays=days)
+
+
+@router.post("/{item_id}/approve", response_model=MemoryItem, dependencies=[Depends(may_change)])
+async def approve_item(request: Request, item_id: str) -> MemoryItem:
+    """The owner's yes to something that waits. The same as confirm."""
+    store = MemoryStore.for_app(request.app)
+    return await _changed(store, store.confirm(item_id))
 
 
 @router.patch("/{item_id}", response_model=MemoryItem, dependencies=[Depends(may_change)])

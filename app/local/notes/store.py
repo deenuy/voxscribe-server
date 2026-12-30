@@ -79,5 +79,14 @@ class Notes:
     async def remove(self, kind: str, ref: str) -> None:
         await self._all("UPDATE conversation_notes SET note = NULL, gone = true WHERE kind = %s AND ref = %s", (kind, ref))
 
+    async def without(self, lexemes: list[str]) -> int:
+        """Something was forgotten (VOX-AGT-024 item 12): the notes that hold its telling words are gone with it, and are not
+        written again. `lexemes` as the word search writes them. Two of them have to be in a note, or the only one."""
+        if not lexemes:
+            return 0
+        gone = await self._all("UPDATE conversation_notes SET note = NULL, gone = true WHERE note IS NOT NULL AND (SELECT count(*) FROM"
+                               " unnest(tsvector_to_array(to_tsvector('english', note))) w WHERE w = ANY(%s::text[])) >= %s RETURNING ref", (lexemes, min(2, len(lexemes))))
+        return len(gone)
+
     async def remove_all(self) -> None:
         await self._all("UPDATE conversation_notes SET note = NULL, gone = true")

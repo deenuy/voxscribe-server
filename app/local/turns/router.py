@@ -309,9 +309,12 @@ class TurnRouter:
             text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id), screen=screen)
         if fixed is None:
             remembered = await recall.for_reply(self._app, text, turn_id)
-            if remembered and speculation is not None:      # it was asked without what is remembered
+            persona, anew = one.persona(self._app, session_persona())
+            if (remembered or anew) and speculation is not None:      # it was asked without what is remembered, or with what was forgotten
                 speculation.cancel()
                 speculation = None
+            if speculation is None and (folded := one.folded(self._app, hist)):
+                system_prefix = f"{system_prefix}\n\n{folded}" if system_prefix else folded
 
             if not screen and not prefix and getattr(self._settings, "early_clause", False) and opening.allowed(session_policy(self._app), text):
                 begins = asyncio.get_running_loop().create_future()
@@ -320,7 +323,7 @@ class TurnRouter:
                 return reply_chain.talker_sentences(
                     self._app, session_id, text, history=hist,
                     pre_stream=speculation if helper else None, system_note=system_note,
-                    system_prefix=system_prefix, persona=session_persona(),
+                    system_prefix=system_prefix, persona=persona,
                     expressiveness=session_register(), helper=helper, remembered=remembered,
                     opening=begins if helper else None)
 

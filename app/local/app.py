@@ -194,10 +194,15 @@ async def lifespan(app: FastAPI):
     app.state.project_learner = Learner(app, (noticing.round_for_tenant, conversation_notes.round_for_tenant))
     app.state.project_learner.start()
 
+    # One memory behind voice and writing: the profile held ready, and the work that memory owes. Nothing with its switch off.
+    from app.local import memory_service
+    memory_service.start(app)
+
     log.info("engine startup: ready")
     yield
 
     # Shutdown
+    await memory_service.stop(app)
     await app.state.project_learner.stop()
     memory_tasks = [_memory_task, *getattr(app.state, "memory_tasks", ())]
     for task in memory_tasks:
