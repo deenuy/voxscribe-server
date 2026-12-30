@@ -21,7 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
-from app.local import about_me, answer_blocks, assembled, companion, epoch, graph_library
+from app.local import about_me, answer_blocks, assembled, companion, dashes, epoch, graph_library
 from app.local.ask import (
     aims,
     cards,
@@ -68,6 +68,9 @@ from app.local.voice.adapters.gate_policy import passes
 from app.local.week import chat as week_chat
 
 REFUSED = "I can't help with that."
+# For an answer from sources, unless the person asked for long ones: it is read in a small window.
+SHORT = ("\nKeep it short: the answer itself first, in one or two sentences of everyday words. Then, only when it helps, at most four points, each on a line of its own that begins with \"- \" and has at most 15 words. "
+         "No more than 90 words in all. Leave out what the passages do not say about, and never speak of the passages.")
 FORGOTTEN_MEANWHILE = "Something was forgotten while I was answering, so I left this answer. Ask me again, and I'll answer without it."
 BLOCKS = "blocks"           # Config.answer_mode; the other one is "prose"
 _DOING = {aims.GOAL: "Thinking about how to help", aims.DRAFT: "Writing a first version", aims.ROUTINE: "Working out what to look for", aims.WORK: "Getting ready", aims.ACTION: "Getting it ready for your yes", aims.RESEARCH: "Choosing what to search for", aims.TALK: "Thinking"}
@@ -204,6 +207,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             if event["type"] == "step":
                 event = {**event, "ms": int((time.monotonic() - start) * 1000)}
                 (waiting if result else steps).append(event)
+            if event["type"] == "token":
+                event = {**event, "text": dashes.plain(event["text"])}
             if event["type"] != "token" or epoch.now() == at_epoch:        # what was forgotten meanwhile is in those words
                 emit(event)
 
@@ -266,6 +271,9 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             style = await personal_style.told(app, sources=True)
             who = f"\n\n{picture.stable()}\nIt is no source: cite nothing for it, and speak of it only when their question is about themselves." if picture is not None and helper.of_theirs(asks) else ""
             models.manner = who + (f"\n\n{style}" if style else "") + getattr(models, "of_agent", "")
+        models.manner = f"{models.manner}\n\n{dashes.TOLD}"
+        if asks and question.routine is None and way.intent in (aims.LOOKUP, aims.RESEARCH) and not await personal_style.at_length(app):
+            models.manner += SHORT
         to_web, web_only, no_web = way.intent == aims.RESEARCH, None, False
         if asks and to_web:
             web_only = await survey(app, helper.ONLY_WEB)
@@ -323,6 +331,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 answer = f"{answer}\n\n{free_time}" if question.modality == TYPED else f"{nearby.free_said(free_time)}\n\n{answer}"
             if picture is not None and not state["checks"].get("byCode"):       # what code read out of a list is left as it stands there
                 answer = assembled.name_once(answer, picture.name, said=bool(picture.name) and picture.name in (way.ack or ""))
+            answer = dashes.plain(answer)
             cited = {r for c in split_claims(answer) for r in c["refs"]}
             sources = [x | {"cited": x["n"] in cited} for x in sources_of(state["evidence"])]
             shown = _shown(app, question, state, desk, to_web, look.now)
@@ -331,6 +340,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                           intent=way.intent, ack=way.ack or None, card=None, routineId=question.routine.id if question.routine else None)
             if picture is not None and result["blocks"] and result["blocks"][0].get("type") == "summary" and rules.day(question.text):
                 result["blocks"][0] = result["blocks"][0] | {"text": about_me.addressed(app, result["blocks"][0]["text"])}
+            result["blocks"] = dashes.in_blocks(result["blocks"])
             row = result | {"blocks": shape.kept(result["blocks"], state["checks"])}
             row["answer"] = google_kept.unsaid(row["answer"])        # a forecast of Google Maps is shown and not kept
             if on_map is not None:              # what Google says is shown and not kept: only the ids of the places are

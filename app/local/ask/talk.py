@@ -95,7 +95,7 @@ async def write(models: Models, text: str, before: str, known: str, say: Callabl
             log.warning("ask: a reply was not finished error=%s", exc.code)
             out = out[:max((m.end() for m in re.finditer(r"[.!?](?=\s)", out)), default=0)]
         out = out.strip()
-        if plan is None or not companion.copied(out, plan.like):
+        if plan is None or not (companion.copied(out, plan.like) or companion.borrowed(out, plan.like, f"{text} {before} {known} {getattr(models, 'manner', '')}")):
             break
     if not out or not fine(out):
         return NOTHING, True

@@ -1,7 +1,7 @@
 """The usual form of what a routine found (VOX-GOL-005): a word before, one readable line for each find, and what was left out. A routine
 with a form of its own keeps that (facts.render).
 
-    line(fields, tn)        "$220K–$290K plus equity, scheduling software for clinics, Series A, on-site in Palo Alto, will sponsor a visa"
+    line(fields, tn)        "$220K to $290K plus equity, scheduling software for clinics, Series A, on-site in Palo Alto, will sponsor a visa"
     before(...), after(...) the sentences around the lines, from counts
     block(...)              the same for the chat (answer_blocks.Roundup)
 
@@ -36,7 +36,7 @@ def _stated(value: object) -> str:
 
 
 def pay(said: str) -> str:
-    """"pay $300,000 - $400,000" is "$300K–$400K". An hourly rate says so."""
+    """"pay $300,000 - $400,000" is "$300K to $400K". An hourly rate says so."""
     said, found, mark = _stated(said), [], "$"
     hourly = re.search(r"\bhour", said, re.I) is not None
     for m in _AMOUNT.finditer(said):
@@ -44,15 +44,15 @@ def pay(said: str) -> str:
         mark = _MARKS.get(m["mark"], m["mark"]) if m["mark"] else mark
         if n >= 10_000 or hourly and n >= 10:
             found.append(f"{n / 1e6:g}M" if n >= 1e6 else f"{n / 1e3:.0f}K" if n >= 1e4 else f"{n:g}")
-    span = "–".join(f"{mark}{x}" for x in dict.fromkeys(found[:2]))
+    span = " to ".join(f"{mark}{x}" for x in dict.fromkeys(found[:2]))
     return f"{span} an hour" if span and hourly else span
 
 
 def equity(said: str) -> str:
-    """"0.50% - 1.50%" is "0.5–1.5% equity"."""
+    """"0.50% - 1.50%" is "0.5 to 1.5% equity"."""
     said = _stated(said.replace("share not stated", "")).removeprefix("equity").strip(" ,")
     shares = [f"{float(x):g}" for x in re.findall(r"(\d+(?:\.\d+)?)\s?%", said)][:2]
-    return f"{'–'.join(dict.fromkeys(shares))}% equity" if shares else "equity" if said else ""
+    return f"{' to '.join(dict.fromkeys(shares))}% equity" if shares else "equity" if said else ""
 
 
 def place(said: str) -> str:

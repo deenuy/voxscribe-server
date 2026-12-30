@@ -405,7 +405,7 @@ def say(app, text: str, outcome: ToolOutcome) -> list[str]:
     honest = _HONEST.search(_words(text)) is not None
     if ov["status"] != "unavailable":
         day = speech.offered_day(ov, now=now, tz=tz)
-        _remember(app, span, ("room" if speech.room_offered(ov) else "") if honest else day)
+        _remember(app, span, ("room" if ov["status"] in ("ok", "partial") else "") if honest else day)
     return speech.honest(ov, span, now=now, tz=tz) if honest else speech.week(ov, span, now=now, tz=tz)
 
 

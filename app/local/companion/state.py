@@ -25,7 +25,8 @@ class State:
     phrases: deque = field(default_factory=lambda: deque(maxlen=500))
     openers: deque = field(default_factory=lambda: deque(maxlen=10))
     shown: deque = field(default_factory=lambda: deque(maxlen=12))         # examples that were shown lately
-    lines: deque = field(default_factory=lambda: deque(maxlen=3))          # which lines of "who am I?" were said
+    lines: deque = field(default_factory=lambda: deque(maxlen=16))         # which lines about who they are were said
+    used: set = field(default_factory=set)                                  # names that were said already: a project, a place
     asked_again: dict = field(default_factory=dict)                         # a question of theirs -> how often it came
     questions: int = 0                  # replies in a row that ended in one
     since_name: int = NAME_EVERY

@@ -135,30 +135,36 @@ def week(read: dict, span: Span, *, now: datetime, tz: tzinfo) -> list[str]:
 
 
 def honest(read: dict, span: Span, *, now: datetime, tz: tzinfo) -> list[str]:
-    """For "be honest, is my week too packed?": the verdict first, from the fixed limits, with the figures it rests on. An offer only when
-    there is something to help with."""
+    """For "be honest, is my week too packed?": the verdict first, from the fixed limits, with the figures it rests on, and one offer. Days
+    without an hour, such as a holiday, fill no week."""
     summary, today = read["summary"], now.astimezone(tz).date()
     if read["status"] in ("unavailable", "empty"):
         return week(read, span, now=now, tz=tz)
-    count, events = summary["event_count"], _events(read)
-    things = f"{st.number_words(count)} {_noun(count)}"
-    day = weekday_name(date.fromisoformat(summary["busiest_day"]), today) if summary["busiest_day"] and count >= 2 and summary["busiest_day"] != summary["lightest_day"] else ""
+    events = _events(read)
+    timed = sorted((e for e in events.values() if not e["all_day"]), key=lambda e: e["start"])
+    things = f"{st.number_words(len(timed))} {_noun(len(timed))}"
+    hours = max(1, round(summary["booked_hours"])) if summary["booked_hours"] else 0
+    day = weekday_name(date.fromisoformat(summary["busiest_day"]), today) if summary["busiest_day"] and len(timed) >= 2 and summary["busiest_day"] != summary["lightest_day"] else ""
     said = [PARTIAL_HELPER if read["sources_missing"] else PARTIAL_MORE] if read["status"] == "partial" else []
-    if summary["load"] == "busy":
+    if not timed:
+        said.append("Not at all. Nothing in it has a set time.")
+    elif summary["load"] == "busy":
         said.append(f"It's a full one, with {things}{f' and {day} the heaviest' if day else ''}.")
     elif summary["load"] == "moderate":
         said.append(f"Full, but not too packed: {things}{f', with {day} the heaviest' if day else ''}.")
     else:
-        said.append(f"Honestly, no. It's a light one, with just {things} on the calendar.")
-    first = next((s for n in read["highlights"] if (s := _highlight(n, read, events, 0, now=now, tz=tz)[0])), None)
-    if first is not None:
-        said.append(first)
-    if room_offered(read):
-        said.append("Want some help making room in it?")
+        said.append(f"Honestly, no. It's a light one: just {things}{f', about {st.number_words(hours)} ' + ('hour' if hours == 1 else 'hours') + ' in all' if hours else ''}.")
+    clash = next((s for n in read["highlights"] if n["reason"] in ("conflict", "travel") and (s := _highlight(n, read, events, 0, now=now, tz=tz)[0])), None)
+    if clash is not None:
+        said.append(clash)
+    elif timed:
+        said.append(f"The next is {_short(timed[0]['title'])}, {st.say_moment(_moment(timed[0]['start']), now=now, tz=tz)}.")
+    said.append("Want some help making room in it?" if room_offered(read) else "Want me to point out your best free stretch?")
     return said
 
 
 def room_offered(read: dict) -> bool:
+    """Whether there is anything to make room for. Otherwise the best free time is offered."""
     return read["status"] in ("ok", "partial") and (read["summary"]["load"] == "busy" or read["summary"]["conflict_count"] > 0)
 
 
@@ -170,7 +176,7 @@ def room(read: dict, *, now: datetime, tz: tzinfo) -> list[str]:
         said.append(f"{_short(a['title'])} and {_short(b['title'])} overlap {st.say_moment(_moment(a['start']), now=now, tz=tz)}, so one of those is the first to move.")
     if busiest := read["summary"]["busiest_day"]:
         the_day = next(d for d in read["days"] if d["date"] == busiest)
-        if the_day["event_count"] > 1:
+        if the_day["event_count"] > 1 and room_offered(read):
             said.append(f"{weekday_name(date.fromisoformat(busiest), today)} carries the most, with {st.number_words(the_day['event_count'])} {_noun(the_day['event_count'])}.")
     blocks = sorted(((_moment(b["end"]) - _moment(b["start"]), d["date"], b) for d in read["days"] for b in d["free_blocks"] if d["date"] != read["summary"]["busiest_day"]), key=lambda x: (-x[0], x[1]))
     if blocks:
