@@ -26,7 +26,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from app.local import assembled, cards
+from app.local import about_me, assembled, cards, companion
 from app.local.memory_store import profile, service, uses
 from app.local.memory_store import records as r
 from app.local.memory_store.scan import scan
@@ -293,6 +293,11 @@ class RecallDialog:
         if product_mode(self._app) != "personal":
             return None
         try:
+            if about_me.on(self._app) and (kind := about_me.kind_of(text)) is not None and (kind != about_me.TRAIT or (named := match(text)) is None or not await self._find(named)):
+                before = "\n".join(m["content"] for m in (history or ())[-4:] if m.get("role") == "assistant")
+                said = await about_me.answer(self._app, text, kind, aloud=True, before=before)
+                companion.passed(said)
+                return [said]
             return await self._answer(text, last, session_id, turn_id, history, facts)
         except Exception as exc:  # noqa: BLE001 - whatever went wrong, the person still gets an answer
             log.warning("memory: a question was not looked up error=%s", type(exc).__name__)

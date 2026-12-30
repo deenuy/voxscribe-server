@@ -84,7 +84,7 @@ class Models:
                 trace.instructions_version = prompts.label(purpose)
                 trace.model_call(model, duration_ms=traces.now_ms() - began, **step)
 
-    async def stream(self, purpose: str, task: str, *, passages: str = "", timeout_s: float, most: int = ANSWER_TOKENS) -> AsyncIterator[str]:
+    async def stream(self, purpose: str, task: str, *, passages: str = "", timeout_s: float, most: int = ANSWER_TOKENS, temperature: float = 0.1) -> AsyncIterator[str]:
         """The words as they are written, at most `most` tokens. Raises ModelFailed; with `timed_out` what came until then has been given."""
         until, model = time.monotonic() + timeout_s, self.writer
         if not is_local(self._url, model):
@@ -96,7 +96,7 @@ class Models:
         messages = _messages(purpose, task, passages, self.manner)
         body = {"model": model, "stream": True, "think": False, "keep_alive": self._settings.llm_keep_alive,
                 "messages": messages,
-                "options": {"temperature": 0.1, "num_ctx": self._settings.llm_num_ctx, "num_predict": most}}
+                "options": {"temperature": temperature, "num_ctx": self._settings.llm_num_ctx, "num_predict": most}}
         if (trace := traces.current()) is not None:
             trace.instructions_version = prompts.label(purpose)
         left = _left(until)

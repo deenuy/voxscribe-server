@@ -1,5 +1,6 @@
 // What a request does, over a store that the app fills with EventKit and the tests with made-up entries.
-// Nothing here asks for permission, and no answer holds notes, attendees, places or addresses.
+// Nothing here asks for permission. No answer holds notes, attendees or a meeting link. An entry's place
+// is sent only when it is a plain place: a link or a phone number is left out (see Clues).
 
 import Foundation
 
@@ -13,7 +14,40 @@ enum Access: String {
 
 struct ListInfo { let id: String, title: String, writable: Bool, isDefault: Bool }
 
-struct EventInfo { let id: String, title: String, start: Date, end: Date, allDay: Bool, calendar: String }
+/// An entry. The last four are optional clues: `place` is the entry's place when it is a plain place,
+/// `online` says a meeting link is in it (the link is never sent), `recurring` and `tentative` say what
+/// the calendar says of it.
+struct EventInfo {
+    let id: String, title: String, start: Date, end: Date, allDay: Bool, calendar: String
+    var place: String? = nil
+    var online = false, recurring = false, tentative = false
+}
+
+/// What the helper passes on about an entry without passing its text on. A place is kept only when it is
+/// a plain place: a link or a phone number is left out. A meeting link is noticed, and never sent.
+enum Clues {
+    private static let links = ["://", "www.", "zoom.us", "meet.google.com", "teams.microsoft.com", "webex.com"]
+
+    static func isLink(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return links.contains { lower.contains($0) }
+    }
+
+    static func isPhone(_ text: String) -> Bool {
+        text.filter(\.isNumber).count >= 7 && text.allSatisfy { $0.isNumber || " +-().".contains($0) }
+    }
+
+    /// The place as it is shown, or nil when there is none, or it is a link or a phone number.
+    static func place(_ raw: String?) -> String? {
+        let text = cleanTitle(raw)
+        return text.isEmpty || isLink(text) || isPhone(text) ? nil : text
+    }
+
+    /// True when any of the texts (location, url, notes) holds a meeting link.
+    static func online(_ texts: [String?]) -> Bool {
+        texts.contains { isLink(cleanTitle($0)) }
+    }
+}
 
 struct ReminderInfo { let id: String, title: String, list: String, due: String? }
 
@@ -97,7 +131,9 @@ final class Handler {
                 var start = Instant.text(event.start), end = Instant.text(max(event.start, event.end))
                 if event.allDay { (start, end) = Days.covered(from: event.start, to: event.end, in: self.store.zone) }
                 return ["id": event.id, "title": cleanTitle(event.title), "start": start, "end": end,
-                        "allDay": event.allDay, "calendar": cleanTitle(event.calendar)]
+                        "allDay": event.allDay, "calendar": cleanTitle(event.calendar),
+                        "place": event.place ?? NSNull(), "online": event.online,
+                        "recurring": event.recurring, "tentative": event.tentative]
             }
         case .reminders:
             try need(.reminders)

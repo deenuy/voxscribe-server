@@ -24,6 +24,7 @@ from app.local.tools.network import product_mode
 from app.local.tools.registry import canonical_mode, tool_registry
 from app.local.tools.runtime import CallContext, ToolOutcome, ToolResult
 from app.local.voice import apple_dialog, things_dialog
+from app.local.week import route as week
 
 
 @dataclass(frozen=True)
@@ -64,6 +65,7 @@ LOCAL_TOOLS: tuple[LocalTool, ...] = (
     LocalTool("remember", builtin.MEMORY_REMEMBER, lambda _app, text: memory.match_remember(text),
               memory.remember),
     LocalTool("forget", builtin.MEMORY_FORGET, lambda _app, text: memory.match_forget(text), memory.forget),
+    LocalTool(week.ROUTE, builtin.APPLE_EVENTS, week.match, week.execute, week.say),      # how the week looks (VOX-ANS-008)
     LocalTool(apple_dialog.ROUTE, builtin.APPLE_EVENTS, apple_dialog.events_asked,
               lambda app, args: apple.executor(app, builtin.APPLE_EVENTS)(args), apple_dialog.answer),
     LocalTool(apple_dialog.ROUTE, builtin.APPLE_REMINDERS, apple_dialog.reminders_asked,

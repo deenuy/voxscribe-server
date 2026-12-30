@@ -112,7 +112,8 @@ do {
     check(events[0]["start"] as? String == "2026-12-28T15:00:00Z", "an instant in UTC")
     check(events[1]["title"] as? String == "Lunch with Sam", "a title is one line")
     check(events[2]["start"] as? String == "2026-12-29" && events[2]["end"] as? String == "2026-12-30", "all day as days")
-    check(Set(events[0].keys) == ["id", "title", "start", "end", "allDay", "calendar"], "and nothing more")
+    check(Set(events[0].keys) == ["id", "title", "start", "end", "allDay", "calendar", "place", "online", "recurring", "tentative"], "and the clues, nothing more")
+    check(events[0]["place"] is NSNull && events[0]["online"] as? Bool == false, "no clue is set when there is none")
     check(found["truncated"] as? Bool == false, "not cut")
     check(store.asked! == (Instant.parse("2026-12-28T05:00:00Z")!, Instant.parse("2026-12-29T05:00:00Z")!), "window")
     check(error(ask(h, "events", #"{"start":"2026-12-28T05:00:00Z","end":"2027-12-29T05:00:00Z"}"#)) == "window_too_wide", "wide")
@@ -211,6 +212,22 @@ do {
     check(Days.due(DateComponents(timeZone: tokyo, year: 2026, month: 12, day: 30, hour: 9), zone: toronto) == "2026-12-30T00:00:00Z", "due in its own zone")
     check(Days.due(nil, zone: toronto) == nil && Days.due(DateComponents(hour: 9), zone: toronto) == nil, "no due date")
     check(cleanTitle("a\u{0}b\u{2028}c") == "a b c" && cleanTitle(nil) == "", "titles")
+    check(Clues.place("Room 4, Main Street") == "Room 4, Main Street" && Clues.place(nil) == nil && Clues.place("  ") == nil,
+          "a plain place is kept")
+    check(Clues.place("https://zoom.us/j/123") == nil && Clues.place("+1 (416) 555-0100") == nil,
+          "a link or a phone number is not a place")
+    check(Clues.online([nil, "meet.google.com/abc-defg-hij", nil]) && Clues.online(["Join: https://example.org/x", nil, nil]),
+          "a meeting link is online")
+    check(!Clues.online(["Dentist, floor 2", nil, "Bring the forms"]), "no link is not online")
+    // A meeting entry: the clues come through, and the link text does not.
+    let clued = MadeUp()
+    clued.events = [EventInfo(id: "c1", title: "Call", start: at, end: at.addingTimeInterval(600), allDay: false,
+                              calendar: "Home", place: Clues.place("12 Main Street"), online: true, recurring: true,
+                              tentative: true)]
+    let shown = (result(ask(handler(clued), "events", #"{"start":"2026-12-28T05:00:00Z","end":"2026-12-29T05:00:00Z"}"#))["events"] as! [[String: Any]])[0]
+    check(shown["place"] as? String == "12 Main Street" && shown["online"] as? Bool == true
+          && shown["recurring"] as? Bool == true && shown["tentative"] as? Bool == true, "the clues are sent")
+    check(!shown.values.contains { ($0 as? String ?? "").contains("zoom") }, "a link never leaves the helper")
 }
 
 try? FileManager.default.removeItem(at: temporary)
