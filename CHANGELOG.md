@@ -1,5 +1,12 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.22
+
+### Bug Fixes
+- Fixed a typed request to do or change something being answered in conversation since 0.38.19, such as "Move my meeting with Sam to tomorrow at three", "Delete my reminder for Friday" or "can you send an email to Bo". It is looked up again as before, so that the sentence by code says what can and cannot be done here, whatever the verb and also for "delete it" and "cancel your reminder".
+- Fixed a question in few words at the start of a conversation, a question with a question mark but no question word, and a question about one's own days being answered in conversation since 0.38.19: "What is it?", "A fact about the harbour?", "What do I have tomorrow?", "Did we pick the blue boat?". In the middle of a conversation a few words with a question mark stay a remark.
+- Fixed a short follow-up after an answer that was looked up, such as "And the bells?", being answered in conversation.
+
 ## What's New in VoxScribe 0.38.21
 
 ### Bug Fixes

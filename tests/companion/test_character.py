@@ -111,13 +111,17 @@ def test_small_talk_in_other_words_is_answered_and_not_looked_up(text, talk):
 # the words of a rule: the first of each pair is what it is looked up for, or "" for talk.
 @pytest.mark.parametrize(("why", "text"), [
     ("", "You'd make a terrible houseplant."), ("", "Ugh, Mondays."), ("", "Do you ever wish you had thumbs?"), ("", "My coffee went cold again."), ("", "Should I take a nap or push through?"),
-    ("", "Is it weird that I name my houseplants?"), ("", "Pizza tonight?"), ("", "The cat just walked across my keyboard."), ("", "What do you do when I'm asleep?"), ("", "Tell me a joke"),
+    ("", "Is it weird that I name my houseplants?"), ("world", "Pizza tonight?"), ("", "The cat just walked across my keyboard."), ("", "What do you do when I'm asleep?"), ("", "Tell me a joke"),
     ("", "Have a good night"), ("", "Who are you?"), ("", "The tallest mountain in Africa is Mount Kenya, right?"),
     ("world", "Who painted the Sistine Chapel ceiling?"), ("world", "How do I descale a kettle?"), ("world", "What's the capital of Mongolia"), ("world", "Is there a good ramen place near me?"),
     ("task", "Explain how a heat pump works."), ("task", "Translate 'good evening' into Italian."), ("task", "Can you help me plan my trip to Lisbon?"),
     ("own", "Which of my books covers negotiation?"), ("kept", "Any unread emails from the landlord?"), ("kept", "Summarize the recording from Tuesday's call."), ("kept", "Where does the onboarding project stand?"),
     ("kept", "Any new founding engineer roles this week?"), ("record", "What did we decide about the logo last month?"), ("search", "Can you check whether the hardware store is open on Sundays?"),
     ("theirs", "What's my sister's birthday?"), ("wants", "I need a train to Lyon"),
+    # A request to do or change something is never answered in a conversation, and a question in few words at the start of one is a question.
+    ("task", "Move the review with Bo to Thursday at two"), ("task", "can you send a note to Ada"), ("task", "Cancel your reminder about the dentist"), ("task", "Delete it"), ("task", "Pay the electricity bill today."),
+    ("task", "Book a table for two at eight tonight."), ("", "Stop it."), ("", "Forget it"), ("", "Call you later"), ("kept", "What do I have tomorrow?"), ("kept", "My meeting with Bo needs to move to Thursday"),
+    ("world", "Capital of Peru?"), ("world", "What is it?"), ("theirs", "What should we bring to the picnic?"), ("record", "Did we pick the blue tiles?"), ("", "Be honest, am I talking too much today?"),
 ])
 def test_a_turn_is_looked_up_only_when_it_asks_for_something_a_source_can_answer(why, text):
     from app.local.ask import seeks
@@ -132,6 +136,8 @@ def test_a_short_question_goes_on_where_the_last_answer_came_from():
 
     assert seeks.source("Why?", after=seeks.LOOKED) == seeks.GOES_ON and seeks.source("Why?", after=seeks.TALKED) == "" and seeks.source("Why?") == ""
     assert seeks.source("Who are you?", after=seeks.LOOKED) == ""                # a question to Vox is none about what was found
+    assert seeks.source("And the ferry?", after=seeks.LOOKED) == seeks.GOES_ON and seeks.source("Summarise it", after=seeks.LOOKED) == seeks.GOES_ON
+    assert seeks.source("Pizza tonight?", after=seeks.TALKED) == "" and seeks.source("What is it?", after=seeks.TALKED) == ""      # in the middle of a conversation, a remark
 
 
 @pytest.mark.parametrize(("reply", "of_itself", "about_them"), [
