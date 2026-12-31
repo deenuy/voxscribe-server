@@ -30,7 +30,7 @@ _QUESTION = re.compile(r"\?\s*$")
 
 def is_unfinished(text: str) -> bool:
     said = text.strip().replace("’", "'")
-    if said.endswith(("...", "…")):
+    if said.endswith(("...", "…", "-", "\u2014")):          # "How many d-": cut off in the middle of a word
         return True
     words = said.rstrip(" .,!?")
     if _OPENERS.fullmatch(words):

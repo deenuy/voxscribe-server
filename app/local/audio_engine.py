@@ -447,7 +447,7 @@ class AudioEngine:
         self._capture_stream                   = None
         self._playback_stream                  = None
         self._playback_task: asyncio.Task | None = None
-        self._writing = False                    # a dequeued chunk is being written
+        self._writing = self.held = False        # a dequeued chunk is being written; playback is silent for a moment and then goes on
         self._cancel_gen = 0                     # bumped by cancel_playback()
         self._clauses_open = 0                   # clauses whose audio is still arriving
         self._clause_gen = 0                     # the cancel generation they were opened in
@@ -550,7 +550,7 @@ class AudioEngine:
         released too: the canceller removes the short tail, and the user's next words must
         reach the recognizer.
         """
-        self._cancel_gen += 1
+        self._cancel_gen, self.held = self._cancel_gen + 1, False
         discarded = 0
         while not self._playback_q.empty():
             try:
@@ -565,18 +565,10 @@ class AudioEngine:
                      discarded, self._writing)
 
     async def play(self, samples, *, block: bool = False, on_played=None) -> None:
-        """Enqueue float32 samples for playback.
-
-        samples: any sequence of float32 values at self.playback_rate.
-        block=True: wait until the queue has room (streaming TTS path).
-        block=False: drop oldest if full (non-critical sounds).
-        on_played: called on the loop once every sample has been written; never for a chunk
-        that is cancelled or dropped. The reply stage uses it to know what the user heard.
-        """
-        try:
-            import numpy as np
-        except ImportError:
-            return
+        """Enqueue float32 samples for playback, at self.playback_rate. block=True waits until the queue has
+        room (streaming), False drops the oldest if it is full (sounds). on_played is called on the loop once
+        every sample has been written, never for a chunk that is cancelled or dropped: what the user heard."""
+        import numpy as np
 
         arr = np.asarray(samples, dtype="float32")
         item = arr if on_played is None else _QueuedAudio(arr, on_played)
@@ -801,6 +793,9 @@ class AudioEngine:
             stream = self._playback_stream
             if self._cancel_gen != gen or stream is None:
                 break
+            if self.held:                       # what is not played yet leaves the canceller's reference until it is
+                await self._while_held(chunk[written:], gen)
+                continue
             part = chunk[written: written + slice_samples]
             try:
                 stream.write(part)
@@ -816,13 +811,18 @@ class AudioEngine:
             self._aec.drop_reference(chunk.size - written)
         return written >= chunk.size
 
-# ------------------------------------------------------------------
+    async def _while_held(self, rest, gen: int) -> None:
+        if self._aec is not None:
+            self._aec.drop_reference(rest.size)
+        while self.held and self._cancel_gen == gen:
+            await asyncio.sleep(0.005)
+        if self._aec is not None:
+            self._aec.push_reference(rest)
+
 # helper: device selection by name
 
 def _resolve_device(device: str | int, kind: str) -> str | int:
-    """If device is an int, return it as-is. If it's a string, find the first
-    device whose name contains it (case-insensitive). Falls back to the string
-    itself if sounddevice is not available or no match is found."""
+    """An int as it is; of a string the first device whose name contains it, else the string itself."""
     if isinstance(device, int):
         return device
     try:
