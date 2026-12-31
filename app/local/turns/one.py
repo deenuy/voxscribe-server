@@ -23,7 +23,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field, replace
 
-from app.local import assembled, epoch
+from app.local import about_me, assembled, companion, dashes, epoch
 from app.local.ask import aims, nearby
 from app.local.ask.store import SPOKEN, AskStore
 from app.local.cards import Progress
@@ -199,6 +199,8 @@ def persona(app, settings):
 
 async def by_words(app, text: str) -> str | None:
     """What the person changes about Vox by saying so: its mood ("work mode") and its quiet days ("take the day off"). Vox's answer, or None."""
+    if (stopped := await about_me.eased(app, text)) is not None:
+        return stopped[0]
     changed = await moods.said(app, text)
     return changed if changed is not None else await quiet.said(app, text)
 
@@ -211,7 +213,26 @@ def mooded(app, settings, text: str, note: str | None):
     styled, more, _now = moods.turn(app, getattr(settings, "style", "") or "", text)
     if styled is not None:
         settings = replace(settings, style=styled)
+    if companion.on(app):                       # how this reply suits the moment (companion.py): the plan is kept for the sentences that come
+        app.state.companion_plan = suits = about_me.plan(app, text)
+        more = f"{more} {suits.note()}" if more else suits.note()
     return settings, (f"{note} {more}" if note else more) if more else note, styled is not None or bool(more)
+
+
+async def given(sentences) -> AsyncIterator[str]:
+    """A list of sentences, or some that are still being made (about_me.speak)."""
+    if isinstance(sentences, (list, tuple)):
+        for sentence in sentences:
+            yield dashes.plain(sentence)
+    else:
+        async for sentence in sentences:
+            yield dashes.plain(sentence)
+
+
+def suited(app, sentences: AsyncIterator[str], source: str) -> AsyncIterator[str]:
+    """What is said, in keeping with its plan. What code wrote stands as it is, and is only remembered: read-backs, refusals, facts."""
+    plan, app.state.companion_plan = getattr(app.state, "companion_plan", None), None
+    return given(companion.stream(sentences, plan if source in ("llm", "pre_stream") else None) if companion.on(app) else sentences)
 
 
 def folded(app, history: list[dict] | None) -> str | None:

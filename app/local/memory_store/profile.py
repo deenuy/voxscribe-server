@@ -50,15 +50,22 @@ class Held:
     about: str = ""
     saved: str = ""
     facts: tuple[tuple[str, str], ...] = ()         # (the item, its line)
+    avatar: str = ""            # the character that Vox wears, its colour, and what the person is to it: for the card (companion/selfcard.py)
+    colour: str = ""
+    relationship: str = ""
     made: float = 0.0
     built_at: datetime | None = None
     stale: bool = False
 
     def parts(self) -> dict:
-        return {"name": self.name, "place": self.place, "about": self.about, "saved": self.saved, "facts": tuple(line for _, line in self.facts)}
+        return {"name": self.name, "place": self.place, "about": self.about, "saved": self.saved, "facts": tuple(line for _, line in self.facts),
+                "avatar": self.avatar, "colour": self.colour, "relationship": self.relationship}
 
-    def block(self, modality: str) -> str:
-        return assembled.Assembled(modality, datetime.now(UTC), **self.parts()).stable()
+    def block(self, modality: str, *, own: bool = True) -> str:
+        return assembled.Assembled(modality, datetime.now(UTC), **self.parts()).stable(own=own)
+
+    def card(self):
+        return assembled.Assembled(assembled.TEXT, datetime.now(UTC), **self.parts()).card()
 
     def ids(self) -> frozenset[str]:
         return frozenset(item for item, _ in self.facts)
@@ -137,7 +144,7 @@ async def build(app) -> Held | None:
     then = await store.epoch()
     found = await assembled.parts(app)
     now = Held(version=1, facts=_lines(await store.facts()), made=time.monotonic(), built_at=datetime.now(UTC),
-               **{k: found.get(k, "") for k in ("name", "place", "about", "saved")})
+               **{k: found.get(k, "") for k in ("name", "place", "about", "saved", "avatar", "colour", "relationship")})
     if epoch.now() != began:            # what was read may hold what was forgotten meanwhile: it is never held, not even for a moment
         return await build(app)
     before = _HELD.get(tenant)
@@ -146,7 +153,7 @@ async def build(app) -> Held | None:
     held = replace(now, version=1 if before is None else before.version + (not same), stale=_CHANGES.get(tenant, 0) != changes)
     _HELD[tenant] = held
     try:
-        await store.keep(held.block(assembled.VOICE), sorted(held.ids()), then)
+        await store.keep(held.block(assembled.VOICE, own=False), sorted(held.ids()), then)
     except Exception as exc:  # noqa: BLE001 - the row is for the screen; the answer has what is held
         log.warning("memory: the profile's row was not written error=%s", type(exc).__name__)
     log.info("memory: profile made version=%d facts=%d changed=%s", held.version, len(held.facts), not same)
@@ -166,6 +173,11 @@ async def get(app) -> Held | None:
     except Exception as exc:  # noqa: BLE001 - an answer without a fresh profile is still an answer
         log.warning("memory: the profile was not made error=%s held=%s", type(exc).__name__, held is not None)
         return held
+
+
+async def stated(app) -> list[str]:
+    """What the person stated about themselves, as it stands now. For an agent that reads a part of it for one piece of work and keeps nothing."""
+    return [x.content for x in await _Core.for_app(app).facts()] if on(app) else []
 
 
 def held(app) -> Held | None:

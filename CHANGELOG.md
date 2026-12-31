@@ -10,6 +10,217 @@
 ### Improvements
 - Improved how often Vox comes by itself: with nudges on, they and the check-ins share four a day, an hour apart, and at most two of the four are check-ins.
 
+## What's New in VoxScribe 0.38.23
+
+### Bug Fixes
+- Fixed a typed request that nothing here can carry out being looked up on the web, with its words and any name in them. A request towards somebody (send, forward, share, message, reply, call, invite, pay) or to a thing of the person's own (delete, cancel, move, rename, mark, archive, change) now gets the sentence by code about what can and cannot be done here, at once, with no model, and nothing of it is searched: not what is kept, and not the web, also with the web on.
+
+### Changed
+- The web is asked by itself only for a question, never for a typed request. A request to do, get or make something ("book a table for two", "order more printer paper", "buy somebody a present", "I need a plumber"), whatever its word, is looked up in what is kept. When nothing there answers it, the card asks whether to look on the web, as it did before 0.17.0.
+- What goes on to the web as before: a question; what asks to be told ("explain ...", "show me the weather in Lisbon", "compare ..."); a search that is asked for ("look up ...", "search the web for ...", "find me flights to Lisbon"); and search words that begin with such a word as a thing ("phone plans in Canada", "share price of ...", "order tracking").
+- In doubt between a request and a question the web is not asked: when only a name follows ("call Bo"), when a name is where it goes ("order flowers for ...", "share notes with ..."), and when a word that no rule knows is followed by a thing ("hire a plumber").
+- A text or a plan that is asked for ("make a packing list for Lisbon", "create a plan for the week") is written from what is generally known, and says so, instead of from the web.
+
+## What's New in VoxScribe 0.38.22
+
+### Bug Fixes
+- Fixed a typed request to do or change something being answered in conversation since 0.38.19, such as "Move my meeting with Sam to tomorrow at three", "Delete my reminder for Friday" or "can you send an email to Bo". It is looked up again as before, so that the sentence by code says what can and cannot be done here, whatever the verb and also for "delete it" and "cancel your reminder".
+- Fixed a question in few words at the start of a conversation, a question with a question mark but no question word, and a question about one's own days being answered in conversation since 0.38.19: "What is it?", "A fact about the harbour?", "What do I have tomorrow?", "Did we pick the blue boat?". In the middle of a conversation a few words with a question mark stay a remark.
+- Fixed a short follow-up after an answer that was looked up, such as "And the bells?", being answered in conversation.
+
+## What's New in VoxScribe 0.38.21
+
+### Bug Fixes
+- Fixed a job roundup telling the stage of a company from a sentence about the applicant, its customers or its investors. It is told only where the page says it of the company, and else left open.
+- Fixed a job roundup telling the turnover of a company, or the pay of other offers on the same page, as the pay of the role.
+
+## What's New in VoxScribe 0.38.20
+
+### Bug Fixes
+- Fixed Career Scout leaving out what a job site prints beside an offer about visa sponsorship: the page's own words for it count as evidence now.
+- Fixed Career Scout judging a role by its place or its visa, which code checks before.
+
+### Improvements
+- Improved the chat with Career Scout while Vox still looks after the routine: it speaks of what its last trial found, and says that it was one.
+
+## What's New in VoxScribe 0.38.19
+
+### Improvements
+- Improved what is looked up: talk is now the rule. A typed turn is looked up only when it asks for something that a source can answer: a question of fact, something of the person's own that is named or meant (calendar, mail, reminders, books, files, notes, projects), the news, the weather, the web, or a search that is asked for (`app/local/ask/seeks.py`). Everything else is answered in conversation. The wording rules for remarks to Vox are gone. A spoken turn already went this way.
+- Improved a reply in conversation: it gives no fact of the world as known. It says that it would have to look, and "yes, look it up" then looks up what was asked (prompt `talk/v4`).
+- Improved "who am I?": the first one of a conversation is answered at once with a fixed line. Repeats, "do you know me?" and "what's my name?" are still written fresh. How often it was asked is counted in the conversation and no longer for the person.
+
+### Bug Fixes
+- Fixed an answer to "who am I?" that said who Vox is, or spoke of the person in the third person: it is written once more, and then a fixed line is said.
+
+## What's New in VoxScribe 0.38.18
+
+### New Features
+- Added Career Scout, an agent that finds and assesses founding and engineering leadership roles, with a memory of its own and a process of its own. Off until `VOXSCRIBE_SCOUT_AGENT_ENABLED` is on. Migrations 082 and 083 only add tables.
+- Added a harness for such agents (`app/local/harness/`): work that survives a crash, budgets, a list of tools, and a model that is asked only while nobody is talking.
+- Added what the agent learned, in versions that can be edited and gone back to (`GET /v1/scout`), and a trial of its work that is told to nobody.
+
+## What's New in VoxScribe 0.38.17
+
+### Improvements
+- Improved the answer to "What is my team working on?": two pieces of work of one name are told as two.
+- Improved the staff board: a watch is seen at work while it looks.
+
+### Bug Fixes
+- Fixed a typed "yes" to a watch of the news being answered with "What should I say yes to?" instead of starting the watch.
+
+## What's New in VoxScribe 0.38.16
+
+### New Features
+- Added the AI staff board (`GET /v1/staff/board`): Vox as Chief of AI Staff, every agent, each piece of work with its state, what needs you, and what closed lately. Off until `VOXSCRIBE_STAFF_BOARD` is on. Migration 080 only adds tables.
+- Added one place to pause, resume, give more time to, cancel or run a piece of work now (`POST /v1/assignments/{id}/{action}`), and one to see its timeline and its runs.
+- Added the answer to "What is my team working on?", typed or spoken, from the same board.
+
+### Improvements
+- Improved a routine that begins at its time: the screens hear at once that it works. With the board on, a watch without a last day ends after 30 days, and says so before you agree.
+
+## What's New in VoxScribe 0.38.15
+
+### Bug Fixes
+- Fixed small talk in unusual words being looked up instead of answered: good news told with an exclamation mark, a tease about where it comes from, and questions about the life of Vox itself.
+- Fixed an answer to "who am I?" that spoke about you instead of to you.
+
+## What's New in VoxScribe 0.38.14
+
+### Improvements
+- Improved "who am I?" in the chat: when the model's answer runs on, its first sentence is kept, and a second attempt is told why the first could not be said. The fixed lines are needed less often.
+- Improved questions about Vox's own life ("do you ever get bored in that corner?"): it answers from its corner of the screen and does not turn the question back.
+
+### Bug Fixes
+- Fixed Vox calling itself a lump of code in banter.
+
+## What's New in VoxScribe 0.38.13
+
+### Improvements
+- Improved how Vox takes good news about itself: it says "we" and no longer explains that the product is Vox, and the reply comes sooner because nothing has to be written twice.
+- Improved banter: Vox agrees with what you call it and gives it a turn of its own, instead of taking it back ("I'm not sitting..."), and it ends on a statement. Asked whether it is something that it is not, it says what you see on your desktop.
+- Improved thanks and praise: they get one short line and no question back.
+- Improved what counts as good news ("we got it running", "it is finally out") and as a tease ("you're such a ...").
+
+## What's New in VoxScribe 0.38.12
+
+### Improvements
+- Improved Vox in conversation: it is one character on every turn, typed or spoken. It knows its name, the product it is, who built it, the avatar it wears and where it lives (a SelfCard, given to every reply), so its own demo is "we" and not somebody else's news, and it plays along when you call it what you see on your desktop. The card follows the avatar: choose another one, and the next reply knows it.
+- Improved the answers to "who am I?", "do you know me?" and "what's my name?" in the chat: a model words them each time, and the fixed lines are only what is left when a reply may not be said. How often that happens is in the log as counts.
+- Improved times in the chat: figures ("1:00 PM to 4:00 PM") where a spoken answer says words ("one to four this afternoon"). Free time is told to the quarter of an hour, and "from now until 4:00 PM" when it has begun; the time of an entry is never rounded.
+- Improved a yes to an offer: "want me to point out your best free stretch?" gets that stretch and nothing else, with one of your own projects that it would suit. The open offer is kept with the conversation's state.
+- Improved long calendar titles in a sentence: they end at their first break instead of after six words.
+- Improved casual replies: two sentences at most, no jokes about machines, no greeting-card phrases. A reply that steps out of character is written once more in the chat, and loses that sentence when spoken.
+
+### Bug Fixes
+- Fixed "what do you look like?", a tease that is no question and a greeting with a pet name being looked up instead of answered.
+
+## What's New in VoxScribe 0.38.11
+
+### New Features
+- Added an avatar for each of your agents (`avatar` in `/v1/personal-agents`): one of the app's avatars in the agent's colour, or its simple face. Migration 079 only adds a column.
+- Added which agent a routine belongs to (`agentId` in `/v1/routines`): the one of the chat that it was begun in, or none for Vox itself.
+- Added how the last answer begins to each conversation in the history (`preview` in `/v1/ask/recent`, `closing` in `/v1/meetings`).
+
+## What's New in VoxScribe 0.38.10
+
+### New Features
+- Added the first words of a conversation by voice to the list of them (`opening` in `GET /v1/meetings`), so that one can be told from another.
+
+### Improvements
+- Improved small talk: good news gets one or two sentences and names nothing that you did not say, and Vox plays along when you call it a bear.
+
+### Bug Fixes
+- Fixed a free time that has begun being told as "from twelve fifty-nine": it is "from now".
+
+## What's New in VoxScribe 0.38.9
+
+### Bug Fixes
+- Fixed a long dash in the questions that Vox suggests next.
+
+## What's New in VoxScribe 0.38.8
+
+### Bug Fixes
+- Fixed the note about a draft showing at the end of an answer.
+
+## What's New in VoxScribe 0.38.7
+
+### Bug Fixes
+- Fixed "What do my books say about ...?" being answered as if the passages were not from the person's own books.
+
+## What's New in VoxScribe 0.38.6
+
+### Bug Fixes
+- Fixed a routine leaving out what a job site prints beside an offer: visa sponsorship, the share of the company, the years asked for and whether remote work is possible.
+
+## What's New in VoxScribe 0.38.5
+
+### Improvements
+- Improved the days ahead for the screen: `GET /v1/week` also says which reminders are late, or that they could not be read.
+
+## What's New in VoxScribe 0.38.4
+
+### New Features
+- Added the days ahead for the screen (`GET /v1/week`): appointments, clashes, free times and what is due, as the voice tells them.
+
+### Bug Fixes
+- Fixed a title cut in the middle ("Design Prep with"), and a holiday or a weekend named as your best free time.
+- Fixed two things you said being told as one in "what were we just talking about?".
+
+## What's New in VoxScribe 0.38.3
+
+### Improvements
+- Improved "who am I?", "do you know me?" and "what's my name?": each gets another line, at once, and asked again Vox takes up the repeat instead of saying it over.
+- Improved answers from your books, notes and lists: the answer first in one or two sentences, then at most four short points. With Length on Detailed they are as long as before.
+- Improved "is my week too packed?": only what has a set time counts, the next thing is named, and there is always one offer that Vox can keep.
+
+### Bug Fixes
+- Fixed a long dash in what Vox writes and says: a comma, a full stop or "to" stands there now, also in the results of routines ("$220K to $300K").
+- Fixed Vox taking a project out of its own instructions for one of yours.
+
+## What's New in VoxScribe 0.38.2
+
+### New Features
+- Added Vox as a companion: "who am I?" and "do you know me?" are answered with who you are to Vox, in words that you set under Personalize, and with a line that is new each time.
+- Added teasing: off, light or cheeky. Vox teases about your projects, your testing and your meetings, never about looks, family, health, faith, origin or money, and never when you are upset or at work. "Ease up" stops it for the session.
+- Added "give me a proper summary of my background" for the full version. Otherwise Vox says at most two things about you, as a friend would.
+
+### Improvements
+- Improved the chat's answer about the weather: it comes from the weather source at once, and no longer from a web search.
+- Improved the week in the chat: the verdict in words first, days without a set time on one line, and the hours as one says them.
+
+### Bug Fixes
+- Fixed Vox speaking of bedtime at noon.
+- Fixed the same phrase coming back in one conversation.
+
+## What's New in VoxScribe 0.38.1
+
+### Improvements
+- Improved the answers about yourself: each question gets what it asks for, in new words each time, and no fact is mixed with another.
+
+## What's New in VoxScribe 0.38.0
+
+### New Features
+- Added answers about yourself: "what's my name, and what do you know about me?", "what am I working on?", "what did we talk about earlier?" are answered from what you told Vox, in the chat, in the small chat and by voice. No book or page is searched for it, and what you have not told is asked for and never made up.
+- Added one manner for writing and speaking: Vox takes in what you say first, asks at most one question, never two in a row about how you feel, does not say the same phrase twice, and uses your name now and then. It holds for two hours in memory and is kept nowhere.
+- Added an honest answer to "is my week too packed?", from your calendar, and "yes, help me" after it: the clash to solve first, the fullest day and the longest free time.
+
+### Improvements
+- Added a week overview: ask how the upcoming week looks, what next week or this week looks like, or whether you are busy. Vox says the count, the load, the busiest day, a clash, a free time or the first thing, from the calendar it reads.
+- Added follow-ups to the week: "what about Thursday?", "when am I free?" and "and the week after?". Vox cannot move or change an event, and says so.
+- Added the week in chat, grouped by day, with clashes and free times marked. Travel from home is worked out for in-person events once the calendar helper sends their places.
+- Added reminders due in the week: VoxScribe's own reminders and the open Apple Reminders that fall in the range, named aloud in one clause and listed in chat.
+- Improved small talk: a remark to Vox is answered and no longer looked up on the web.
+
+### Bug Fixes
+- Fixed Vox saying that it does not know your name while your profile has it.
+- Fixed Vox saying how full your week is without having looked at your calendar.
+
+## What's New in VoxScribe 0.37.4
+
+### Bug Fixes
+- Fixed "the airport" meaning one that is hours away when that one had the plainer name: the nearest international airport is meant, and it is told by its own name.
+
 ## What's New in VoxScribe 0.37.3
 
 ### Bug Fixes
@@ -379,7 +590,6 @@
 ### Bug Fixes
 - Fixed the value of a company being told as money that it raised.
 
-
 ## What's New in VoxScribe 0.15.0
 
 ### New Features
@@ -404,7 +614,6 @@
 - Prevented a mark of the program from standing under an answer.
 - Fixed answers on free time, which left out the hours before the first event.
 - Prevented entries that were not read for your question from ever being shown.
-
 
 ## What's New in VoxScribe 0.14.0
 
@@ -865,7 +1074,6 @@ Baseline release of 2026-11-19. Uses voxscribe-core 0.6.0. Starting this version
 ### Changed
 - Changed the wake-word model setup so it loads only when the listener first activates, removing openwakeword and onnxruntime as declared install extras.
 - Changed the live connection to log one summary per recording (seconds of audio and speech, utterances, recognizer time, mode and detector) at the end of each session.
-
 
 ## What's New in VoxScribe Server 0.7.1
 

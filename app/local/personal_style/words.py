@@ -36,7 +36,7 @@ _SOURCES = "When you answer from passages, the manner lies in the choice of word
 _SPOKEN = "In speech, answer in one to three short sentences."
 
 
-_NOT_INSTRUCTIONS = ("voice_short", "listen_first", "greetings", "use_name", "preferred_name", "speak_while_working")
+_NOT_INSTRUCTIONS = ("voice_short", "listen_first", "greetings", "use_name", "preferred_name", "speak_while_working", "relationship", "teasing")
 
 
 @dataclass(frozen=True)
@@ -54,6 +54,8 @@ class Style:
     use_name: bool = True
     preferred_name: str = ""
     speak_while_working: bool = False   # voice only (VOX-PSN-008)
+    relationship: str = ""              # what they are to Vox, in their words (VOX-PSN-010)
+    teasing: str = "cheeky"             # off, light or cheeky
 
     @property
     def chosen(self) -> bool:

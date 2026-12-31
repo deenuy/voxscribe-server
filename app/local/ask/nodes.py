@@ -38,6 +38,7 @@ from app.local.ask import (
     prompts,
     reasons,
     rules,
+    seeks,
     tools,
     web_steps,
 )
@@ -144,6 +145,21 @@ def _taken(evidence: list[dict]) -> int:
     return sum("beside" not in e for e in evidence)
 
 
+_FIX = "These statements are not supported by their citations. Fix or remove them, and write the whole answer again without a word about this note:"
+_NOTE = re.compile(r"\n?[^\n]*(?:these statements are not supported by|your draft:|fix or remove them).*", re.I | re.S)
+
+
+def without_note(text: str) -> str:
+    """A small model sometimes writes the note about its draft at the end of the answer. It is ours, and nobody reads it."""
+    return text[:m.start()].rstrip() if (m := _NOTE.search(text)) else text
+
+
+# "What do my books say about memory?": the writer cannot see whose the passages are, and once said that they were not from the person's books.
+THEIRS = re.compile(r"\bmy (?:own )?(books?|library|documents?|files|recordings|notes)\b", re.I)
+_FROM_THEIRS = ("\nEvery numbered passage was found in the person's own {0}: what the passages say is what their {0} say. Tell the subject directly, as in \"Memory comes in three stages\", not how many {0} there are; name the title it is from where that helps, "
+                "and never write that the texts, the sources or the {0} lack it or are somebody else's.")
+
+
 def _task(step: str, about: str, **values: str) -> str:
     return f"{prompts.get(step, **values)}{TASK}{about}"
 
@@ -218,6 +234,8 @@ async def plan(d: Desk, s: State) -> State:
     q, survey = s["question"], d.survey
     empty = {"parts": [q], "simple": True, "calls": [], "evidence": [], "notes": [], "rounds": 0, "revisions": 0, "fixed": None, "aims": [], "dry": [], "judged": [],
              "gaps": [], "unfinished": False, "rule": False}
+    if d.look.routine is None and seeks.deed(q) in (seeks.TO_OTHERS, seeks.ON_THEIRS):
+        return _only_reads(d, empty)            # nothing here can do it, and its words say something to somebody or of a thing of theirs: told at once, and searched nowhere, the web included
     if d.look.web:
         return await web_steps.plan(d, s, empty)
     if _CHANGE.search(q):
@@ -533,13 +551,15 @@ async def write(d: Desk, s: State) -> State:
     step = web_steps.writer(d.look) if d.look.web else "write"
     prompt = f"Question: {web_steps.asked(d.look) if d.look.web else d.look.asks[-1] if d.look.asks else s['question']}\n\nToday is {d.look.now:%A, %d %B %Y}."
     prompt += "\nWrite about the subject, never about the passages." + (_OTHER_BOOKS if any(code == "other_books" for code, _ in d.look.told) else "")
+    if (kept := THEIRS.search(s["question"])) and not d.look.web and any(e["kind"] in ("book", "document", "recording") for e in s["evidence"]):
+        prompt += _FROM_THEIRS.format(kept[1].lower())
     prompt += f"\n\n{wishes}" if wishes else ""
     if gaps:
         prompt += f"\n\n{_LEAVE_OUT}\n" + "\n".join(f"- {g}" for g in gaps)
     elif len(s["parts"]) > 1:
         prompt += "\n\nIts parts:\n" + "\n".join(f"{i}. {p}" for i, p in enumerate(s["parts"], 1)) + f"\n{_LAST_LINE}"
     if critique:
-        prompt += f"\n\nYour draft:\n{s['answer']}\n\nThese statements are not supported by their citations. Fix or remove them:\n" + "\n".join(f"- {c['text']} ({c['reason']})" for c in critique)
+        prompt += f"\n\nYour draft:\n{s['answer']}\n\n{_FIX}\n" + "\n".join(f"- {c['text']} ({c['reason']})" for c in critique)
     if still:
         prompt += f"\n\n{still}"
     text, shown, cut = "", 0, False
@@ -549,7 +569,7 @@ async def write(d: Desk, s: State) -> State:
         async for t in d.models.stream(step, _task(step, prompt), passages=d.read(s["evidence"]), timeout_s=max(FEWEST_S, d.left(s, CHECK_S)),
                                        most=web_steps.WEB_ANSWER_TOKENS if quick else ANSWER_TOKENS):
             text += t
-            if len(now := claims.showable(text, a_subject=subject)) > shown:
+            if len(now := claims.showable(without_note(text), a_subject=subject)) > shown:
                 d.emit({"type": "token", "text": now[shown:]})
                 shown = len(now)
     except ModelFailed as exc:
@@ -559,6 +579,7 @@ async def write(d: Desk, s: State) -> State:
             raise
         cut = True
         d.tell(Notice("time", reasons.OUT_OF_TIME))
+    text = without_note(text)
     if d.look.web:
         if quick and d.models.stopped_by_limit:          # cut by the token limit: the sentence it was in is left out
             text = claims.whole_sentences(text)

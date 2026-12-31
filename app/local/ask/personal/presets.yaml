@@ -1,4 +1,5 @@
 # The ready-made agents. `first`: they are there from the beginning, in this order; the others can be added. A change here changes none that a person has already.
+# `switch`: a specialist with work and a memory of its own (app/local/ask/scout/). It is there while this setting of the engine is on.
 # places: ids of app/local/ask/survey.py and of GET /v1/tools. skills: folders of app/local/ask/skills/library
 - key: day-planner
   first: true
@@ -85,3 +86,15 @@
   places: [web_search]
   manner: Newest first, one line each, with the date and the page.
   starters: ["Every weekday morning, find new ", "What is new about "]
+- key: career-scout
+  first: false
+  switch: scout_agent_enabled
+  name: Career Scout
+  purpose: Finds and assesses founding and engineering leadership roles at startups, and helps you pursue them.
+  shape: hexagon
+  colour: brown
+  avatar: fox
+  places: [web_search]
+  skills: [company-research]
+  manner: Plain and exact, like a recruiter who works for you. The facts of the posting first, then what speaks against it. Never praise a role.
+  starters: ["What did you find last time?", "No crypto companies", "Tell me more about the first one", "Draft an intro for the first one", "What have you learned?"]

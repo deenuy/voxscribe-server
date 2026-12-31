@@ -87,6 +87,10 @@ class ChiefStore:
         rows = await self._rows(f"SELECT {_BRIEF} FROM briefs WHERE kind = %s ORDER BY made_at DESC LIMIT 1", (kind,))
         return _brief(rows[0]) if rows else None
 
+    async def scheduled(self, most: int) -> list[Brief]:
+        """The newest that were made by themselves."""
+        return [_brief(row) for row in await self._rows(f"SELECT {_BRIEF} FROM briefs WHERE origin = %s ORDER BY made_at DESC LIMIT %s", (SCHEDULE, most))]
+
     async def claim_offer(self, today: date) -> Brief | None:
         """Today's scheduled brief that nobody was told of yet, once."""
         rows = await self._rows(

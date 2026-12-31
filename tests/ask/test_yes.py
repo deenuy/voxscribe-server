@@ -9,6 +9,7 @@ from psycopg.types.json import Jsonb
 
 from app.local.ask import aims, cards, graph, helper, talk, yes
 from app.local.ask.store import AskStore
+from app.local.responsibilities.dialog import WatchDialog
 from tests.ask.conftest import do, fetch, frames
 
 LOOK = {"kind": "research", "ask": "jobs for a violin teacher in Lyon"}
@@ -165,3 +166,13 @@ async def test_a_yes_in_a_projects_conversation_stays_in_the_project(running, ta
     await said(http, thread, "yes")
     run = await last_answer(http, thread)
     assert run["projectId"] == project and run["answer"] == "Good to hear that."
+
+
+async def test_a_yes_to_a_watch_that_was_read_back_starts_it(running, searched, monkeypatch):
+    """The watch asks "Shall I?", and nothing of it is on a card."""
+    app, http = running
+    _run, thread = await offered(app)
+    dialog = WatchDialog.of(app)
+    dialog._wait(f"ask:{thread}", "read_back")
+    await said(http, thread, "Yes")
+    assert searched == [("Yes", None)]              # on to the graph, where the watch answers first, and no "What should I say yes to?"

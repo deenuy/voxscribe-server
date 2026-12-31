@@ -365,7 +365,7 @@ class TurnRouter:
     async def _closed(self, own: AsyncIterator[str], session_id: str, turn_id: str | None, asked: str, source: str, screen: bool) -> AsyncIterator[str]:
         """The answer, and then its warm close when one suits it (turns/closer.py). Nothing is looked up for it before the answer has been given."""
         said = []
-        async for sentence in own:
+        async for sentence in one.suited(self._app, own, source):
             said.append(sentence)
             yield sentence
         handed = self.handed                    # work that still goes on, or that failed, has no close
@@ -434,7 +434,7 @@ class TurnRouter:
                 return [*before, *await self.tools.answer(graph, said, ctx)], graph.graph.route
         if owns(MEMORY_RECALL) and (known := await self.recall.handle(text, session_id=session_id, turn_id=turn_id, history=hist,
                                                                       facts=facts)) is not None:
-            return known, recall.ROUTE
+            return [x async for x in one.given(known)], recall.ROUTE
         if (added := await page_of.connector(self._app, about)) is not None and product_mode(self._app) == "personal":
             found = Found(added_graph.GRAPH, added_graph.match(text, [added]) or {"connector": added, "words": text})
             return self._first_then(found, text, ctx), added_graph.GRAPH.route
@@ -563,7 +563,7 @@ class TurnRouter:
         if local is not None:
             tool, args = local
             said = await local_tools.answer(self._app, tool, args, ctx, text)
-            if tool.tool == APPLE_EVENTS:
+            if tool.route == CALENDAR and tool.tool == APPLE_EVENTS:
                 said = self.rest.told(ctx.session_id, said, screen=screen)
             return said, tool.route, not self.rest.has_pending(ctx.session_id)     # nothing is told after an offer
         if (route is not None or about_films or dl.delegation_signal(text) or one.starts(self._app, text, ctx.session_id)
@@ -767,8 +767,8 @@ async def _prepend_then(prefix: list[str],
         yield sentence
 
 
-async def _each(sentences: Sequence[str]) -> AsyncIterator[str]:
-    for sentence in sentences:
+async def _each(sentences: Sequence[str] | AsyncIterator[str]) -> AsyncIterator[str]:
+    async for sentence in one.given(sentences):
         yield sentence
 
 
