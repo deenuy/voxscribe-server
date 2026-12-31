@@ -14,6 +14,7 @@ a function of ours; and the models have what is left of the time.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 import uuid
@@ -206,6 +207,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         look = Look(app, asks or question.text, thread, now, only=frozenset(question.sources), project=project, files=question.files, routine=question.routine, seen=question.seen,
                     names=await web.names_of(app))
         waiting: list[dict] = []        # steps that come after the answer was stored
+        words: list[str] = []           # what was shown of the answer as it was written
+        first_ms: list[int] = []    # when the first of them was shown, in milliseconds after the question
 
         def say(event: dict) -> None:
             if event["type"] == "step":
@@ -215,6 +218,9 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 (waiting if result else steps).append(event)
             if event["type"] == "token":
                 event = {**event, "text": dashes.plain(event["text"])}
+                if not words:
+                    first_ms.append(int((time.monotonic() - start) * 1000))
+                words.append(event["text"])
             if event["type"] != "token" or epoch.now() == at_epoch:        # what was forgotten meanwhile is in those words
                 emit(event)
 
@@ -252,6 +258,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         if picture is not None and (known_now := profile.held(app)) is not None:
             uses.seen(rid, known_now.ids(), forgetting.USED_IN)
         if picture is not None:
+            models.settled = f"\n\n{picture.stable()}{models.manner}\n\n{dashes.TOLD}"         # for a reply in conversation: what is the same at every turn, and apart from it what is of now
+            models.passing = picture.written().removeprefix(picture.stable()).strip()
             models.manner = f"\n\n{picture.written()}{models.manner}"         # who they are, the time, and what was said aloud a moment ago: as a spoken turn has it
         ask_where, free_time = False, ""        # a place near them is asked for: where they live is not known; when they are free in the time they said
         if asks and question.routine is None:
@@ -292,7 +300,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             await store.way(rid, way.intent, way.ack)
             if way.ack:
                 emit({"type": "ack", "text": way.ack, "intent": way.intent})
-            emit({"type": "doing", "text": _DOING.get(way.intent, "Looking at what is connected")})
+            emit({"type": "doing", "text": _DOING.get(way.intent, "Looking at what is connected"), "intent": way.intent})
         known = (Survey(()) if not asks else web_only if web_only is not None else only_a_list(replace(question, text=asks))
                  or await survey(app, question.sources, in_project=project is not None, with_files=bool(question.files)))
         if to_web:
@@ -334,6 +342,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             if epoch.now() != at_epoch and not state["checks"].get("byCode"):
                 state, more = {**state, "answer": FORGOTTEN_MEANWHILE, "evidence": [], "gaps": [], "checks": {"answered": False, "claims": 0, "unsupported": [], "byCode": True}}, {**more, "blocks": [], "followUps": []}
             ms, answer = int((time.monotonic() - start) * 1000), state["answer"]
+            if way.intent == aims.TALK and first_ms:
+                state = {**state, "checks": state["checks"] | {"firstMs": first_ms[0]}}
             if free_time and to_web:            # beside the places: when they are free in the time they said, from their calendar, by code. Spoken, it comes first
                 answer = f"{answer}\n\n{free_time}" if question.modality == TYPED else f"{nearby.free_said(free_time)}\n\n{answer}"
             if picture is not None and not state["checks"].get("byCode"):       # what code read out of a list is left as it stands there
@@ -397,7 +407,13 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 result["card"] = cards.shown(card)
                 emit({"type": "card", "card": result["card"]})
 
-        if (made := await helper.answer(app, way, look, known, models, talk, asks, run=rid, say=say, fine=lambda line: passes(app, line))) is not None:
+        try:
+            made = await helper.answer(app, way, look, known, models, talk, asks, run=rid, say=say, fine=lambda line: passes(app, line))
+        except asyncio.CancelledError:
+            if way.intent == aims.TALK and words and epoch.now() == at_epoch:        # they wrote again before it was finished: what they saw of it was said
+                await asyncio.shield(store.cut_short(rid, "".join(words).strip()))
+            raise
+        if made is not None:
             text = made.answer if made.by_code or passes(app, made.answer) else REFUSED
             with_it = {"workId": made.work} | ({"blocks": answer_blocks.dumped([made.block])} if made.block is not None else {})
             if made.work:

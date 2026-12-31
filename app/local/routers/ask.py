@@ -12,7 +12,7 @@
     POST   /v1/ask/actions/{id}             a yes or a no to an action card, or a yes to changed values
     PUT    /v1/ask/runs/{id}/card           put the question back away, or say no to it. A yes is a question of its own: POST with `picked`
 
-The events: `started` {id, threadId, ms}, `ack` {text, intent}: said at once, `card` {card}: a question back, after `done`, `blocks` {blocks}: the answer in parts, just before `done`, `follow_ups` {followUps}: what may be asked next, `closer` {text}: the offer after the answer, `doing` {text}, `step`, `sources`, `notice`, `reset` (a draft begins), `token`, `done` (the
+The events: `started` {id, threadId, ms}, `ack` {text, intent}: said at once, `card` {card}: a question back, after `done`, `blocks` {blocks}: the answer in parts, just before `done`, `follow_ups` {followUps}: what may be asked next, `closer` {text}: the offer after the answer, `doing` {text, intent}, `step`, `sources`, `notice`, `reset` (a draft begins), `token` {text}: of a reply in conversation (intent `talk`) one checked sentence, `done` (the
 whole run), `error` {code, text}. A step with the name `suggest` comes after `done`.
 """
 from __future__ import annotations
@@ -325,7 +325,10 @@ async def ask(request: Request, body: AskRequest) -> StreamingResponse:
             code = exc.code if isinstance(exc, ModelFailed) else "project_archived" if isinstance(exc, ConflictError) else "internal_error"
             log.error("ask: failed run=%s error=%s code=%s", live.id, type(exc).__name__, code)
             live.emit({"type": "error", "code": code, "text": _WRONG.get(code, _WRONG_LINE)})
-    return _events(Answers.of(app).begin(question.id, work))
+    answers = Answers.of(app)
+    for going in answers.of_threads([question.thread]) if question.thread else ():
+        await answers.stop(going)           # they wrote again before it was finished: the new message is answered, and what was shown stays in the conversation
+    return _events(answers.begin(question.id, work))
 
 
 _WRONG_LINE = "The answer could not be made. The question is kept, so you can ask it again."
