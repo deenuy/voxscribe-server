@@ -28,7 +28,8 @@ any other scripted line:
   - stage directions in brackets ("(singing)", "[Chorus]") are removed: they are read, not sung
   - a sentence describing the assistant as a program built for a purpose ("I'm a computer
     program designed to ...") goes the way of the closing offers; "I'm an AI." stays
-  - a reply stops before the sentence that would take it past SPOKEN_WORD_BUDGET words; the
+  - a reply stops before the sentence that would take it past SPOKEN_WORD_BUDGET words (or
+    TOPIC_WORD_BUDGET, when a film, love, faith, politics or an idea is talked over); the
     first sentence is always kept, however long
 Replies arrive sentence by sentence; the rules work on that stream and hold nothing but a stock
 sentence they are about to remove.
@@ -283,6 +284,7 @@ STOCK_OFFERS: dict[str, re.Pattern] = {name: re.compile(p, re.IGNORECASE) for na
 }.items()}
 # Reply length in natural speech: a reply stops before the sentence that would pass this.
 SPOKEN_WORD_BUDGET = 35
+TOPIC_WORD_BUDGET = 50          # of a view on something: a reason or an example does not fit into 35
 # A stage direction the model writes for itself: "(singing)", "[Chorus]", "*clears throat*".
 _STAGE_DIRECTION = re.compile(r"\s*(?:\([^()]{1,40}\)|\[[^\[\]]{1,40}\]|\*[^*]{1,40}\*)\s*")
 # A clause of thanks at either end of a sentence: "I'm well, thanks for asking."
@@ -374,6 +376,7 @@ class ReplyShape:
     opener: str | None = None
     reaction: str | None = None
     removed: list[str] | None = None
+    budget: int = SPOKEN_WORD_BUDGET        # TOPIC_WORD_BUDGET when they talk something over
 
     def note(self, name: str) -> None:
         if self.removed is None:
@@ -397,7 +400,7 @@ async def shape_reply(sentences: AsyncIterator[str], *, previous_opener: str | N
         if not sentence:
             shape.note("stage_direction")
             continue                     # a sentence that was only a stage direction
-        if emitted and spoken_words + len(sentence.split()) > SPOKEN_WORD_BUDGET:
+        if emitted and spoken_words + len(sentence.split()) > shape.budget:
             shape.note("length")
             break
         opening = split_interjections(sentence)

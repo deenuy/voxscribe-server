@@ -310,7 +310,7 @@ class TurnRouter:
                     fallback=reply_chain.FALLBACK_PHRASE,
                 )
 
-        elif (known := await self.recall.handle(text, session_id=session_id, turn_id=turn_id, history=hist,
+        elif not (here := one.said_here(self._app, text, hist)) and (known := await self.recall.handle(text, session_id=session_id, turn_id=turn_id, history=hist,
                                                 facts=system_prefix)) is not None:
             _stop(speculation)
             log.info("voice delegate: route=%s session_id=%s", recall.ROUTE, session_id)
@@ -321,7 +321,7 @@ class TurnRouter:
 
         offered, self._offered = self._offered, None
         begins: asyncio.Future[str] | None = None       # the first clause, for whoever says the answer (voice/opening.py)
-        fixed, source, deliver = await self._route(
+        fixed, source, deliver = (None, "llm", True) if handled is None and here else await self._route(
             text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id), screen=screen)
         if fixed is None:
             remembered = await recall.for_reply(self._app, text, turn_id)
@@ -449,7 +449,7 @@ class TurnRouter:
         that"."""
         started = time.monotonic()
         for source in (lambda: first, again):
-            heard, shape = _Heard(), expression.ReplyShape()
+            heard, shape = _Heard(), one.shape(self._app)
             sentences = _until_marker(source().sentences, heard)
             if assembled.on(self._app):
                 sentences = one.without_slips(sentences)

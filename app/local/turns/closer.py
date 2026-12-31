@@ -5,6 +5,7 @@
 
 It is said only in the personal product, with VOXSCRIBE_WARMTH on and the greeting Warm, and never
   - after a question, a read-back or an offer of something else: the person is to answer that;
+  - after a view on something they talk over: a film, love, faith, politics, an idea;
   - after small talk, the time, a refusal, or a tool that did not work: the row of every call of the turn must say that it did;
   - after an answer that says it found nothing or cannot say: "I found nothing about that. There you go." mocks the person;
   - after an answer that was cut short, or to words about something hard.
@@ -22,6 +23,7 @@ import re
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 
+from app.local import companion
 from app.local.ask import general, talk
 from app.local.personal_style import store as style
 from app.local.personal_style import warmth
@@ -78,6 +80,8 @@ class SpokenCloser:
         if name is None:
             return None
         of_the_model = source in OF_THE_MODEL
+        if of_the_model and companion.is_topic(asked):
+            return None                         # a view on love or a film, and then "Hope that helps", is no friend any more
         if not (general.fits(asked) if of_the_model else await self._all_worked(turn_id)):
             return None
         n = self._count[session_id] = self._count.get(session_id, -1) + 1

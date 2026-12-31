@@ -24,7 +24,7 @@ from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field, replace
 
 from app.local import about_me, assembled, companion, dashes, epoch, pre_router
-from app.local.ask import aims, nearby
+from app.local.ask import aims, nearby, seeks
 from app.local.ask import talk as small
 from app.local.ask.store import SPOKEN, AskStore
 from app.local.cards import Progress
@@ -38,6 +38,7 @@ from app.local.personal_style import warmth
 from app.local.places import service as places
 from app.local.tool_graphs.web_search import NOT_CLEAR
 from app.local.voice import delegate_lane as dl
+from app.local.voice import expression
 from app.local.voice.host import current_session
 
 log = logging.getLogger("app.local.turns.one")
@@ -216,7 +217,7 @@ def mooded(app, settings, text: str, note: str | None):
     if styled is not None:
         settings = replace(settings, style=styled)
     if companion.on(app):                       # how this reply suits the moment (companion.py): the plan is kept for the sentences that come
-        app.state.companion_plan = suits = about_me.plan(app, text)
+        app.state.companion_plan = suits = about_me.plan(app, text, aloud=True)
         more = f"{more} {suits.note()}" if more else suits.note()
     return settings, (f"{note} {more}" if note else more) if more else note, styled is not None or bool(more)
 
@@ -413,6 +414,22 @@ def is_talk(app, text: str) -> bool:
     """Whether the words are conversation, by the rule that writing uses (ask/talk.py): "I find that funny" and "what do you think of the
     current mood?" hold a word that begins a lookup, and ask for none."""
     return assembled.on(app) and pre_router.place_asked(text) is None and small.fits(_NEWS_TO_THEM.sub("a surprise", text), went_on=True)
+
+
+def said_here(app, text: str, history: list[dict] | None) -> bool:
+    """Whether they ask for something that was said in this conversation: "what did I say about marriage?", "sum up our chat". The reply
+    model has all of it (history). Memory and the recordings hold other conversations."""
+    if not assembled.on(app) or not history:
+        return False
+    said = [str(m.get("content") or "") for m in history]
+    turns = [(they, vox) for m, they, vox in zip(history, said, [*said[1:], ""], strict=True) if m.get("role") == "user"]
+    return seeks.of_this_chat(text, turns)
+
+
+def shape(app) -> expression.ReplyShape:
+    """How long the reply of this turn may be: a view on something has more room than a remark."""
+    topic = companion.on(app) and bool(moves := companion.state().moves) and moves[-1] == companion.TOPIC
+    return expression.ReplyShape(budget=expression.TOPIC_WORD_BUDGET if topic else expression.SPOKEN_WORD_BUDGET)
 
 
 def looks_up(app, text: str, route: tuple[str, str] | None) -> bool:

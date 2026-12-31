@@ -3,6 +3,8 @@
     source(text)    why it is looked up, as a code for the log, or "" when nothing in it asks for a source
     deed(text)      whether it asks for something to be done that nothing here carries out: towards somebody, to a thing of theirs, or in doubt
     request(text)   whether it asks for something to be done, got or made, and is no question: such a turn never goes on to the web by itself
+    of_this_chat(text, turns)   whether the conversation itself answers it: "what did I say about ...?", "sum up our chat"
+    talked_over(text)   whether a question on what they are talking about is answered in the talk, and not looked up
     writes(text)    whether it asks for a text or a plan to be made, which is written from what is generally known
     to_vox(text)    whether it is said to Vox about Vox
 
@@ -142,6 +144,16 @@ _HOW_TO = re.compile(r"\bhow (?:do|can|should|could|would|does) (?:i|we|one|you|
                      r"|\b(?:what|where|when) (?:do|can|should) i (?:do|use|look|find|start|check|write|buy|get)\b|\b(?:does|will|would) it (?:take|cost)\b|\bis it (?:possible|safe|true|legal)\b", _I)
 # A sentence about oneself that says what is needed or was promised asks for it, or has it noted: "I need a train to Lyon", "I promised Theo the keys".
 _WANTS = re.compile(r"^(?:i|we) (?:really |just |still |also )?(?:need|want|wish|promised|owe|agreed)\b|^(?:i|we)(?:'d| would) like\b|^(?:i|we)(?:'ve| have) promised\b", _I)
+# Of the conversation itself, and of what was said in it.
+_THIS_CHAT = re.compile(r"\b(?:our|this|the whole|entire) (?:little |whole )?(?:chat|conversation|talk|chai)\b|\b(?:(?:i|we|you)(?:'ve)? (?:said|told|mentioned|talked|spoke|picked|liked|asked|joked|started)|(?:did|have|had) (?:i|we|you) \w+)\b[^.?!]{0,60}"
+                        r"\b(?:earlier|before|just now|a (?:minute|moment|while|few minutes) ago|(?:at|in|from) the (?:very )?(?:start|beginning|first)|when we started|so far)\b"
+                        r"|\b(?:at|from) the (?:very )?(?:start|beginning) of (?:this|our)\b|\b(?:everything|all|what|things) we(?:'ve)? (?:talked|spoke|spoken|discussed|covered|said|chatted)\b", _I)
+_SAID_HERE = re.compile(r"\b(?:did|have) (?:i|we|you) (?:just |already |even )?(?:say|said|tell|told|mention(?:ed)?|call(?:ed)?|pick(?:ed)?|recommend(?:ed)?|suggest(?:ed)?|promised?|talk(?:ed)?|compared?|joked?)\b"
+                        r"|\b(?:i|we|you) (?:just )?(?:said|told|mentioned|picked|recommended|suggested|compared|joked)\b", _I)
+_ASKING = frozenset("what when where which who whom said tell told mention mentioned about remember still again that this those these with from your mine have does were they them then vox yaar earlier before just did talk talked call called pick picked"
+                    " recommend recommended suggest suggested compare compared joke joked".split())
+_OF_NOW = re.compile(r"\b(?:today|tonight|tomorrow|yesterday|(?:right|just) now|latest|newest|recent(?:ly)?|currently|this (?:week|weekend|month|year)|(?:last|next) (?:week|month|night|year)|news|headlines|weather|forecast|scores?|prices?|costs?"
+                     r"|how much (?:is|are|does|do)|polls?|showtimes?|release dates?|(?:is|are|was) (?:it |they |that )?(?:out|released|streaming) (?:yet|now|on|in)|in (?:theatres?|theaters?|cinemas?))\b", _I)
 _YOU = re.compile(r"\b(?:you|your|yours|yourself|you're|you've|you'd|you'll|vox)\b", _I)
 _MINE = re.compile(r"\b(?:my|our|mine|ours)\b", _I)
 _MOST_POINTING = 8
@@ -214,6 +226,30 @@ def request(text: str) -> bool:
     if marked or (_WH.match(asked) or _AUX.match(asked) or _POLITE.match(asked)) is not None:
         return False
     return (_WANTS.match(body) or _A_WORD_AND_A_THING.match(asked) or _KEPT.search(said) and _ANY_DO.search(said)) is not None
+
+
+def of_this_chat(text: str, turns: list[tuple[str, str]]) -> bool:
+    """Whether it asks for something that was said in this conversation. With "our chat", "earlier" or "at the start" the words say so. "What did I say about marriage?" may
+    mean a recording as well: it is this conversation when that word came up in it."""
+    said = _plain(text)
+    if len(turns) < 2 or len(said.split()) > 40 or deed(said):
+        return False
+    if _THIS_CHAT.search(said):
+        return True
+    if not _SAID_HERE.search(said):
+        return False
+    here = {w[:5] for they, you in turns for w in re.findall(r"[a-z']{4,}", f"{they} {you}".lower())}
+    about = [w for w in re.findall(r"[a-z']{4,}", said.lower()) if w not in _ASKING]
+    return not about or any(w[:5] in here for w in about)
+
+
+def talked_over(text: str, *, names_own: bool = False) -> bool:
+    """Whether this is answered in the talk that is under way. Not what is theirs, not a search that is asked for, nothing to be done, and nothing of now or exact."""
+    said = _plain(text)
+    body = _CAN_YOU.sub("", _LEAD.sub("", said))
+    if names_own or named_own(said) or _KEPT.search(said) or _SEARCH.search(body) or _NEAR.search(said) or _OF_NOW.search(said) or deed(said) or rules.lists(said) is not None or rules.find(said) is not None or rules.one_time(said):
+        return False
+    return not _DO.match(body) or _TELL.match(body) is not None
 
 
 def writes(text: str) -> bool:

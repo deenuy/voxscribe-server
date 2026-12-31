@@ -8,6 +8,7 @@ spoken reply nothing.
     playful          tease back
     opinion          say what is true, kindly
     correction       own it briefly and ask or fix
+    topic            they want to talk about something: a view of its own, with a reason or an example
     about_vox        they ask about Vox itself: in character, and honest when they sincerely ask whether it is an AI
     casual           a human touch; now and then a tease
 
@@ -28,7 +29,7 @@ from app.local.companion.state import CHEEKY, NAME_EVERY, OFF, TEASE_EVERY, stat
 log = logging.getLogger("app.local.companion")
 
 ROW = 2                         # so many replies in a row may end in a question
-DISTRESS, STRESS, GOOD, PLAY, HONEST, WRONG, PLAIN, SELF = "distressed", "low", "good_news", "playful", "opinion", "correction", "casual", "about_vox"
+DISTRESS, STRESS, GOOD, PLAY, HONEST, WRONG, PLAIN, SELF, TOPIC = "distressed", "low", "good_news", "playful", "opinion", "correction", "casual", "about_vox", "topic"
 SINCERE, MAKER, WHAT = "sincere", "maker", "what"         # of a question about Vox: whether it is an AI, who made it, anything else
 
 _I = re.IGNORECASE
@@ -59,6 +60,21 @@ _OF_VOX = re.compile(r"^(?:(?:hey|ok|okay|well|so|oh|vox|honestly)[, ]+)*(?:do|d
 _AGAIN = re.compile(r"\b(?:another|yet another|one more|new) (?:\w+ ){0,2}(?:idea|project|app|side project|startup|feature|test)\b|\b(?:still|again) (?:working|testing|coding|up|awake|debugging)\b|\bone more (?:thing|time|try)\b", _I)
 _EASE = re.compile(r"^(?:(?:hey|ok|okay|vox|please|alright)[, ]+)*(?:ease up|(?:stop|quit|enough|no more|less) (?:of )?(?:the |with the )?(?:teasing|jokes?|joking|sass|banter)|don't tease(?: me)?|go easy(?: on me)?|be nice)(?: (?:please|now|vox|a bit|a little))*[.! ]*$", _I)
 _TEASE_ME = re.compile(r"^(?:(?:hey|ok|okay|vox|please)[, ]+)*(?:(?:you can )?(?:tease me|joke)(?: again)?|be cheeky|bring back the (?:jokes|teasing|sass))[.! ]*$", _I)
+# Something to talk about: films and series, love and marriage, faith, politics, ideas. Heard as well as typed, so neither a question mark nor an apostrophe is needed.
+_SCREEN = re.compile(r"\b(?:movies?|films?|cinema|bollywood|tollywood|kollywood|hollywood|netflix|sitcoms?|(?:tv|web|television) (?:shows?|series)|series|seasons? (?:\d+|one|two|three|four|five|six|finale)|episodes?|finale|binge\w*|scenes?|plot|spoilers?|actors?|actress\w*|sequels?|trilogy|documentar(?:y|ies)"
+                     r"|(?:the|that|this|its|which|what) (?:shows?|ending|characters?|director|villain|hero)|(?:good|great|best|favou?rite) shows?)\b", _I)
+_IDEAS = re.compile(r"\b(?:god|gods|goddess|faith|belief\w*|believers?|atheis\w+|agnostic\w*|religio\w+|spiritual\w*|hindu\w*|buddh\w*|christian\w*|muslims?|islam\w*|sikh\w*|jain\w*|karma|dharma|moksha|reincarnat\w+|rebirth|souls?|pray(?:er|ers|ing)?|temples?|puja|diwali|holi|navratri|ganesh\w*|gita|ramayana?|mahabharata?"
+                    r"|philosoph\w+|stoic\w*|free will|destiny|fate|existential\w*|conscious(?:ness)|moral(?:s|ity)?|ethic\w*|(?:meaning|purpose|point) of (?:life|work|it all|living|everything|a job|suffering)|(?:secret|key) (?:of|to) happiness"
+                    r"|politic\w*|elections?|vot(?:e|es|ing|ers?)|governments?|prime minister|parliament\w*|democra\w+|immigration|tariffs?|housing (?:crisis|market|prices)|left[- ]wing|right[- ]wing|liberals?|conservatives?|caste|capitalis\w+|socialis\w+"
+                    r"|(?:arranged|love|happy|long) marriages?|marriages?|marry(?:ing)?|get(?:ting)? married|soul ?mates?|romance|romantic|dating|(?:fall|falling|fell|being|be) in love|(?:true|real|first|about|is) love|love (?:is|at first|stories|story)|in-laws)\b", _I)
+_VIEW = re.compile(r"\b(?:what(?:'?s| is) your (?:take|view|opinion|stance|pick)|your (?:take|view|opinion|stance|pick) (?:on|for|about)|(?:what|how) (?:do|would|did) you (?:really |honestly |actually )?(?:think|feel) (?:about|of)|do you (?:really |actually )?(?:believe|think|agree)\b|convince me|change my mind|let(?:'?s| us) (?:talk|chat) about|(?:can|shall) we (?:talk|chat) about"
+                   r"|i (?:want|wanna|would like|'d like) to (?:talk|chat) about|why do (?:people|we|humans|they|men|women|indians|canadians|leaders|engineers)|(?:is|are|was|were) (?:\w+ ){1,5}(?:better|worse|overrated|underrated|real|worth it)|which (?:one )?is (?:better|worse))\b", _I)
+# They hold against it, or go along: what was said before goes on. It is no word that Vox got them wrong.
+_STANCE = re.compile(r"\b(?:i (?:totally |really |kind of |sort of |still |do ?n[o']?t |don'?t |do not )*(?:dis)?agree|not convinced|you(?:'?re| are) (?:just )?(?:dodging|avoiding|sitting on the fence)|come on,? (?:yaar|vox|man)|on the other hand|but (?:then|still|what about|isn'?t|don'?t you))\b", _I)
+_NOT_HEARD = re.compile(r"\b(?:misunderst\w+|got (?:that|it|me) wrong|not what i (?:asked|meant|said|wanted)|aren'?t listening|did ?n[o']?t (?:listen|understand|answer))\b", _I)
+_OF_THEIR_OWN = re.compile(r"\bmy (?:mom|mum|mother|dad|father|wife|husband|partner|friend|brother|sister|child|son|daughter|baby|dog|cat|grand\w+|uncle|aunt|job|life|self)\b|\bi (?:can'?t|want to give up)\b|\bmyself\b", _I)
+_I_FEEL = re.compile(r"\bi(?:'?m| am| feel| felt|'?ve been| have been)\b", _I)
+_GOES_ON = 12           # so many words at most may go on with a topic without naming it: "why?", "no yaar, too idealistic"
 
 _WHAT = {
     DISTRESS: "They are in real trouble or grief. Be calm and close. No joke, no advice and no silver lining. One or two short sentences.",
@@ -69,10 +85,14 @@ _WHAT = {
     WRONG: "You got it wrong. Own it in a few words, with no excuse, and ask what they meant. Mention nothing else.",
     SELF: "They ask about you. Answer lightly and as yourself, in one or two short sentences, and list nothing that you can do.",
     PLAIN: "Answer like a close friend, in one or two short sentences, about twenty words in all.",
+    TOPIC: ("They want to talk about something. Answer it with a view of your own: take a side or name what pulls both ways, give one concrete reason or example, and let your dry humour show. Never a lecture, and never both sides without saying where you lean. "
+            "About politics and faith be curious and fair: joke about ideas, never about the people who hold them. When they push back, keep your view unless they gave you a reason, and say which it was. When they are right about a fact, say so in three words and go on. "
+            "Name a film, a person or a detail only when you are sure of it, and say so plainly when you are not. Pick up what they said earlier in this conversation when it fits."),
 }
+_LENGTH = {False: "Two to four short sentences, about 45 words in all.", True: "Two or three short sentences, under 40 words in all."}      # of a topic: in writing, and aloud
 _TEASE = ("Tease them a little, warmly, the way a best friend does: about their projects, about testing you, about meetings or about late nights, and only with what they said or what you know. "
           "Never about looks, family, health, faith, where they come from or money, and never guess whether they are a man or a woman.")
-_LIKE = {DISTRESS: "distressed", STRESS: "low", GOOD: "good_news", PLAY: "playful", HONEST: "opinion", WRONG: "correction", PLAIN: "casual", SELF: ""}
+_LIKE = {DISTRESS: "distressed", STRESS: "low", GOOD: "good_news", PLAY: "playful", HONEST: "opinion", WRONG: "correction", PLAIN: "casual", SELF: "", TOPIC: ""}
 
 
 def about_vox(text: str) -> str:
@@ -130,16 +150,19 @@ class Plan:
     used: tuple[str, ...] = ()          # names that came up already in this conversation
     heard: str = ""                     # what they said, to see what a reply brings in of its own
     card: SelfCard | None = None        # who Vox is (selfcard.py)
+    aloud: bool = False                 # it is spoken, and so a topic is said shorter
 
     def note(self) -> str:
         """What the writer of the reply is told of it."""
         out = [f"It is {self.part} now: speak of no other time of the day."] if self.part else []
         out.append(_WHAT[self.situation])
+        if self.situation == TOPIC:
+            out.append(_LENGTH[self.aloud])
         if self.card is not None and (mine := _as_itself(self.situation, self.card, self.heard)):
             out.append(mine)
         if self.tease:
             out.append(_TEASE)
-        elif self.situation not in (PLAY, SELF):
+        elif self.situation not in (PLAY, SELF, TOPIC):
             out.append("No teasing this time.")
         out.append("You may end with one open question, never with a choice between two things." if self.question else "Ask nothing this time: end with a statement.")
         if self.called:
@@ -148,20 +171,40 @@ class Plan:
             out.append("Do not say again that you are here for them.")
         if self.rel:
             out.append(f"They are your {self.rel} and you are their companion. Let it be felt, and do not announce it.")
-        if self.used:
+        if self.used and self.situation != TOPIC:
             out.append("Mentioned already, so leave it out unless they bring it up: " + ", ".join(self.used) + ".")
         if self.before:
             out.append("Begin in other words than: " + "; ".join(f'"{x}"' for x in self.before) + ".")
         if self.like:
             out.append("The manner only. These were said to somebody else, so none of their words may come back: " + " / ".join(self.like))
-        if self.brief:
+        if self.brief and self.situation != TOPIC:
             out.append("They are at work: one short sentence.")
         out.append("Follow their preferences for how much warmth they want, and change no fact for it.")
         return " ".join(out)
 
 
+def is_topic(text: str) -> bool:
+    """Whether they want to talk about something: a film, love, faith, politics, an idea. Not when it is about themselves: grief, a hard day, good news and a word that
+    Vox got them wrong stay what they are. A sad scene of a film is none of these."""
+    said = " ".join(text.replace("’", "'").split())
+    screen = _SCREEN.search(said) is not None
+    if not (screen or _IDEAS.search(said) or _VIEW.search(said) or _STANCE.search(said)) or about_vox(said) and len(said.split()) <= 14:
+        return False
+    if _NOT_HEARD.search(said) or _DISTRESS.search(said) and (not screen or _OF_THEIR_OWN.search(said)):
+        return False
+    return screen or not (_GOOD.search(said) and not said.endswith("?") or _HARD.search(said) and _I_FEEL.search(said))
+
+
+def _goes_on(kind: str, said: str, moves) -> bool:
+    """Whether a few words go on with the topic before them: "why?", "that's wrong yaar, look at my parents". Thanks, and a question to Vox about its own life, do not."""
+    return (bool(moves) and moves[-1] == TOPIC and kind in (PLAIN, WRONG, HONEST) and len(said.split()) <= _GOES_ON and not _NOT_HEARD.search(said)
+            and not _THANKS.match(said) and not _OF_VOX.match(said) and not _AGAIN.search(said))
+
+
 def situation_of(text: str) -> str:
     said = " ".join(text.replace("’", "'").split())
+    if is_topic(said):
+        return TOPIC
     for name, rule in ((DISTRESS, _DISTRESS), (WRONG, _WRONG), (SELF, None), (HONEST, _HONEST), (GOOD, _GOOD), (PLAY, _PLAY), (STRESS, _HARD)):
         if (about_vox(said) and len(said.split()) <= 14 if rule is None else rule.search(said)) and not (name in (GOOD, STRESS, DISTRESS) and said.endswith("?")):
             return name
@@ -185,9 +228,11 @@ def eased(text: str) -> str | None:
     return None
 
 
-def plan(app, text: str, *, name: str = "", teasing: str = CHEEKY, focus: bool = False, serious: bool = False, rel: str = "", card: SelfCard | None = None) -> Plan:
-    """`teasing`: the setting. `focus`: the mood of work. `serious`: money, health, the law, or a task with tools. `card`: who Vox is."""
+def plan(app, text: str, *, name: str = "", teasing: str = CHEEKY, focus: bool = False, serious: bool = False, rel: str = "", card: SelfCard | None = None, aloud: bool = False) -> Plan:
+    """`teasing`: the setting. `focus`: the mood of work. `serious`: money, health, the law, or a task with tools. `card`: who Vox is. `aloud`: the reply is spoken."""
     s, kind, said = state(), situation_of(text), " ".join(text.replace("’", "'").split())
+    if _goes_on(kind, said, s.moves):
+        kind = TOPIC
     s.at = time.monotonic()
     if kind == DISTRESS:
         s.feeling, s.intensity, s.support = "distressed", 3, "listen"
@@ -206,7 +251,7 @@ def plan(app, text: str, *, name: str = "", teasing: str = CHEEKY, focus: bool =
     if kind == GOOD and card is not None and _as_itself(GOOD, card, said):
         pool = ""               # its own win: the examples are glad for somebody else, and a small model says them after
     made = Plan(kind if kind != PLAY or may else PLAIN, question, tease, name if name and s.since_name >= NAME_EVERY else "", name, not s.here, tuple(dict.fromkeys(list(s.openers)[-4:])),
-                assembled.part_of_day(assembled.now_of(app)), examples.three(pool, s), focus, rel, tuple(x for x in sorted(s.used) if x not in said.casefold() and x != name.casefold())[:6], said, card)
+                assembled.part_of_day(assembled.now_of(app)), examples.three(pool, s), focus, rel, tuple(x for x in sorted(s.used) if x not in said.casefold() and x != name.casefold())[:6], said, card, aloud)
     s.moves.append(kind)
     log.info("companion: plan situation=%s tease=%s question=%s", made.situation, tease, question)
     return made
