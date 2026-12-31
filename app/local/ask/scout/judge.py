@@ -71,7 +71,7 @@ async def judge(ask: Callable[..., Awaitable[str]], r: s.Routine, page: dict, ru
         return {}
     out = research.read_judgement(said, page)
     more = {m[1].upper(): m[2].strip("\"' ") for line in _lines(said) if (m := _MORE.match(line.replace("**", "")))}
-    if m := re.match(r"\d{1,2}", more.get("SCORE", "")):
+    if (m := re.match(r"\d{1,2}", more.get("SCORE", ""))) and out.get("why") != "place":       # the place is code's to judge, and points for it are not points for the role
         out["points"] = min(10, int(m[0]))
     reason = facts._said(more.get("REASON", ""))
     if reason and len(reason) <= 160 and facts.grounded(reason, f"{page['title']}\n{page['text']}\n{page['location']}"):

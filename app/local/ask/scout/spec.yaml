@@ -1,7 +1,7 @@
 # Career Scout, as the harness runs it (app/local/harness/spec.py). Raise `version` with every change: each piece of work keeps the one it was done with.
 id: career-scout
 name: Career Scout
-version: 1
+version: 2
 mandate: >-
   Find and assess founding and engineering leadership roles at startups, and help the person pursue them.
   It sends no application and no mail, and it does not touch the calendar.
@@ -15,8 +15,8 @@ budget: {minutes: 20, fetches: 60, model_calls: 60}
 memory_scope: [career_profile, scout_feedback, company_watch, source_stats]
 output_schema: {items: job_posting, summary: text, voice_line: text, evidence: quote for each fact}
 rubric:
-  - "9 or 10: a founding or leading engineering role at an early company, in the field and the place asked for, that suits what they told"
+  - "9 or 10: a founding or leading engineering role at an early company, in the field asked for, that suits their experience"
   - "6 to 8: such a role with one thing that is unclear or a little off"
   - "3 to 5: the right field, but another kind of role, or far below or beside their experience"
-  - "0 to 2: another field, another place, or no single offer"
+  - "0 to 2: another field, or no single offer"
 schedules: [research]

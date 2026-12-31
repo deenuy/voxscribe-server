@@ -57,7 +57,7 @@ _WHERE = {"onsite or remote": "remote possible", "remote only": "remote", "in of
 
 
 def beside(shown: str) -> dict:
-    """{equity, visa, experience, workplace} as the page shows them in fields of its own. Only the part about this offer is read: the pay and
+    """{equity, visa, visa_said, experience, workplace} as the page shows them in fields of its own. `visa_said`: the page's words for it. Only the part about this offer is read: the pay and
     the share of the other offers below it are not this one's."""
     ends = [m.start() for m in _OTHERS.finditer(shown) if m.start() > 400]
     shown = shown[:min(ends, default=len(shown))]
@@ -65,7 +65,7 @@ def beside(shown: str) -> dict:
     told = None
     if help_:
         told = ("no_sponsorship", "no visa sponsorship") if help_[1].lower().startswith("no") else ("sponsorship", "visa sponsorship offered")
-    return {"equity": _said(share[1]) if share else "", "visa": told, "experience": f"{years[1]} years" if years else "", "workplace": _WHERE[where[1].lower()] if where else ""}
+    return {"equity": _said(share[1]) if share else "", "visa": told, "visa_said": _said(help_[0]) if help_ else "", "experience": f"{years[1]} years" if years else "", "workplace": _WHERE[where[1].lower()] if where else ""}
 
 
 def _said(words: str) -> str:
