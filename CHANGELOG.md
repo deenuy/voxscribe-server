@@ -10,6 +10,32 @@
 ### Improvements
 - Improved how often Vox comes by itself: with nudges on, they and the check-ins share four a day, an hour apart, and at most two of the four are check-ins.
 
+## What's New in VoxScribe 0.38.27
+
+### Bug Fixes
+- Fixed the answer to "any new roles for me?" while Career Scout looks after the roundup, typed and said aloud. It names the one who found them: Vox for a time from before Career Scout took over, or for one that the engine did itself. When a later look found nothing new, or did not go well, it says so first.
+- Fixed that answer repeating a fact that was missed when a posting was first read, such as that it sponsors visas. When Career Scout has read the posting again since, the newer reading is told. What was stored then is left as it was.
+- Fixed a result that is told again later still saying "this morning" and "it is still up". It says that each posting was open when it was read, and when that was.
+
+## What's New in VoxScribe 0.38.26
+
+### Bug Fixes
+- Fixed Career Scout reading postings a second time after its worker was stopped in the middle of a run. Each posting is stored when it was read, and not after all that still wait for their turn. Still two at a time.
+
+## What's New in VoxScribe 0.38.25
+
+### Bug Fixes
+- Fixed a job roundup telling hybrid or on-site work from a sentence that speaks of something else, such as an event or a customer. It is told only where the page says it of the work.
+- Fixed Career Scout reading a share of the company cut in half, and leaving out the last field when it looks a second time.
+- Fixed Career Scout telling one job twice when it stands on two sites. Two companies with different names are never taken for one.
+- Fixed Career Scout taking a sentence about the applicant, a customer or an investor as evidence about the company.
+
+## What's New in VoxScribe 0.38.24
+
+### Bug Fixes
+- Fixed a reply in conversation that said something was done, is being done or will be done for the person, such as "That reminder is gone now.", "Lunch cancelled." or "I'll send it right away." The talk writer has no tools, so nothing was done. Such a reply is never shown: it is written once more with the plain word that nothing can be done from a conversation, and if the second one says it as well, a fixed line says that nothing was changed and what Vox can do here. The same goes for a promise to come back to it, an offer to do it, and "I can" with such a deed. When what was typed is plainly a request to do something, the reply has to say that it cannot or hand it back to the person: one that only plays along is written once more too. On such a turn the writer is also told beforehand that it has no tools, so most replies say so at the first writing. Rules in code check each reply, with no model; a reply that passes takes no longer than before.
+- Fixed the sentence "the AI on your engine did not answer" being shown when a reply was there and the policy gate stopped it. Such a reply is written once more, and if that one is stopped as well, the person reads that Vox thought better of its reply.
+
 ## What's New in VoxScribe 0.38.23
 
 ### Bug Fixes

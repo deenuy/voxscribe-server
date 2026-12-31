@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.local.ask.routines import facts, research
+from app.local.ask.routines import dialog, facts, research, roundup
 from app.local.ask.routines import service as routines
 from app.local.ask.routines import store as s
 from app.local.ask.scout import ID, chat, desk, evidence, graph, handover, judge, learning, service
@@ -117,6 +117,44 @@ async def test_a_worker_that_was_killed_is_followed_by_one_that_goes_on_where_it
     assert (await t.Tasks.for_app(app).get(task.id)).ended_at == now.ended_at
 
 
+async def test_each_posting_is_stored_when_it_was_read_and_not_after_those_that_wait(scouting, monkeypatch):
+    app, _, r, _ = scouting
+    opened, hold, now, most = [], asyncio.Event(), [0], [0]
+
+    async def gather(_r, _reader, _counts, _until, _asked, *, search=None, lists=True):
+        return [replace(candidate(n), score=9 - n) for n in range(9)] if lists else []
+
+    async def examine(_app, _r, _w, c, _reader, _judge, *, refuse=None):
+        opened.append(c.key)
+        now[0] += 1
+        most[0] = max(most[0], now[0])
+        try:
+            if len(opened) in (4, 5):                   # three were read, and two are under way, when the worker ends
+                await hold.wait()
+            await asyncio.sleep(0)
+            return examined(c, int(c.key[-1]) % 3)
+        finally:
+            now[0] -= 1
+    monkeypatch.setattr(research, "gather", gather)
+    monkeypatch.setattr(research, "examine", examine)
+    task = await handover.hand_over(app, r, frozenset(), 1)
+    killed = asyncio.create_task(worker(app).once())
+    while len(opened) < 5:
+        await asyncio.sleep(0.02)
+    for _ in range(100):                                # a moment for the writes, while four postings still wait for their turn
+        if (stored := (await fetch(app, "SELECT count(DISTINCT task) FROM agent_writes WHERE channel = 'extracted'"))[0][0]) == 3:
+            break
+        await asyncio.sleep(0.02)
+    assert stored == 3 and most[0] == 2
+    await do(app, "UPDATE agent_tasks SET lease_until = now() - interval '1 second'")
+    read = set(opened[:3])
+    assert await worker(app).once()
+    assert not read & set(opened[5:]) and set(opened) == {f"key{n}" for n in range(9)}         # what was read is not read again, and nothing is left out
+    assert (await t.Tasks.for_app(app).get(task.id)).state == t.DONE
+    hold.set()
+    await killed
+
+
 # ── telling ──────────────────────────────────────────────────────────────────
 
 
@@ -156,6 +194,52 @@ async def test_without_a_worker_the_engine_does_it_and_only_the_engine(scouting,
     assert await worker(app).once() is False and (await t.Tasks.for_app(app).lately(ID))[0].state == t.WITHDRAWN
 
 
+async def test_what_was_found_last_is_told_with_its_finder_its_day_and_what_is_known_since(scouting, monkeypatch):
+    app, http, r, _ = scouting
+
+    async def ask(**more) -> dict:
+        return next(e for e in frames((await http.post("/v1/ask", json={"question": "Any new roles for me?", **more})).text) if e["type"] == "done")
+    old = {**(item := examined(candidate(0), 0).item), "fields": {**item["fields"], "visa": "visa not stated", "line": "$200K, robots that sort parcels, no visa details"}}
+    finds = [research.Looked([old], "Here is one new role for this morning. I opened the posting and it is still up, though it shows no date.\n"
+                                    f"- [{old['title']}]({old['url']}), {old['fields']['line']}\nNothing was left out.", {"opened": 1}, ["key0"]), research.Looked()]
+
+    async def look(_app, _r, _seen, **_):
+        return finds.pop(0)
+    with monkeypatch.context() as no_worker:                        # the engine does it itself, and it finds one role
+        no_worker.setattr(handover, "NO_WORKER_S", 0)
+        no_worker.setattr(research, "look", look)
+        await ended(app, r.id, await routines.research_now(app, r.id))
+        first = await ask()
+        assert first["answer"].startswith("I found one new role today at ") and "no visa details" in first["answer"]
+        assert "this morning" not in first["answer"] and "still up" not in first["answer"] and "The posting was open when I read it, though it showed no date." in first["answer"]
+        assert (await ended(app, r.id, await routines.research_now(app, r.id)))["outcome"] == s.NOTHING_NEW
+    await http.post(f"/v1/scout/routines/{r.id}/shadow")            # the agent reads the same posting again
+    assert await worker(app).once()
+    then = await ask()
+    assert then["answer"].startswith("The last look, today at ") and "found nothing new. Before that, I found one new role today at " in then["answer"]
+    assert "will sponsor a visa" in then["answer"] and "no visa details" not in then["answer"] and "will sponsor a visa" in str(then["blocks"])
+    assert "Before that, Vox found one new role" in (await ask(agentId=r.agent_id))["answer"]
+    aloud = await dialog.PromptDialog(app).answered("Any new roles for me?")
+    assert "Before that, I found one new role today at " in aloud[0] and "They sponsor visas." in " ".join(aloud)
+    assert (await fetch(app, "SELECT fields->>'visa' FROM routine_items")) == [("visa not stated",)]       # what was stored stays
+
+
+async def test_what_the_agent_found_itself_is_told_as_its_own(scouting):
+    app, http, r, _ = scouting
+    number = await routines.research_now(app, r.id)
+    while not await worker(app).once():
+        await asyncio.sleep(0.02)
+    await ended(app, r.id, number)
+    done = next(e for e in frames((await http.post("/v1/ask", json={"question": "Any new roles for me?"})).text) if e["type"] == "done")
+    assert done["answer"].startswith("Career Scout found three new roles today at ")
+
+
+@pytest.mark.parametrize(("n", "old", "undated", "late"), [(4, 4, 0, ", though all were more than three days old"), (4, 1, 2, ", though one was more than three days old and two showed no date"), (3, 0, 3, ", though none showed a date"), (2, 0, 0, "")])
+def test_a_result_that_is_told_again_does_not_speak_of_then_as_of_now(n, old, undated, late):
+    assert roundup.again(roundup.before(n, "roles", "this morning", old=old, undated=undated, days=3) + "\n- one") == f"Each posting was open when I read it{late}.\n- one"
+    assert roundup.again("A form of its own, for this morning") == "A form of its own, for this morning"
+
+
 async def test_a_time_in_the_shadow_is_told_to_nobody(scouting):
     app, http, r, _ = scouting
     task = (await http.post(f"/v1/scout/routines/{r.id}/shadow")).json()
@@ -188,6 +272,38 @@ def test_a_stage_is_told_only_where_the_page_says_it_of_the_company(words, stage
     ("Founder in Residence San Francisco $150,000.00-$200,000.00 3 weeks ago Oslo $60,000.00-$90,000.00 8 months ago", "pay not stated"), ("A customer saves $300,000 with our robots.", "pay not stated")])
 def test_the_pay_is_that_of_this_offer(words, pay):
     assert facts.pay(f"Tidewheel makes robots.\n{words}") == pay
+
+
+@pytest.mark.parametrize(("words", "how"), [
+    ("We follow a hybrid work model.", "hybrid"), ("This role is hybrid 3x a week.", "hybrid"), ("Hybrid - Lisbon", "hybrid"), ("Lisbon-based, 3 days/week in office.", "hybrid"), ("You are in the office about once a week.", "hybrid"),
+    ("You'll work in person in Lisbon.", "on site"), ("Full-time, on-site in Lisbon.", "on site"), ("We are in the office 5 days a week.", "on site"), ("Lisbon · Full-time · In-person", "on site"),
+    ("Hybrid skillset: data and engineering.", ""), ("Our engineers go onsite to warehouses.", ""), ("Commissioning systems on-site and fixing them.", ""), ("Clear both in-person and in writing.", ""), ("Lunch provided in-office", ""),
+    ("We work in person. Remote is possible.", "")])
+def test_how_one_works_is_read_from_what_is_said_of_the_work(words, how):
+    assert facts.workplace(f"Tidewheel makes robots.\n{words}") == how
+
+
+@pytest.mark.parametrize(("words", "share"), [
+    ("Salary + 1-4% founding equity.", "equity 1% - 4%"), ("We offer 0.5% to 1.5% equity.", "equity 0.5% to 1.5%"), ("4% annual bonus and equity.", "equity offered, share not stated")])
+def test_a_share_is_read_whole(words, share):
+    assert facts.equity(words) == share
+
+
+@pytest.mark.parametrize(("fact", "value", "words"), [
+    ("stage", "Early-stage", "You've shipped at an early-stage startup before."), ("pay", "pay $500,000", "We grew from $500,000 to millions in revenue."),
+    ("location", "Oslo", "Our customers in Oslo love it."), ("builds", "robots that sort parcels", "You will build robots that sort parcels.")])
+def test_a_sentence_about_somebody_else_is_no_evidence(fact, value, words):
+    assert evidence.unsupported({"fields": {fact: value}, "quotes": evidence.quotes({fact: value}, words, "Tidewheel")}) == [fact]
+
+
+def test_one_job_on_two_sites_is_one_find():
+    def find(title, company, pay, equity):
+        return {"title": title, "fields": {"company": company, "pay": pay, "equity": equity}}
+    own, other = find("Founding Engineer", "Tidewheelbrowser", "pay $180K - $250K", "equity 0.5% - 1.5%"), find("Founding Engineer", "Tidewheel", "pay USD 180,000 to 250,000 per year", "equity 0.5% - 1.5%")
+    assert judge.twins(own, other) and not judge.twins(own, find("Founding Engineer", "Mossgate", "pay $160K - $200K", "equity 0.5% - 1.5%"))
+    assert not judge.twins(own, find("Head of Engineering", "Tidewheel", "pay $180K - $250K", "equity 0.5% - 1.5%"))
+    alike = find("Founding Engineer", "Mossgate", "pay $180K - $250K", "equity 0.5% - 1.5%")
+    assert not judge.twins(own, alike) and judge.twins(own, find("Founding Engineer", "jobs.example", "pay $180K - $250K", "equity 0.5% - 1.5%"))      # another company, and a page of which only the site is known
 
 
 # ── learning ─────────────────────────────────────────────────────────────────

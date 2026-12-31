@@ -19,18 +19,19 @@ from app.local.ask import cards, offline
 from app.local.ask import talk as talking
 from app.local.ask.personal.store import Agent, Agents
 from app.local.ask.routines import dialog, facts, research, roundup, service, spoken
-from app.local.ask.routines.store import NEW, Routine, Store
-from app.local.ask.scout import ID
+from app.local.ask.routines.store import NETWORK_OFF, NEW, NOTHING_NEW, Routine, Store
+from app.local.ask.scout import ID, handover
 from app.local.ask.store import TYPED, AskStore
 from app.local.context import zone
 from app.local.errors import ConflictError
-from app.local.harness.tasks import Tasks
+from app.local.harness.tasks import DONE, Tasks
 
 log = logging.getLogger("app.local.ask.scout.desk")
 
 FIND, RESULTS = "find", "results"
 PROFILE = "scout.profile"       # what the option of a card does: a change of the profile, after the person's yes
 LAST_FOR = 30                   # conversations of which it is known which find was spoken of last
+READ_AGAIN = 60                 # pieces of its work in which a newer reading of a posting is looked for
 
 _ROLES = re.compile(r"\b(?:job|founding|leadership|startup|engineering|engineer|cto|vp|head of \w+|new|open)\s+(?:\w+\s+){0,2}?(?:roles?|jobs?|positions?|openings?|postings?)\b|\bjob (?:search|hunt|roundup)\b|\b(?:what|which|any) (?:roles|jobs)\b|\bfounding (?:engineer|role)", re.I)
 _SCOUT = re.compile(r"\b(?:career|job|my) scout\b|\bthe scout\b", re.I)
@@ -73,10 +74,41 @@ async def looked_after(app) -> Routine | None:
 
 
 async def latest(app, r: Routine) -> tuple[dict, list[dict]] | None:
-    """(its last time that found something, the finds)."""
+    """(its last time that found something, the finds), as they are known now."""
     store = Store.for_app(app)
     run = next((x for x in await store.history(r.id) if x["outcome"] == NEW), None)
-    return (run, await store.kept(run["id"])) if run else None
+    return await as_known(app, run, await store.kept(run["id"])) if run else None
+
+
+async def as_known(app, run: dict, items: list[dict]) -> tuple[dict, list[dict]]:
+    """The same time and finds, told with the newest reading of each posting: a fact that was missed or misread then is not said again when the
+    agent has read that posting since. The rows stay as they were written, and a time in the shadow gives its reading and no find."""
+    newer: dict[str, dict] = {}
+    for task in await Tasks.for_app(app).lately(ID, READ_AGAIN):        # the newest first
+        if task.state == DONE and task.result and task.ended_at > run["ended_at"]:
+            for x in task.result["items"]:
+                newer.setdefault(x["key"], x["fields"])
+    summary, known = run["summary"] or "", []
+    for x in items:
+        fields, line = newer.get(x["key"]), x["fields"].get("line")
+        if line and fields and fields.get("line"):
+            summary, x = summary.replace(line, fields["line"]), {**x, "fields": fields}
+        known.append(x)
+    return {**run, "summary": roundup.again(summary)}, known
+
+
+async def opening(app, r: Routine, run: dict, n: int, me: str = "I") -> str:
+    """Who found it and when, and before that what came of a later time. `me`: how Vox is named by whoever says this."""
+    store, now, word = Store.for_app(app), service.now_of(app), str(r.delivery.get("item_word") or "")
+    task = await Tasks.for_app(app).by_key(handover.key_of(r.id, run["number"]))
+    who = spoken.clean(r.owner) if task is not None and task.state == DONE else me                # it looked after nothing yet, or its worker was not there
+    found = f"{who} found {spoken.counted(n, word)} {when(run['ended_at'], now, r)}."
+    later = next((x for x in await store.history(r.id) if x["outcome"]), None)
+    if later is None or later["number"] <= run["number"]:
+        return found
+    at = when(later["ended_at"], now, r)
+    said = {NOTHING_NEW: f"The last look, {at}, found nothing new.", NETWORK_OFF: f"The last look was due {at}, and the web was turned off."}.get(later["outcome"], f"The last look, {at}, did not go well.")
+    return f"{said} Before that, {found}"
 
 
 async def tried(app) -> tuple[Routine, dict, list[dict]] | None:
@@ -84,7 +116,7 @@ async def tried(app) -> tuple[Routine, dict, list[dict]] | None:
     Vox never tells it."""
     for task in await Tasks.for_app(app).lately(ID):
         if task.shadow and task.result and task.result["items"] and (r := await Store.for_app(app).get(task.inputs["routine"]["id"])) is not None:
-            return r, {"id": None, "number": None, "ended_at": task.ended_at, "summary": task.result["summary"]}, list(task.result["items"])
+            return r, {"id": None, "number": None, "ended_at": task.ended_at, "summary": roundup.again(task.result["summary"])}, list(task.result["items"])
     return None
 
 
@@ -104,14 +136,13 @@ async def begin(app, r: Routine, goal: str) -> str:
     return f"I've passed that to {r.owner}. It takes a few minutes, and I'll tell you when it's in."
 
 
-async def found_last(app, r: Routine) -> Told:
+async def found_last(app, r: Routine, me: str = "I") -> Told:
     last = await latest(app, r)
     if last is None:
         return Told(f"{r.owner} has found nothing yet.")
     run, items = last
     await service.seen(app, r.id, run["number"])
-    word = str(r.delivery.get("item_word") or "")
-    return Told(f"{r.owner} found {spoken.counted(len(items), word)} {when(run['ended_at'], service.now_of(app), r)}.", items, run["summary"] or "")
+    return Told(await opening(app, r, run, len(items), me), items, run["summary"])
 
 
 async def aloud(app, text: str, read) -> list[str] | None:
