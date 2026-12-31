@@ -481,6 +481,16 @@ async def person_name(app) -> str:
         return ""
 
 
+async def _held_were_told(app, last: Brief) -> None:
+    """What was held for the last brief is not held for this one again: that one was heard, or its day is over."""
+    ids, held = last.body.get("heldIds"), getattr(app.state, "held_nudges", None)
+    if ids and held is not None:
+        try:
+            await held.briefed(ids)
+        except Exception as exc:  # noqa: BLE001 - told twice is better than no brief
+            log.warning("brief: the held nudges were not marked error=%s", type(exc).__name__)
+
+
 async def make(app, *, kind: str = DAY, origin: str = REQUEST) -> Brief:
     """Make one now and keep it."""
     from app.local.chief_of_staff import briefing, watch  # watch reads the engine's own state
@@ -495,6 +505,8 @@ async def make(app, *, kind: str = DAY, origin: str = REQUEST) -> Brief:
         if last is not None and last.for_day == today and last.heard_at is None:
             # Said once, but not in a brief that this one replaces before anybody heard it.
             texts += [x["text"] for x in last.body["lines"] if x["kind"] == NOTICE and x["text"] not in texts]
+        elif last is not None:
+            await _held_were_told(app, last)
     facts = await _gather(app, kind, since, texts)
     passes = gate_passes(app)
     body, spoken = (day if kind == DAY else week)(facts, passes)

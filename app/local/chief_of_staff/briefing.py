@@ -240,6 +240,7 @@ def structured(facts: brief.Facts, body: dict, passes: Callable[[str], bool]) ->
         "priorities": _public(_top(candidates)), "candidates": candidates, "schedule": schedule_of(facts, passes),
         "weather": weather, "roughWeather": rough, "emails": _mail(facts, passes), "due": _due(facts, passes),
         "routineResults": _routines(facts, passes), "approvals": len(facts.approvals), "held": len(facts.readings.nudges.items),
+        "heldIds": [n.id for n in facts.readings.nudges.items if n.id],
         "notices": [n for n in facts.notices if passes(n)],
     }
     found["missingSources"] = missing_of(body)

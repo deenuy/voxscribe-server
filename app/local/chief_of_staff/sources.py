@@ -74,6 +74,7 @@ class RoutineResult:
 class Nudge:
     ref: str | None
     message: str
+    id: str = ""
 
 
 Source = Callable[[object, Window], Awaitable[Reading]]
@@ -182,7 +183,7 @@ async def nudges(app, window: Window) -> Reading:
             raise                                   # it is there, and something it needs is not
         return Reading(OK)
     found = await module.held(app)
-    return Reading(OK, tuple(Nudge(str(x["ref"]) if x.get("ref") else None, str(x["message"]))
+    return Reading(OK, tuple(Nudge(str(x["ref"]) if x.get("ref") else None, str(x["message"]), str(x.get("id") or ""))
                              for x in list(found)[:MOST_READ]))
 
 
