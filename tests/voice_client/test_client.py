@@ -330,3 +330,14 @@ def test_the_app_leaving_stops_the_process(tmp_path):
     assert "engine_unreachable" in states
     assert "a library that prints" in out.stderr
     assert TOKEN not in out.stderr + out.stdout and "127.0.0.1" not in out.stderr + out.stdout
+
+
+def test_the_persons_own_assistant_has_no_limit_of_turns_and_senior_care_keeps_its_own(monkeypatch):
+    from importlib.resources import files
+
+    from app.local.voice_client import main
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://nobody@127.0.0.1/none")     # only read, never opened
+    care = files("voxscribe.profile") / "profiles" / "senior_care.yaml"
+    assert main.voice_settings({})[1].max_turns == 0
+    assert main.voice_settings({"VOXSCRIBE_PROFILE": str(care)})[1].max_turns == 50

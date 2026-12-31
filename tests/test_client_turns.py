@@ -406,6 +406,14 @@ async def test_a_closing_phrase_says_one_farewell_and_ends_the_session(running, 
     assert model.asked[-1]["history"] == []
 
 
+async def test_a_talk_with_the_persons_own_assistant_has_no_limit_of_turns(running):
+    app, http = running
+    first = answer = await say(http, "how are you")
+    for _ in range(24):                                   # the profile's default was 20
+        answer = await say(http, "and now", first["sessionId"])
+    assert answer["endSession"] is False and answer["sessionId"] == first["sessionId"]
+
+
 async def test_the_turn_cap_ends_the_session(running):
     app, http = running
     sessions = cs.client_sessions(app)

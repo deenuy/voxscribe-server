@@ -190,8 +190,10 @@ def voice_settings(env=os.environ):
         settings, voice_provider="caramel",
         caramel_voices_dir=settings.caramel_voices_dir or default_voices_dir(),
         end_of_turn_pause_s=settings.end_of_turn_pause_s or CONVERSATION_PAUSE_S)
-    return settings, VoiceConfig.from_profile(load_profile(env.get("VOXSCRIBE_PROFILE") or None),
-                                              settings=settings)
+    profile = load_profile(env.get("VOXSCRIBE_PROFILE") or None)
+    config = VoiceConfig.from_profile(profile, settings=settings)
+    # The person's own assistant has no limit of turns: a talk ends by their word or by silence (turns/client_sessions.py).
+    return settings, replace(config, max_turns=0) if profile.mode == "personal" else config
 
 
 async def serve(address, pipe: AppPipe, *, commands_fd: int = 0) -> None:
