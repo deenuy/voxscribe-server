@@ -9,7 +9,7 @@ from voxscribe.session.ports import TurnDecision
 from app.local import companion, llm_adapter, pre_router, providers
 from app.local.turns import one
 from app.local.voice.adapters.asr_whisper import WhisperRecognizer
-from app.local.voice.partials import HeadStart
+from app.local.voice.partials import HeadStart, StablePartial
 
 FRAME = 512
 TONE = (np.sin(np.arange(FRAME) * 2 * np.pi * 220 / 16_000) * 0.2).astype(np.float32)
@@ -182,3 +182,10 @@ async def test_the_spoken_reply_never_says_that_something_was_done():
     assert [s async for s in one.without_slips(reply("Rain again.", "I cleared it for you.", "Anything else?"), "what a week")] == ["Rain again.", one.deeds.UNDONE]
     talk = ["Love is a decision you make every morning.", "I'd take the second film."]
     assert [s async for s in one.without_slips(reply(*talk), "is love a feeling or a decision?")] == talk
+
+
+def test_the_words_that_stand_in_for_a_late_decode_are_those_that_heard_the_most():
+    partial = StablePartial()
+    for text in ("Hum, a bit fake, whoa.", "Hmm, a bit vague. What am I doing here?", "Hmm, a bit vague. What are you doing hear?"):
+        partial.update(text)
+    assert partial.text == "Hmm, a bit vague. What am I doing here?"

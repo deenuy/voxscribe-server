@@ -19,6 +19,7 @@ FUNCTION_WORDS = frozenset({
 # A partial is stable when it revises at most this share of the words the previous partial had
 # (words appended after them are new speech, not drift).
 DRIFT_GATE_THRESHOLD = 0.15
+MORE_WORDS = 3
 
 
 def spec_text_changed(pre: str, final: str) -> bool:
@@ -51,14 +52,16 @@ def partial_drift(previous: str, latest: str) -> float:
 
 
 class StablePartial:
-    """The open utterance's last stable partial, the fallback when the final decode is late."""
+    """The open utterance's last stable partial, the fallback when the final decode is late. A partial that has several words
+    more replaces it also when it reads the beginning otherwise: it heard more, and a turn was answered to its first four words."""
 
     def __init__(self) -> None:
         self._previous = ""
         self.text = ""
 
     def update(self, partial: str) -> None:
-        if not self._previous or partial_drift(self._previous, partial) <= DRIFT_GATE_THRESHOLD:
+        if (not self._previous or partial_drift(self._previous, partial) <= DRIFT_GATE_THRESHOLD
+                or len(_words(partial)) >= len(_words(self.text)) + MORE_WORDS):
             self.text = partial
         self._previous = partial
 
