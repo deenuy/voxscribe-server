@@ -34,11 +34,19 @@ LATER_AFTER = {s.MEETING: timedelta(minutes=5), s.LEAVE: timedelta(minutes=5), s
 CHAT = "chat"
 SAMPLE_FOR = timedelta(minutes=15)
 
-_NEVER = re.compile(r"\b(?:never|stop (?:telling|reminding|bringing)|don't (?:tell|remind) me (?:about )?(?:this|these|that|those)|no more of (?:this|these|those))\b", re.I)
-_LATER = re.compile(r"\b(?:later|not now|another time|afterwards|in a bit|not yet|in a few minutes)\b", re.I)
+# These words count only as an answer: short, no question, and "never" as the answer itself. "I've never been there", "never mind", "What do I
+# have later today?" and "Remind me to call Bo later" switch nothing off and are not swallowed.
+_ASKS = re.compile(r"\?|^\W*(?:(?:hey|ok(?:ay)?|and|so|vox)\W+)*(?:what|when|where|who|which|why|how|is|are|am|do|does|did|can|could|will|would|should|have|has)\b", re.I)
+_NEVER = re.compile(r"^\W*(?:(?:no|please|vox|ok(?:ay)?)\W+)*(?:never(?:\W+(?:again|for (?:this|these|that|those)(?: kinds?)?|(?:tell|remind|show|bring)\b.*))?\W*$"
+                    r"|(?:please )?stop (?:telling|reminding|bringing)\b|don't (?:tell|remind) me (?:about )?(?:this|these|that|those)\b|no more of (?:this|these|those)\b)", re.I)
+_NEVER_MIND = re.compile(r"^\W*(?:(?:no|oh|ok(?:ay)?|vox)\W+)*never ?mind\W*$", re.I)
+_LATER = re.compile(r"^\W*(?:(?:no|yes|yeah|ok(?:ay)?|well|maybe|please|vox)\W+)*(?:(?:remind|tell|ask) me (?:(?:about )?(?:it|this|that) )?(?:again )?|(?:let's |i'll )?(?:do|see|look at) (?:it|this|that) )?"
+                    r"(?:later|not now|another time|afterwards|in a bit|not yet|in a few minutes)(?:\W+(?:today|tonight|on|then|please|thanks|thank you|vox))*\W*$", re.I)
+MOST_WORDS = 8
 _HEARD = re.compile(r"^\W*(?:ok(?:ay)?|thanks|thank you|got it|all right|alright|good to know|noted|i know)\b", re.I)
 _YES = {s.MEETING: "All right. What do you want to go over?", s.LEAVE: "I'll say so when it's time to go.",
         s.CONFLICT: "Both are on your Home page. I can only read your calendar, so you move one there yourself.", s.COMMITMENT: "It's on your Home page. You can mark it as done there."}
+_SAID = {s.NEVER: "All right. I won't bring those up again. You can turn them back on under Personalize.", s.LATER: "All right, later.", s.DISMISS: "All right."}
 
 
 class NeedsYes(Exception):
@@ -106,6 +114,15 @@ def _pending(app) -> dict:
     return found
 
 
+def worded(text: str) -> str | None:
+    """never, later or dismiss, when the words are such an answer and nothing else. A plain yes or no is read by the caller."""
+    if len(text.split()) > MOST_WORDS or _ASKS.search(text):
+        return None
+    if _NEVER_MIND.match(text):
+        return s.DISMISS
+    return s.NEVER if _NEVER.match(text) else s.LATER if _LATER.match(text) else None
+
+
 def expect(app, n: s.Nudge, now: datetime) -> None:
     """The line goes out now: what the person says next may be the answer."""
     _pending(app)[tenancy.current_tenant()] = (n.id, now)
@@ -138,10 +155,8 @@ class Unasked:
 
     async def _to_nudge(self, nudge_id: str, text: str) -> list[str] | None:
         kind, more = st.classify_reply(text)
-        if _NEVER.search(text):
-            action, said = s.NEVER, "All right. I won't bring those up again. You can turn them back on under Personalize."
-        elif _LATER.search(text):
-            action, said = s.LATER, "All right, later."
+        if (meant := worded(text)) is not None:
+            action, said = meant, _SAID[meant]
         elif kind is st.ReplyKind.NO and not more:
             action, said = s.DISMISS, "All right."
         elif kind is st.ReplyKind.YES and not more:
