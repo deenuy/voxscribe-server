@@ -294,7 +294,7 @@ class RecallDialog:
             return None
         try:
             if about_me.on(self._app) and await about_me.settings(self._app) and (kind := about_me.kind_of(text)) is not None and (kind != about_me.TRAIT or (named := match(text)) is None or not await self._find(named)):
-                return companion.stream(about_me.speak(self._app, text, kind, aloud=True), None)
+                return companion.stream(about_me.speak(self._app, text, kind, aloud=True, key=session_id), None)
             return await self._answer(text, last, session_id, turn_id, history, facts)
         except Exception as exc:  # noqa: BLE001 - whatever went wrong, the person still gets an answer
             log.warning("memory: a question was not looked up error=%s", type(exc).__name__)

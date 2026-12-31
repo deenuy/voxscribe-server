@@ -1,0 +1,115 @@
+"""Whether a turn asks for something that a source can answer (VOX-PSN-010). Only then is anything looked up: everything else is talk.
+
+    source(text)    why it is looked up, as a code for the log, or "" when nothing in it asks for a source
+    to_vox(text)    whether it is said to Vox about Vox
+
+A source can answer: something of the person's own that is named or clearly meant (calendar, mail, reminders, books, files, notes,
+projects), the news, the weather, the web, a search that is asked for, a task that needs looking, and a question of fact about the
+world. A question to Vox about itself, a question about how the person feels or what they should do, a remark and a tease are none of
+these. In doubt it is talk: a reply in a conversation states no fact of the world as known, and offers to look.
+
+Rules alone, with no model, so that nothing is added before the first word of an answer.
+"""
+from __future__ import annotations
+
+import re
+
+from app.local.ask import rules
+from app.local.ask.survey import named_own
+
+OWN, KEPT, SEARCH, TASK, WANTS, RECORD, THEIRS, WORLD, GOES_ON = "own", "kept", "search", "task", "wants", "record", "theirs", "world", "goes_on"
+TALKED, LOOKED = "talk", "lookup"       # what the turn before was
+_I = re.IGNORECASE
+_LEAD = re.compile(r"^(?:(?:hey|hi|hello|ok|okay|so|and|well|oh|now|then|also|please|vox|say|listen|quick question|one more thing|by the way|btw)[\s,:!.]+)*", _I)
+# "Can you ..." before a request, and "do you know ...", "tell me about ...": what follows is what they ask, and the "you" before it is no question to Vox.
+_CAN_YOU = re.compile(r"^(?:can|could|would|will) you (?:please |just |quickly |maybe )?(?=(?:tell|check|say|explain|show|let|find|remind|help|plan|prepare|read|open|summari[sz]e|translate|list|compare|recommend|suggest|give|walk|teach"
+                      r"|describe|define|convert|calculate|count|sort|organi[sz]e|outline|pull|bring|go|look|search|google|name|work|figure)\b)", _I)
+_POLITE = re.compile(r"^(?:(?:tell me|let me know|explain to me|remind me)\s+(?:about\s+|(?=how|why|what|who|when|where|which|whether|if)\b)|(?:do you (?:happen to )?know|(?:do you have )?any idea|i wonder|i(?:'d| would) like to know|i (?:want|need) to know)\b[\s,]*(?:about\s+)?"
+                     r"|what (?:can|do|could) you (?:tell me|know|say) about\s+)", _I)
+_WH = re.compile(r"^(?:who|whom|whose|what|which|when|where|why|how)(?:'s|'re|'d)?\b", _I)
+_AUX = re.compile(r"^(?:is|are|was|were|does|do|did|can|could|will|would|has|have|had|should|may|might|am)\b", _I)
+_VERB = re.compile(r"\b(?:is|are|was|were|do|does|did|can|could|should|would|will|has|have|had|many|much|long|far|old|often)\b|'s\b", _I)
+# A remark in the form of a question: "isn't it a lovely day?", "really?", "guess what?".
+_REMARK = re.compile(r"^(?:isn't|aren't|wasn't|weren't|doesn't|don't|didn't|won't|wouldn't|can't|couldn't|shouldn't|guess what|you know what|know what|right|really|seriously|honestly|how about that|what gives|why not|what an?\b|how (?:about|come)\b|how(?:'s| is| are) (?:life|things|everything|tricks)\b)", _I)
+_SMALL = frozenset("what why how so now then that this it is not else next again about really when where who which one and but or the for was are do did does can will would should knows cares come on to me us you".split())
+# Things that are kept, when they are spoken of as theirs or as the ones at hand: "my meetings", "any news", "the forecast".
+_KEPT = re.compile(r"\b(?:my|our|the|this|that|these|those|today's|tomorrow's|tonight's|any|some|new|unread|upcoming|next|latest|recent|which|what|how many|more) (?:[\w'-]+ ){0,2}?"
+                   r"(?:calendar|schedule|agenda|appointments?|meetings?|events?|reminders?|alarms?|timers?|to-?dos?|tasks?|lists?|notes?|e?-?mails?|inbox|messages?|books?|library|recordings?|transcripts?|files?|documents?|docs|pdfs?"
+                   r"|projects?|weather|forecast|news|headlines|roles|jobs|openings|vacancies)\b|\b(?:my|our) (?:day|week|weekend|month|morning|afternoon|evening|tomorrow)\b", _I)
+_BARE = re.compile(r"^(?:my|our) [\w'-]+\W*$", _I)       # "my day", and nothing else: they want to see it
+_NEAR = re.compile(r"\bnear (?:me|here|us|my [\w'-]+)\b|\bnearby\b|\baround here\b|\bclose by\b", _I)
+_SEARCH = re.compile(r"^(?:search|find|google|research|look (?:up|for|into))\b|\bsearch (?:for|the|my|through)\b|\blook (?:it |this |that |them )?up\b|\blook(?:ing)? (?:for|into)\b|\bsearching for\b|\bgoogle\b"
+                     r"|\b(?:can|could|would|will) you (?:please )?(?:find|check|search|look)\b|\bfind (?:me|out)\b|\bhelp me find\b|\bon the (?:web|internet)\b|\bonline\b", _I)
+# Something to be worked out or shown, which a conversation cannot do.
+_TASK = re.compile(r"^(?:help me\b|remind me\b|show me\b|walk me through\b|teach me\b|read (?:me |out )?(?:my|the|this|that)\b|open (?:my|the|this|that)\b|pull up\b|bring up\b|go (?:through|over) (?:my|the|this|that)\b"
+                   r"|(?:plan|prepare|organi[sz]e|sort|outline|check|count|add up|work out|figure out) (?:my|our|the|a|an|out|how|what|which|whether|if)\b"
+                   r"|(?:explain|describe|define|summari[sz]e|translate|convert|calculate|compute|compare|recommend|suggest|list|name) (?!me\b|it\b)['\"]?\w"
+                   r"|give me (?:an?|the|some|\d+|two|three|four|five|six|seven|eight|nine|ten) (?!break\b|second\b|sec\b|minute\b|moment\b|hug\b|hand\b|chance\b|smile\b|shout\b)\w)", _I)
+# Of their own past, which only a record knows: "what did I say about the budget?", "have we paid the rent?".
+_RECORD = re.compile(r"\b(?:did|have|had|do|does) (?:i|we)\b[^?]{0,60}?\b(?:say|said|tell|told|write|wrote|written|promise[ds]?|owe|agree[ds]?|meet|met|record(?:ed)?|save[ds]?|note[ds]?|mention(?:ed)?|plan(?:ned)?|schedule[ds]?|book(?:ed)?"
+                     r"|pay|paid|send|sent|decide[ds]?|read|buy|bought|order(?:ed)?|sign(?:ed)?|discuss(?:ed)?|have (?:any|a|an|time|something|anything|to))\b", _I)
+# How something is done, asked as of anybody: "how do I ...", "how do you make ...".
+_HOW_TO = re.compile(r"\bhow (?:do|can|should|could|would|does) (?:i|we|one|you|a person|people|somebody|someone)\b(?! (?:feel|do\b|like|know (?:me|that|this|it)|manage|cope|stay|put up|think|see (?:it|me|this|that)|find (?:it|me|this|that)|sleep|look|sound))"
+                     r"|\b(?:what|where|when) (?:do|can|should) i (?:do|use|look|find|start|check|write|buy|get)\b|\b(?:does|will|would) it take\b|\bis it (?:possible|safe|true|legal)\b", _I)
+# A sentence about oneself that says what is needed or was promised asks for it, or has it noted: "I need a train to Lyon", "I promised Theo the keys".
+_WANTS = re.compile(r"^(?:i|we) (?:really |just |still |also )?(?:need|want|wish|promised|owe|agreed)\b|^(?:i|we)(?:'d| would) like\b|^(?:i|we)(?:'ve| have) promised\b", _I)
+_YOU = re.compile(r"\b(?:you|your|yours|yourself|you're|you've|you'd|you'll|vox)\b", _I)
+_MINE = re.compile(r"\b(?:my|our|mine|ours)\b", _I)
+_ME = re.compile(r"\b(?:i|i'm|i've|i'd|i'll|me|myself|we|we're|we've|us)\b", _I)
+_MOST_POINTING = 8
+
+
+def _plain(text: str) -> str:
+    return " ".join(text.replace("’", "'").split())
+
+
+def to_vox(text: str) -> bool:
+    """Whether it is said to Vox about Vox, and asks for nothing that is kept or known: "do you ever sleep?", "you're in a mood today"."""
+    return _YOU.search(_plain(text)) is not None and not source(text)
+
+
+def source(text: str, *, names_own: bool = False, after: str = "") -> str:
+    """`names_own`: the words name a source of the person's own. `after`: what the turn before was, TALKED or LOOKED: a short question that
+    points back goes on where the last answer came from."""
+    said = _plain(text)
+    if not said:
+        return ""
+    if names_own or named_own(said):
+        return OWN
+    if rules.lists(said) is not None or rules.find(said) is not None or rules.one_time(said) or rules.records(said) is not None:
+        return KEPT
+    body = _LEAD.sub("", said)
+    request = _CAN_YOU.sub("", body)
+    polite = _POLITE.match(request)
+    asked = request[polite.end():] if polite else request
+    words = re.findall(r"[a-z']+", asked.lower())
+    if polite is not None and not words:
+        return ""
+    marked = said.rstrip(" !.").endswith("?") or "? " in said
+    is_question = polite is not None or (marked and (_WH.match(asked) or _AUX.match(asked)) is not None) or _WH.match(asked) is not None and _VERB.search(asked) is not None
+    small = bool(words) and all(w in _SMALL for w in words)
+    if _SEARCH.search(body):
+        return SEARCH
+    if _KEPT.search(said) and (is_question or marked or request != body or _TASK.match(asked) or _BARE.match(body)):
+        return KEPT
+    if after == LOOKED and not _YOU.search(asked) and (re.match(r"(?:and|also|more|what about|how about|tell me more|go on)\b", body, _I) or marked and (small or rules.leans(said))):
+        return GOES_ON
+    if _TASK.match(asked) and not _YOU.search(asked):
+        return TASK
+    if not is_question and _WANTS.match(body):
+        return WANTS
+    if not is_question or polite is None and (small or _REMARK.match(asked)):
+        return ""               # a remark, also one with a question mark at its end: "pizza tonight?", "really?"
+    if _RECORD.search(asked) and not _YOU.search(asked):
+        return RECORD
+    if _HOW_TO.search(asked) or _NEAR.search(asked):
+        return WORLD
+    if after == TALKED and len(words) <= _MOST_POINTING and rules.leans(asked):
+        return ""               # "why is that?", in the middle of a conversation
+    if _YOU.search(asked):
+        return ""               # asked of Vox: it answers for itself
+    if _MINE.search(asked) and (_WH.match(asked) or not _ME.search(asked)):
+        return THEIRS           # "what's my sister's birthday?": something of theirs, which what they keep may know
+    if _ME.search(asked):
+        return ""               # "am I overthinking this?", "should I take it?": about themselves, and no source knows
+    return WORLD
