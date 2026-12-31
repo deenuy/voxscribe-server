@@ -117,6 +117,44 @@ async def test_a_worker_that_was_killed_is_followed_by_one_that_goes_on_where_it
     assert (await t.Tasks.for_app(app).get(task.id)).ended_at == now.ended_at
 
 
+async def test_each_posting_is_stored_when_it_was_read_and_not_after_those_that_wait(scouting, monkeypatch):
+    app, _, r, _ = scouting
+    opened, hold, now, most = [], asyncio.Event(), [0], [0]
+
+    async def gather(_r, _reader, _counts, _until, _asked, *, search=None, lists=True):
+        return [replace(candidate(n), score=9 - n) for n in range(9)] if lists else []
+
+    async def examine(_app, _r, _w, c, _reader, _judge, *, refuse=None):
+        opened.append(c.key)
+        now[0] += 1
+        most[0] = max(most[0], now[0])
+        try:
+            if len(opened) in (4, 5):                   # three were read, and two are under way, when the worker ends
+                await hold.wait()
+            await asyncio.sleep(0)
+            return examined(c, int(c.key[-1]) % 3)
+        finally:
+            now[0] -= 1
+    monkeypatch.setattr(research, "gather", gather)
+    monkeypatch.setattr(research, "examine", examine)
+    task = await handover.hand_over(app, r, frozenset(), 1)
+    killed = asyncio.create_task(worker(app).once())
+    while len(opened) < 5:
+        await asyncio.sleep(0.02)
+    for _ in range(100):                                # a moment for the writes, while four postings still wait for their turn
+        if (stored := (await fetch(app, "SELECT count(DISTINCT task) FROM agent_writes WHERE channel = 'extracted'"))[0][0]) == 3:
+            break
+        await asyncio.sleep(0.02)
+    assert stored == 3 and most[0] == 2
+    await do(app, "UPDATE agent_tasks SET lease_until = now() - interval '1 second'")
+    read = set(opened[:3])
+    assert await worker(app).once()
+    assert not read & set(opened[5:]) and set(opened) == {f"key{n}" for n in range(9)}         # what was read is not read again, and nothing is left out
+    assert (await t.Tasks.for_app(app).get(task.id)).state == t.DONE
+    hold.set()
+    await killed
+
+
 # ── telling ──────────────────────────────────────────────────────────────────
 
 
