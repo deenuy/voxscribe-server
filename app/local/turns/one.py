@@ -24,7 +24,7 @@ from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field, replace
 
 from app.local import about_me, assembled, companion, dashes, epoch
-from app.local.ask import aims, nearby, seeks
+from app.local.ask import aims, deeds, nearby, seeks
 from app.local.ask import talk as small
 from app.local.ask.store import SPOKEN, AskStore
 from app.local.cards import Progress
@@ -97,8 +97,14 @@ def is_slip(sentence: str) -> bool:
     return _LECTURE.search(said) is not None or _CORRECTS.search(said) is not None
 
 
-async def without_slips(sentences: AsyncIterator[str]) -> AsyncIterator[str]:
+async def without_slips(sentences: AsyncIterator[str], asked: str = "") -> AsyncIterator[str]:
+    """The reply model has no tools. A sentence of it that says something was done, or will be, is false whatever was `asked`: the honest
+    line is said in its place and the reply ends there, by the rule that writing uses (ask/deeds.py). The gate still judges every sentence."""
     async for sentence in sentences:
+        if deeds.claimed(sentence, asked):
+            log.info("one: the reply model said that something was done, and nothing was")
+            yield deeds.UNDONE
+            return
         if is_slip(sentence):
             log.info("one: a sentence of the reply model was left out")
             continue
