@@ -120,7 +120,7 @@ def test_small_talk_in_other_words_is_answered_and_not_looked_up(text, talk):
     ("theirs", "What's my sister's birthday?"), ("wants", "I need a train to Lyon"),
     # A request to do or change something is never answered in a conversation, and a question in few words at the start of one is a question.
     ("task", "Move the review with Bo to Thursday at two"), ("task", "can you send a note to Ada"), ("task", "Cancel your reminder about the dentist"), ("task", "Delete it"), ("task", "Pay the electricity bill today."),
-    ("task", "Book a table for two at eight tonight."), ("", "Stop it."), ("", "Forget it"), ("", "Call you later"), ("kept", "What do I have tomorrow?"), ("kept", "My meeting with Bo needs to move to Thursday"),
+    ("task", "Book a table for two at eight tonight."), ("task", "Alright, cancel the team lunch on Thursday."), ("", "Stop it."), ("", "I'm tired, stop it."), ("", "Forget it"), ("", "Call you later"), ("kept", "What do I have tomorrow?"), ("kept", "My meeting with Bo needs to move to Thursday"),
     ("world", "Capital of Peru?"), ("world", "What is it?"), ("theirs", "What should we bring to the picnic?"), ("record", "Did we pick the blue tiles?"), ("", "Be honest, am I talking too much today?"),
 ])
 def test_a_turn_is_looked_up_only_when_it_asks_for_something_a_source_can_answer(why, text):

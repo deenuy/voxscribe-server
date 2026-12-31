@@ -130,8 +130,8 @@ def source(text: str, *, names_own: bool = False, after: str = "") -> str:
         return KEPT
     if after == LOOKED and not _YOU.search(asked) and (_ON.match(said) or _OF_IT.match(asked) or marked and (small or rules.leans(said))):
         return GOES_ON          # "and the bells?", "summarise it", "why?": it goes on with what was found
-    if _DO.match(asked) and not _NOT_DONE.match(asked) or _TASK.match(asked) and not _YOU.search(asked):
-        return TASK             # also "cancel your reminder" and "delete it": never answered in a conversation
+    if any(_DO.match(part) and not _NOT_DONE.match(part) for part in (asked, last)) or _TASK.match(asked) and not _YOU.search(asked):
+        return TASK             # also "cancel your reminder", "delete it" and "alright, cancel the lunch": never answered in a conversation
     if polite is None and _WANTS.match(body):
         return WANTS
     if not is_question:
