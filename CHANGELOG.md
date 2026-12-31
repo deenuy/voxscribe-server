@@ -1,5 +1,14 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.20
+
+### Bug Fixes
+- Fixed Career Scout leaving out what a job site prints beside an offer about visa sponsorship: the page's own words for it count as evidence now.
+- Fixed Career Scout judging a role by its place or its visa, which code checks before.
+
+### Improvements
+- Improved the chat with Career Scout while Vox still looks after the routine: it speaks of what its last trial found, and says that it was one.
+
 ## What's New in VoxScribe 0.38.19
 
 ### Improvements
