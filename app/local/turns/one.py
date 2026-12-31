@@ -417,7 +417,9 @@ _MANY = re.compile(r"\b(?:find|compare|comparison|recommend|suggest|best|top|opt
 _NEWS_TO_THEM = re.compile(r"\b(?:good|bad|great|big|old|sad|happy|no) news\b", re.I)
 
 
-_WORK = re.compile(r"\b(?:movies?|films?|series|sitcoms?|(?:tv |television )shows?|episodes?|seasons? (?:\d+|one|two|three|four|five|six|finale)|trilogy|sequels?)\b", re.I)
+_WORK = re.compile(r"\b(?:movies?|films?|series|sitcoms?|(?:tv |television )shows?|episodes?|seasons? (?:\d+|one|two|three|four|five|six|finale)|trilogy|sequels?|finale|binge\w*|netflix|cinema)\b", re.I)
+_DO_YOU_KNOW = re.compile(r"[,;. ]*\b(?:do you (?:know|remember|recall)|can you tell me|you know)\b[ ?.!]*$|^(?:do you (?:know|remember)|can you tell me),? ", re.I)
+_IN_A_WORK = re.compile(r"\bin (?-i:[A-Z])[\w' ]{1,40}, (?:what|who|when|where|how|why) (?:does|do|did|is|was|are|were)\b(?! (?:you|we|i)\b)", re.I)      # "In <a series>, what does the captain teach?"
 _OF_A_WORK = re.compile(r"\b(?:who (?:directed|plays?|played|acts?|acted|stars?|starred|wrote|made|kills?|killed|dies|died|marries|married|wins|survives)|the cast\b|(?:which|what) year|when (?:did|was) .*(?:come out|released|made)"
                         r"|what happen(?:s|ed)|how (?:does|did) .{2,40}\bend)\b", re.I)
 WORK_BACK = 6                   # messages: so long ago a film or a series may have been named
@@ -426,7 +428,8 @@ WORK_BACK = 6                   # messages: so long ago a film or a series may h
 def _of_a_film(text: str) -> bool:
     """People, year, cast, plot and ending of a film or a series, asked in a talk about one. A small model makes them up, so they are looked
     up. No other question of fact gets a look-up that it did not have: "who painted ...?" is answered at once, and nothing leaves for it."""
-    if not _OF_A_WORK.search(text) or not seeks.fact(text):
+    asked = _DO_YOU_KNOW.sub("", text)
+    if not (_OF_A_WORK.search(asked) and seeks.fact(asked) or _IN_A_WORK.search(asked)):
         return False
     here = getattr(current_session(), "history", None) or ()
     return any(_WORK.search(str(said)) for said in (text, *(m.get("content") for m in list(here)[-WORK_BACK:])))

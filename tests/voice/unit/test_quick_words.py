@@ -189,3 +189,14 @@ def test_the_words_that_stand_in_for_a_late_decode_are_those_that_heard_the_most
     for text in ("Hum, a bit fake, whoa.", "Hmm, a bit vague. What am I doing here?", "Hmm, a bit vague. What are you doing hear?"):
         partial.update(text)
     assert partial.text == "Hmm, a bit vague. What am I doing here?"
+
+
+def test_in_a_talk_about_a_series_its_plot_is_looked_up_and_only_there(monkeypatch):
+    before = [{"role": "user", "content": "The finale of that series was terrible."}, {"role": "assistant", "content": "I liked the dragon."}]
+    monkeypatch.setattr(one, "current_session", lambda: SimpleNamespace(history=before))
+    for asked in ("Who killed the captain, do you remember?", "In The Long Way, what does the captain teach?", "How does it end?"):
+        assert one.looks_up(ONE_VOX, asked, None), asked
+    for talk in ("I still say the ending was bad.", "In your place, what would you watch?", "Who would you trust there?"):
+        assert not one.looks_up(ONE_VOX, talk, None), talk
+    monkeypatch.setattr(one, "current_session", lambda: SimpleNamespace(history=[{"role": "user", "content": "I was in the garden."}]))
+    assert not one.looks_up(ONE_VOX, "Who killed the roses, do you remember?", None) and not one.looks_up(ONE_VOX, "In Lisbon, what do people eat?", None)
