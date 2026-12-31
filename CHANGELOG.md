@@ -12,6 +12,8 @@
 
 ### Bug Fixes
 - Fixed a reply that said something was done when the request stood later in the sentence ("my reminder for Friday, delete it").
+- Fixed a reply that said a reminder, a meeting or another thing that is kept was dismissed or gone after a wish said as a remark ("my Friday reminder can go now"). The reply itself is looked at, however the request was put.
+- Fixed "I can't do that from our chat" as the answer to a plain question that begins with an unusual word ("arranged marriage or love marriage?").
 
 ## What's New in VoxScribe 0.38.26
 
