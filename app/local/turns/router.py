@@ -292,7 +292,7 @@ class TurnRouter:
         # Reminders, timers and new calendar entries: deterministic, no model, every step through the
         # tool runtime (PL45, PL88). The read-back is spoken on one turn and acted on at the next.
         # A local tool that goes first takes its words before them, unless one waits for an answer.
-        handled = None
+        handled, here = None, False
         if self.awaiting_answer(session_id) or not local_tools.goes_first(self._app, text):
             handled = await self._ask_dialogs(text, session_id, turn_id, hist)
         prefix: list[str] = list(handled.sentences) if handled is not None else []
@@ -321,12 +321,12 @@ class TurnRouter:
 
         offered, self._offered = self._offered, None
         begins: asyncio.Future[str] | None = None       # the first clause, for whoever says the answer (voice/opening.py)
-        fixed, source, deliver = (None, "llm", True) if handled is None and here else await self._route(
+        fixed, source, deliver = (None, "llm", True) if here else await self._route(
             text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id), screen=screen)
         if fixed is None:
             remembered = await recall.for_reply(self._app, text, turn_id)
             one.prompted(self._app, turn_id)
-            persona, system_note, speculation = one.fitted(self._app, session_persona(), text, system_note, speculation, remembered, system_prefix)
+            persona, system_note, speculation = one.fitted(self._app, session_persona(), text, system_note or (one.FROM_HERE if here else None), speculation, remembered, system_prefix)
             if speculation is None and (folded := one.folded(self._app, hist)):
                 system_prefix = f"{system_prefix}\n\n{folded}" if system_prefix else folded
 

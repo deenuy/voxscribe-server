@@ -438,6 +438,10 @@ def is_talk(app, text: str) -> bool:
     return assembled.on(app) and not seeks.fact(text) and small.fits(_NEWS_TO_THEM.sub("a surprise", text), went_on=True)
 
 
+FROM_HERE = ("They ask for something that was said in this conversation. It stands in the turns above: find it, and name exactly that, such as the title, the "
+             "comparison or the view, and who of you said it. Asked for a summary, name three things that really came up. If it is not there, say so plainly.")
+
+
 def said_here(app, text: str, history: list[dict] | None) -> bool:
     """Whether they ask for something that was said in this conversation: "what did I say about marriage?", "sum up our chat". The reply
     model has all of it (history). Memory and the recordings hold other conversations."""
