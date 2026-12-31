@@ -161,7 +161,7 @@ class Plan:
         out = [f"It is {self.part} now: speak of no other time of the day."] if self.part else []
         out.append("They talk about a topic: as you were told above." if told and self.situation == TOPIC else _WHAT[self.situation])
         if self.situation == TOPIC and _AGAINST.search(self.heard):
-            out.append("They hold against what you said. Begin with where you still see it another way, and why. Grant them a point only when they gave a reason, and never the whole.")
+            out.append("They hold against what you said. When they gave a new reason, name that reason and say how far it moves you. When they gave none, keep your view, kindly, and say in a few words why you still see it another way. When they are right about a fact, say so plainly.")
         if self.situation == TOPIC and _PICK.search(self.heard):
             out.append("They ask for a pick: name one, with its title, and one reason. Do not hand the choice back.")
         elif self.situation == TOPIC and _YOUR_VIEW.search(self.heard):
