@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 from pydantic import BaseModel
 
 from app.local import about_me, assembled, companion
-from app.local.ask import aims, cards, draft, nearby, offer, person, rules, web
+from app.local.ask import aims, cards, draft, nearby, offer, person, rules, seeks, web
 from app.local.ask import talk as talking
 from app.local.ask.answer import actions
 from app.local.ask.models import Models
@@ -51,6 +51,8 @@ TO_WEB: list = []
 ACK_WEB = "On it. I'm looking this up on the web."
 ACK_ROUTINE = "Let me set out what I would do."
 RECALL_S = 0.6
+BRIEF = 6               # a remark of so few words to an agent that looks things up is a remark
+_LOOK_IT_UP = re.compile(r"^(?:(?:yes|yeah|yep|sure|ok|okay|please|go on|go ahead|then)[\s,.!]+)*(?:please )?(?:look|check|search|find)(?: (?:it|that|this))?(?: up| out)?(?: (?:please|then|for me))?[\s.!]*$", re.I)
 
 
 @dataclass
@@ -138,8 +140,12 @@ def no_place_of_its_own(agent: Agent | None) -> bool:
     return agent is None or not agent.places or web.SOURCE in agent.places or only_lists(agent)
 
 
-def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found | None = None, names_own: bool, narrowed: tuple[str, ...], inside: bool) -> Way:
-    """`narrowed`: the places the person chose for this question. `inside`: it has a project or files, which come first."""
+def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found | None = None, names_own: bool, narrowed: tuple[str, ...], inside: bool, looks: bool = False) -> Way:
+    """`narrowed`: the places the person chose for this question. `inside`: it has a project or files, which come first. `looks`: it is said to an
+    agent whose work is to look things up, which goes on doing so.
+
+    Talk is the rule (VOX-PSN-010). A turn is looked up only when it asks for something that a source can answer (seeks.py), and worked on only
+    when it asks for a text, a page, a goal or a routine (aims.py)."""
     if act is not None:
         kind = act.get("kind", "")
         if kind == propose.YES:
@@ -179,13 +185,20 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.RESEARCH, ACK_WEB) if set(narrowed) == ONLY_WEB else Way(aims.LOOKUP)
     if not names_own and any(rule(app, text) for rule in TO_WEB):
         return Way(aims.RESEARCH, ACK_WEB)
-    if (not names_own or talking.feels(text) or companion.is_told(text) or companion.of_its_life(text)) and talking.fits(text, went_on=talk.last_intent == aims.TALK):
+    if talking.small(text) and (not names_own or talking.feels(text) or companion.is_told(text)):
         return Way(aims.TALK)                   # something is told: it is answered, and not looked up
     if rules.lists(text) is not None:           # "what else is on my list?" has a list for its answer
         return Way(aims.LOOKUP)
     if skill is not None and not names_own and not aims.AGAIN.search(text):
         return Way(aims.WORK, skill=skill)
+    if talk.last_intent == aims.TALK and talk.last and not names_own and _LOOK_IT_UP.match(" ".join(text.split())):
+        return Way(aims.RESEARCH, ACK_WEB, request=talk.last)       # "yes, look it up", after a reply in conversation that offered to: what they asked before is looked up
     kind = aims.of(text, names_own=names_own, thread_has_goal=bool(talk.said))
+    if kind == aims.LOOKUP and not names_own and len(text) <= talking.MOST_CHARS:
+        why = seeks.source(text, after=seeks.TALKED if talk.last_intent == aims.TALK else seeks.LOOKED if talk.last_intent in (aims.LOOKUP, aims.RESEARCH) else "")
+        if not why and (not looks or seeks.to_vox(text) or "?" not in text and len(text.split()) <= BRIEF):
+            return Way(aims.TALK)               # nothing in it asks for a source: it is answered in conversation
+        log.info("ask: looked up why=%s", why or "agent")
     if kind == aims.LOOKUP and talk.last_intent == aims.RESEARCH and not names_own and rules.leans(text):
         kind = aims.RESEARCH                    # "what about the other one?" goes on where the last answer came from
     return Way(kind, {aims.RESEARCH: ACK_WEB, aims.DRAFT: draft.ACK, aims.ROUTINE: ACK_ROUTINE, aims.GOAL: offer.ACK}.get(kind, ""))
@@ -236,7 +249,7 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
         _token(say)(f"\n\n{draft.END}")
         return Told(f"{body}\n\n{draft.END}")
     if way.about:
-        said = await about_me.answer(app, text, way.about, passes=fine)
+        said = await about_me.answer(app, text, way.about, passes=fine, key=look.thread)
         _token(say)(said)
         companion.passed(said)
         return Told(said)

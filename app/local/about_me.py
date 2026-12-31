@@ -6,7 +6,8 @@ of them.
                                 (who Vox is: companion/selfcard.py). One function, for every way a reply is made
     card(app)                   the SelfCard from what is held, with no database: for a spoken turn
     speak(app, text, kind)      the answer to a question about the person, sentence by sentence. In writing a model words it from AboutMe and
-                                the card, code checks it, and writes it itself when the check fails or time is up. Spoken, who they are is
+                                the card, code checks it, and writes it itself when the check fails or time is up. The first "who am I?"
+                                of a conversation is a line of code, at once: it has one right answer. Spoken, who they are is always
                                 said by code and at once, so that nobody waits for the first sound
     answer(...)                 the same as one text
     plan(app, text)             the plan for a reply (companion/planner.py) with their name, their settings and the mood that holds
@@ -47,6 +48,7 @@ CHAT_S, VOICE_S = 20.0, 2.6     # for the wording. By voice code speaks when the
 WARM = 0.6                      # so that the same question does not get the same words
 FRESH_S = 60.0
 MOST_WORDS = 24                 # of an answer to "who am I?"
+_WHO_AM_I = re.compile(r"\bwho (?:am i|i am)\b", re.I)
 on, denies = assembled.on, guard.denies
 _SET: dict[str | None, tuple[str, str, float]] = {}     # (what they are to Vox, teasing, when it was read)
 _CARDS: dict[str | None, selfcard.SelfCard] = {}        # who Vox is for them, as it was read last
@@ -196,7 +198,7 @@ async def _worded(app, me: AboutMe, text: str, kind: str, *, said: str, tease: b
         if kind == IDENTITY and len(reply.split()) > MOST_WORDS:
             reply = companion.state_sentences(reply)[0]         # it went on after the answer: the answer alone is kept
         why = guard.fine(reply, known=f"{known} {said} {me.relationship} {me_too.name} {me_too.product} {me_too.kind} {me_too.look}", asked=text, name=me.name, most=most, joking=tease, named=named and not said and kind in (IDENTITY, KNOWN))
-        why = why or guard.broke(reply, companion.Plan(companion.PLAIN, False, called=me.name, heard=text, card=me_too)) or ("long" if kind == IDENTITY and len(reply.split()) > MOST_WORDS else "wrong_name" if me.name and guard.misnamed(reply, me.name) else "no_bond" if kind in (IDENTITY, KNOWN) and times < 2 and not said and not guard.bonded(reply)
+        why = why or guard.broke(reply, companion.Plan(companion.PLAIN, False, called=me.name, heard=text, card=me_too)) or ("of_itself" if kind in (IDENTITY, KNOWN) and guard.of_itself(reply, me_too) else "aside" if kind == IDENTITY and guard.about_them(reply, me.name) else "") or ("long" if kind == IDENTITY and len(reply.split()) > MOST_WORDS else "wrong_name" if me.name and guard.misnamed(reply, me.name) else "no_bond" if kind in (IDENTITY, KNOWN) and times < 2 and not said and not guard.bonded(reply)
                       else "again" if kind not in (SUMMARY, TALKED) and guard.repeats(reply) else "twice" if said and me.name in reply
                       else "copied" if like and (guard.copied(reply, like) or guard.borrowed(reply, like, f"{known} {text}")) else "no_question" if kind == TRAIT and "?" not in reply and re.search(r"\b(?:haven't|not) told\b", reply) else "")
         if not why and passes(reply):
@@ -206,15 +208,16 @@ async def _worded(app, me: AboutMe, text: str, kind: str, *, said: str, tease: b
     return ""
 
 
-async def speak(app, text: str, kind: str, *, aloud: bool = False, passes: Callable[[str], bool] = lambda _line: True) -> AsyncIterator[str]:
+async def speak(app, text: str, kind: str, *, aloud: bool = False, passes: Callable[[str], bool] = lambda _line: True, key: str = "") -> AsyncIterator[str]:
     """Sentence by sentence. Who they are is said by code, in one of many ways, so it is there at once. What Vox knows of them, what they work on
-    and what was talked about is worded by a model and checked by code, which writes it itself when the model may not or cannot."""
+    and what was talked about is worded by a model and checked by code, which writes it itself when the model may not or cannot.
+    `key`: the conversation. How often they asked who they are is counted in it, so another conversation begins anew."""
     from app.local.memory_store.recall import to_the_person
 
     s, who = state(), kind in (IDENTITY, KNOWN)
-    s.at, times = time.monotonic(), s.asked_again.get(IDENTITY, 0) + (1 if who else 0)
+    s.at, times = time.monotonic(), s.asked_again.get((IDENTITY, key), 0) + (1 if who else 0)
     if who:
-        s.asked_again[IDENTITY] = times
+        s.asked_again[(IDENTITY, key)] = times
     me = await load(app, lately=kind in (TALKED, WORK, IDENTITY, KNOWN))
     if kind == WHERE:
         pool = (f"{me.town}, last I checked.", f"You're in {me.town}.", f"Still {me.town}.") if me.town else ("You haven't told me yet. Which town is it?",)
@@ -223,6 +226,10 @@ async def speak(app, text: str, kind: str, *, aloud: bool = False, passes: Calla
     level = (await settings(app))[1]
     tease = kind in (IDENTITY, WORK) and level != "off" and s.teasing != "off" and s.feeling not in ("tired", "distressed")
     named = kind == KNOWN or re.search(r"\bname\b|\bwho am i\b", text, re.I) is not None
+    if kind == IDENTITY and me.name and not aloud and times == 1 and _WHO_AM_I.search(text):
+        log.info("about_me: answered kind=%s by=rule times=%d", kind, times)       # the first "who am I?" has one right answer: it is not left to a model
+        yield guard.identity(me.name, me.relationship, named=True)
+        return
     if who and me.name and not aloud:            # in writing the model's own words are the answer, and a line of code is what is left when they may not be said
         reply = await _worded(app, me, text, kind, said="", tease=tease, times=times, aloud=False, passes=passes)
         fell, of = counted("identity", by_code=not reply)
@@ -248,5 +255,5 @@ async def speak(app, text: str, kind: str, *, aloud: bool = False, passes: Calla
         yield sentence
 
 
-async def answer(app, text: str, kind: str, *, aloud: bool = False, passes: Callable[[str], bool] = lambda _line: True) -> str:
-    return " ".join([x async for x in speak(app, text, kind, aloud=aloud, passes=passes)])
+async def answer(app, text: str, kind: str, *, aloud: bool = False, passes: Callable[[str], bool] = lambda _line: True, key: str = "") -> str:
+    return " ".join([x async for x in speak(app, text, kind, aloud=aloud, passes=passes, key=key)])
