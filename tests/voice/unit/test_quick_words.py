@@ -171,3 +171,13 @@ def test_an_early_answer_counts_only_when_it_is_taken_and_never_for_another_kind
 def _planned(app, text: str) -> str:
     app.state.companion_plan = plan = companion.plan(app, text, card=companion.SelfCard())
     return plan.note()
+
+
+async def test_the_spoken_reply_never_says_that_something_was_done():
+    async def reply(*sentences):
+        for sentence in sentences:
+            yield sentence
+    said = [s async for s in one.without_slips(reply("Sure thing.", "I cleared it for you.", "Anything else?"), "my dentist reminder can go")]
+    assert said == ["Sure thing.", one.deeds.UNDONE]
+    talk = ["Love is a decision you make every morning.", "I'd take the second film."]
+    assert [s async for s in one.without_slips(reply(*talk), "is love a feeling or a decision?")] == talk

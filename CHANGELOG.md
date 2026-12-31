@@ -17,6 +17,7 @@
 
 ### Bug Fixes
 - Fixed a reply that said something was done when the request stood later in the sentence ("my reminder for Friday, delete it").
+- Fixed a spoken reply that said something was cleared, sent or done when nothing was. The voice now has the same check as the chat.
 - Fixed the time in another city: it was answered with the time here. A place that is not known gets one sentence that says so, and nothing of a question for the time is looked up on the web.
 - Fixed "I'm a big fan of that film" being noted as the person's role.
 
