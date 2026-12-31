@@ -56,6 +56,11 @@ def test_a_push_back_goes_on_with_the_topic_and_thanks_does_not():
     assert _plan("That's wrong").situation == companion.WRONG
 
 
+def test_who_is_held_against_is_told_to_keep_the_view():
+    assert "still see it another way" in _plan("No, I don't agree, that ending was lazy").note()
+    assert "still see it another way" not in _plan("Is karma real?").note()
+
+
 def test_a_topic_has_more_room_in_writing_than_aloud():
     five = "One is here. Two is here. Three is here. Four is here. Five is here."
     for text, aloud, most in (("Is karma real?", False, 4), ("Is karma real?", True, 3), ("My coffee went cold", False, 2)):
