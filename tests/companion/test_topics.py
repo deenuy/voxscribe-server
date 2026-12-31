@@ -123,8 +123,8 @@ def test_what_was_said_in_this_conversation_is_not_searched_for():
 
 
 @pytest.mark.parametrize(("text", "talked"), [
-    ("Who was better, the captain or the cook?", True), ("Who should fix it then?", True), ("Is karma just gossip?", True), ("Who is your favourite actor?", True), ("What happens after we die?", True), ("Was the ending really that bad?", True),
-    ("Who directed the ferry film?", False), ("Who killed the captain?", False), ("When did it come out?", False), ("What happens to the cook at the end?", False), ("How many seasons are there?", False), ("Did the captain survive?", False), ("Give me one stoic habit for Monday", True),
+    ("Who was better, the captain or the cook?", True), ("Who should fix it then?", True), ("Who is responsible when it breaks?", True), ("How does that fit my own career right now?", True), ("Is karma just gossip?", True), ("Who is your favourite actor?", True), ("What happens after we die?", True), ("Was the ending really that bad?", True),
+    ("Who directed the ferry film?", False), ("Who killed the captain?", False), ("What does Captain Brown teach in the first season?", False), ("When did it come out?", False), ("What happens to the cook at the end?", False), ("How many seasons are there?", False), ("Did the captain survive?", False), ("Give me one stoic habit for Monday", True),
     ("Any news on the election?", False), ("What's on my calendar?", False), ("Look up who directed it", False), ("Send Bo the slides", False), ("How much is a ticket?", False),
 ])
 def test_a_question_on_the_topic_is_part_of_the_talk_unless_it_is_theirs_of_now_or_to_be_done(text, talked):
