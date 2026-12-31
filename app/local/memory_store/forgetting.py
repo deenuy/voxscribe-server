@@ -154,6 +154,7 @@ async def _take(conn, ids: Sequence[str], found: tuple[Telling, ...], asked: lis
                                       " OR kind = 'voice' AND ref = ANY(%(meetings)s)) OR cardinality(%(words)s::text[]) > 0 AND " + _held("note", "true") + ") RETURNING ref",
                                 {**t.params(), "threads": threads, "meetings": meetings}))
         await conn.execute("UPDATE checkins SET state = 'ignored' WHERE state IN ('made', 'shown') AND cardinality(%(words)s::text[]) > 0 AND " + _held("text", "true"), t.params())
+        await conn.execute("UPDATE nudges SET payload = '{}', status = 'withdrawn' WHERE payload <> '{}' AND cardinality(%(words)s::text[]) > 0 AND " + _held("(payload->>'message')", "true"), t.params())
     await conn.execute("UPDATE core_profile SET text = '', item_ids = '{}'")
     ((epoch,),) = await _rows(conn, "INSERT INTO memory_state AS s (owner_id, epoch) VALUES (%s, 1) ON CONFLICT (owner_id) DO UPDATE SET epoch = s.epoch + 1 RETURNING epoch", (OWNER,))
     again = await _rows(conn, "DELETE FROM memory_jobs WHERE status <> 'failed' AND payload->>'thread' = ANY(%s) RETURNING type, payload, dedupe_key", (threads,))

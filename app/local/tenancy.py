@@ -108,6 +108,10 @@ class _Provisioner:
             self._ready.add(key)
             log.info("Tenant schema %s is ready", key)
 
+    def trust(self, keys: list[str]) -> None:
+        """These schemas are there, and another process keeps them (app/local/worker.py): this one never migrates them."""
+        self._ready.update(keys)
+
     async def known_tenants(self) -> list[str]:
         """Every tenant schema that exists (for startup recovery of work a restart interrupted)."""
         async with await psycopg.AsyncConnection.connect(self.database_url, autocommit=True) as conn:

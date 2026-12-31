@@ -36,6 +36,7 @@ class AgentText(BaseModel):
     purpose: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=200)]
     shape: Shape = "circle"
     colour: Colour = "blue"
+    avatar: Annotated[str, Field(pattern=r"^[a-z0-9-]{0,40}$")] | None = None        # an avatar of the app instead of the shape; empty: the shape. Left out in a change: as it was
     manner: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1_500)] = ""
     skills: list[Annotated[str, Field(pattern=r"^[a-z0-9-]{1,64}$")]] = Field([], max_length=12)
     leads: bool = False                 # a new chat begins with the first of its skills by itself

@@ -1,0 +1,22 @@
+# Career Scout, as the harness runs it (app/local/harness/spec.py). Raise `version` with every change: each piece of work keeps the one it was done with.
+id: career-scout
+name: Career Scout
+version: 2
+mandate: >-
+  Find and assess founding and engineering leadership roles at startups, and help the person pursue them.
+  It sends no application and no mail, and it does not touch the calendar.
+graph: roundup
+# Reading only. Fetched pages are data: the model that reads them has no tool.
+tools: [web_search, read_page, read_board, local_model]
+# The writer that is loaded anyway (VOXSCRIBE_ASK_MODEL), and no other. One call at a time, and only while nobody is talking.
+model_policy: {role: writer, at_once: 1}
+# The most of one time. A routine that names less has less.
+budget: {minutes: 20, fetches: 60, model_calls: 60}
+memory_scope: [career_profile, scout_feedback, company_watch, source_stats]
+output_schema: {items: job_posting, summary: text, voice_line: text, evidence: quote for each fact}
+rubric:
+  - "9 or 10: a founding or leading engineering role at an early company, in the field asked for, that suits their experience"
+  - "6 to 8: such a role with one thing that is unclear or a little off"
+  - "3 to 5: the right field, but another kind of role, or far below or beside their experience"
+  - "0 to 2: another field, or no single offer"
+schedules: [research]

@@ -118,9 +118,26 @@ class Store:
 
     async def let_go(self, after) -> None:
         """What has waited for a choice for so long is done, and what was kept to go on is deleted."""
-        for r in await self._all("UPDATE works SET state = 'done' WHERE state = 'asking' AND ended_at < now() - %s RETURNING id::text", (after,)):
-            await self._all("DELETE FROM work_writes WHERE work_id = %s", (r["id"],))
-            await self._all("DELETE FROM work_checkpoints WHERE work_id = %s", (r["id"],))
+        for r in await self._all("UPDATE works SET state = 'done' WHERE state = 'asking' AND ended_at < now() - %s"
+                                 " AND NOT EXISTS (SELECT 1 FROM assignments a WHERE a.id = 'work:' || works.id AND a.closed_at IS NULL AND a.expires_at > now()) RETURNING id::text", (after,)):       # unless the person gave it longer (staff/handed.py)
+            await self._no_steps(r["id"])
+
+    async def leave(self, work: str) -> bool:
+        """The person wants no choice made: it is done with the pages it has. False: it waits for none."""
+        if not await self._all("UPDATE works SET state = 'done' WHERE id = %s AND state = 'asking' RETURNING id", (work,)):
+            return False
+        await self._no_steps(work)
+        return True
+
+    async def _no_steps(self, work: str) -> None:
+        await self._all("DELETE FROM work_writes WHERE work_id = %s", (work,))
+        await self._all("DELETE FROM work_checkpoints WHERE work_id = %s", (work,))
+
+    async def lately(self, since) -> list[tuple[Work, str | None]]:
+        """What is open or waits for a choice, and what ended after `since`, each with the agent it belongs to. The newest first."""
+        rows = await self._all(f"SELECT {_WORK}, (SELECT r.agent_id::text FROM ask_runs r WHERE r.id = works.begun_by) AS agent FROM works"
+                               " WHERE state IN ('waiting', 'running', 'asking') OR ended_at > %s ORDER BY created_at DESC", (since,))
+        return [(Work(**{k: v for k, v in r.items() if k != "agent"}), r["agent"]) for r in rows]
 
     async def drop(self, work: str) -> bool:
         """The record of a work and what was kept to go on. Its pages stay. Not while it goes on."""

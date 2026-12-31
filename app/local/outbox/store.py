@@ -23,7 +23,7 @@ from app.local import tenancy
 
 log = logging.getLogger("app.local.outbox")
 
-REMINDER, TIMER, BRIEF, INTERVIEW, APPOINTMENT, WATCH, ROUTINE, WORK = "reminder", "timer", "brief", "interview", "appointment", "watch", "routine", "work"
+REMINDER, TIMER, BRIEF, INTERVIEW, APPOINTMENT, WATCH, ROUTINE, WORK, NUDGE = "reminder", "timer", "brief", "interview", "appointment", "watch", "routine", "work", "nudge"
 OPEN, TAKEN, TOLD, SEEN, WITHDRAWN, MISSED = "open", "taken", "told", "seen", "withdrawn", "missed"
 VOICE, BANNER, LIST, PHONE = "voice", "banner", "list", "phone"
 ASKED, GIVEN, SHOWN, SAID, REFUSED, FAILED, UNKNOWN = "asked", "given", "shown", "said", "refused", "failed", "unknown"

@@ -4,6 +4,7 @@ The text of a passage is not kept: a source has its kind, its number, title, pag
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 
 from psycopg.rows import dict_row
@@ -16,6 +17,16 @@ from app.local.timefmt import iso_z
 
 RECENT = 60
 TYPED, SPOKEN = "text", "voice"         # ask_runs.modality (migration 060)
+PREVIEW = 120                           # letters of an answer in a list
+_MARKS = re.compile(r"\[\d+\]|```.*?(?:```|$)|[*_`#>|]+|^\s*(?:-|\d+\.)\s+", re.S | re.M)
+_LINK = re.compile(r"\[([^\]\n]*)\]\([^)\s]*\)?")
+
+
+def preview_of(answer: str | None) -> str:
+    """How an answer begins, for a list: one line, without marks, numbers of sources and addresses."""
+    line = " ".join(_MARKS.sub(" ", _LINK.sub(r"\1", answer or "")).split())
+    line = re.sub(r"\s+([.,;:!?])", r"\1", line)
+    return line if len(line) <= PREVIEW else line[:PREVIEW].rsplit(" ", 1)[0] + " ..."
 
 
 class AskStore:
@@ -159,9 +170,11 @@ class AskStore:
         rows = await self._all(
             "SELECT * FROM (SELECT 'ask' AS kind, r.id::text, r.question AS text, r.pinned,"
             "  (SELECT max(created_at) FROM ask_runs x WHERE x.thread_id = r.thread_id) AS at,"
-            "  r.project_id AS \"projectId\", p.name AS \"projectName\", r.agent_id::text AS \"agentId\", r.modality = 'voice' AS spoken FROM ask_runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.id = r.thread_id"
-            " UNION ALL SELECT 'search', id::text, query, pinned, created_at, NULL, NULL, NULL, false FROM ask_searches) items ORDER BY pinned DESC, at DESC LIMIT %s", (RECENT,))
-        return [{**r, "at": iso_z(r["at"])} for r in rows]
+            "  r.project_id AS \"projectId\", p.name AS \"projectName\", r.agent_id::text AS \"agentId\", r.modality = 'voice' AS spoken,"
+            "  (SELECT left(CASE WHEN x.answer_left_out THEN '' ELSE x.answer END, 600) FROM ask_runs x WHERE x.thread_id = r.thread_id AND x.answer IS NOT NULL AND NOT x.left_out ORDER BY x.created_at DESC, x.id LIMIT 1) AS preview"
+            " FROM ask_runs r LEFT JOIN projects p ON p.id = r.project_id WHERE r.id = r.thread_id"
+            " UNION ALL SELECT 'search', id::text, query, pinned, created_at, NULL, NULL, NULL, false, NULL FROM ask_searches) items ORDER BY pinned DESC, at DESC LIMIT %s", (RECENT,))
+        return [{**r, "at": iso_z(r["at"]), "preview": preview_of(r["preview"])} for r in rows]
 
     async def pin(self, kind: str, item: str, pinned: bool) -> bool:
         return bool(await self._do(f"UPDATE {_TABLE[kind]} SET pinned = %s WHERE id = %s", (pinned, item)))

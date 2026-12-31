@@ -156,6 +156,10 @@ async def lifespan(app: FastAPI):
         app.state.also_due += [work.Keeper(app)]                                # VOX-WRK-002
         from app.local.checkins.schedule import Keeper as CheckinKeeper
         app.state.also_due += [CheckinKeeper(app)]                              # VOX-RPL-018: nothing with its switch off
+        from app.local.nudges.held import HeldNudges
+        from app.local.nudges.schedule import Keeper as NudgeKeeper
+        app.state.also_due += [NudgeKeeper(app)]                                # VOX-AGT-025: nothing with its switch off
+        app.state.held_nudges = HeldNudges(app)                                 # for the brief, which cannot import them
         from app.local.phone.keeper import Keeper as PhoneKeeper
         app.state.also_due += [PhoneKeeper(app)]                                # last: what the others put down is there. Nothing without an address
         app.state.due_scheduler = scheduler
@@ -202,6 +206,14 @@ async def lifespan(app: FastAPI):
     from app.local.feeds import service as feeds
     feeds.start(app)
 
+    # The AI staff on one board, and Vox who looks after it. Nothing with its switch off.
+    from app.local.staff import chief
+    await chief.start(app)
+
+    # The agent for founding roles: its place among the agents, and the word to its worker that somebody is talking. Nothing with its switch off.
+    from app.local.ask import scout
+    await scout.start(app)
+
     # Memory upkeep, retention, learning and what else comes round, on rows that a restart does not reset.
     heartbeat.start_jobs(app)
 
@@ -211,6 +223,8 @@ async def lifespan(app: FastAPI):
     # Shutdown
     if getattr(app.state, "periodic", None) is not None:
         await app.state.periodic.stop()
+    await scout.stop(app)
+    chief.stop(app)
     await feeds.stop(app)
     await memory_service.stop(app)
     await app.state.project_learner.stop()

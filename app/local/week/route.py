@@ -16,6 +16,10 @@ read is audited once and the helper is asked once. The facts are then computed i
 
 Only what the last answer named is kept, for fifteen minutes, in the voice session (or in the process
 when there is none). Nothing is written to memory or to history.
+
+What an answer offers at its end ("want me to point out your best free stretch?") is an open offer of the conversation
+(companion/state.py: offer, intent, args), so a yes gets exactly that: the free stretch, help with making room, or the day.
+A chat reads its times in figures and a spoken turn hears them in words (render.py), from the same facts.
 """
 
 from __future__ import annotations
@@ -27,7 +31,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, tzinfo
 
-from app.local import assembled, cards, tenancy
+from app.local import assembled, cards, companion, tenancy
 from app.local.context import device_zone, zone
 from app.local.tools import apple, builtin
 from app.local.tools.runtime import ToolOutcome, ToolResult
@@ -44,6 +48,7 @@ log = logging.getLogger("app.local.week.route")
 ROUTE = "week"
 MEMORY_S = 300.0
 MODE_WEEK, MODE_DAY, MODE_FREE, MODE_AFTER, MODE_CHANGE, MODE_YES = "week", "day", "free", "after", "change", "yes"
+OFFER_ROOM, OFFER_FREE, OFFER_DAY = "room", "free_stretch", "day"      # what an answer may offer at its end
 
 @dataclass(frozen=True)
 class Read:
@@ -209,19 +214,25 @@ def _memory(app) -> dict | None:
     return held
 
 
-def _remember(app, span: Span, offer: str = "") -> None:
+def _remember(app, span: Span, offer: str = "", day: str = "") -> None:
+    """The span that the last answer was about, and what it offered: an open offer of the conversation, or none any more."""
     key = _key()
+    if offer:
+        companion.offer(offer, ROUTE, {"day": day}, key=key)
+    else:
+        companion.withdrawn(ROUTE, key=key)
     if key is None:
         return
     every, at = _held(app), time.monotonic()
     for old in [k for k, v in every.items() if at - v["at"] > MEMORY_S]:
         del every[old]
-    every[(tenancy.current_tenant(), key)] = {"span": span, "at": at, "last": True, "offer": offer}      # offer: "room", or the day that was offered
+    every[(tenancy.current_tenant(), key)] = {"span": span, "at": at, "last": True}
 
 
 def forget(app, key: str | None = None) -> None:
     """Something else was asked in this conversation: the week answer is no longer what it goes on from."""
     key = key if key is not None else _key()
+    companion.withdrawn(ROUTE, key=key)
     if key is None:
         return
     held = _held(app).get((tenancy.current_tenant(), key))
@@ -242,9 +253,12 @@ def plan(app, text: str) -> tuple[str, Span] | None:
             mode, name = found
             span = last["span"]
             if mode == MODE_YES:                # a yes to what was offered, and to nothing else
-                if last.get("offer") == "room":
+                offer = companion.offered(ROUTE, key=_key())
+                if offer is None:
+                    return None
+                if offer["offer"] in (OFFER_ROOM, OFFER_FREE):
                     return MODE_YES, span
-                mode, name = MODE_DAY, last.get("offer") or ""
+                mode, name = MODE_DAY, offer["args"].get("day") or ""
                 if not name:
                     return None
             if mode == MODE_CHANGE:
@@ -262,6 +276,12 @@ def plan(app, text: str) -> tuple[str, Span] | None:
         return None
     label, kind = found
     return (MODE_FREE if kind == "free" else MODE_WEEK), ranges.named(now, tz)[label]
+
+
+def only_words(app, text: str) -> bool:
+    """An opinion, help, or a no: said in words, without the list of the whole week under it."""
+    words = _words(text)
+    return _HONEST.search(words) is not None or _YES.match(words) is not None or _change(words)
 
 
 def match(app, text: str) -> dict | None:
@@ -386,21 +406,39 @@ def say(app, text: str, outcome: ToolOutcome) -> list[str]:
     mode, span = found
     ov = overview_of(app, read)
     log.info("week: said mode=%s status=%s", mode, ov["status"])
+    channel = speech.CHAT if ASK.get() is not None else speech.VOICE       # a chat reads it, a spoken turn hears it
     if mode == MODE_CHANGE:
         return speech.changed()
     _card(app, read, tz)
     if mode == MODE_FREE:
-        return speech.free(ov, span, now=now, tz=tz)
+        return speech.free(ov, span, now=now, tz=tz, channel=channel)
     if mode == MODE_DAY:
-        return speech.day(ov, span, now=now, tz=tz)
+        return speech.day(ov, span, now=now, tz=tz, channel=channel)
     if mode == MODE_YES:
-        _remember(app, span)
-        return speech.room(ov, now=now, tz=tz)
+        offer = companion.offered(ROUTE, key=_key())
+        _remember(app, span)                # the offer is taken: a second yes is a yes to nothing
+        what, pick = _priority(app)
+        say_it = speech.free_stretch if offer is not None and offer["offer"] == OFFER_FREE else speech.room
+        return say_it(ov, now=now, tz=tz, channel=channel, what=what, pick=pick)
     honest = _HONEST.search(_words(text)) is not None
     if ov["status"] != "unavailable":
         day = speech.offered_day(ov, now=now, tz=tz)
-        _remember(app, span, ("room" if speech.room_offered(ov) else "") if honest else day)
-    return speech.honest(ov, span, now=now, tz=tz) if honest else speech.week(ov, span, now=now, tz=tz)
+        if honest:
+            _remember(app, span, (OFFER_ROOM if speech.room_offered(ov) else OFFER_FREE) if ov["status"] in ("ok", "partial") else "")
+        else:
+            _remember(app, span, OFFER_DAY if day else "", day)
+    return speech.honest(ov, span, now=now, tz=tz, channel=channel) if honest else speech.week(ov, span, now=now, tz=tz, channel=channel)
+
+
+def _priority(app) -> tuple[str, int]:
+    """(one project of theirs that free time would suit, which wording), from what is held about them: no database. Empty when none is known."""
+    try:        # read when a yes is answered: about_me brings the profile and the companion together
+        from app.local import about_me
+
+        return about_me.priority(app)
+    except Exception as exc:  # noqa: BLE001 - the free time is said without it
+        log.warning("week: no priority was found error=%s", type(exc).__name__)
+        return "", 0
 
 
 __all__ = ["MODE_AFTER", "MODE_CHANGE", "MODE_DAY", "MODE_FREE", "MODE_WEEK", "ROUTE", "Read", "execute",

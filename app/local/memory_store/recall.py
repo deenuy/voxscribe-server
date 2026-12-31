@@ -23,7 +23,7 @@ import asyncio
 import logging
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass
 
 from app.local import about_me, assembled, cards, companion
@@ -285,7 +285,7 @@ class RecallDialog:
         self._last.pop(session_id, None)
 
     async def handle(self, text: str, *, session_id: str, turn_id: str | None, history: Sequence[dict] | None,
-                     facts: str | None) -> list[str] | None:
+                     facts: str | None) -> list[str] | AsyncIterator[str] | None:
         """The sentences that answer, or None when this is not a question for memory. `facts` is what
         this conversation's own notes hold (app/local/voice/memory.py). Never raises: a memory that
         does not answer costs an everyday question nothing, and a question about memory is told so."""
@@ -293,11 +293,8 @@ class RecallDialog:
         if product_mode(self._app) != "personal":
             return None
         try:
-            if about_me.on(self._app) and (kind := about_me.kind_of(text)) is not None and (kind != about_me.TRAIT or (named := match(text)) is None or not await self._find(named)):
-                before = "\n".join(m["content"] for m in (history or ())[-4:] if m.get("role") == "assistant")
-                said = await about_me.answer(self._app, text, kind, aloud=True, before=before)
-                companion.passed(said)
-                return [said]
+            if about_me.on(self._app) and await about_me.settings(self._app) and (kind := about_me.kind_of(text)) is not None and (kind != about_me.TRAIT or (named := match(text)) is None or not await self._find(named)):
+                return companion.stream(about_me.speak(self._app, text, kind, aloud=True, key=session_id), None)
             return await self._answer(text, last, session_id, turn_id, history, facts)
         except Exception as exc:  # noqa: BLE001 - whatever went wrong, the person still gets an answer
             log.warning("memory: a question was not looked up error=%s", type(exc).__name__)

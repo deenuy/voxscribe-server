@@ -71,9 +71,9 @@ from app.local.agents import rules
 from app.local.agents import turns as runs
 from app.local.agents.approval_dialog import ApprovalDialog
 from app.local.agents.library import recent
-from app.local.ask.routines import dialog as routine_prompt
 from app.local.feeds import movies
 from app.local.memory_store import recall
+from app.local.nudges import answers as nudged
 from app.local.observability import trace as traces
 from app.local.occasions.answers import OccasionDialog
 from app.local.places import where
@@ -192,7 +192,7 @@ class TurnRouter:
         self.approvals = ApprovalDialog(app, clock=clock)
         self.occasion = OccasionDialog(app)
         self.watch = WatchDialog.of(app)
-        self.routine = routine_prompt.PromptDialog(app)
+        self.routine = nudged.Unasked(app)
         self.recall = recall.RecallDialog(app)
         self.tools = ToolDesk(app)
 
@@ -247,8 +247,8 @@ class TurnRouter:
         if (told := await self.routine.answered(text)) is not None:        # yes, "read them" or "later" to "want to look?" (ask/routines/prompt.py)
             getattr(speculation, "cancel", lambda: None)()
             if trace is not None:
-                trace.routed(routine_prompt.ROUTE, since_ms=started)
-            return ReplyStream(sentences=_each(told), source=routine_prompt.ROUTE, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
+                trace.routed(nudged.ROUTE, since_ms=started)
+            return ReplyStream(sentences=_each(told), source=nudged.ROUTE, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
 
         if not any(d.has_pending(session_id) for d in (*self._asking, self.watch)):
             said = await self.occasion.handle(text, session_id=session_id, turn_id=turn_id)
@@ -434,7 +434,7 @@ class TurnRouter:
                 return [*before, *await self.tools.answer(graph, said, ctx)], graph.graph.route
         if owns(MEMORY_RECALL) and (known := await self.recall.handle(text, session_id=session_id, turn_id=turn_id, history=hist,
                                                                       facts=facts)) is not None:
-            return known, recall.ROUTE
+            return [x async for x in one.given(known)], recall.ROUTE
         if (added := await page_of.connector(self._app, about)) is not None and product_mode(self._app) == "personal":
             found = Found(added_graph.GRAPH, added_graph.match(text, [added]) or {"connector": added, "words": text})
             return self._first_then(found, text, ctx), added_graph.GRAPH.route
@@ -767,8 +767,8 @@ async def _prepend_then(prefix: list[str],
         yield sentence
 
 
-async def _each(sentences: Sequence[str]) -> AsyncIterator[str]:
-    for sentence in sentences:
+async def _each(sentences: Sequence[str] | AsyncIterator[str]) -> AsyncIterator[str]:
+    async for sentence in one.given(sentences):
         yield sentence
 
 

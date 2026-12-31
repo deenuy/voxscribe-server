@@ -195,7 +195,7 @@ class NotificationChanged(_Payload):
     /v1/notifications and /v1/notifications/banners have the rest."""
 
     notificationId: str
-    kind: Literal["reminder", "timer", "brief", "interview", "appointment"]
+    kind: Literal["reminder", "timer", "brief", "interview", "appointment", "watch", "routine", "work", "nudge"]
     state: Literal["open", "taken", "told", "seen", "withdrawn", "missed"]
 
 
@@ -204,6 +204,14 @@ class NotificationLine(_Payload):
     If not, a receipt says why. An identifier only."""
 
     notificationId: str
+
+
+class NudgeChanged(_Payload):
+    """A nudge was told, answered, taken back or is over (VOX-AGT-025). GET /v1/nudges has what is open. An identifier, a kind and a state only."""
+
+    nudgeId: str
+    kind: Literal["meeting_soon", "time_to_leave", "conflict", "commitment_due"]
+    status: Literal["waiting", "asking", "delivered", "briefing", "briefed", "skipped", "done", "dismissed", "never", "expired", "withdrawn"]
 
 
 class CheckinDue(_Payload):
@@ -257,12 +265,29 @@ class RoutineOpen(_Payload):
     number: int
 
 
+class AgentTask(_Payload):
+    """An agent with a process of its own took a step of its work (app/local/harness/). Codes and numbers only."""
+
+    taskId: str
+    agent: str
+    state: Literal["queued", "working", "done", "failed", "cancelled", "withdrawn"]
+    step: str
+    at: int | None = None
+    of: int | None = None
+
+
 class WorkChanged(_Payload):
     """Long work began, took a step or ended. GET /v1/works/{id} has it."""
 
     workId: str
     threadId: str
     state: Literal["waiting", "running", "asking", "done", "failed", "stopped"]
+
+
+class StaffChanged(_Payload):
+    """Something on the board of the AI staff changed. GET /v1/staff/board has it as it is now. Told at most about once a second."""
+
+    at: str
 
 
 class AgentStateChanged(_Payload):
@@ -354,6 +379,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "notification.changed": NotificationChanged,
     "notification.line": NotificationLine,
     "checkin.due": CheckinDue,
+    "nudge.changed": NudgeChanged,
     "mood.changed": MoodChanged,
     "avatar.changed": AvatarChanged,
     "occasion.changed": OccasionChanged,
@@ -361,7 +387,9 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "routine.changed": RoutineChanged,
     "routine.open": RoutineOpen,
     "work.changed": WorkChanged,
+    "staff.changed": StaffChanged,
     "agent.state": AgentStateChanged,
+    "agent.task": AgentTask,
     "run.state": RunStateChanged,
     "run.result": RunResultReady,
     "approval.waiting": ApprovalWaiting,

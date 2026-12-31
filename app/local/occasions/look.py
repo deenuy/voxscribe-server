@@ -26,6 +26,7 @@ log = logging.getLogger("app.local.occasions.look")
 
 EVERY = timedelta(minutes=5)
 AHEAD = timedelta(hours=26)
+WIDE = timedelta(hours=48)              # with nudges on, which look for what overlaps in two days (app/local/nudges/)
 SLACK = timedelta(seconds=10)           # the scheduler asks once a minute; a second too early is not a minute too late
 WAIT_S = 1.0                            # for a look, before the scheduler goes on without it
 AT_ONCE = timedelta(seconds=2)          # what is due already is asked for again after this, and not in a tight loop
@@ -41,6 +42,7 @@ class Seen:
     state: str = NEVER_LOOKED           # ok, not_connected, failed
     noted_at: datetime | None = None
     titles: dict[tuple[str, datetime], str] = field(default_factory=dict)
+    events: tuple[Event, ...] = ()      # as they were read, for the nudges. In memory only
     running: asyncio.Task | None = None
 
 
@@ -79,6 +81,10 @@ class LookAhead:
     def title_of(self, x: s.Occasion) -> str | None:
         return self.seen.titles.get((x.entry, x.starts_at))
 
+    @property
+    def _wide(self) -> bool:
+        return bool(getattr(getattr(self._app.state, "settings", None), "nudges", False))
+
     # ── looking ──────────────────────────────────────────────────────────────
 
     async def fresh(self, *, within: timedelta = EVERY, wait_s: float | None = None) -> bool:
@@ -107,7 +113,8 @@ class LookAhead:
             if reading.state != sources.OK:
                 log.info("look ahead: calendar %s", reading.state)
                 return
-            entries = _entries(reading.items, now)
+            seen.events = reading.items
+            entries = [e for e in _entries(reading.items, now) if e.starts_at < now + AHEAD]
             if await s.OccasionStore.for_app(self._app).follow(entries, now, now + AHEAD):
                 self.wake()
             seen.titles = {(e.entry, e.starts_at): e.title for e in entries}
@@ -122,7 +129,7 @@ class LookAhead:
     async def _read(self, now: datetime) -> sources.Reading:
         read = getattr(self._app.state, "brief_sources", {}).get(sources.CALENDAR, sources.calendar)
         start = now.astimezone(self.zone())
-        return await asyncio.wait_for(read(self._app, sources.Window(start, start + AHEAD)), sources.TIMEOUT_S)
+        return await asyncio.wait_for(read(self._app, sources.Window(start, start + (WIDE if self._wide else AHEAD))), sources.TIMEOUT_S)
 
     # ── for the scheduler (AlsoDue) ──────────────────────────────────────────
 

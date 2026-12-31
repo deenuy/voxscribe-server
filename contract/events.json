@@ -25,6 +25,68 @@
       "title": "AgentStateChanged",
       "type": "object"
     },
+    "AgentTask": {
+      "additionalProperties": true,
+      "description": "An agent with a process of its own took a step of its work (app/local/harness/). Codes and numbers only.",
+      "properties": {
+        "agent": {
+          "title": "Agent",
+          "type": "string"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "of": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Of"
+        },
+        "state": {
+          "enum": [
+            "queued",
+            "working",
+            "done",
+            "failed",
+            "cancelled",
+            "withdrawn"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "step": {
+          "title": "Step",
+          "type": "string"
+        },
+        "taskId": {
+          "title": "Taskid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "taskId",
+        "agent",
+        "state",
+        "step"
+      ],
+      "title": "AgentTask",
+      "type": "object"
+    },
     "ApprovalDecided": {
       "additionalProperties": true,
       "properties": {
@@ -1012,7 +1074,11 @@
             "timer",
             "brief",
             "interview",
-            "appointment"
+            "appointment",
+            "watch",
+            "routine",
+            "work",
+            "nudge"
           ],
           "title": "Kind",
           "type": "string"
@@ -1055,6 +1121,50 @@
         "notificationId"
       ],
       "title": "NotificationLine",
+      "type": "object"
+    },
+    "NudgeChanged": {
+      "additionalProperties": true,
+      "description": "A nudge was told, answered, taken back or is over (VOX-AGT-025). GET /v1/nudges has what is open. An identifier, a kind and a state only.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "meeting_soon",
+            "time_to_leave",
+            "conflict",
+            "commitment_due"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "nudgeId": {
+          "title": "Nudgeid",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "waiting",
+            "asking",
+            "delivered",
+            "briefing",
+            "briefed",
+            "skipped",
+            "done",
+            "dismissed",
+            "never",
+            "expired",
+            "withdrawn"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "nudgeId",
+        "kind",
+        "status"
+      ],
+      "title": "NudgeChanged",
       "type": "object"
     },
     "OccasionChanged": {
@@ -1557,6 +1667,21 @@
       "title": "Source",
       "type": "object"
     },
+    "StaffChanged": {
+      "additionalProperties": true,
+      "description": "Something on the board of the AI staff changed. GET /v1/staff/board has it as it is now. Told at most about once a second.",
+      "properties": {
+        "at": {
+          "title": "At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "title": "StaffChanged",
+      "type": "object"
+    },
     "StreamReset": {
       "additionalProperties": true,
       "description": "Sent instead of a replay when the events a reconnecting client missed are no longer held\n(or its last id is not from this stream: the engine restarted). The client reloads the state\nit shows; the stream carries on live from this event's id.",
@@ -1904,6 +2029,7 @@
   ],
   "streamEvents": {
     "agent.state": "#/$defs/AgentStateChanged",
+    "agent.task": "#/$defs/AgentTask",
     "approval.decided": "#/$defs/ApprovalDecided",
     "approval.waiting": "#/$defs/ApprovalWaiting",
     "avatar.changed": "#/$defs/AvatarChanged",
@@ -1922,6 +2048,7 @@
     "mood.changed": "#/$defs/MoodChanged",
     "notification.changed": "#/$defs/NotificationChanged",
     "notification.line": "#/$defs/NotificationLine",
+    "nudge.changed": "#/$defs/NudgeChanged",
     "occasion.changed": "#/$defs/OccasionChanged",
     "project.update": "#/$defs/ProjectUpdate",
     "reminder.due": "#/$defs/ReminderDue",
@@ -1933,6 +2060,7 @@
     "run.state": "#/$defs/RunStateChanged",
     "runtime.activity": "#/$defs/RuntimeActivity",
     "source.update": "#/$defs/Source",
+    "staff.changed": "#/$defs/StaffChanged",
     "stream.reset": "#/$defs/StreamReset",
     "wake.delegate": "#/$defs/WakeDelegate",
     "wake.level": "#/$defs/WakeLevel",

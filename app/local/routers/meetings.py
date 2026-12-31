@@ -9,6 +9,7 @@ from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from app.local import pipeline
+from app.local.conversation_openings import ListedMeetings, closing_words, opening_words
 from app.local.errors import (
     ConsentRequiredError,
     EngineError,
@@ -30,7 +31,6 @@ from app.local.models import (
     ImportMeetingRequest,
     ImportMeetingResponse,
     Meeting,
-    MeetingListResponse,
     NotesAcceptedResponse,
     NotesRequest,
     NotesResponse,
@@ -76,7 +76,7 @@ async def create_meeting(request: Request, body: CreateMeetingRequest):
     return meeting.model_dump(exclude_none=True)
 
 
-@router.get("", response_model=MeetingListResponse)
+@router.get("", response_model=ListedMeetings)
 async def list_meetings(
     request: Request,
     query: str = None,
@@ -92,8 +92,11 @@ async def list_meetings(
     meetings, next_cursor = await store.list_meetings(
         query=query, when=when, limit=limit, cursor=cursor, kind=kind
     )
+    # Every conversation is called "Conversation": what the person said first tells one from another in a list.
+    talks = [m.id for m in meetings if m.origin == "wake"]
+    said, last = await opening_words(request.app.state.store.pool, talks), await closing_words(request.app.state.store.pool, talks)
     return {
-        "items": [m.model_dump(exclude_none=True) for m in meetings],
+        "items": [m.model_dump(exclude_none=True) | ({"opening": said[m.id]} if m.id in said else {}) | ({"closing": last[m.id]} if m.id in last else {}) for m in meetings],
         "nextCursor": next_cursor,
     }
 

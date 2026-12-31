@@ -23,6 +23,7 @@ loop is alive, and how the work it does by itself outlives a restart.
 | `project_learning` | each minute, when nobody speaks | left out: the next look finds the same |
 | `memory_jobs` | each 20 seconds, when nobody speaks | left out. The work itself has rows of its own |
 | `feeds` | a look each quarter of an hour | done once. Each feed knows when it was last brought |
+| `staff_watch` | each minute, with `VOXSCRIBE_STAFF_BOARD` | left out: the next look finds the same (docs/staff-board.md) |
 
 The jobs that only look write a line in the log when they found something to do. Every other firing has its line:
 `heartbeat: fired job=<name>`.

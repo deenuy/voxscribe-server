@@ -21,7 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
-from app.local import about_me, answer_blocks, assembled, companion, epoch, graph_library
+from app.local import about_me, answer_blocks, assembled, companion, dashes, epoch, graph_library
 from app.local.ask import (
     aims,
     cards,
@@ -34,7 +34,10 @@ from app.local.ask import (
     person,
     remember,
     rules,
+    scout,
+    seeks,
     warm,
+    weather,
     web,
     yes,
 )
@@ -58,6 +61,7 @@ from app.local.memory_store import forgetting, profile, uses
 from app.local.moods import service as moods
 from app.local.observability import trace as traces
 from app.local.personal_style import store as personal_style
+from app.local.places import kept as google_kept
 from app.local.places import maps, where
 from app.local.places import service as places
 from app.local.responsibilities.dialog import WatchDialog
@@ -66,6 +70,9 @@ from app.local.voice.adapters.gate_policy import passes
 from app.local.week import chat as week_chat
 
 REFUSED = "I can't help with that."
+# For an answer from sources, unless the person asked for long ones: it is read in a small window.
+SHORT = ("\nKeep it short: the answer itself first, in one or two sentences of everyday words. Then, only when it helps, at most four points, each on a line of its own that begins with \"- \" and has at most 15 words. "
+         "No more than 90 words in all. Leave out what the passages do not say about, and never speak of the passages.")
 FORGOTTEN_MEANWHILE = "Something was forgotten while I was answering, so I left this answer. Ask me again, and I'll answer without it."
 BLOCKS = "blocks"           # Config.answer_mode; the other one is "prose"
 _DOING = {aims.GOAL: "Thinking about how to help", aims.DRAFT: "Writing a first version", aims.ROUTINE: "Working out what to look for", aims.WORK: "Getting ready", aims.ACTION: "Getting it ready for your yes", aims.RESEARCH: "Choosing what to search for", aims.TALK: "Thinking"}
@@ -179,6 +186,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         return await service.run_now(app, question.act["id"], emit, question)
     if question.act is not None and question.act.get("kind") == yes.SAY:
         return await yes.say(app, question, emit)
+    if (theirs := await scout.asked(app, question, emit)) is not None:         # about roles, with Career Scout switched on. Anything wrong there is None
+        return theirs
     store, start, steps, result = AskStore(app.state.store.pool), time.monotonic(), [], {}
     rid = question.id
     thread, inside, whose = await store.begin(rid, question.text, question.thread, (*question.sources, *(files.MARK + f for f in question.files)), question.project,
@@ -201,7 +210,11 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         def say(event: dict) -> None:
             if event["type"] == "step":
                 event = {**event, "ms": int((time.monotonic() - start) * 1000)}
+                if event.get("questions"):
+                    event["questions"] = [dashes.plain(q) for q in event["questions"]]
                 (waiting if result else steps).append(event)
+            if event["type"] == "token":
+                event = {**event, "text": dashes.plain(event["text"])}
             if event["type"] != "token" or epoch.now() == at_epoch:        # what was forgotten meanwhile is in those words
                 emit(event)
 
@@ -217,7 +230,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             told = None if told is None else [told]
             if told is None and (found := await where.told(app, asks, f"ask:{thread}")) is not None:       # the way somewhere, or a place they saved
                 on_map, told = found if found.block is not None else None, [found.text]
-            for kept_ready in () if told is not None else (moods.typed, quiet.typed, *helper.BY_RULE):      # "work mode", "back to auto": the mood, changed by the person's words
+            for kept_ready in () if told is not None else (moods.typed, quiet.typed, about_me.eased, weather.typed, *helper.BY_RULE):      # "work mode", "back to auto": the mood, changed by the person's words
                 if (told := await kept_ready(app, asks)) is not None:
                     break
         if told is not None and asks and not by_itself:
@@ -246,7 +259,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             if question.act is None and (clear := rules.meant(asks, talk.last, look.now)) != asks:
                 asks, look = clear, replace(look, question=clear)          # "the day after", with the day it speaks of
             asked_skill = None if question.act is not None else await helper.skill_of(app, asks, talk, agent)
-            way = helper.decide(app, asks, question.act, talk, skill=asked_skill, names_own=bool(named_own(asks)), narrowed=question.sources, inside=project is not None or bool(question.files))
+            way = helper.decide(app, asks, question.act, talk, skill=asked_skill, names_own=bool(named_own(asks)), narrowed=question.sources, inside=project is not None or bool(question.files), looks=agent is not None and bool(agent.places))
             if not question.web and way.act is None and way.intent == aims.RESEARCH:
                 way = helper.Way(aims.LOOKUP)
             if agent is not None and agent.places and not question.sources and not question.files and project is None:
@@ -262,8 +275,12 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 way, ask_where = helper.Way(aims.LOOKUP), True
         if asks and question.routine is None and way.intent in (aims.LOOKUP, aims.RESEARCH):       # written from sources: how it is said, and nothing about the person
             style = await personal_style.told(app, sources=True)
-            who = f"\n\n{picture.stable()}\nIt is no source: cite nothing for it, and speak of it only when their question is about themselves." if picture is not None and helper.of_theirs(asks) else ""
-            models.manner = who + (f"\n\n{style}" if style else "") + getattr(models, "of_agent", "")
+            who = f"\n\n{picture.stable()}\nIt is no source: cite nothing for it, and speak of it only when their question is about themselves." if picture is not None and helper.of_theirs(asks) and not nodes.THEIRS.search(asks) else ""
+            mine = f"\n\n{picture.card().brief()}" if picture is not None and picture.avatar and not who and agent is None else ""        # who Vox is, in one sentence: the same card as in a conversation
+            models.manner = who + mine + (f"\n\n{style}" if style else "") + getattr(models, "of_agent", "")
+        models.manner = f"{getattr(models, 'manner', '')}\n\n{dashes.TOLD}"
+        if asks and question.routine is None and way.intent in (aims.LOOKUP, aims.RESEARCH) and not await personal_style.at_length(app):
+            models.manner += SHORT
         to_web, web_only, no_web = way.intent == aims.RESEARCH, None, False
         if asks and to_web:
             web_only = await survey(app, helper.ONLY_WEB)
@@ -285,7 +302,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         desk = Desk(models, look, known, say)
 
         suggest = bool(asks) and general.suggests(asks)
-        may_know = bool(asks) and way.intent == aims.LOOKUP and not chosen and project is None and question.routine is None and question.act is None and helper.product_mode(app) == "personal" and (suggest or general.fits(asks))
+        may_know = bool(asks) and way.intent == aims.LOOKUP and not chosen and project is None and question.routine is None and question.act is None and helper.product_mode(app) == "personal" and (suggest or general.fits(asks) or seeks.writes(asks))
 
         # What nothing here answers goes on to the web, for a person's own question in a chat that is held to no place by their choice.
         may_go_on = question.web and bool(asks) and not suggest and not chosen and project is None and question.routine is None and question.act is None
@@ -310,7 +327,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             if picture is not None and picture.name and project is None and not state["checks"].get("byCode") and about_me.denies(state["answer"]):
                 log.warning("about_me: an answer was about to say that it does not know them run=%s intent=%s", rid, way.intent)
                 emit({"type": "reset"})
-                state = {**state, "answer": await about_me.answer(app, asks, about_me.kind_of(asks) or about_me.KNOWN, passes=lambda line: passes(app, line)), "evidence": [], "gaps": [],
+                state = {**state, "answer": await about_me.answer(app, asks, about_me.kind_of(asks) or about_me.KNOWN, passes=lambda line: passes(app, line), key=thread), "evidence": [], "gaps": [],
                          "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}}
                 more = {**more, "blocks": [], "followUps": []}
             await epoch.settled()
@@ -321,13 +338,18 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 answer = f"{answer}\n\n{free_time}" if question.modality == TYPED else f"{nearby.free_said(free_time)}\n\n{answer}"
             if picture is not None and not state["checks"].get("byCode"):       # what code read out of a list is left as it stands there
                 answer = assembled.name_once(answer, picture.name, said=bool(picture.name) and picture.name in (way.ack or ""))
+            answer = dashes.plain(answer)
             cited = {r for c in split_claims(answer) for r in c["refs"]}
             sources = [x | {"cited": x["n"] in cited} for x in sources_of(state["evidence"])]
             shown = _shown(app, question, state, desk, to_web, look.now)
             result.update({"workId": None, "pages": []} | shown | more, id=rid, threadId=thread, question=question.text, answer=answer, sources=sources, steps=list(steps),
                           projectId=project.id if project else None, agentId=agent.id if agent else None, checks=state["checks"], gaps=state.get("gaps", []) if state["checks"]["answered"] and not to_web else [], notices=[n.as_dict() for n in desk.notices.values()], ms=ms,
                           intent=way.intent, ack=way.ack or None, card=None, routineId=question.routine.id if question.routine else None)
+            if picture is not None and result["blocks"] and result["blocks"][0].get("type") == "summary" and rules.day(question.text):
+                result["blocks"][0] = result["blocks"][0] | {"text": about_me.addressed(app, result["blocks"][0]["text"])}
+            result["blocks"] = dashes.in_blocks(result["blocks"])
             row = result | {"blocks": shape.kept(result["blocks"], state["checks"])}
+            row["answer"] = google_kept.unsaid(row["answer"])        # a forecast of Google Maps is shown and not kept
             if on_map is not None:              # what Google says is shown and not kept: only the ids of the places are
                 row |= {"answer": answer.replace(on_map.text, on_map.kept), "blocks": [on_map.kept_block.model_dump(mode="json") if b["type"] == "map_places" else b for b in result["blocks"]]}
             await store.save(rid, row, desk.models.writer)

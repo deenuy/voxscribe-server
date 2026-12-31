@@ -628,6 +628,18 @@
       },
       "AgentText": {
         "properties": {
+          "avatar": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{0,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar"
+          },
           "colour": {
             "default": "blue",
             "enum": [
@@ -2124,7 +2136,8 @@
               "appointment",
               "watch",
               "routine",
-              "work"
+              "work",
+              "nudge"
             ],
             "title": "Kind",
             "type": "string"
@@ -3286,6 +3299,70 @@
         "title": "CardOption",
         "type": "object"
       },
+      "CareerProfile": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "dealbreakers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Dealbreakers",
+            "type": "array"
+          },
+          "mustHaves": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Musthaves",
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "begun",
+              "said",
+              "edited",
+              "learned",
+              "rolled_back"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "targets": {
+            "$ref": "#/components/schemas/Targets"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          },
+          "weights": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Weights",
+            "type": "object"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "targets",
+          "mustHaves",
+          "dealbreakers",
+          "weights",
+          "source",
+          "why",
+          "createdAt"
+        ],
+        "title": "CareerProfile",
+        "type": "object"
+      },
       "Change": {
         "description": "In percent, against the period before; null when there is nothing to compare with.",
         "properties": {
@@ -3929,6 +4006,75 @@
         "title": "ChiefSettingsView",
         "type": "object"
       },
+      "ChiefView": {
+        "properties": {
+          "assignments": {
+            "items": {
+              "$ref": "#/components/schemas/StaffWork"
+            },
+            "title": "Assignments",
+            "type": "array"
+          },
+          "health": {
+            "enum": [
+              "on_duty",
+              "degraded",
+              "offline"
+            ],
+            "title": "Health",
+            "type": "string"
+          },
+          "health_reason": {
+            "title": "Health Reason",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "now": {
+            "title": "Now",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "title",
+          "health",
+          "health_reason",
+          "now",
+          "summary",
+          "since",
+          "assignments"
+        ],
+        "title": "ChiefView",
+        "type": "object"
+      },
       "CommitmentChange": {
         "properties": {
           "direction": {
@@ -4148,6 +4294,52 @@
           "closedBy"
         ],
         "title": "CommitmentView",
+        "type": "object"
+      },
+      "Company": {
+        "properties": {
+          "ats": {
+            "title": "Ats",
+            "type": "string"
+          },
+          "boardUrl": {
+            "title": "Boardurl",
+            "type": "string"
+          },
+          "brought": {
+            "title": "Brought",
+            "type": "integer"
+          },
+          "company": {
+            "title": "Company",
+            "type": "string"
+          },
+          "lastChecked": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastchecked"
+          },
+          "saved": {
+            "title": "Saved",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "company",
+          "ats",
+          "boardUrl",
+          "saved",
+          "lastChecked",
+          "brought"
+        ],
+        "title": "Company",
         "type": "object"
       },
       "ConnectorHealth": {
@@ -6097,6 +6289,24 @@
         "title": "EventCard",
         "type": "object"
       },
+      "Evidence": {
+        "properties": {
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "ref"
+        ],
+        "title": "Evidence",
+        "type": "object"
+      },
       "ExtractIdeasRequest": {
         "properties": {
           "projectId": {
@@ -6524,6 +6734,38 @@
           "sourceUrl"
         ],
         "title": "FeedTitle",
+        "type": "object"
+      },
+      "Feedback": {
+        "properties": {
+          "key": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Reason",
+            "type": "string"
+          },
+          "signal": {
+            "enum": [
+              "save",
+              "skip",
+              "applied",
+              "more_like_this"
+            ],
+            "title": "Signal",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "signal"
+        ],
+        "title": "Feedback",
         "type": "object"
       },
       "Figures": {
@@ -7636,6 +7878,76 @@
         "title": "KindCounts",
         "type": "object"
       },
+      "KindIn": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "meeting_soon",
+              "time_to_leave",
+              "conflict",
+              "commitment_due"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "enabled"
+        ],
+        "title": "KindIn",
+        "type": "object"
+      },
+      "KindView": {
+        "properties": {
+          "about": {
+            "title": "About",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "meeting_soon",
+              "time_to_leave",
+              "conflict",
+              "commitment_due"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "often": {
+            "description": "1 is always. 0.5 is every second one, after three dismissals in a row.",
+            "title": "Often",
+            "type": "number"
+          },
+          "ready": {
+            "description": "False: this engine cannot work out a drive, so nothing is said about leaving.",
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "about",
+          "enabled",
+          "often",
+          "ready"
+        ],
+        "title": "KindView",
+        "type": "object"
+      },
       "KnownGroup": {
         "properties": {
           "id": {
@@ -8511,6 +8823,282 @@
         "title": "ListItem",
         "type": "object"
       },
+      "Listed": {
+        "properties": {
+          "attachmentCount": {
+            "default": 0,
+            "title": "Attachmentcount",
+            "type": "integer"
+          },
+          "autoStopMinutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Autostopminutes"
+          },
+          "calendarEventId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendareventid"
+          },
+          "closing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closing"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          },
+          "createdAt": {
+            "title": "Createdat",
+            "type": "string"
+          },
+          "durationMs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Durationms"
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endedat"
+          },
+          "enhanceStyle": {
+            "default": "standard",
+            "enum": [
+              "standard",
+              "concise"
+            ],
+            "title": "Enhancestyle",
+            "type": "string"
+          },
+          "hasSummary": {
+            "default": false,
+            "title": "Hassummary",
+            "type": "boolean"
+          },
+          "hasTranscript": {
+            "default": false,
+            "title": "Hastranscript",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "opening": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening"
+          },
+          "origin": {
+            "default": "recorded",
+            "enum": [
+              "recorded",
+              "text",
+              "file",
+              "youtube",
+              "wake"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "projectId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projectid"
+          },
+          "publishedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publishedat"
+          },
+          "reminderEnabled": {
+            "default": false,
+            "title": "Reminderenabled",
+            "type": "boolean"
+          },
+          "revision": {
+            "default": 0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "scheduledEnd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduledend"
+          },
+          "scheduledStart": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scheduledstart"
+          },
+          "segmentCount": {
+            "default": 0,
+            "title": "Segmentcount",
+            "type": "integer"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "status": {
+            "enum": [
+              "scheduled",
+              "recording",
+              "processing",
+              "done",
+              "interrupted"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summaryStale": {
+            "default": false,
+            "title": "Summarystale",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "transcriptRevision": {
+            "default": 0,
+            "title": "Transcriptrevision",
+            "type": "integer"
+          },
+          "updatedAt": {
+            "title": "Updatedat",
+            "type": "string"
+          },
+          "wordCount": {
+            "default": 0,
+            "title": "Wordcount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ],
+        "title": "Listed",
+        "type": "object"
+      },
+      "ListedMeetings": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Listed"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ListedMeetings",
+        "type": "object"
+      },
       "Location": {
         "properties": {
           "country": {
@@ -8551,6 +9139,38 @@
           }
         },
         "title": "Location",
+        "type": "object"
+      },
+      "Longer": {
+        "properties": {
+          "days": {
+            "anyOf": [
+              {
+                "maximum": 365.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for extend: from its end on. Neither said: 30.",
+            "title": "Days"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until"
+          }
+        },
+        "title": "Longer",
         "type": "object"
       },
       "Looked": {
@@ -9231,31 +9851,61 @@
         "title": "Meeting",
         "type": "object"
       },
-      "MeetingListResponse": {
+      "Member": {
         "properties": {
-          "items": {
+          "assignments": {
             "items": {
-              "$ref": "#/components/schemas/Meeting"
+              "$ref": "#/components/schemas/StaffWork"
             },
-            "title": "Items",
+            "title": "Assignments",
             "type": "array"
           },
-          "nextCursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+          "avatar": {
+            "title": "Avatar",
+            "type": "string"
+          },
+          "colour": {
+            "title": "Colour",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "shape": {
+            "title": "Shape",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "available",
+              "on_watch",
+              "needs_you",
+              "working"
             ],
-            "title": "Nextcursor"
+            "title": "State",
+            "type": "string"
           }
         },
         "required": [
-          "items"
+          "id",
+          "name",
+          "purpose",
+          "shape",
+          "colour",
+          "avatar",
+          "state",
+          "assignments"
         ],
-        "title": "MeetingListResponse",
+        "title": "Member",
         "type": "object"
       },
       "MemoryGrant": {
@@ -10415,7 +11065,8 @@
               "appointment",
               "watch",
               "routine",
-              "work"
+              "work",
+              "nudge"
             ],
             "title": "Kind",
             "type": "string"
@@ -10513,6 +11164,256 @@
           "items"
         ],
         "title": "NotificationList",
+        "type": "object"
+      },
+      "NudgeAction": {
+        "properties": {
+          "action": {
+            "enum": [
+              "do",
+              "later",
+              "dismiss",
+              "never"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "needsYes": {
+            "default": false,
+            "title": "Needsyes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action",
+          "label"
+        ],
+        "title": "NudgeAction",
+        "type": "object"
+      },
+      "NudgeList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NudgeView"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "NudgeList",
+        "type": "object"
+      },
+      "NudgeSettings": {
+        "properties": {
+          "apartMin": {
+            "title": "Apartmin",
+            "type": "integer"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/KindView"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "lately": {
+            "description": "Those that came last, the newest first, each with its reason.",
+            "items": {
+              "$ref": "#/components/schemas/NudgeView"
+            },
+            "title": "Lately",
+            "type": "array"
+          },
+          "mostADay": {
+            "title": "Mostaday",
+            "type": "integer"
+          },
+          "on": {
+            "description": "Whether this engine makes nudges at all (VOXSCRIBE_NUDGES).",
+            "title": "On",
+            "type": "boolean"
+          },
+          "spoken": {
+            "title": "Spoken",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on",
+          "spoken",
+          "mostADay",
+          "apartMin",
+          "kinds",
+          "lately"
+        ],
+        "title": "NudgeSettings",
+        "type": "object"
+      },
+      "NudgeSettingsIn": {
+        "properties": {
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/KindIn"
+            },
+            "maxItems": 4,
+            "title": "Kinds",
+            "type": "array"
+          },
+          "spoken": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spoken"
+          }
+        },
+        "title": "NudgeSettingsIn",
+        "type": "object"
+      },
+      "NudgeView": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/NudgeAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "dedupeKey": {
+            "title": "Dedupekey",
+            "type": "string"
+          },
+          "deliveredAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliveredat"
+          },
+          "driveMin": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The drive, while the engine holds it: Google lets nobody keep it.",
+            "title": "Drivemin"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "how": {
+            "default": "",
+            "description": "voice or card.",
+            "title": "How",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "meeting_soon",
+              "time_to_leave",
+              "conflict",
+              "commitment_due"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mapsUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapsurl"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "response": {
+            "default": "",
+            "title": "Response",
+            "type": "string"
+          },
+          "sample": {
+            "default": false,
+            "title": "Sample",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "dedupeKey",
+          "priority",
+          "reason",
+          "evidence",
+          "message",
+          "actions",
+          "expiresAt",
+          "status",
+          "deliveredAt"
+        ],
+        "title": "NudgeView",
         "type": "object"
       },
       "OccasionAnswer": {
@@ -11052,6 +11953,54 @@
         "title": "OverrideIn",
         "type": "object"
       },
+      "Owned": {
+        "properties": {
+          "owned": {
+            "title": "Owned",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "owned"
+        ],
+        "title": "Owned",
+        "type": "object"
+      },
+      "OwnedOut": {
+        "properties": {
+          "agentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
+          },
+          "owned": {
+            "title": "Owned",
+            "type": "boolean"
+          },
+          "routineId": {
+            "title": "Routineid",
+            "type": "string"
+          },
+          "threadId": {
+            "title": "Threadid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "routineId",
+          "agentId",
+          "owned",
+          "threadId"
+        ],
+        "title": "OwnedOut",
+        "type": "object"
+      },
       "Page": {
         "properties": {
           "blocks": {
@@ -11428,6 +12377,18 @@
       },
       "PersonalAgent": {
         "properties": {
+          "avatar": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{0,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar"
+          },
           "colour": {
             "default": "blue",
             "enum": [
@@ -11611,6 +12572,18 @@
             "title": "Preferredname",
             "type": "string"
           },
+          "relationship": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relationship"
+          },
           "speakWhileWorking": {
             "default": false,
             "title": "Speakwhileworking",
@@ -11629,6 +12602,22 @@
             ],
             "title": "Style",
             "type": "string"
+          },
+          "teasing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "light",
+                  "cheeky"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teasing"
           },
           "useName": {
             "default": true,
@@ -11712,6 +12701,18 @@
             "title": "Preferredname",
             "type": "string"
           },
+          "relationship": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relationship"
+          },
           "speakWhileWorking": {
             "default": false,
             "title": "Speakwhileworking",
@@ -11730,6 +12731,22 @@
             ],
             "title": "Style",
             "type": "string"
+          },
+          "teasing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "off",
+                  "light",
+                  "cheeky"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Teasing"
           },
           "useName": {
             "default": true,
@@ -12202,6 +13219,18 @@
       },
       "Preset": {
         "properties": {
+          "avatar": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9-]{0,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar"
+          },
           "colour": {
             "default": "blue",
             "enum": [
@@ -12362,6 +13391,56 @@
           "answer"
         ],
         "title": "Previewed",
+        "type": "object"
+      },
+      "ProfileEdit": {
+        "properties": {
+          "base": {
+            "minimum": 0.0,
+            "title": "Base",
+            "type": "integer"
+          },
+          "dealbreakers": {
+            "default": [],
+            "items": {
+              "maxLength": 60,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Dealbreakers",
+            "type": "array"
+          },
+          "mustHaves": {
+            "default": [],
+            "items": {
+              "maxLength": 60,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Musthaves",
+            "type": "array"
+          },
+          "targets": {
+            "$ref": "#/components/schemas/Targets"
+          },
+          "weights": {
+            "additionalProperties": {
+              "maximum": 2.0,
+              "minimum": 0.5,
+              "type": "number"
+            },
+            "default": {},
+            "title": "Weights",
+            "type": "object"
+          }
+        },
+        "required": [
+          "base",
+          "targets"
+        ],
+        "title": "ProfileEdit",
         "type": "object"
       },
       "ProfileIn": {
@@ -13373,6 +14452,11 @@
             "title": "Pinned",
             "type": "boolean"
           },
+          "preview": {
+            "default": "",
+            "title": "Preview",
+            "type": "string"
+          },
           "projectId": {
             "anyOf": [
               {
@@ -13564,6 +14648,54 @@
           "reply"
         ],
         "title": "Reply",
+        "type": "object"
+      },
+      "Respond": {
+        "properties": {
+          "action": {
+            "enum": [
+              "do",
+              "later",
+              "dismiss",
+              "never"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "confirmed": {
+            "default": false,
+            "title": "Confirmed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "Respond",
+        "type": "object"
+      },
+      "Responded": {
+        "properties": {
+          "nudge": {
+            "$ref": "#/components/schemas/NudgeView"
+          },
+          "threadId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The conversation that begins with it, for a step that is one.",
+            "title": "Threadid"
+          }
+        },
+        "required": [
+          "nudge"
+        ],
+        "title": "Responded",
         "type": "object"
       },
       "Responsibility": {
@@ -14080,6 +15212,20 @@
         "title": "ResultSentence",
         "type": "object"
       },
+      "Rollback": {
+        "properties": {
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "Rollback",
+        "type": "object"
+      },
       "Roundup": {
         "additionalProperties": false,
         "description": "A word before, one line for each find, and what was left out (ask/routines/roundup.py).",
@@ -14154,6 +15300,17 @@
           "active": {
             "title": "Active",
             "type": "boolean"
+          },
+          "agentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
           },
           "budget": {
             "$ref": "#/components/schemas/BudgetOut"
@@ -14573,6 +15730,17 @@
           "active": {
             "title": "Active",
             "type": "boolean"
+          },
+          "agentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
           },
           "budget": {
             "$ref": "#/components/schemas/BudgetOut"
@@ -15423,6 +16591,25 @@
         "title": "Sample",
         "type": "object"
       },
+      "SampleIn": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "meeting_soon",
+              "time_to_leave",
+              "conflict",
+              "commitment_due"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "SampleIn",
+        "type": "object"
+      },
       "Schedule": {
         "description": "`cron`: one time of day on weekdays, such as \"0 8 * * 1-5\". Or `days` (1 Monday to 7 Sunday) and `time`. `timezone`: an IANA name;\nnot said: the engine's.",
         "properties": {
@@ -15500,6 +16687,499 @@
           "timezone"
         ],
         "title": "ScheduleOut",
+        "type": "object"
+      },
+      "ScoutItem": {
+        "properties": {
+          "features": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "default": {},
+            "title": "Features",
+            "type": "object"
+          },
+          "fields": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "quotes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "default": {},
+            "title": "Quotes",
+            "type": "object"
+          },
+          "score": {
+            "default": 0,
+            "title": "Score",
+            "type": "number"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "url",
+          "fields"
+        ],
+        "title": "ScoutItem",
+        "type": "object"
+      },
+      "ScoutPage": {
+        "properties": {
+          "agentId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agentid"
+          },
+          "companies": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Company"
+            },
+            "title": "Companies",
+            "type": "array"
+          },
+          "neededSignals": {
+            "default": 3,
+            "title": "Neededsignals",
+            "type": "integer"
+          },
+          "on": {
+            "title": "On",
+            "type": "boolean"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CareerProfile"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "routineIds": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Routineids",
+            "type": "array"
+          },
+          "sources": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SourceStat"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "tasks": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ScoutTask"
+            },
+            "title": "Tasks",
+            "type": "array"
+          },
+          "versions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/CareerProfile"
+            },
+            "title": "Versions",
+            "type": "array"
+          },
+          "waitingSignals": {
+            "default": 0,
+            "title": "Waitingsignals",
+            "type": "integer"
+          },
+          "weights": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Weight"
+            },
+            "title": "Weights",
+            "type": "array"
+          },
+          "workerHere": {
+            "default": false,
+            "title": "Workerhere",
+            "type": "boolean"
+          },
+          "workerVersion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workerversion"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "title": "ScoutPage",
+        "type": "object"
+      },
+      "ScoutTask": {
+        "properties": {
+          "at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endedat"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "of": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Of"
+          },
+          "profileVersion": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profileversion"
+          },
+          "shadow": {
+            "title": "Shadow",
+            "type": "boolean"
+          },
+          "specVersion": {
+            "title": "Specversion",
+            "type": "integer"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "working",
+              "done",
+              "failed",
+              "cancelled",
+              "withdrawn"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "partial",
+                  "empty",
+                  "failed",
+                  "needs_input"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "step": {
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "goal",
+          "state",
+          "status",
+          "step",
+          "shadow",
+          "profileVersion",
+          "specVersion",
+          "attempts",
+          "error",
+          "createdAt",
+          "startedAt",
+          "endedAt"
+        ],
+        "title": "ScoutTask",
+        "type": "object"
+      },
+      "ScoutTaskDetail": {
+        "properties": {
+          "against": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Against"
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At"
+          },
+          "attempts": {
+            "title": "Attempts",
+            "type": "integer"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Counts",
+            "type": "object"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "title": "Createdat",
+            "type": "string"
+          },
+          "endedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Endedat"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "items": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ScoutItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "of": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Of"
+          },
+          "profileVersion": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profileversion"
+          },
+          "shadow": {
+            "title": "Shadow",
+            "type": "boolean"
+          },
+          "specVersion": {
+            "title": "Specversion",
+            "type": "integer"
+          },
+          "startedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Startedat"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "working",
+              "done",
+              "failed",
+              "cancelled",
+              "withdrawn"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ok",
+                  "partial",
+                  "empty",
+                  "failed",
+                  "needs_input"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "step": {
+            "title": "Step",
+            "type": "string"
+          },
+          "summary": {
+            "default": "",
+            "title": "Summary",
+            "type": "string"
+          },
+          "voiceLine": {
+            "default": "",
+            "title": "Voiceline",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "goal",
+          "state",
+          "status",
+          "step",
+          "shadow",
+          "profileVersion",
+          "specVersion",
+          "attempts",
+          "error",
+          "createdAt",
+          "startedAt",
+          "endedAt"
+        ],
+        "title": "ScoutTaskDetail",
         "type": "object"
       },
       "SearchGroup": {
@@ -16240,6 +17920,34 @@
         "title": "Snooze",
         "type": "object"
       },
+      "SourceStat": {
+        "properties": {
+          "found": {
+            "title": "Found",
+            "type": "integer"
+          },
+          "kept": {
+            "title": "Kept",
+            "type": "integer"
+          },
+          "saved": {
+            "title": "Saved",
+            "type": "integer"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "found",
+          "kept",
+          "saved"
+        ],
+        "title": "SourceStat",
+        "type": "object"
+      },
       "SpokenSentence": {
         "properties": {
           "category": {
@@ -16266,6 +17974,414 @@
           "category"
         ],
         "title": "SpokenSentence",
+        "type": "object"
+      },
+      "StaffBoard": {
+        "properties": {
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "behind": {
+            "description": "The specialists that do the steps of a background run for Vox, by title. They are no agents of the person.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Behind",
+            "type": "array"
+          },
+          "chief": {
+            "$ref": "#/components/schemas/ChiefView"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/StaffCounts"
+          },
+          "missing": {
+            "description": "Kinds of work that could not be read just now.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "needs_you": {
+            "items": {
+              "$ref": "#/components/schemas/StaffWork"
+            },
+            "title": "Needs You",
+            "type": "array"
+          },
+          "recently_closed": {
+            "items": {
+              "$ref": "#/components/schemas/StaffWork"
+            },
+            "title": "Recently Closed",
+            "type": "array"
+          },
+          "staff": {
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            },
+            "title": "Staff",
+            "type": "array"
+          },
+          "system": {
+            "items": {
+              "$ref": "#/components/schemas/StaffWork"
+            },
+            "title": "System",
+            "type": "array"
+          }
+        },
+        "required": [
+          "chief",
+          "counts",
+          "needs_you",
+          "staff",
+          "behind",
+          "system",
+          "recently_closed",
+          "missing",
+          "as_of"
+        ],
+        "title": "StaffBoard",
+        "type": "object"
+      },
+      "StaffCounts": {
+        "properties": {
+          "active": {
+            "description": "Every open piece of work of the person. Neither the chief's own post nor the engine's upkeep is in it.",
+            "title": "Active",
+            "type": "integer"
+          },
+          "needs_you": {
+            "title": "Needs You",
+            "type": "integer"
+          },
+          "working": {
+            "title": "Working",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "working",
+          "needs_you",
+          "active"
+        ],
+        "title": "StaffCounts",
+        "type": "object"
+      },
+      "StaffDone": {
+        "properties": {
+          "assignment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffWork"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "assignment"
+        ],
+        "title": "StaffDone",
+        "type": "object"
+      },
+      "StaffMoment": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "from_state": {
+            "title": "From State",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "state",
+              "started",
+              "ended"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "kind",
+          "state",
+          "from_state",
+          "note",
+          "run"
+        ],
+        "title": "StaffMoment",
+        "type": "object"
+      },
+      "StaffOpens": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "screen": {
+            "title": "Screen",
+            "type": "string"
+          }
+        },
+        "required": [
+          "screen",
+          "id"
+        ],
+        "title": "StaffOpens",
+        "type": "object"
+      },
+      "StaffWork": {
+        "properties": {
+          "actions": {
+            "items": {
+              "enum": [
+                "pause",
+                "resume",
+                "cancel",
+                "extend",
+                "run_now"
+              ],
+              "type": "string"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "approvals": {
+            "items": {
+              "$ref": "#/components/schemas/WaitingApproval"
+            },
+            "title": "Approvals",
+            "type": "array"
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "created_by": {
+            "enum": [
+              "person",
+              "engine"
+            ],
+            "title": "Created By",
+            "type": "string"
+          },
+          "doing": {
+            "title": "Doing",
+            "type": "string"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "last_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last At"
+          },
+          "last_outcome": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Outcome"
+          },
+          "next_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next At"
+          },
+          "opens": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaffOpens"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "owner_id": {
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "queued",
+              "working",
+              "sleeping",
+              "watching",
+              "needs_you",
+              "retrying",
+              "paused",
+              "completed",
+              "expired",
+              "cancelled",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "state_reason": {
+            "title": "State Reason",
+            "type": "string"
+          },
+          "step": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step"
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "trouble": {
+            "title": "Trouble",
+            "type": "boolean"
+          },
+          "type": {
+            "enum": [
+              "always_on",
+              "standing",
+              "scheduled",
+              "watch",
+              "mission",
+              "one_off",
+              "system"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "wake_on": {
+            "title": "Wake On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "title",
+          "goal",
+          "state",
+          "state_reason",
+          "owner_id",
+          "doing",
+          "step",
+          "steps",
+          "next_at",
+          "wake_on",
+          "expires_at",
+          "last_outcome",
+          "last_at",
+          "created_by",
+          "created_at",
+          "closed_at",
+          "actions",
+          "trouble",
+          "opens",
+          "approvals"
+        ],
+        "title": "StaffWork",
         "type": "object"
       },
       "StartMeetingRequest": {
@@ -16585,6 +18701,56 @@
           "rows"
         ],
         "title": "Table",
+        "type": "object"
+      },
+      "Targets": {
+        "properties": {
+          "fields": {
+            "default": [],
+            "items": {
+              "maxLength": 60,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Fields",
+            "type": "array"
+          },
+          "likes": {
+            "default": [],
+            "items": {
+              "maxLength": 60,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Likes",
+            "type": "array"
+          },
+          "places": {
+            "default": [],
+            "items": {
+              "maxLength": 60,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Places",
+            "type": "array"
+          },
+          "roles": {
+            "default": [],
+            "items": {
+              "maxLength": 60,
+              "minLength": 2,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Roles",
+            "type": "array"
+          }
+        },
+        "title": "Targets",
         "type": "object"
       },
       "TestView": {
@@ -19021,6 +21187,50 @@
         "title": "VoiceTurnResponse",
         "type": "object"
       },
+      "WaitingApproval": {
+        "properties": {
+          "args_digest": {
+            "title": "Args Digest",
+            "type": "string"
+          },
+          "confirm": {
+            "title": "Confirm",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "read_back": {
+            "title": "Read Back",
+            "type": "string"
+          },
+          "side_effect": {
+            "title": "Side Effect",
+            "type": "string"
+          },
+          "tainted": {
+            "title": "Tainted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "read_back",
+          "args_digest",
+          "expires_at",
+          "side_effect",
+          "confirm",
+          "tainted"
+        ],
+        "title": "WaitingApproval",
+        "type": "object"
+      },
       "WakeArmResponse": {
         "properties": {
           "changed": {
@@ -19618,6 +21828,29 @@
         "title": "WeatherDay",
         "type": "object"
       },
+      "Weight": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "usual": {
+            "title": "Usual",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "usual"
+        ],
+        "title": "Weight",
+        "type": "object"
+      },
       "Words": {
         "properties": {
           "body": {
@@ -19780,6 +22013,34 @@
         "title": "Work",
         "type": "object"
       },
+      "WorkDetail": {
+        "properties": {
+          "assignment": {
+            "$ref": "#/components/schemas/StaffWork"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/WorkRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "timeline": {
+            "items": {
+              "$ref": "#/components/schemas/StaffMoment"
+            },
+            "title": "Timeline",
+            "type": "array"
+          }
+        },
+        "required": [
+          "assignment",
+          "timeline",
+          "runs"
+        ],
+        "title": "WorkDetail",
+        "type": "object"
+      },
       "WorkList": {
         "properties": {
           "items": {
@@ -19794,6 +22055,70 @@
           "items"
         ],
         "title": "WorkList",
+        "type": "object"
+      },
+      "WorkRun": {
+        "properties": {
+          "attempt": {
+            "title": "Attempt",
+            "type": "integer"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "error": {
+            "title": "Error",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "outcome": {
+            "title": "Outcome",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "state",
+          "started_at",
+          "ended_at",
+          "attempt",
+          "outcome",
+          "error",
+          "note"
+        ],
+        "title": "WorkRun",
         "type": "object"
       },
       "WorkStep": {
@@ -21859,6 +24184,125 @@
         "summary": "One Thread",
         "tags": [
           "ask"
+        ]
+      }
+    },
+    "/v1/assignments/{assignment}": {
+      "get": {
+        "operationId": "one_assignment_v1_assignments__assignment__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z_]{2,20}:[A-Za-z0-9_-]{1,64}$",
+              "title": "Assignment",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Assignment",
+        "tags": [
+          "staff"
+        ]
+      }
+    },
+    "/v1/assignments/{assignment}/{action}": {
+      "post": {
+        "operationId": "act_on_assignment_v1_assignments__assignment___action__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z_]{2,20}:[A-Za-z0-9_-]{1,64}$",
+              "title": "Assignment",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "enum": [
+                "pause",
+                "resume",
+                "cancel",
+                "extend",
+                "run_now"
+              ],
+              "title": "Action",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Longer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffDone"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Act On Assignment",
+        "tags": [
+          "staff"
         ]
       }
     },
@@ -24936,7 +27380,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MeetingListResponse"
+                  "$ref": "#/components/schemas/ListedMeetings"
                 }
               }
             },
@@ -27636,6 +30080,180 @@
         "summary": "Take Receipt",
         "tags": [
           "notifications"
+        ]
+      }
+    },
+    "/v1/nudges": {
+      "get": {
+        "operationId": "open_nudges_v1_nudges_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NudgeList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "What Vox has for the person now",
+        "tags": [
+          "nudges"
+        ]
+      }
+    },
+    "/v1/nudges/sample": {
+      "post": {
+        "operationId": "send_sample_v1_nudges_sample_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SampleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NudgeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send me a sample",
+        "tags": [
+          "nudges"
+        ]
+      }
+    },
+    "/v1/nudges/settings": {
+      "get": {
+        "operationId": "read_settings_v1_nudges_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NudgeSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "What Vox may bring up by itself, and what it brought up",
+        "tags": [
+          "nudges"
+        ]
+      },
+      "put": {
+        "operationId": "write_settings_v1_nudges_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NudgeSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NudgeSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change what Vox may bring up by itself",
+        "tags": [
+          "nudges"
+        ]
+      }
+    },
+    "/v1/nudges/{nudge_id}/respond": {
+      "post": {
+        "operationId": "respond_v1_nudges__nudge_id__respond_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "nudge_id",
+            "required": true,
+            "schema": {
+              "title": "Nudge Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Respond"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Responded"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The person's answer to a nudge",
+        "tags": [
+          "nudges"
         ]
       }
     },
@@ -30508,6 +33126,341 @@
         ]
       }
     },
+    "/v1/scout": {
+      "get": {
+        "operationId": "page_v1_scout_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoutPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Page",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
+    "/v1/scout/feedback": {
+      "post": {
+        "description": "The profile as it stands after it, which is a new version when enough signals agree.",
+        "operationId": "feedback_v1_scout_feedback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Feedback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CareerProfile"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Feedback V1 Scout Feedback Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Feedback",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
+    "/v1/scout/profile": {
+      "put": {
+        "operationId": "edit_v1_scout_profile_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CareerProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
+    "/v1/scout/profile/rollback": {
+      "post": {
+        "operationId": "rollback_v1_scout_profile_rollback_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rollback"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CareerProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rollback",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
+    "/v1/scout/routines/{routine}": {
+      "put": {
+        "operationId": "look_after_v1_scout_routines__routine__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "routine",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Routine",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Owned"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Look After",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
+    "/v1/scout/routines/{routine}/shadow": {
+      "post": {
+        "operationId": "shadow_v1_scout_routines__routine__shadow_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "routine",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Routine",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoutTask"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Shadow",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
+    "/v1/scout/tasks/{task}": {
+      "get": {
+        "operationId": "one_task_v1_scout_tasks__task__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoutTaskDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "One Task",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
+    "/v1/scout/tasks/{task}/cancel": {
+      "post": {
+        "operationId": "cancel_v1_scout_tasks__task__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Task",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoutTask"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel",
+        "tags": [
+          "scout"
+        ]
+      }
+    },
     "/v1/settings": {
       "get": {
         "description": "Get all settings.",
@@ -31463,6 +34416,27 @@
         "summary": "Reindex Source",
         "tags": [
           "sources"
+        ]
+      }
+    },
+    "/v1/staff/board": {
+      "get": {
+        "operationId": "staff_board_v1_staff_board_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffBoard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Staff Board",
+        "tags": [
+          "staff"
         ]
       }
     },
@@ -32884,6 +35858,57 @@
         "summary": "Trigger Wake Session",
         "tags": [
           "wake"
+        ]
+      }
+    },
+    "/v1/week": {
+      "get": {
+        "description": "No calendar that can be read is a fault here and never an empty week.",
+        "operationId": "read_v1_week_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "range",
+            "required": false,
+            "schema": {
+              "default": "next_7_days",
+              "enum": [
+                "next_7_days",
+                "next_week",
+                "this_week"
+              ],
+              "title": "Range",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Read V1 Week Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read",
+        "tags": [
+          "week"
         ]
       }
     },

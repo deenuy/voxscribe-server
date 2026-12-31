@@ -59,9 +59,12 @@ def _now(app) -> datetime:
     return service.now_of(app)
 
 
-def line_of(name: str, title: str, shown: int, delivery: dict, local: datetime) -> str:
-    """The one sentence, from the hour, the name Vox calls the person, the routine's name and a count. Nothing of what was found."""
+def line_of(name: str, title: str, shown: int, delivery: dict, local: datetime, owner: str | None = None) -> str:
+    """The one sentence, from the hour, the name Vox calls the person, the routine's name and a count. Nothing of what was found. `owner`: the
+    agent that did the work, which is then named for it."""
     hello = "Morning" if local.hour < 12 else "Afternoon" if local.hour < 18 else "Evening"
+    if owner:
+        return f"{hello}{f', {name}' if name else ''}. {spoken.clean(owner)} found {spoken.counted(shown, str(delivery.get('item_word') or ''))}. Want to look?"
     called = str(delivery.get("spoken_name") or "").strip() or title
     return f"{hello}{f', {name}' if name else ''}. Your {called} is in, {spoken.counted(shown, str(delivery.get('item_word') or ''))}. Want to look?"
 
@@ -101,7 +104,7 @@ class Prompter:
         asked, ident = _held(app, "routine_lines"), str(uuid.uuid4())
         for old in [k for k, v in asked.items() if now - v.at > FETCH]:
             del asked[old]
-        asked[ident] = _Asked(tenancy.current_tenant(), x["routine"], x["number"], line_of(name, x["title"], x["shown"], x["delivery"], local), now)
+        asked[ident] = _Asked(tenancy.current_tenant(), x["routine"], x["number"], line_of(name, x["title"], x["shown"], x["delivery"], local, x["owner"]), now)
         await s.Store.for_app(app).note(x["routine"], x["number"], prompt_asked_at=now, prompt_tries=x["prompt_tries"] + 1)
         events.publish(LINE_EVENT, {"notificationId": ident})
         log.info("routine: a voice client was asked id=%s number=%d try=%d", x["routine"], x["number"], x["prompt_tries"] + 1)

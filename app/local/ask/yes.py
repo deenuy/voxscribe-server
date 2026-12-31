@@ -4,6 +4,7 @@
                                                                                  no    -> the card is put away
     no open offer, after a conversation's reply                                     -> the yes or no is answered as talk, with what came before
     no open offer, or several                                                       -> one line asks what is meant; no search
+    a watch of the news that was read back (responsibilities/dialog.py)             -> goes there, like any other answer to it
 
 Only what code put on a card counts. The words of an answer, a mail, a page or a book never make an offer. A calendar or reminder
 that waits for its own approval is not approved by a typed yes: its button does that, as it did before.
@@ -18,6 +19,7 @@ from app.local.ask import aims
 from app.local.ask.answer import actions
 from app.local.ask.routines import propose
 from app.local.ask.store import AskStore
+from app.local.responsibilities.dialog import WatchDialog
 
 SAY = "said"                # the act of a fixed line of ours: one run, no model and no search
 YES_WORDS = frozenset({"yes", "yes please", "yeah", "yeah please", "yep", "yup", "sure", "sure please", "go ahead", "yes go ahead", "do it", "ok do it", "okay do it",
@@ -52,7 +54,7 @@ def _line(text: str, line: str) -> Reply:
 async def reply(app, thread: str | None, text: str) -> Reply | None:
     """None when this is not a yes or a no, or when a plain question goes on as before."""
     kind = said(text)
-    if kind is None:
+    if kind is None or thread and WatchDialog.of(app).has_pending(f"ask:{thread}"):      # a watch was read back, or asks something else: the answer is its own
         return None
     store = AskStore(app.state.store.pool)
     runs = await store.thread(thread) if thread else []

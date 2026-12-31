@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
 from app.local import events, tenancy
-from app.local.ask import offline
+from app.local.ask import offline, scout
 from app.local.ask.routines import research, service, spoken, words
 from app.local.ask.routines import store as s
 from app.local.ask.routines.prompt import ANSWER, OPEN_EVENT, ROUTE, _held, _now
@@ -135,7 +135,9 @@ class PromptDialog:
                 return [OPENED]
         if talk is not None and (said := await self._about_one(talk, text)) is not None:
             return said
-        return await self._about_routines(text)
+        if (said := await self._about_routines(text)) is not None:
+            return said
+        return await scout.asked_aloud(self._app, text, self._read)
 
     # ── the finds of one time ────────────────────────────────────────────────
 
@@ -150,7 +152,8 @@ class PromptDialog:
         await service.seen(self._app, routine, run["number"])
         self._keep(_Talk(routine, run["id"], tuple(found), _now(self._app)))
         log.info("routine: read out id=%s number=%d finds=%d", routine, run["number"], len(found))
-        return spoken.brief(found, in_chat=research.wants(r, "chat"))
+        brief = spoken.brief(found, in_chat=research.wants(r, "chat"))
+        return brief if r.owner is None else [f"{spoken.clean(r.owner)} found {spoken.counted(len(found), str(r.delivery.get('item_word') or ''))}.", *brief[1:]]
 
     def _which(self, talk: _Talk, text: str) -> int | None:
         said = offline.terms(text) + re.findall(r"\b\d\b", text)
@@ -174,7 +177,7 @@ class PromptDialog:
         self._keep(replace(talk, last=n))
         if mark is None:
             return spoken.more(talk.items[n], n)
-        await s.Store.for_app(self._app).mark(talk.run, talk.items[n]["key"], mark, _now(self._app))
+        await service.mark(self._app, talk.routine, talk.run, talk.items[n]["key"], mark)
         await service.tell(self._app, talk.routine)
         log.info("routine: a find was marked id=%s mark=%s", talk.routine, mark)
         return [{"save": f"Saved the {spoken.ORDINALS[n]} one. It is marked in the app.", "skip": f"Skipped the {spoken.ORDINALS[n]} one.", "clear": f"The {spoken.ORDINALS[n]} one has no mark any more."}[mark]]

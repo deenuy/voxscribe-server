@@ -240,17 +240,17 @@ async def reply(request: Request, checkin_id: str, body: Reply) -> Replied:
         await store.set(snoozed_until=assembled.now_of(request.app) + schedule.LATER)
         return Replied()
     await store.settle(checkin.id, s.REPLIED, reply=body.reply, only_from=(s.MADE, s.SHOWN, s.IGNORED))
-    return Replied(threadId=await _conversation(request.app, checkin.text) if body.reply == s.HELP else None)
+    return Replied(threadId=await conversation(request.app, checkin.text) if body.reply == s.HELP else None)
 
 
-async def _conversation(app, said: str) -> str | None:
+async def conversation(app, said: str, *, asked: str = HELP_ASKED, answer: str = HELP_ANSWER) -> str | None:
     """A conversation that begins with the check-in, so that what the person writes or says next has it before it."""
     from app.local.ask import aims
     from app.local.ask.store import AskStore
 
     store, run = AskStore(app.state.store.pool), str(uuid.uuid4())
-    thread, _, _ = await store.begin(run, HELP_ASKED, None, ())
+    thread, _, _ = await store.begin(run, asked, None, ())
     await store.way(run, aims.TALK, "")
-    await store.save(run, {"answer": f"{said}\n\n{HELP_ANSWER}", "sources": [], "steps": [], "gaps": [], "notices": [], "ms": 0,
+    await store.save(run, {"answer": f"{said}\n\n{answer}", "sources": [], "steps": [], "gaps": [], "notices": [], "ms": 0,
                            "checks": {"answered": True, "claims": 0, "unsupported": [], "byCode": True}}, "")
     return thread

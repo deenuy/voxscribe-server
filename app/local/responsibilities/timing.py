@@ -81,6 +81,10 @@ class LeasedTiming:
     async def known(self) -> set[str]:
         return {row[0] for row in await self._do(f"SELECT ref::text FROM {self._table}")}
 
+    async def held(self) -> set[str]:
+        """Those that are being looked after at this moment."""
+        return {row[0] for row in await self._do(f"SELECT ref::text FROM {self._table} WHERE lease_until > now()")}
+
     # ── for the scheduler (AlsoDue) ──────────────────────────────────────────
 
     async def next_at(self) -> datetime | None:

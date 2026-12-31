@@ -320,6 +320,9 @@ class Config:
     tmdb_key: str = dataclasses.field(default="", repr=False)       # never in a log or a repr
     # A warm word about once an hour (app/local/checkins/). Off until switched on (VOXSCRIBE_CHECKINS), and then only when the person turned it on.
     checkins: bool = False
+    # One useful next step at a good moment: a meeting soon, time to leave, an overlap, a promise that is due (app/local/nudges/). Off until switched
+    # on (VOXSCRIBE_NUDGES). On, each kind comes until the person switches it off, and check-ins and nudges share four a day, an hour apart.
+    nudges: bool = False
     # How Vox speaks follows the person's day (app/local/moods/). Off until switched on (VOXSCRIBE_MOODS), and then the timetable only when the person turned it on.
     moods: bool = False
     # Places near the person from OpenStreetMap before the web is asked (app/local/places/). Off until switched on (VOXSCRIBE_PLACES).
@@ -327,6 +330,12 @@ class Config:
     # Routines that research: job boards, each find opened and checked, a result in a fixed form (app/local/ask/routines/research.py). Off until
     # switched on (VOXSCRIBE_RESEARCH_ROUTINES). Off, a routine of that kind keeps its rows and its rhythm and looks for nothing.
     research_routines: bool = False
+    # Career Scout, an agent with a memory and a process of its own (app/local/ask/scout/, docs/career-scout.md). Off until switched on
+    # (VOXSCRIBE_SCOUT_AGENT_ENABLED). Off, its routine is Vox's again and works as before.
+    scout_agent_enabled: bool = False
+    # The AI staff on one board, with Vox as the chief (app/local/staff/). Off until switched on (VOXSCRIBE_STAFF_BOARD). Off, there is no board, no end
+    # is set for a watch that the person gave none, and nothing is looked after that was not before.
+    staff_board: bool = False
     # The key for Google Maps, asked before that map (app/local/places/maps.py, VOXSCRIBE_GOOGLE_MAPS_KEY). Empty: it is not asked.
     google_maps_key: str = dataclasses.field(default="", repr=False)
     # What Vox has to tell goes to the phone while no app is connected (app/local/phone/). Off without an address and a topic: VOXSCRIBE_NTFY_URL,
@@ -640,8 +649,8 @@ class Config:
                 config_dict[field] = given
         for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause"),
                                 ("VOXSCRIBE_QUALITY_DASHBOARD", "quality_dashboard"), ("VOXSCRIBE_WARMTH", "warmth"),
-                                ("VOXSCRIBE_AVATARS", "avatars"), ("VOXSCRIBE_ONE_VOX", "one_vox"), ("VOXSCRIBE_SHARED_MEMORY", "shared_memory"), ("VOXSCRIBE_FEEDS", "feeds"), ("VOXSCRIBE_CHECKINS", "checkins"), ("VOXSCRIBE_MOODS", "moods"), ("VOXSCRIBE_PLACES", "places"),
-                                ("VOXSCRIBE_RESEARCH_ROUTINES", "research_routines")):
+                                ("VOXSCRIBE_AVATARS", "avatars"), ("VOXSCRIBE_ONE_VOX", "one_vox"), ("VOXSCRIBE_SHARED_MEMORY", "shared_memory"), ("VOXSCRIBE_FEEDS", "feeds"), ("VOXSCRIBE_CHECKINS", "checkins"), ("VOXSCRIBE_NUDGES", "nudges"), ("VOXSCRIBE_MOODS", "moods"), ("VOXSCRIBE_PLACES", "places"),
+                                ("VOXSCRIBE_RESEARCH_ROUTINES", "research_routines"), ("VOXSCRIBE_SCOUT_AGENT_ENABLED", "scout_agent_enabled"), ("VOXSCRIBE_STAFF_BOARD", "staff_board")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
         for env_name, field in (("VOXSCRIBE_TMDB_KEY", "tmdb_key"), ("VOXSCRIBE_NTFY_URL", "ntfy_url"), ("VOXSCRIBE_NTFY_TOPIC", "ntfy_topic"), ("VOXSCRIBE_NTFY_TOKEN", "ntfy_token"),
