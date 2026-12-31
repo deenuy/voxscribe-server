@@ -172,17 +172,25 @@ class Steps:
                 counts[why] = 1
             return {"dropped": [{**base, "why": why}], "counts": dict(counts)}
         self.good += 1
-        fields = x.item["fields"]
+        fields, company = x.item["fields"], x.item["fields"]["company"]
+        if not evidence.quote("builds", fields["builds"], x.source, company):         # what the model read is the applicant's work, or stands in no one sentence: the company's own words, then
+            fields["builds"] = x.page["about"] or facts.builds(x.page["text"])
+            fields["line"] = research.line_of(fields, self.w)
         counts.update(figures=x.figures, figures_taken_back=x.taken_back, judged_by_rule=int(x.by_rule))
         had = judging.features(prof, self.w, x.item["title"], fields, x.judged, x.page["posted_at"], datetime.now(UTC), x.source)
         if x.judged.get("reason"):
             x.item["fields"]["reason"] = x.judged["reason"]
-        return {"counts": dict(counts), "extracted": [{**x.item, "quotes": evidence.quotes(fields, x.source), "features": had, "score": judging.points(had, prof["weights"]),
+        return {"counts": dict(counts), "extracted": [{**x.item, "quotes": evidence.quotes(fields, x.source, company), "features": had, "score": judging.points(had, prof["weights"]),
                                                        "old": x.old, "openedAt": datetime.now(UTC).isoformat(), "site": base["site"]}]}
 
     async def rank(self, state: ScoutState) -> dict:
         await self._say("rank", state)
-        best = sorted({x["key"]: x for x in state.get("extracted", [])}.values(), key=lambda x: (-x["score"], x["key"]))
+        best: list[dict] = []
+        # Of one job on two sites the one on its own board stays, for that board says first when it is closed.
+        for x in sorted({x["key"]: x for x in state.get("extracted", [])}.values(), key=lambda x: (x["site"] == "web", -x["score"], x["key"])):
+            if not any(judging.twins(x, y) for y in best):
+                best.append(x)
+        best.sort(key=lambda x: (-x["score"], x["key"]))
         return {"selected": best[:self.r.max_items]}
 
     async def broaden(self, state: ScoutState) -> dict:

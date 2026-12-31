@@ -190,6 +190,27 @@ def test_the_pay_is_that_of_this_offer(words, pay):
     assert facts.pay(f"Tidewheel makes robots.\n{words}") == pay
 
 
+@pytest.mark.parametrize(("words", "share"), [
+    ("Salary + 1-4% founding equity.", "equity 1% - 4%"), ("We offer 0.5% to 1.5% equity.", "equity 0.5% to 1.5%"), ("4% annual bonus and equity.", "equity offered, share not stated")])
+def test_a_share_is_read_whole(words, share):
+    assert facts.equity(words) == share
+
+
+@pytest.mark.parametrize(("fact", "value", "words"), [
+    ("stage", "Early-stage", "You've shipped at an early-stage startup before."), ("pay", "pay $500,000", "We grew from $500,000 to millions in revenue."),
+    ("location", "Oslo", "Our customers in Oslo love it."), ("builds", "robots that sort parcels", "You will build robots that sort parcels.")])
+def test_a_sentence_about_somebody_else_is_no_evidence(fact, value, words):
+    assert evidence.unsupported({"fields": {fact: value}, "quotes": evidence.quotes({fact: value}, words, "Tidewheel")}) == [fact]
+
+
+def test_one_job_on_two_sites_is_one_find():
+    def find(title, company, pay, equity):
+        return {"title": title, "fields": {"company": company, "pay": pay, "equity": equity}}
+    own, other = find("Founding Engineer", "Tidewheelbrowser", "pay $180K - $250K", "equity 0.5% - 1.5%"), find("Founding Engineer", "Tidewheel", "pay USD 180,000 to 250,000 per year", "equity 0.5% - 1.5%")
+    assert judge.twins(own, other) and not judge.twins(own, find("Founding Engineer", "Mossgate", "pay $160K - $200K", "equity 0.5% - 1.5%"))
+    assert not judge.twins(own, find("Head of Engineering", "Tidewheel", "pay $180K - $250K", "equity 0.5% - 1.5%"))
+
+
 # ── learning ─────────────────────────────────────────────────────────────────
 
 
