@@ -206,7 +206,7 @@ class Config:
     turn_hint: str = "off"              # an audio model's opinion on whether the person is finished (VOXSCRIBE_TURN_HINT): off, watch or on
     # A voice client sends the words so far in the last pause (VOXSCRIBE_HEAD_START). Unset: this one sends none, and an engine takes
     head_start: bool | None = None      # them from a client that does. off on the engine: it takes none, whatever a client has set
-    quick_words: bool = False           # a voice client writes the last words down while the pause is judged, with a short window (VOXSCRIBE_QUICK_WORDS)
+    quick_words: bool = False           # a voice client writes the last words down during the pause and waits for them, and a "mm-hm" only holds a reply (VOXSCRIBE_QUICK_WORDS)
     early_clause: bool = False          # the first clause of an answer may be said before its sentence is whole (VOXSCRIBE_EARLY_CLAUSE)
     # The opener and closer of Ask and voice are off until they pass their tests (VOXSCRIBE_WARMTH; VOX-PSN-006). With it off, nothing is said that
     # was not said before, and no model instruction changes.

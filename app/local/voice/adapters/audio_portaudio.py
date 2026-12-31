@@ -230,9 +230,10 @@ class PortAudioIn:
 
 
 class PortAudioOut:
-    def __init__(self, engine=None) -> None:
+    def __init__(self, engine=None, *, holds: bool = False) -> None:
         self._engine = engine
         self.available = engine is not None
+        self.hold = self._hold if holds else None       # None: a reply that is interrupted ends (voice/barge_in.py only_listening)
 
     async def play(self, pcm_float32_mono, sample_rate: int, *, on_played=None) -> None:
         """Queue audio; returns once queued. on_played runs when all of it has been played."""
@@ -294,7 +295,7 @@ class PortAudioOut:
         if self._engine is not None:
             self._engine.cancel_playback()
 
-    def hold(self, on: bool) -> None:
+    def _hold(self, on: bool) -> None:
         """Silence at once, and with False on from the same place. Playback that is stopped meanwhile is over."""
         if self._engine is not None:
             self._engine.held = on

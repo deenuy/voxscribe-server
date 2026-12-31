@@ -13,11 +13,13 @@
 - An answer that is begun during the pause is used. Before, it was always asked again, because each turn has a note of its own.
 - Words such as "I find that funny" or "good news" no longer begin a web search. In a talk about a film or a series, who plays in it, its year and how it ends are looked up. No other question gets a look-up that it did not have.
 - Lines that Vox says around an answer name the person more seldom, and none follows a view on a topic.
-- With VOXSCRIBE_QUICK_WORDS on, a voice client writes the last words down during the pause and reads a shorter window of sound (off by default).
+- With VOXSCRIBE_QUICK_WORDS on (off by default), a voice client writes the last words down during the pause and reads a shorter window of sound. No turn ends before its last words are there, so the second half of a slow question is no longer lost. A "mm-hm", "right" or "okay" while Vox speaks silences it for a moment, and it goes on from the same place; "stop" ends the reply as before.
 
 ### Bug Fixes
 - Fixed a reply that said something was done when the request stood later in the sentence ("my reminder for Friday, delete it").
 - Fixed a spoken reply that said something was cleared, sent or done when nothing was. The voice now has the same check as the chat.
+- Fixed a title missing from a spoken reply ("I'd watch , again"): what stands between stars is said. Stage directions are still left out.
+- Fixed a new question being dropped, and the one before it answered again, when it ended with the same words as the reply it interrupted.
 - Fixed the time in another city: it was answered with the time here. A place that is not known gets one sentence that says so, and nothing of a question for the time is looked up on the web.
 - Fixed "I'm a big fan of that film" being noted as the person's role.
 - Fixed a reply that said a reminder, a meeting or another thing that is kept was dismissed or gone after a wish said as a remark ("my Friday reminder can go now"). The reply itself is looked at, however the request was put.

@@ -448,6 +448,6 @@ def build_ports(settings, link: EngineLink, alone=None) -> VoicePorts:
     delegate = EngineDelegate(link, alone, head_start=settings.head_start)
     return VoicePorts(
         audio_in=audio_portaudio.PortAudioIn(audio, owned=True),
-        audio_out=audio_portaudio.PortAudioOut(audio), wake=wake, recognizer=recognizer,
+        audio_out=audio_portaudio.PortAudioOut(audio, holds=settings.quick_words), wake=wake, recognizer=recognizer,
         talker=Volume(voice), delegate=delegate, speech=speech, gate=EngineGate(delegate),
         store=SessionLedger(delegate, link, sound=settings.sound_source, hint=getattr(speech, "counted", None)), clock=StreamClock(mono=audio_portaudio.monotonic_ms))
