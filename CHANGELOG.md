@@ -9,9 +9,16 @@
 - A reply in conversation comes sentence by sentence. Each sentence is shown only after it passed every check that a whole reply passes. When something is asked to be done, the reply is still held until all of it was checked.
 - A message that is sent before a reply is finished ends that reply, and what was shown of it stays in the conversation.
 - The model is read into memory when the chat is opened.
+- In a spoken conversation, too, the whole of it is known, and what is said in the first minute can be asked for in the twentieth.
+- An answer that is begun during the pause is used. Before, it was always asked again, because each turn has a note of its own.
+- Words such as "I find that funny" or "good news" no longer begin a web search. In a talk about a film or a series, who plays in it, its year and how it ends are looked up. No other question gets a look-up that it did not have.
+- Lines that Vox says around an answer name the person more seldom, and none follows a view on a topic.
+- With VOXSCRIBE_QUICK_WORDS on, a voice client writes the last words down during the pause and reads a shorter window of sound (off by default).
 
 ### Bug Fixes
 - Fixed a reply that said something was done when the request stood later in the sentence ("my reminder for Friday, delete it").
+- Fixed the time in another city: it was answered with the time here. A place that is not known gets one sentence that says so, and nothing of a question for the time is looked up on the web.
+- Fixed "I'm a big fan of that film" being noted as the person's role.
 
 ## What's New in VoxScribe 0.38.26
 

@@ -131,9 +131,10 @@ def test_a_question_that_only_begins_like_one_for_the_date_is_none():
 
 
 def test_a_word_that_begins_a_lookup_does_not_when_the_words_are_talk():
-    for talk in ("I find that quite funny", "Do you find meaning in work?", "That is good news, no?", "My recent favourite is a slow one", "Who is your favourite actor?"):
+    for talk in ("I find that quite funny", "Do you find meaning in work?", "That is good news, no?", "My recent favourite is a slow one", "Who is your favourite actor?", "Who painted the Mona Lisa?",
+                 "How many days are there in March?", "Which year did it come out?", "What happens after we die?"):
         assert not one.looks_up(ONE_VOX, talk, pre_router.route(talk, None))
-    for asked in ("Search the web for a bakery", "What's the latest news?", "What's the weather like?", "what time is it", "Who directed that film?", "which year did it come out?"):
+    for asked in ("Search the web for a bakery", "What's the latest news?", "What's the weather like?", "what time is it", "Who directed that film?", "who won the match today"):
         assert one.looks_up(ONE_VOX, asked, pre_router.route(asked, None))
 
 

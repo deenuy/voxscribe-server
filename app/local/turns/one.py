@@ -411,19 +411,25 @@ _MANY = re.compile(r"\b(?:find|compare|comparison|recommend|suggest|best|top|opt
 _NEWS_TO_THEM = re.compile(r"\b(?:good|bad|great|big|old|sad|happy|no) news\b", re.I)
 
 
-_OF_VOX = re.compile(r"\b(?:you|your|yours)\b", re.I)
-_YEAR = re.compile(r"\b(?:which|what) year\b", re.I)
+_WORK = re.compile(r"\b(?:movies?|films?|series|sitcoms?|(?:tv |television )shows?|episodes?|seasons? (?:\d+|one|two|three|four|five|six|finale)|trilogy|sequels?)\b", re.I)
+_OF_A_WORK = re.compile(r"\b(?:who (?:directed|plays?|played|acts?|acted|stars?|starred|wrote|made|kills?|killed|dies|died|marries|married|wins|survives)|the cast\b|(?:which|what) year|when (?:did|was) .*(?:come out|released|made)"
+                        r"|what happen(?:s|ed)|how (?:does|did) .{2,40}\bend)\b", re.I)
+WORK_BACK = 6                   # messages: so long ago a film or a series may have been named
 
 
-def _fact(text: str) -> bool:
-    """A question of fact, by the rule of writing. "Who is your favourite actor?" is asked of Vox, and no page knows it."""
-    return (seeks.fact(text) or _YEAR.search(text) is not None) and _OF_VOX.search(text) is None
+def _of_a_film(text: str) -> bool:
+    """People, year, cast, plot and ending of a film or a series, asked in a talk about one. A small model makes them up, so they are looked
+    up. No other question of fact gets a look-up that it did not have: "who painted ...?" is answered at once, and nothing leaves for it."""
+    if not _OF_A_WORK.search(text) or not seeks.fact(text):
+        return False
+    here = getattr(current_session(), "history", None) or ()
+    return any(_WORK.search(str(said)) for said in (text, *(m.get("content") for m in list(here)[-WORK_BACK:])))
 
 
 def is_talk(app, text: str) -> bool:
     """Whether the words are conversation, by the rule that writing uses (ask/talk.py): "I find that funny" and "what do you think of the
     current mood?" hold a word that begins a lookup, and ask for none. A question of fact is no talk, also in the middle of one."""
-    return assembled.on(app) and not _fact(text) and small.fits(_NEWS_TO_THEM.sub("a surprise", text), went_on=True)
+    return assembled.on(app) and not seeks.fact(text) and small.fits(_NEWS_TO_THEM.sub("a surprise", text), went_on=True)
 
 
 def said_here(app, text: str, history: list[dict] | None) -> bool:
@@ -443,9 +449,8 @@ def shape(app) -> expression.ReplyShape:
 
 
 def looks_up(app, text: str, route: tuple[str, str] | None) -> bool:
-    """Whether a rule finds a lookup in the words, or the clock (`route`: the pre-router's verdict). Who did it, in which year, who plays in
-    it and how it ends is looked up; a view and an idea are answered at once."""
-    if route is not None and route[0] == "clock" or assembled.on(app) and _fact(text):
+    """Whether a rule finds a lookup in the words, or the clock (`route`: the pre-router's verdict)."""
+    if route is not None and route[0] == "clock" or assembled.on(app) and _of_a_film(text):
         return True
     return bool(route is not None or dl.delegation_signal(text)) and not is_talk(app, text)
 
