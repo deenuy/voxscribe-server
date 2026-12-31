@@ -1,6 +1,9 @@
 """Whether a turn asks for something that a source can answer (VOX-PSN-010). Only then is anything looked up: everything else is talk.
 
     source(text)    why it is looked up, as a code for the log, or "" when nothing in it asks for a source
+    deed(text)      whether it asks for something to be done that nothing here carries out: towards somebody, to a thing of theirs, or in doubt
+    request(text)   whether it asks for something to be done, got or made, and is no question: such a turn never goes on to the web by itself
+    writes(text)    whether it asks for a text or a plan to be made, which is written from what is generally known
     to_vox(text)    whether it is said to Vox about Vox
 
 A source can answer: something of the person's own that is named or clearly meant (calendar, mail, reminders, books, files, notes,
@@ -20,6 +23,9 @@ from app.local.ask.survey import named_own
 
 OWN, KEPT, SEARCH, TASK, WANTS, RECORD, THEIRS, WORLD, GOES_ON = "own", "kept", "search", "task", "wants", "record", "theirs", "world", "goes_on"
 TALKED, LOOKED = "talk", "lookup"       # what the turn before was
+# A request to do something that no path of Vox carries out. The words of the first two say something to somebody or of a thing of the person's own: they are told so
+# by code, and nothing of them is searched anywhere. In doubt whether it is one, what is kept may be searched, and it never goes on to the web by itself.
+TO_OTHERS, ON_THEIRS, IN_DOUBT = "to_others", "on_theirs", "in_doubt"
 _I = re.IGNORECASE
 _LEAD = re.compile(r"^(?:(?:hey|hi|hello|ok|okay|so|and|well|oh|now|then|also|please|vox|say|listen|quick question|one more thing|by the way|btw)[\s,:!.]+)*", _I)
 # What is done to something: "move my meeting to three", "send an email to Bo", "delete it".
@@ -69,6 +75,59 @@ _ANY_DO = re.compile(r"\b(?:mov|shift|push|postpon|delay|reschedul|cancel|delet|
 _NOT_DONE = re.compile(r"^(?:(?:stop|forget) (?:it|that|this)(?: (?:already|now|please|then))?|start over|play (?:nice|fair|along|dead)|bring it on|call it a (?:day|night)|show off|put it there|mark my words"
                        r"|(?:stop|start) (?:being|acting|judging|teasing|laughing|staring|mocking|nagging|worrying|pretending|showing off)\b.*|make (?:me|us|my day)\b.*"
                        r"|(?:call|text|message|ring|ping|e-?mail|phone|pay|book|send|invite|forward|show) you\b.*)[\s.!?]*$", _I)
+# Words or money to somebody, and a change to a thing that is there. What makes something new (add, create, book, order) is not among them: a reminder and an event have a
+# path of their own, a list or a plan is a text, and a table or a flight names nobody.
+_TO_OTHERS = re.compile(r"^(?:send|forward|share|message|text|e-?mail|mail|reply|respond|call|phone|ring|dial|invite|ping|notify|post|publish|pay|transfer|refund)\b", _I)
+_ON_THEIRS = re.compile(r"^(?:delete|remove|erase|wipe|cancel|move|shift|push|postpone|delay|reschedule|rename|mark|tick|archive|change|edit|update)\b", _I)
+# ... but not what is given to the person themselves or said to Vox: "send me the forecast", "share your thoughts", "move on".
+_NO_DEED = re.compile(r"^[\w-]+ (?:me|us|your|yours)\b|^(?:move|push|shift) (?:on|over|along|back on)\b|^change (?:my|your|the) (?:mind|subject|topic)\b|^cancel culture\b", _I)
+# ... and in doubt when it may be done to a text: "delete the second paragraph", "change the wording: ...".
+_OF_A_TEXT = re.compile(r"\s(?:sentences?|paragraphs?|text|drafts?|wording|words?|lines?|commas?|typos?|summary|answer|code|function|table|essay|poem|story|bullets?|headings?)\b|:\s+\S+\s+\S+\s+\S", _I)
+# Many of these words are a thing as well, and a search is typed without a question mark: "phone plans in Canada", "share price of ...", "call options explained",
+# "update on the ferry strike". Such a word asks for something to be done only when what follows shows it.
+_A_THING_TOO = re.compile(r"^(?:forward|share|message|text|e-?mail|mail|call|phone|ring|dial|invite|ping|post|pay|transfer|refund|move|shift|push|delay|mark|tick|archive|change|edit|update)\b", _I)
+_CONTACT = re.compile(r"^(?:message|text|e-?mail|mail|call|phone|ring|dial|ping|invite)\b", _I)
+_KIN = r"mum|mom|mam|mummy|mommy|mama|dad|daddy|papa|mother|father|grandma|grandpa|granny|grandad|nana?|sis|sister|brother|wife|husband|aunt|auntie|uncle|son|daughter"
+_DAY = r"today|tonight|tomorrow|(?:mon|tues|wednes|thurs|fri|satur|sun)day"
+_ONES = r"the|my|our|his|her|their|him|them|everyone|everybody|" + _KIN
+# ... not after a word that makes it a thing: "delay in the ferry", "update on ...", "text to speech", "change is hard".
+_AS_A_THING = re.compile(r"(?:in|on|of|for|from|near|at|to|with|without|within|vs|versus|and|or|between|among|during|after|before|under|over|about|against|by|into|through|per|as|than|is|are|was|were)\b", _I)
+# ... shown by a thing or a person that is theirs, or a day: "call the plumber", "text mum", "move it", "shift tomorrow's review".
+_SHOWN = re.compile(r"(?:the|my|our|his|her|their|this|that|these|those|all|every|each|both|him|them|it|everyone|everybody|someone|somebody|next|" + _KIN + "|" + _DAY + r")\b", _I)
+# ... and for what is got or made also by one of something: "book a table", "order more paper", "buy two tickets", "get me a taxi".
+_COUNT = r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve"
+_SHOWN_ONE = re.compile(r"(?:an?|some|more|another|any|me|us|" + _COUNT + r")\b|.*\b(?:please|asap)[\s.!]*$", _I)
+# ... by a name and what is said or given, or where and when: "text Ada that ...", "invite Dana to the tasting", "pay Bo 20 euros". "Mark Twain quotes" is none.
+_NAME = re.compile(r"(?-i:[A-Z])[\w'-]*(?: (?-i:[A-Z])[\w'-]*)?", _I)
+_THEN = re.compile(r"[:,]| (?:\d|(?:the|my|our|an?|this|that|his|her|their|about|regarding|and (?:ask|tell|say|let|see|confirm|check)|to (?:say|ask|tell|let|confirm|remind|" + _ONES + "|" + _DAY + r"|next)"
+                   r"|with (?:" + _ONES + r")|(?:on|by|until|till|at|for|from) (?:next|" + _DAY + r")|" + _DAY + r"|back|now|asap|please|as (?:done|read|unread|complete|completed|finished))\b"
+                   r"|(?:to|with) (?-i:[A-Z])|(?:to|on|by|until|till|at|for|from) (?:\d|(?:" + _COUNT + r")\b))", _I)
+# ... and after a word without a capital only by what a search does not say: "text ada that the ferry is late", "move lunch to friday", "mark laundry as done".
+_SAID = re.compile(r"^[\w'-]*[^s\W] that (?:the|i|i'm|i'll|we|we're|we'll|my|our|he|she|they|it's|there)\b|\b(?:and (?:ask|tell) (?:for|him|her|them|if|whether|about|that)|and (?:say|let)|to (?:say|ask|tell|let|confirm)"
+                   r"|(?:to|with) (?:him|her|them|everyone|everybody|" + _KIN + r")|to (?:" + _DAY + r")|as (?:done|read|unread|complete|completed|finished))\b", _I)
+# In doubt: only a name follows, a name and later where it goes, or a number to call: "call Bo", "share Lisbon plan with Jonas", "call 555-0100".
+_TOWARDS = re.compile(r"\b(?:to|with) (?-i:[A-Z])", _I)
+_FOR_A_NAME = re.compile(r"\b(?:for|to|with|at|from) (?-i:[A-Z])", _I)
+_NUMBER = re.compile(r"\+?\d[\d ()-]{3,}\d\b")
+# A thing of the person's own after a word that tells what to do with it, in a turn that is no question: whatever the word, it does not go to the web by itself ("hide the
+# birthday list from the shared folder").
+_OWN_THING = re.compile(r"^(?!(?:about|inside|behind|in|on|of|for|from|with|without|under|over|after|before|during|between|against|around|near|like|than|as|to|at|by|into|through|and|or|not)\b)[\w'-]+ "
+                        r"(?:my|our|the|this|that|these|those|all) (?:[\w'-]+ ){0,2}?(?:calendar|schedule|agenda|appointments?|meetings?|events?|reminders?|alarms?|timers?|to-?dos?|tasks?|lists?|notes?|e?-?mails?|inbox|messages?"
+                        r"|recordings?|transcripts?|files?|folders?|documents?|docs|pdfs?|projects?|invoices?|bills?|accounts?|contacts?|photos?)\b", _I)
+# ... and with a small word between: "turn off the lights", "fill in the form".
+_AND_A_SMALL_WORD = re.compile(r"^\S+ (?:on|off|up|down|out|back|in|over|away) (?:the|my|our|his|her|their|this|that|these|those|all|an?|some)\b", _I)
+# What asks to be told something is a question, with or without a question mark: "explain ...", "show me the weather in Lisbon", "compare ...", "give me a recipe".
+_TELL = re.compile(r"^(?:tell|explain|show|compare|describe|define|summari[sz]e|list|name|translate|convert|calculate|compute|recommend|suggest|give (?:me|us)|teach|walk|take (?:me|us) through|read|check|count|work out"
+                   r"|figure out|add up|help|remind|bring up|pull up|go (?:through|over)|discuss|identify|analy[sz]e|review|solve|estimate|rank|evaluate|clarify|elaborate|illustrate|interpret|simplify|spell"
+                   r"|pronounce|quote|cite|predict|verify|prove|state|say|answer|recap)\b|^add (?:\d+|a hundred|" + _COUNT + r")\b(?=.*\b(?:and|plus|to)\b)(?!.*\b(?:my|our|the|list|basket|cart)\b)", _I)
+# A text or a plan to be made, of nothing that is theirs: "make a packing list for Lisbon", "create a plan for the week", "write a toast for a wedding".
+_WRITES = re.compile(r"^(?:make|create|write|draft|compose|prepare|put together|come up with|build|design|plan|outline) (?:me |us )?(?:an?|some|" + _COUNT + r") (?:[\w'-]+ ){0,3}?(?:list|checklist|plan|schedule|agenda"
+                     r"|itinerary|outline|menu|recipe|routine|budget|template|speech|talk|toast|poem|story|letter|essay|script|timetable|programme|program|workout|quiz|slogan|names?|ideas?)\b(?!.*\b(?:my|mine|our|ours)\b)", _I)
+# A word and then a thing: the form of a request, whatever the word ("hire a plumber", "rent a car in Lisbon", "fix the printer"). Not after a word that begins no request.
+_A_WORD_AND_A_THING = re.compile(r"^(?!(?:about|inside|behind|in|on|of|for|from|with|without|under|over|after|before|during|between|against|around|near|like|than|as|to|at|by|into|through|and|or|not|but|if|so|because"
+                                 r"|while|since|half|such|quite|many|just|only|even|still|once|twice|top|best|worst|first|last|next|same|both|all|any|some|more|most|every|each|no|yes|maybe|also|then|now|here"
+                                 r"|there|today|tomorrow|tonight|i|you|we|he|she|it|they|that|this|these|those|what|who|how|why|when|where|which|is|are|was|were|do|does|did|can|could|will|would|should)\b)"
+                                 r"[a-z][\w'-]* (?:the|my|our|his|her|their|this|that|these|those|all|an?|some|more|another)\s+\S", _I)
 # Of their own days: "what do I have tomorrow?", "are we free on Friday?", "could I fit in a lunch tomorrow?".
 _HAVE = re.compile(r"\b(?:do|did|will|would) (?:i|we) (?:have|need to be)\b(?! to\b)|\b(?:have|had) (?:i|we) got\b|\b(?:can|could) (?:i|we) (?:fit|squeeze)\b", _I)
 _FREE = re.compile(r"\b(?:am|are|will) (?:i|we) (?:be )?(?:free|busy|booked|available|due)\b", _I)
@@ -95,6 +154,71 @@ def _plain(text: str) -> str:
 def to_vox(text: str) -> bool:
     """Whether it is said to Vox about Vox, and asks for nothing that is kept or known: "do you ever sleep?", "you're in a mood today"."""
     return _YOU.search(_plain(text)) is not None and not source(text)
+
+
+def _shows(part: str, *, one: bool = False) -> str:
+    """For a word that is a thing as well: whether what follows shows that something is to be done: "sure", IN_DOUBT or "". `one`: also one of something ("book a table")."""
+    verb, _, after = part.partition(" ")
+    if _AS_A_THING.match(after):
+        return ""
+    if _SHOWN.match(after) or one and _SHOWN_ONE.match(after):
+        return "sure"
+    contact = _CONTACT.match(verb) is not None or one and not _A_THING_TOO.match(verb)       # "call Bo", and "install Docker": only a name follows
+    if name := _NAME.match(after):
+        rest = after[name.end():]
+        if _THEN.match(rest):
+            return "sure"
+        return IN_DOUBT if contact and not rest.strip(" .!") or _TOWARDS.search(rest) else ""
+    if _SAID.search(after):
+        return "sure"
+    if one and (_TOWARDS if _A_THING_TOO.match(verb) else _FOR_A_NAME).search(after):
+        return IN_DOUBT         # "order flowers for Mara Quill", "share notes with Ada": a name is where it goes, so the web is not asked by itself
+    return IN_DOUBT if contact and _NUMBER.match(after) else ""
+
+
+def deed(text: str) -> str:
+    """Whether it asks for something to be done that nothing here carries out: TO_OTHERS ("send Bo the slides", "call the plumber", "pay the bill"), ON_THEIRS ("delete the
+    note", "cancel my interview", "rename the project"), IN_DOUBT, or "". What makes something new is none of these ("add", "create", "book", "order"): an event and a
+    reminder have a path of their own, a list or a plan is a text, and a table or a flight is a thing of the world. Nor is a search that begins with such a word as a
+    thing ("phone plans in Canada", "change management frameworks")."""
+    said = _plain(text)
+    asked = _CAN_YOU.sub("", _LEAD.sub("", said))
+    for part in (asked, re.split(r"(?<=[,.;!])\s+", asked)[-1]):
+        if _DO.match(part) and not _NOT_DONE.match(part) and not _NO_DEED.match(part) and (kind := TO_OTHERS if _TO_OTHERS.match(part) else ON_THEIRS if _ON_THEIRS.match(part) else ""):
+            shows = _shows(part) if _A_THING_TOO.match(part) else "sure"
+            if shows:
+                return IN_DOUBT if shows == IN_DOUBT or _OF_A_TEXT.search(part) else kind
+    marked = said.rstrip(" !.").endswith("?") or "? " in said
+    question = marked or (_WH.match(asked) or _AUX.match(asked) or _POLITE.match(asked)) is not None
+    return IN_DOUBT if not question and _OWN_THING.match(asked) else ""
+
+
+def request(text: str) -> bool:
+    """Whether it asks for something to be done, got or made: "book a table for two", "order more paper", "buy Dana a present", "I need a plumber", also with a word that no
+    rule knows ("hire a plumber"). Such a turn never goes on to the web by itself (the owner, 2026-12-31). What does: a question, what asks to be told ("explain ...", "show me
+    the weather in Lisbon"), a search that is asked for ("look up ...", "find me flights to Lisbon"), and search words that begin with such a word as a thing ("phone plans in
+    Canada", "order tracking"). In doubt between the two it is a request."""
+    if deed(text):
+        return True
+    said = _plain(text)
+    body = _LEAD.sub("", said)
+    if _SEARCH.search(body):
+        return False            # their own yes to a search
+    asked = _CAN_YOU.sub("", body)
+    for part in dict.fromkeys((asked, re.split(r"(?<=[,.;!])\s+", asked)[-1])):
+        if _TELL.match(part):
+            return False
+        if _DO.match(part) and not _NOT_DONE.match(part):
+            return bool(_shows(part, one=True)) or _A_THING_TOO.match(part) is None and _AND_A_SMALL_WORD.match(part) is not None
+    marked = said.rstrip(" !.").endswith("?") or "? " in said
+    if marked or (_WH.match(asked) or _AUX.match(asked) or _POLITE.match(asked)) is not None:
+        return False
+    return (_WANTS.match(body) or _A_WORD_AND_A_THING.match(asked) or _KEPT.search(said) and _ANY_DO.search(said)) is not None
+
+
+def writes(text: str) -> bool:
+    """Whether it asks for a text or a plan to be made, of nothing that is theirs. It is a request, so the web is not asked by itself: it is written from what is generally known."""
+    return _WRITES.match(_CAN_YOU.sub("", _LEAD.sub("", _plain(text)))) is not None
 
 
 def source(text: str, *, names_own: bool = False, after: str = "") -> str:
