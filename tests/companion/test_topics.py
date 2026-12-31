@@ -63,6 +63,17 @@ def test_a_topic_has_more_room_in_writing_than_aloud():
         assert len(companion.state_sentences(guard.tidy(five, _plan(text, aloud=aloud)))) == most
 
 
+def test_a_view_or_a_pick_that_is_asked_for_is_given_and_not_handed_back():
+    for text in ("What do you believe happens after we die?", "What is your pick, one film for a cold night?", "What should I watch this weekend?"):
+        companion.clear()
+        made = _plan(text)
+        assert made.situation == companion.TOPIC and not made.question and "Ask nothing" in made.note(), text
+    companion.clear()
+    assert _plan("Is karma real?").question
+    companion.passed("I lean no. And you?")
+    assert not _plan("Is free will real?").question
+
+
 async def test_a_reply_is_shown_sentence_by_sentence():
     reply, by_code, shown = await _write(Writer("I lean no. But I behave as if it were."), "Is karma real?")
     assert (reply, by_code, shown) == ("I lean no. But I behave as if it were.", False, ["I lean no.", " But I behave as if it were."])
