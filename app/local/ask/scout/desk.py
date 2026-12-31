@@ -24,6 +24,7 @@ from app.local.ask.scout import ID
 from app.local.ask.store import TYPED, AskStore
 from app.local.context import zone
 from app.local.errors import ConflictError
+from app.local.harness.tasks import Tasks
 
 log = logging.getLogger("app.local.ask.scout.desk")
 
@@ -76,6 +77,15 @@ async def latest(app, r: Routine) -> tuple[dict, list[dict]] | None:
     store = Store.for_app(app)
     run = next((x for x in await store.history(r.id) if x["outcome"] == NEW), None)
     return (run, await store.kept(run["id"])) if run else None
+
+
+async def tried(app) -> tuple[Routine, dict, list[dict]] | None:
+    """The newest trial of the agent with finds, and its routine: what there is to speak of in its own chat while it looks after nothing yet.
+    Vox never tells it."""
+    for task in await Tasks.for_app(app).lately(ID):
+        if task.shadow and task.result and task.result["items"] and (r := await Store.for_app(app).get(task.inputs["routine"]["id"])) is not None:
+            return r, {"id": None, "number": None, "ended_at": task.ended_at, "summary": task.result["summary"]}, list(task.result["items"])
+    return None
 
 
 def when(at: datetime, now: datetime, r: Routine) -> str:
