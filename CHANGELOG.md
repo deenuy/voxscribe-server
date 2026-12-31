@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.27
+
+### Bug Fixes
+- Fixed a spoken conversation ending by itself at its twentieth turn, after about five minutes. With the person's own assistant it ends by their word or by silence. Classroom and senior care keep their limits.
+
 ## What's New in VoxScribe 0.38.26
 
 ### Bug Fixes
