@@ -22,7 +22,7 @@ TEMPLATE_CHARS = 1_200
 _MONEY = r"(?:US\$|CA\$|C\$|A\$|\$|USD ?|CAD ?|£|€)\s?\d{2,3}(?:[,.]\d{3})*(?:\.\d+)?\s?[kK]?\b"
 _PAY = re.compile(rf"{_MONEY}(?:\s*(?:-|–|—|to|and)\s*(?:{_MONEY}|\d{{2,3}}(?:,\d{{3}})*\s?[kK]?\b))?(?!\s?(?:m|mm|mn|million|b|bn|billion)\b)", re.I)
 _PAY_SAID = re.compile(r"\b(?:salar\w+|compensation|pay|paid|base|wages?|OTE|annual(?:ly)?|per (?:year|annum)|a year|yearly)\b|/\s?(?:yr|year)\b", re.I)
-_NOT_PAY = re.compile(r"\b(?:revenue|ARR|run rate|rais(?:ed|ing)|valuation|funding|ago|scaled)\b", re.I)
+_NOT_PAY = re.compile(r"\b(?:revenue|turnover|sales of|gr(?:ew|own|owth|owing)|ARR|run rate|rais(?:ed|ing)|valuation|funding|ago|scaled)\b", re.I)
 _SHARE = r"\d+(?:\.\d+)?\s?%(?:\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s?%)?"
 _EQUITY_SHARE = re.compile(rf"({_SHARE})\s*(?:of\s+|in\s+)?(?:equity|ownership)|(?:equity|ownership)[^.\n%]{{0,40}}?({_SHARE})", re.I)
 _AT_THE_OFFICE = re.compile(r"\b(?:in[- ]person|on[- ]?site|in[- ]office|in (?:the|our) (?:\w+ )?office)\b(?!\s+(?:interview|visit|meeting|event|final|round|with (?:our |the )?(?:customer|client)))", re.I)
@@ -135,12 +135,18 @@ _NOT_A_COMPANY = re.compile(r"^[\s-]*(?:[\w-]+\s+){0,2}?(?:experience|environmen
 _A_COMPANY = re.compile(r"^[\s-]*(?:[\w&/-]+\s+){0,4}?(?:startup|company|team|business|lab|studio)\b", re.I)
 
 
+def _names(company: str) -> list[str]:
+    """What the page may call the company: its name, and the first word of it. A short first word, as in "The ...", is no name."""
+    whole = " ".join((company or "").split())
+    return [whole, *(x for x in whole.split()[:1] if len(x) > 3 and x != whole)] if len(whole) > 2 else []
+
+
 def _of_the_company(before: str, after: str, company: str) -> bool:
     """Whether a stage is said of the company itself: "we are an early-stage startup", "Northwind raised its Series A", "Seed stage robotics
     company", "Stage: Seed", or the stage alone on its line. Anything else is not clear, and then it is not stated."""
     if _OF_OTHERS.search(before) or _NOT_A_COMPANY.search(after):
         return False
-    itself = "|".join(["we", "we're", "we've", "our", "the company", *([re.escape(company), re.escape(company.split()[0])] if len(company) > 2 else [])])
+    itself = "|".join(["we", "we're", "we've", "our", "the company", *(re.escape(name) for name in _names(company))])
     if re.search(rf"(?<!\w)(?:{itself})(?!\w)(?:[^.;:]|\.(?=\d)){{0,60}}$|^\W*(?:recently |just )?(?:raised|closed|announced|secured|backed by)\b(?:[^.;:]|\.(?=\d)){{0,60}}$|\b(?:stage|funding|round)\s*:\s*$", before, re.I):
         return True
     if re.fullmatch(r"\W*(?:(?:as )?an?|the)?\W*", before, re.I) is None:
