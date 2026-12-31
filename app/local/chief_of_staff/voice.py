@@ -8,18 +8,22 @@ audit row and its receipt, and answered with a line filled from stored rows. No 
         "what did I promise Sam", "what am I waiting for"     commitment.list
         "mark that done", "mark the slides as done"           commitment.close
         "what's my brief", "weekly review"                    brief.read
+        "tell me more", "what's first?", "skip email"         brief.read, within a few minutes of the brief
 """
 from __future__ import annotations
 
-from app.local import cards, reply_chain
-from app.local.chief_of_staff import brief, words
+from datetime import timedelta
+
+from app.local import cards, reply_chain, tenancy
+from app.local.chief_of_staff import brief, briefing, words
 from app.local.chief_of_staff.commitments import I_OWE, Commitment, Commitments
 from app.local.chief_of_staff.context import is_person
-from app.local.chief_of_staff.store import ChiefStore
+from app.local.chief_of_staff.store import DAY, ChiefStore
 from app.local.tools import builtin
 from app.local.tools.runtime import ToolFailed, ToolOutcome, ToolResult
 
 MOST_SAID = 3
+FOLLOWS_FOR = timedelta(minutes=3)          # how long "tell me more" is about the brief
 
 NOTHING_OWED = "I have no promise of yours written down{who}."
 NOTHING_AWAITED = "I have nothing written down that you're waiting for{who}."
@@ -48,9 +52,28 @@ def match_close(_app, text: str) -> dict | None:
     return None if found is None or len(found) > builtin.MAX_SAID else {"which": found} if found else {}
 
 
-def match_brief(_app, text: str) -> dict | None:
-    kind = words.asks_brief(text)
-    return {"kind": kind} if kind else None
+def _told_lately(app) -> set[str] | None:
+    """What the person skipped, when the brief was said a moment ago; None when it was not. Held in memory only."""
+    at, skipped = getattr(app.state, "brief_told", {}).get(tenancy.current_tenant(), (None, None))
+    return skipped if at is not None and brief.now_and_zone(app)[0] - at <= FOLLOWS_FOR else None
+
+
+def _told_now(app, skipped: set[str] | None) -> None:
+    """None: what was said last is not the day's brief, so nothing follows it."""
+    held = getattr(app.state, "brief_told", None)
+    if held is None:
+        held = app.state.brief_told = {}
+    if skipped is None:
+        held.pop(tenancy.current_tenant(), None)
+    else:
+        held[tenancy.current_tenant()] = (brief.now_and_zone(app)[0], skipped)
+
+
+def match_brief(app, text: str) -> dict | None:
+    if kind := words.asks_brief(text):
+        return {"kind": kind}
+    part = words.follows_brief(text)
+    return {"kind": DAY, "part": part} if part and _told_lately(app) is not None else None
 
 
 # ── what each does ───────────────────────────────────────────────────────────
@@ -112,13 +135,43 @@ async def close(app, args: dict) -> ToolResult:
     raise ToolFailed("more_than_one" if meant else "none_meant")
 
 
+async def _said_aloud(app, refs: set) -> None:
+    """The promises among these were just said: "mark that done" means one of them."""
+    commitments = Commitments.for_app(app)
+    await commitments.said([c for c in await commitments.in_force() if c.id in refs])
+
+
+async def _follow(app, part: str) -> ToolResult:
+    """More about the brief that was just said: the stored one, not a new one."""
+    skipped = _told_lately(app)
+    last = await ChiefStore.for_app(app).latest(DAY)
+    if skipped is None or last is None or "priorities" not in last.body:
+        raise ToolFailed("no_brief")
+    last = await brief.refresh(app, last)
+    tz, top = brief.now_and_zone(app)[1], last.body["priorities"]
+    if part == "no_mail":
+        skipped, said = skipped | {brief.MAIL}, "All right, I'll leave email out."
+    elif part == "first":
+        said = briefing.first(last.body, tz)
+        await _said_aloud(app, {p["ref"] for p in top[:1]})
+    else:
+        said = briefing.more(last.body, frozenset(skipped))
+        await _said_aloud(app, {p["ref"] for p in top})
+    _told_now(app, skipped)
+    return ToolResult(fields={"said": said, "count": len(last.body["lines"])}, ref=last.id)
+
+
 async def read(app, args: dict) -> ToolResult:
+    if part := args.get("part"):
+        return await _follow(app, part)
     # Always a new one: a promise may have been kept since the last.
     last = await brief.make(app, kind=args["kind"])
     await ChiefStore.for_app(app).heard(last.id)
-    said = [x["ref"] for x in last.body["lines"] if x["kind"] == brief.COMMITMENT and x["aloud"]]
-    commitments = Commitments.for_app(app)
-    await commitments.said([c for c in await commitments.in_force() if c.id in said])
+    if last.kind == DAY:            # only the main thing is said, so only it can be "that"
+        await _said_aloud(app, {p["ref"] for p in last.body["priorities"][:1]})
+    else:
+        await _said_aloud(app, {x["ref"] for x in last.body["lines"] if x["kind"] == brief.COMMITMENT and x["aloud"]})
+    _told_now(app, set() if last.kind == DAY else None)
     return ToolResult(fields={"said": last.spoken, "count": len(last.body["lines"])}, ref=last.id)
 
 

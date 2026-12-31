@@ -1,5 +1,30 @@
 # Changelog
 
+## What's New in VoxScribe 0.40.0
+
+### New Features
+- Added three priorities to the morning brief, each with its reason, taken from what is late or due, what overlaps, what you promised and what you wrote down as mattering.
+- Added the shape of the day to the brief: how many events, the first one, the overlaps and the free time.
+- Added your due tasks and what your routines found over night to the brief.
+- Added "tell me more", "what's first?" and "skip email" right after the brief.
+
+### Improvements
+- Improved the spoken brief: it greets you by name, gives the shape of the day, the main thing and one more thing worth knowing, and offers more, in under 45 seconds.
+- Improved the weather in the brief: it uses your saved home when Google Maps is on.
+- Improved a brief that is opened more than an hour later: today's events are read again.
+- Improved the brief on a day off: it is not made at its time and not offered.
+- Improved the time the brief is made when you never chose one: 6:30.
+
+## What's New in VoxScribe 0.39.0
+
+### New Features
+- Added nudges: Vox notices a meeting that starts in ten minutes, when it is time to leave for something at a saved place, two entries that overlap in the next two days, and a promise that is due or late, and offers one next step. Off until switched on (`VOXSCRIBE_NUDGES`), and each kind has a switch of its own.
+- Added answers to a nudge, on its card or aloud: do it, "later", "dismiss" and "never". After three dismissals in a row that kind comes half as often.
+- Added a sample of each kind for the settings. It is told the way the real ones are, counts for no limit and teaches nothing.
+
+### Improvements
+- Improved how often Vox comes by itself: with nudges on, they and the check-ins share four a day, an hour apart, and at most two of the four are check-ins.
+
 ## What's New in VoxScribe 0.38.23
 
 ### Bug Fixes

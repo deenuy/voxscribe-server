@@ -320,6 +320,9 @@ class Config:
     tmdb_key: str = dataclasses.field(default="", repr=False)       # never in a log or a repr
     # A warm word about once an hour (app/local/checkins/). Off until switched on (VOXSCRIBE_CHECKINS), and then only when the person turned it on.
     checkins: bool = False
+    # One useful next step at a good moment: a meeting soon, time to leave, an overlap, a promise that is due (app/local/nudges/). Off until switched
+    # on (VOXSCRIBE_NUDGES). On, each kind comes until the person switches it off, and check-ins and nudges share four a day, an hour apart.
+    nudges: bool = False
     # How Vox speaks follows the person's day (app/local/moods/). Off until switched on (VOXSCRIBE_MOODS), and then the timetable only when the person turned it on.
     moods: bool = False
     # Places near the person from OpenStreetMap before the web is asked (app/local/places/). Off until switched on (VOXSCRIBE_PLACES).
@@ -646,7 +649,7 @@ class Config:
                 config_dict[field] = given
         for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause"),
                                 ("VOXSCRIBE_QUALITY_DASHBOARD", "quality_dashboard"), ("VOXSCRIBE_WARMTH", "warmth"),
-                                ("VOXSCRIBE_AVATARS", "avatars"), ("VOXSCRIBE_ONE_VOX", "one_vox"), ("VOXSCRIBE_SHARED_MEMORY", "shared_memory"), ("VOXSCRIBE_FEEDS", "feeds"), ("VOXSCRIBE_CHECKINS", "checkins"), ("VOXSCRIBE_MOODS", "moods"), ("VOXSCRIBE_PLACES", "places"),
+                                ("VOXSCRIBE_AVATARS", "avatars"), ("VOXSCRIBE_ONE_VOX", "one_vox"), ("VOXSCRIBE_SHARED_MEMORY", "shared_memory"), ("VOXSCRIBE_FEEDS", "feeds"), ("VOXSCRIBE_CHECKINS", "checkins"), ("VOXSCRIBE_NUDGES", "nudges"), ("VOXSCRIBE_MOODS", "moods"), ("VOXSCRIBE_PLACES", "places"),
                                 ("VOXSCRIBE_RESEARCH_ROUTINES", "research_routines"), ("VOXSCRIBE_SCOUT_AGENT_ENABLED", "scout_agent_enabled"), ("VOXSCRIBE_STAFF_BOARD", "staff_board")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")

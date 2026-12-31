@@ -1,18 +1,22 @@
 """The morning brief, the weekly review and what the person set about them (VOX-AGT-014, 016, 018).
 
+The day's brief also carries the briefing's fields (app/local/chief_of_staff/briefing.py). A brief that was made
+before they existed, and the weekly review, have them empty.
+
 A brief is the tenant's own data and is returned as plain text. Words in it that came from outside have
 passed the response gate, or are replaced. Personal mode only.
 """
 from __future__ import annotations
 
 from datetime import date, datetime, time
+from datetime import date as Day  # noqa: N812 - for the field that is itself called "date"
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field, StringConstraints
 
 from app.local.chief_of_staff import context, watch
-from app.local.chief_of_staff.brief import make, now_and_zone
+from app.local.chief_of_staff.brief import make, now_and_zone, refresh
 from app.local.chief_of_staff.store import Brief, ChiefStore, Settings
 from app.local.errors import EngineError
 from app.local.routers._control import may_change, personal_only
@@ -24,7 +28,8 @@ Entry = Annotated[str, StringConstraints(strip_whitespace=True, max_length=conte
 
 
 class BriefLine(BaseModel):
-    kind: Literal["notice", "event", "reminder", "commitment", "approval", "mail", "agents", "weather"]
+    kind: Literal["notice", "event", "reminder", "commitment", "approval", "mail", "agents", "weather",
+                  "task", "routine", "nudge"]
     source: str                 # where the fact came from, in plain words
     ref: str | None             # the record it came from, when there is one
     text: str
@@ -35,9 +40,70 @@ class BriefLine(BaseModel):
 
 
 class MissingSource(BaseModel):
-    sources: list[Literal["calendar", "mail", "weather"]]
+    sources: list[Literal["calendar", "mail", "weather", "tasks", "routines", "nudges", "priorities", "commitments",
+                          "reminders", "approvals", "agents"]]
     state: Literal["not_connected", "failed"]
     text: str
+
+
+class BriefPriority(BaseModel):
+    title: str
+    reason: str                 # from a record: a deadline, an overlap, a promise, a task, or a written priority
+    ref: str | None
+
+
+class BriefFirstEvent(BaseModel):
+    title: str
+    at: datetime
+    ref: str | None
+
+
+class BriefFreeBlock(BaseModel):
+    start: datetime
+    end: datetime
+    minutes: int
+
+
+class BriefConflict(BaseModel):
+    titles: list[str]
+    refs: list[str]
+    start: datetime
+    end: datetime
+
+
+class BriefAgenda(BaseModel):
+    state: Literal["ok", "not_connected", "failed"]
+    count: int | None           # events with an hour that have not ended; null when the calendar was not read
+    firstEvent: BriefFirstEvent | None
+    freeBlocks: list[BriefFreeBlock]
+    conflicts: list[BriefConflict]
+    asOf: datetime              # when the calendar was read
+    stale: bool                 # it did not answer when the brief was opened again
+
+
+class BriefMail(BaseModel):
+    ref: str
+    sender: str
+    subject: str
+    why: str
+
+
+class BriefDue(BaseModel):
+    ref: str
+    kind: Literal["commitment", "task"]
+    title: str
+    dueOn: date
+    daysLate: int
+    person: str | None
+
+
+class BriefRoutine(BaseModel):
+    ref: str                    # the routine
+    title: str
+    outcome: Literal["new", "failed"]
+    count: int
+    finds: list[str]
+    at: datetime
 
 
 class BriefView(BaseModel):
@@ -54,6 +120,17 @@ class BriefView(BaseModel):
     leftOutCount: int
     missing: list[MissingSource]
     spoken: str
+    date: Day
+    status: Literal["ok", "partial"]        # partial: something is missing
+    headline: str = ""
+    priorities: list[BriefPriority] = []    # at most three, the first matters most
+    schedule: BriefAgenda | None = None
+    weather: str | None = None
+    emails: list[BriefMail] = []
+    due: list[BriefDue] = []
+    routineResults: list[BriefRoutine] = []
+    missingSources: list[str] = []
+    generatedAt: datetime
 
 
 class LatestBrief(BaseModel):
@@ -84,16 +161,20 @@ class ChiefSettingsView(ChiefSettings):
 
 def _view(app, b: Brief) -> BriefView:
     now, tz = now_and_zone(app)
+    missing = [name for m in b.body["missing"] for name in m["sources"]]
+    body = {"status": "partial" if missing else "ok", "missingSources": missing} | b.body
     return BriefView(id=b.id, kind=b.kind, origin=b.origin, forDay=b.for_day, madeAt=b.made_at,
                      ageSeconds=max(0, int((now - b.made_at).total_seconds())),
-                     current=b.for_day == now.astimezone(tz).date(), spoken=b.spoken, **b.body)
+                     current=b.for_day == now.astimezone(tz).date(), spoken=b.spoken,
+                     date=b.for_day, generatedAt=b.made_at, **body)
 
 
 @router.get("/brief", response_model=LatestBrief)
 async def latest_brief(request: Request, kind: Kind = "day") -> LatestBrief:
-    """The newest one, with its sources and its age. It is not made here."""
+    """The newest one, with its sources and its age. It is not made here. Today's, opened more than an hour after
+    its calendar was read, has that part read again."""
     found = await ChiefStore.for_app(request.app).latest(kind)
-    return LatestBrief(brief=_view(request.app, found) if found else None)
+    return LatestBrief(brief=_view(request.app, await refresh(request.app, found)) if found else None)
 
 
 @router.post("/brief", response_model=BriefView, dependencies=[Depends(may_change)])

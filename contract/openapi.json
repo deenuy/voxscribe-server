@@ -2136,7 +2136,8 @@
               "appointment",
               "watch",
               "routine",
-              "work"
+              "work",
+              "nudge"
             ],
             "title": "Kind",
             "type": "string"
@@ -2357,6 +2358,216 @@
         "title": "Books",
         "type": "object"
       },
+      "BriefAgenda": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "title": "Asof",
+            "type": "string"
+          },
+          "conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/BriefConflict"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "firstEvent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefFirstEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "freeBlocks": {
+            "items": {
+              "$ref": "#/components/schemas/BriefFreeBlock"
+            },
+            "title": "Freeblocks",
+            "type": "array"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "ok",
+              "not_connected",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "count",
+          "firstEvent",
+          "freeBlocks",
+          "conflicts",
+          "asOf",
+          "stale"
+        ],
+        "title": "BriefAgenda",
+        "type": "object"
+      },
+      "BriefConflict": {
+        "properties": {
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Refs",
+            "type": "array"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "titles": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Titles",
+            "type": "array"
+          }
+        },
+        "required": [
+          "titles",
+          "refs",
+          "start",
+          "end"
+        ],
+        "title": "BriefConflict",
+        "type": "object"
+      },
+      "BriefDue": {
+        "properties": {
+          "daysLate": {
+            "title": "Dayslate",
+            "type": "integer"
+          },
+          "dueOn": {
+            "format": "date",
+            "title": "Dueon",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "commitment",
+              "task"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "kind",
+          "title",
+          "dueOn",
+          "daysLate",
+          "person"
+        ],
+        "title": "BriefDue",
+        "type": "object"
+      },
+      "BriefFirstEvent": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "at",
+          "ref"
+        ],
+        "title": "BriefFirstEvent",
+        "type": "object"
+      },
+      "BriefFreeBlock": {
+        "properties": {
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "minutes": {
+            "title": "Minutes",
+            "type": "integer"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "minutes"
+        ],
+        "title": "BriefFreeBlock",
+        "type": "object"
+      },
       "BriefLine": {
         "properties": {
           "aloud": {
@@ -2388,7 +2599,10 @@
               "approval",
               "mail",
               "agents",
-              "weather"
+              "weather",
+              "task",
+              "routine",
+              "nudge"
             ],
             "title": "Kind",
             "type": "string"
@@ -2430,6 +2644,110 @@
         "title": "BriefLine",
         "type": "object"
       },
+      "BriefMail": {
+        "properties": {
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "sender": {
+            "title": "Sender",
+            "type": "string"
+          },
+          "subject": {
+            "title": "Subject",
+            "type": "string"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "sender",
+          "subject",
+          "why"
+        ],
+        "title": "BriefMail",
+        "type": "object"
+      },
+      "BriefPriority": {
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ref"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "reason",
+          "ref"
+        ],
+        "title": "BriefPriority",
+        "type": "object"
+      },
+      "BriefRoutine": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "finds": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Finds",
+            "type": "array"
+          },
+          "outcome": {
+            "enum": [
+              "new",
+              "failed"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ref",
+          "title",
+          "outcome",
+          "count",
+          "finds",
+          "at"
+        ],
+        "title": "BriefRoutine",
+        "type": "object"
+      },
       "BriefView": {
         "properties": {
           "ageSeconds": {
@@ -2440,9 +2758,40 @@
             "title": "Current",
             "type": "boolean"
           },
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "due": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BriefDue"
+            },
+            "title": "Due",
+            "type": "array"
+          },
+          "emails": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BriefMail"
+            },
+            "title": "Emails",
+            "type": "array"
+          },
           "forDay": {
             "format": "date",
             "title": "Forday",
+            "type": "string"
+          },
+          "generatedAt": {
+            "format": "date-time",
+            "title": "Generatedat",
+            "type": "string"
+          },
+          "headline": {
+            "default": "",
+            "title": "Headline",
             "type": "string"
           },
           "id": {
@@ -2487,6 +2836,14 @@
             "title": "Missing",
             "type": "array"
           },
+          "missingSources": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Missingsources",
+            "type": "array"
+          },
           "origin": {
             "enum": [
               "schedule",
@@ -2494,6 +2851,32 @@
             ],
             "title": "Origin",
             "type": "string"
+          },
+          "priorities": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BriefPriority"
+            },
+            "title": "Priorities",
+            "type": "array"
+          },
+          "routineResults": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/BriefRoutine"
+            },
+            "title": "Routineresults",
+            "type": "array"
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefAgenda"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "sentence": {
             "anyOf": [
@@ -2509,6 +2892,25 @@
           "spoken": {
             "title": "Spoken",
             "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "partial"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "weather": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weather"
           }
         },
         "required": [
@@ -2524,7 +2926,10 @@
           "leftOut",
           "leftOutCount",
           "missing",
-          "spoken"
+          "spoken",
+          "date",
+          "status",
+          "generatedAt"
         ],
         "title": "BriefView",
         "type": "object"
@@ -5884,6 +6289,24 @@
         "title": "EventCard",
         "type": "object"
       },
+      "Evidence": {
+        "properties": {
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "ref"
+        ],
+        "title": "Evidence",
+        "type": "object"
+      },
       "ExtractIdeasRequest": {
         "properties": {
           "projectId": {
@@ -7453,6 +7876,76 @@
           "waiting"
         ],
         "title": "KindCounts",
+        "type": "object"
+      },
+      "KindIn": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "meeting_soon",
+              "time_to_leave",
+              "conflict",
+              "commitment_due"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "enabled"
+        ],
+        "title": "KindIn",
+        "type": "object"
+      },
+      "KindView": {
+        "properties": {
+          "about": {
+            "title": "About",
+            "type": "string"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "meeting_soon",
+              "time_to_leave",
+              "conflict",
+              "commitment_due"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "often": {
+            "description": "1 is always. 0.5 is every second one, after three dismissals in a row.",
+            "title": "Often",
+            "type": "number"
+          },
+          "ready": {
+            "description": "False: this engine cannot work out a drive, so nothing is said about leaving.",
+            "title": "Ready",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "name",
+          "about",
+          "enabled",
+          "often",
+          "ready"
+        ],
+        "title": "KindView",
         "type": "object"
       },
       "KnownGroup": {
@@ -9847,7 +10340,15 @@
               "enum": [
                 "calendar",
                 "mail",
-                "weather"
+                "weather",
+                "tasks",
+                "routines",
+                "nudges",
+                "priorities",
+                "commitments",
+                "reminders",
+                "approvals",
+                "agents"
               ],
               "type": "string"
             },
@@ -10564,7 +11065,8 @@
               "appointment",
               "watch",
               "routine",
-              "work"
+              "work",
+              "nudge"
             ],
             "title": "Kind",
             "type": "string"
@@ -10662,6 +11164,256 @@
           "items"
         ],
         "title": "NotificationList",
+        "type": "object"
+      },
+      "NudgeAction": {
+        "properties": {
+          "action": {
+            "enum": [
+              "do",
+              "later",
+              "dismiss",
+              "never"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "needsYes": {
+            "default": false,
+            "title": "Needsyes",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action",
+          "label"
+        ],
+        "title": "NudgeAction",
+        "type": "object"
+      },
+      "NudgeList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NudgeView"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "NudgeList",
+        "type": "object"
+      },
+      "NudgeSettings": {
+        "properties": {
+          "apartMin": {
+            "title": "Apartmin",
+            "type": "integer"
+          },
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/KindView"
+            },
+            "title": "Kinds",
+            "type": "array"
+          },
+          "lately": {
+            "description": "Those that came last, the newest first, each with its reason.",
+            "items": {
+              "$ref": "#/components/schemas/NudgeView"
+            },
+            "title": "Lately",
+            "type": "array"
+          },
+          "mostADay": {
+            "title": "Mostaday",
+            "type": "integer"
+          },
+          "on": {
+            "description": "Whether this engine makes nudges at all (VOXSCRIBE_NUDGES).",
+            "title": "On",
+            "type": "boolean"
+          },
+          "spoken": {
+            "title": "Spoken",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on",
+          "spoken",
+          "mostADay",
+          "apartMin",
+          "kinds",
+          "lately"
+        ],
+        "title": "NudgeSettings",
+        "type": "object"
+      },
+      "NudgeSettingsIn": {
+        "properties": {
+          "kinds": {
+            "items": {
+              "$ref": "#/components/schemas/KindIn"
+            },
+            "maxItems": 4,
+            "title": "Kinds",
+            "type": "array"
+          },
+          "spoken": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spoken"
+          }
+        },
+        "title": "NudgeSettingsIn",
+        "type": "object"
+      },
+      "NudgeView": {
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/NudgeAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attribution"
+          },
+          "dedupeKey": {
+            "title": "Dedupekey",
+            "type": "string"
+          },
+          "deliveredAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliveredat"
+          },
+          "driveMin": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The drive, while the engine holds it: Google lets nobody keep it.",
+            "title": "Drivemin"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Evidence"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "title": "Expiresat",
+            "type": "string"
+          },
+          "how": {
+            "default": "",
+            "description": "voice or card.",
+            "title": "How",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "meeting_soon",
+              "time_to_leave",
+              "conflict",
+              "commitment_due"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mapsUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapsurl"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "response": {
+            "default": "",
+            "title": "Response",
+            "type": "string"
+          },
+          "sample": {
+            "default": false,
+            "title": "Sample",
+            "type": "boolean"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "dedupeKey",
+          "priority",
+          "reason",
+          "evidence",
+          "message",
+          "actions",
+          "expiresAt",
+          "status",
+          "deliveredAt"
+        ],
+        "title": "NudgeView",
         "type": "object"
       },
       "OccasionAnswer": {
@@ -13898,6 +14650,54 @@
         "title": "Reply",
         "type": "object"
       },
+      "Respond": {
+        "properties": {
+          "action": {
+            "enum": [
+              "do",
+              "later",
+              "dismiss",
+              "never"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "confirmed": {
+            "default": false,
+            "title": "Confirmed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "Respond",
+        "type": "object"
+      },
+      "Responded": {
+        "properties": {
+          "nudge": {
+            "$ref": "#/components/schemas/NudgeView"
+          },
+          "threadId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The conversation that begins with it, for a step that is one.",
+            "title": "Threadid"
+          }
+        },
+        "required": [
+          "nudge"
+        ],
+        "title": "Responded",
+        "type": "object"
+      },
       "Responsibility": {
         "properties": {
           "createdAt": {
@@ -15789,6 +16589,25 @@
           "pieces"
         ],
         "title": "Sample",
+        "type": "object"
+      },
+      "SampleIn": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "meeting_soon",
+              "time_to_leave",
+              "conflict",
+              "commitment_due"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "SampleIn",
         "type": "object"
       },
       "Schedule": {
@@ -22091,7 +22910,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.38.23"
+    "version": "0.40.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -23575,7 +24394,7 @@
     },
     "/v1/brief": {
       "get": {
-        "description": "The newest one, with its sources and its age. It is not made here.",
+        "description": "The newest one, with its sources and its age. It is not made here. Today's, opened more than an hour after\nits calendar was read, has that part read again.",
         "operationId": "latest_brief_v1_brief_get",
         "parameters": [
           {
@@ -29261,6 +30080,180 @@
         "summary": "Take Receipt",
         "tags": [
           "notifications"
+        ]
+      }
+    },
+    "/v1/nudges": {
+      "get": {
+        "operationId": "open_nudges_v1_nudges_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NudgeList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "What Vox has for the person now",
+        "tags": [
+          "nudges"
+        ]
+      }
+    },
+    "/v1/nudges/sample": {
+      "post": {
+        "operationId": "send_sample_v1_nudges_sample_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SampleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NudgeView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send me a sample",
+        "tags": [
+          "nudges"
+        ]
+      }
+    },
+    "/v1/nudges/settings": {
+      "get": {
+        "operationId": "read_settings_v1_nudges_settings_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NudgeSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "What Vox may bring up by itself, and what it brought up",
+        "tags": [
+          "nudges"
+        ]
+      },
+      "put": {
+        "operationId": "write_settings_v1_nudges_settings_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NudgeSettingsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NudgeSettings"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change what Vox may bring up by itself",
+        "tags": [
+          "nudges"
+        ]
+      }
+    },
+    "/v1/nudges/{nudge_id}/respond": {
+      "post": {
+        "operationId": "respond_v1_nudges__nudge_id__respond_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "nudge_id",
+            "required": true,
+            "schema": {
+              "title": "Nudge Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Respond"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Responded"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "The person's answer to a nudge",
+        "tags": [
+          "nudges"
         ]
       }
     },

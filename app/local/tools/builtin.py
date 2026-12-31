@@ -638,7 +638,7 @@ FIRST_PARTY: tuple[dict, ...] = (
     {
         "name": BRIEF_READ,
         "summary": "The short version of today's brief or of the weekly review.",
-        "args": _args({"kind": {"type": "string", "maxLength": 4, "enum": ["day", "week"]}}, "kind"),
+        "args": _args({"kind": {"type": "string", "maxLength": 4, "enum": ["day", "week"]}, "part": {"type": "string", "maxLength": 7, "enum": ["more", "first", "no_mail"]}}, "kind"),
         "result": _spoken(4_000),
         "side_effect": "read",
         "confirm": "none",
@@ -653,7 +653,7 @@ FIRST_PARTY: tuple[dict, ...] = (
             "refused": "I don't have a brief here.",
             "invalid": "I couldn't tell which brief you want.",
         },
-        "audit": {"store": ["kind"], "hash": []},
+        "audit": {"store": ["kind", "part"], "hash": []},
         "untrusted_result": True,
         "private_result": True,
         "sends_composed_text": False,

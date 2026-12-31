@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 from app.local import kept_files
 from app.local.context import device_zone
+from app.local.nudges import store as nudges
 from app.local.observability import store
 from app.local.outbox import store as outbox
 from app.local.responsibilities import store as responsibilities
@@ -63,6 +64,7 @@ async def sweep_tenant(conn, wake_days: int, tool_call_days: int, trace_days: in
     if told:
         deleted["notifications"] = await outbox.sweep(conn)
         deleted["responsibilities"] = await responsibilities.sweep(conn)
+        deleted["nudges"] = await nudges.sweep(conn)
 
     return deleted
 

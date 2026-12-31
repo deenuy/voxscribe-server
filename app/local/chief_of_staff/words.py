@@ -6,6 +6,7 @@ less than one the person never made.
 
     promise(text, now=, tz=)    a commitment stated in the person's own words -> Promise | None
     asks_brief(text)            "what's my brief" -> "day"; "weekly review" -> "week"
+    follows_brief(text)         "tell me more" -> "more"; "what's first?" -> "first"; "skip email" -> "no_mail"
     asks_commitments(text)      "what did I promise Sam" -> (direction, person or None)
     says_done(text)             "mark that done" -> ""; "mark the slides as done" -> "the slides"
 """
@@ -166,6 +167,12 @@ _BRIEF = re.compile(
 _WEEK = re.compile(
     _ASK + r"(?:(?:what'?s|give me|do|start|read(?: me)?|let'?s do)\s+)?(?:my|the|a|our)?\s*weekly review"
     rf"|{_ASK}review my week", _I)
+# What may be asked right after the brief was said. The caller decides whether it was.
+_FOLLOWS = tuple((part, re.compile(pattern, _I)) for part, pattern in (
+    ("more", r"(?:yes[\s,]+)?(?:tell me more|more details?|details|give me (?:the )?details|go on)(?:\s+about\s+(?:it|that|them))?"),
+    ("first", r"(?:what(?:'s| is| comes)|what do i do) first(?:\s+today)?"),
+    ("no_mail", r"skip (?:the |my )?(?:e-?mails?|mails?)"),
+))
 _LIST = tuple((direction, re.compile(pattern, _I)) for direction, pattern in (
     (I_OWE, rf"what\s+(?:did|have)\s+i\s+promised?(?:\s+to)?(?:\s+{_WHO})?"),
     (I_OWE, rf"what\s+do\s+i\s+(?:still\s+)?owe(?:\s+{_WHO})?"),
@@ -189,6 +196,11 @@ def _asked(text: str) -> str:
 def asks_brief(text: str) -> str | None:
     said = _asked(text)
     return "week" if _WEEK.fullmatch(said) else "day" if _BRIEF.fullmatch(said) else None
+
+
+def follows_brief(text: str) -> str | None:
+    said = _asked(text)
+    return next((part for part, pattern in _FOLLOWS if pattern.fullmatch(said)), None)
 
 
 def asks_commitments(text: str) -> tuple[str, str | None] | None:

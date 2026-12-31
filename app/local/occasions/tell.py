@@ -54,6 +54,15 @@ class Opening:
     listen: bool
 
 
+async def recording(app) -> bool:
+    """Whether the person records something now. Nobody speaks into that."""
+    async with app.state.store.pool.connection() as conn:
+        row = await (await conn.execute(
+            "SELECT 1 FROM meetings WHERE status = 'recording' AND origin IS DISTINCT FROM 'wake'"
+            f" AND started_at > now() - interval '{RECORDING_AT_MOST}' LIMIT 1")).fetchone()
+    return row is not None
+
+
 class Teller:
     def __init__(self, app) -> None:
         self._app = app
@@ -149,7 +158,7 @@ class Teller:
         if voice is not None and voice.state == o.ASKED:            # asked, and no answer in time
             await self._outbox.receipt(notice.id, o.VOICE, o.REFUSED, now, reason="no_answer")
         elif voice is None or self._later(voice, notice, now):
-            why = "quiet_hours" if quiet_until is not None else "recording" if await self._recording() else None
+            why = "quiet_hours" if quiet_until is not None else "recording" if await recording(self._app) else None
             if why is None and await self._outbox.begin(notice.id, o.VOICE, now):
                 await self._outbox.hold(notice.id, now + ANSWER)
                 self._publish(LINE_EVENT, {"notificationId": notice.id})
@@ -194,13 +203,6 @@ class Teller:
         while at < latest and in_quiet_hours(window, at.astimezone(tz)):
             at = (at + timedelta(minutes=1)).replace(second=0, microsecond=0)
         return None if at == now else min(at, latest)
-
-    async def _recording(self) -> bool:
-        async with self._app.state.store.pool.connection() as conn:
-            row = await (await conn.execute(
-                "SELECT 1 FROM meetings WHERE status = 'recording' AND origin IS DISTINCT FROM 'wake'"
-                f" AND started_at > now() - interval '{RECORDING_AT_MOST}' LIMIT 1")).fetchone()
-        return row is not None
 
     def _publish(self, kind: str, payload: dict) -> None:
         from app.local import events

@@ -1074,7 +1074,11 @@
             "timer",
             "brief",
             "interview",
-            "appointment"
+            "appointment",
+            "watch",
+            "routine",
+            "work",
+            "nudge"
           ],
           "title": "Kind",
           "type": "string"
@@ -1117,6 +1121,50 @@
         "notificationId"
       ],
       "title": "NotificationLine",
+      "type": "object"
+    },
+    "NudgeChanged": {
+      "additionalProperties": true,
+      "description": "A nudge was told, answered, taken back or is over (VOX-AGT-025). GET /v1/nudges has what is open. An identifier, a kind and a state only.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "meeting_soon",
+            "time_to_leave",
+            "conflict",
+            "commitment_due"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "nudgeId": {
+          "title": "Nudgeid",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "waiting",
+            "asking",
+            "delivered",
+            "briefing",
+            "briefed",
+            "skipped",
+            "done",
+            "dismissed",
+            "never",
+            "expired",
+            "withdrawn"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "nudgeId",
+        "kind",
+        "status"
+      ],
+      "title": "NudgeChanged",
       "type": "object"
     },
     "OccasionChanged": {
@@ -2000,6 +2048,7 @@
     "mood.changed": "#/$defs/MoodChanged",
     "notification.changed": "#/$defs/NotificationChanged",
     "notification.line": "#/$defs/NotificationLine",
+    "nudge.changed": "#/$defs/NudgeChanged",
     "occasion.changed": "#/$defs/OccasionChanged",
     "project.update": "#/$defs/ProjectUpdate",
     "reminder.due": "#/$defs/ReminderDue",
