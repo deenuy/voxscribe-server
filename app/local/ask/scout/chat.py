@@ -120,7 +120,7 @@ def way_of(text: str, has: bool, one: int | None, r: Routine | None) -> str | No
         return PREFERENCES
     if _COMPANY.search(text):
         return None
-    if r is not None and _LOOK.search(text) and (research.JOBS.search(text) or re.search(r"\b(?:again|now)\b", text, re.I)):
+    if r is not None and r.owner is not None and _LOOK.search(text) and (research.JOBS.search(text) or re.search(r"\b(?:again|now)\b", text, re.I)):
         return LOOK
     if _LATEST.search(text):
         return RESULTS
@@ -131,6 +131,8 @@ async def begin(app, agent: Agent, question) -> Callable[[Callable[[str], None]]
     """Decided before anything is written: what answers this message, or None when Ask does."""
     r = await desk.looked_after(app)
     run, items = (await desk.latest(app, r) or (None, [])) if r is not None else (None, [])
+    if r is None and (trial := await desk.tried(app)) is not None:
+        r, run, items = trial                   # it looks after nothing yet: what its last trial found is its own to speak of
     one = which(question.text, items, desk._last(app).get(question.thread or ""))
     way = PREFERENCES if question.act is not None else way_of(question.text, bool(items), one, r)
     if way is None:
@@ -172,7 +174,7 @@ class Chat:
         if self.r is None:
             return {"told": Told("I look after no routine yet, so I have found nothing. Tell me what roles you are after, and Vox can set up a routine for it.")}
         if self.one is None and not self.items or _LATEST.search(text) and self.one is None:
-            return {"told": await desk.found_last(self.app, self.r)}
+            return {"told": await self._last()}
         if self.one is None:
             return {"told": await self._from_the_finds(text)}
         item = self.items[self.one]
@@ -181,9 +183,14 @@ class Chat:
                 return {"told": await self._mark(item, signal)}
         return {"told": Told(await self._more(item), about=item["key"])}
 
+    async def _last(self) -> Told:
+        if self.r.owner is not None:
+            return await desk.found_last(self.app, self.r)
+        return Told(f"In my last trial, {desk.when(self.run['ended_at'], routines.now_of(self.app), self.r)}, I found {roundup.number(len(self.items))}. Vox still looks after this routine, so nothing of it was told.", self.items, self.run["summary"])
+
     async def _mark(self, item: dict, signal: str) -> Told:
         name = roundup.titled(item)
-        if signal in (learning.SAVE, learning.SKIP):
+        if signal in (learning.SAVE, learning.SKIP) and self.r.owner is not None:
             await routines.mark(self.app, self.r.id, self.run["id"], item["key"], signal)
             await routines.tell(self.app, self.r.id)
         else:
@@ -215,7 +222,7 @@ class Chat:
         except ModelFailed:
             said = ""
         if not said or any(f not in passages.replace(",", "") and int(float(f)) > len(self.items) for f in facts.figures(said)):
-            last = await desk.found_last(self.app, self.r)
+            last = await self._last()
             return Told(f"I can't say that for sure from what I kept. {last.answer}", last.items, last.summary)
         return Told(re.sub(r"\s*\[\d+\]", "", said))
 

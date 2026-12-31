@@ -65,7 +65,7 @@ def from_words(task: str, searches: Sequence[str]) -> dict:
     told = f"{research.impersonal(task)} {' '.join(searches)}"
     roles = [m[0] for x in research._ROLES if (m := re.search(rf"\b(?:{x})\b", told, re.I))]
     where = places.asked(told)
-    skip = {*offline.terms(" ".join(roles)), *(w for n in where for w in offline.terms(n)), *research._ALWAYS, "engineer", "engineering"}
+    skip = {*offline.terms(" ".join(roles)), *(w for n in where for w in offline.terms(n)), *research._ALWAYS, "engineer", "engineering", "co", "founder", "cofounder"}
     return {"roles": cleaned(roles), "fields": cleaned([w for w in dict.fromkeys(offline.terms(" ".join(searches))) if w not in skip])[:8], "places": [where[0]] if where else [], "likes": []}
 
 
