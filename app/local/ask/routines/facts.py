@@ -21,6 +21,8 @@ TEMPLATE_CHARS = 1_200
 
 _MONEY = r"(?:US\$|CA\$|C\$|A\$|\$|USD ?|CAD ?|£|€)\s?\d{2,3}(?:[,.]\d{3})*(?:\.\d+)?\s?[kK]?\b"
 _PAY = re.compile(rf"{_MONEY}(?:\s*(?:-|–|—|to|and)\s*(?:{_MONEY}|\d{{2,3}}(?:,\d{{3}})*\s?[kK]?\b))?(?!\s?(?:m|mm|mn|million|b|bn|billion)\b)", re.I)
+_PAY_SAID = re.compile(r"\b(?:salar\w+|compensation|pay|paid|base|wages?|OTE|annual(?:ly)?|per (?:year|annum)|a year|yearly)\b|/\s?(?:yr|year)\b", re.I)
+_NOT_PAY = re.compile(r"\b(?:revenue|ARR|run rate|rais(?:ed|ing)|valuation|funding|ago|scaled)\b", re.I)
 _SHARE = r"\d+(?:\.\d+)?\s?%(?:\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s?%)?"
 _EQUITY_SHARE = re.compile(rf"({_SHARE})\s*(?:of\s+|in\s+)?(?:equity|ownership)|(?:equity|ownership)[^.\n%]{{0,40}}?({_SHARE})", re.I)
 _AT_THE_OFFICE = re.compile(r"\b(?:in[- ]person|on[- ]?site|in[- ]office|in (?:the|our) (?:\w+ )?office)\b(?!\s+(?:interview|visit|meeting|event|final|round|with (?:our |the )?(?:customer|client)))", re.I)
@@ -81,11 +83,16 @@ def _amount(money: str) -> float:
 
 
 def pay(text: str, stated: str = "") -> str:
-    """The pay as the board states it in a field of its own, else the first amount of a year's pay in the words of the page."""
+    """The pay as the board states it in a field of its own, else the first amount of a year's pay in the words of the page: one whose sentence
+    speaks of pay, or that stands on a line by itself. Not a turnover, and not the pay of the other offers that a job site lists below."""
     if stated.strip():
         return f"pay {_said(stated)}"
     for m in _PAY.finditer(text):
-        if _amount(re.split(r"-|–|—|\bto\b|\band\b", m[0])[0]) >= 20_000:
+        if _amount(re.split(r"-|–|—|\bto\b|\band\b", m[0])[0]) < 20_000:
+            continue
+        around = text[slice(*_sentence(text, m.start()))]
+        alone = len(re.findall(r"[^\W\d_]{2,}", _PAY.sub(" ", around))) <= 3
+        if _NOT_PAY.search(around) is None and (alone or _PAY_SAID.search(around)):
             return f"pay {_said(m[0])}"
     return f"pay {NOT_STATED}"
 
@@ -120,8 +127,35 @@ def visa(text: str) -> tuple[str, str]:
     return "not_stated", f"visa {NOT_STATED}"
 
 
-def stage(text: str) -> str:
-    m = _STAGE.search(text)
+# Of whom a sentence speaks before it names a stage. With one of these it is the person who applies, a customer, an investor or another company,
+# or a round that is still to come.
+_OF_OTHERS = re.compile(r"\b(?:you|your|yours|you've|you're|you'll|i|experience\w*|worked|work|working|background|previous(?:ly)?|prior|former(?:ly)?|candidates?|applicants?|someone|who|that|customers?|clients?|users?|founders|"
+                        r"investors?|invest\w*|funds?|portfolio|companies|startups|help\w*|serv(?:e|es|ing)|support\w*|partner\w*|other|for|with|at|from|like|to|will|plan\w*|next|before|soon)\b", re.I)
+_NOT_A_COMPANY = re.compile(r"^[\s-]*(?:[\w-]+\s+){0,2}?(?:experience|environments?|background|mindset|founders?|customers?|clients?|investors?|companies|startups|engineers?|employees?|hires?|MVP|products?|roles?)\b", re.I)
+_A_COMPANY = re.compile(r"^[\s-]*(?:[\w&/-]+\s+){0,4}?(?:startup|company|team|business|lab|studio)\b", re.I)
+
+
+def _of_the_company(before: str, after: str, company: str) -> bool:
+    """Whether a stage is said of the company itself: "we are an early-stage startup", "Northwind raised its Series A", "Seed stage robotics
+    company", "Stage: Seed", or the stage alone on its line. Anything else is not clear, and then it is not stated."""
+    if _OF_OTHERS.search(before) or _NOT_A_COMPANY.search(after):
+        return False
+    itself = "|".join(["we", "we're", "we've", "our", "the company", *([re.escape(company), re.escape(company.split()[0])] if len(company) > 2 else [])])
+    if re.search(rf"(?<!\w)(?:{itself})(?!\w)(?:[^.;:]|\.(?=\d)){{0,60}}$|^\W*(?:recently |just )?(?:raised|closed|announced|secured|backed by)\b(?:[^.;:]|\.(?=\d)){{0,60}}$|\b(?:stage|funding|round)\s*:\s*$", before, re.I):
+        return True
+    if re.fullmatch(r"\W*(?:(?:as )?an?|the)?\W*", before, re.I) is None:
+        return False
+    return _A_COMPANY.search(after) is not None or len(re.findall(r"[^\W\d_]{2,}", after)) <= 1
+
+
+def stage(text: str, company: str = "") -> str:
+    """The stage of the company, where the page says it of the company."""
+    m = None
+    for found in _STAGE.finditer(text):
+        left, right = _sentence(text, found.start())
+        if _of_the_company(text[left:found.start()].replace("’", "'"), text[found.end():right], company):
+            m = found
+            break
     return f"{_said(m[1])[:1].upper()}{_said(m[1])[1:]}" if m else f"stage {NOT_STATED}"
 
 

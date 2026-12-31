@@ -173,6 +173,23 @@ def test_what_a_site_prints_beside_the_offer_is_evidence_too():
     assert evidence.unsupported({"fields": fields, "quotes": evidence.quotes(fields, "Robots that sort parcels.")}) == ["visa"]
 
 
+@pytest.mark.parametrize(("words", "stage"), [
+    ("We are an early-stage startup.", "Early-stage"), ("Tidewheel is a Series B company with offices in Lisbon.", "Series B"), ("We've raised 6.5M (including 5M seed round) from:", "Seed round"),
+    ("Seed stage robotics company.", "Seed stage"), ("Stage: Series A", "Series A"), ("As an early-stage startup, we move fast.", "Early-stage"), ("Tidewheel just closed its Series A.", "Series A"),
+    ("- You've shipped at an early-stage startup before.", ""), ("Have experience as a founder or an early-stage engineer.", ""), ("Experience taking an early-stage MVP to production.", ""),
+    ("Our customers are seed-stage startups.", ""), ("We help Series A companies hire.", ""), ("We will raise our Series A this year.", ""), ("Our investors back early-stage founders.", ""),
+    ("I built the first version at a Series C firm.", ""), ("You will join from an early-stage startup.", "")])
+def test_a_stage_is_told_only_where_the_page_says_it_of_the_company(words, stage):
+    assert facts.stage(f"Tidewheel makes robots.\n{words}\nCome and see.", "Tidewheel") == (stage or "stage not stated")
+
+
+@pytest.mark.parametrize(("words", "pay"), [
+    ("The base salary range for this role is $200,000 - $250,000.", "pay $200,000 - $250,000"), ("$160K - $200K", "pay $160K - $200K"), ("We grew from $500K to millions in revenue.\nSalary: $120k to $150k", "pay $120k to $150k"),
+    ("Founder in Residence San Francisco $150,000.00-$200,000.00 3 weeks ago Oslo $60,000.00-$90,000.00 8 months ago", "pay not stated"), ("A customer saves $300,000 with our robots.", "pay not stated")])
+def test_the_pay_is_that_of_this_offer(words, pay):
+    assert facts.pay(f"Tidewheel makes robots.\n{words}") == pay
+
+
 # ── learning ─────────────────────────────────────────────────────────────────
 
 
