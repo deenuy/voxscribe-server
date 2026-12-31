@@ -269,7 +269,7 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
         companion.passed(said)
         return Told(said)
     if way.intent == aims.TALK:
-        body, by_code = await talking.write(models, text, talk.lines, "\n\n".join(filter(None, (await _remembered(look, survey, f"{text} about me", say, run), await notes.lately(app, but=look.thread)))), _token(say), fine, about_me.plan(app, text) if companion.on(app) and await about_me.settings(app) else None, turns=talk.turns)
+        body, by_code = await talking.write(models, text, talk.lines, "\n\n".join(filter(None, (await _remembered(look, survey, f"{text} about me", say, run), await notes.lately(app, but=look.thread)))), _token(say), fine, about_me.plan(app, text) if companion.on(app) and await about_me.settings(app) else None, turns=talk.turns, key=look.thread)
         return Told(body, by_code=by_code)
     if way.intent == aims.ACTION:
         said, card = await actions.prepare(app, way.request, run=run, thread=look.thread, now=look.now)

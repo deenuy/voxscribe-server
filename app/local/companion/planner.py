@@ -152,10 +152,10 @@ class Plan:
     card: SelfCard | None = None        # who Vox is (selfcard.py)
     aloud: bool = False                 # it is spoken, and so a topic is said shorter
 
-    def note(self) -> str:
-        """What the writer of the reply is told of it."""
+    def note(self, *, told: bool = False) -> str:
+        """What the writer of the reply is told of it. `told`: how to talk about a topic stands in its instructions already, so it is only named."""
         out = [f"It is {self.part} now: speak of no other time of the day."] if self.part else []
-        out.append(_WHAT[self.situation])
+        out.append("They talk about a topic: as you were told above." if told and self.situation == TOPIC else _WHAT[self.situation])
         if self.situation == TOPIC:
             out.append(_LENGTH[self.aloud])
         if self.card is not None and (mine := _as_itself(self.situation, self.card, self.heard)):
