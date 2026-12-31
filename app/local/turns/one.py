@@ -23,7 +23,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field, replace
 
-from app.local import about_me, assembled, companion, dashes, epoch, pre_router
+from app.local import about_me, assembled, companion, dashes, epoch
 from app.local.ask import aims, nearby, seeks
 from app.local.ask import talk as small
 from app.local.ask.store import SPOKEN, AskStore
@@ -250,7 +250,7 @@ def suit(app, persona_, text: str, prefix: str | None = None) -> Suited:
     if not companion.on(app):
         return Suited(asked, *mooded(app, now, text, None)[:2], None, None, prefix)
     try:
-        with companion.trial() as tried:
+        with companion.trial(companion.situation_of(text)) as tried:
             settings, note, _ = mooded(app, now, text, None)
         return Suited(asked, settings, note, getattr(app.state, "companion_plan", None), tried, prefix)
     finally:
@@ -262,7 +262,8 @@ def fitted(app, persona_, text: str, note: str | None, speculation, remembered: 
     answer that was asked in just this way is kept: it was always thrown away, because every turn has a note of its own."""
     now, anew = persona(app, persona_)
     early = getattr(speculation, "suited", None)
-    if early is not None and not note and not remembered and early.prefix == prefix and early.asked == (getattr(now, "style", "") or ""):
+    if (early is not None and not note and not remembered and early.prefix == prefix and early.asked == (getattr(now, "style", "") or "")
+            and (early.trial is None or early.trial.fits(companion.situation_of(text)))):
         if early.trial is not None:
             early.trial.settle()
             app.state.companion_plan = early.plan
@@ -410,10 +411,19 @@ _MANY = re.compile(r"\b(?:find|compare|comparison|recommend|suggest|best|top|opt
 _NEWS_TO_THEM = re.compile(r"\b(?:good|bad|great|big|old|sad|happy|no) news\b", re.I)
 
 
+_OF_VOX = re.compile(r"\b(?:you|your|yours)\b", re.I)
+_YEAR = re.compile(r"\b(?:which|what) year\b", re.I)
+
+
+def _fact(text: str) -> bool:
+    """A question of fact, by the rule of writing. "Who is your favourite actor?" is asked of Vox, and no page knows it."""
+    return (seeks.fact(text) or _YEAR.search(text) is not None) and _OF_VOX.search(text) is None
+
+
 def is_talk(app, text: str) -> bool:
     """Whether the words are conversation, by the rule that writing uses (ask/talk.py): "I find that funny" and "what do you think of the
-    current mood?" hold a word that begins a lookup, and ask for none."""
-    return assembled.on(app) and pre_router.place_asked(text) is None and small.fits(_NEWS_TO_THEM.sub("a surprise", text), went_on=True)
+    current mood?" hold a word that begins a lookup, and ask for none. A question of fact is no talk, also in the middle of one."""
+    return assembled.on(app) and not _fact(text) and small.fits(_NEWS_TO_THEM.sub("a surprise", text), went_on=True)
 
 
 def said_here(app, text: str, history: list[dict] | None) -> bool:
@@ -433,8 +443,11 @@ def shape(app) -> expression.ReplyShape:
 
 
 def looks_up(app, text: str, route: tuple[str, str] | None) -> bool:
-    """Whether a rule finds a lookup in the words, or the clock (`route`: the pre-router's verdict)."""
-    return route is not None and route[0] == "clock" or bool(route is not None or dl.delegation_signal(text)) and not is_talk(app, text)
+    """Whether a rule finds a lookup in the words, or the clock (`route`: the pre-router's verdict). Who did it, in which year, who plays in
+    it and how it ends is looked up; a view and an idea are answered at once."""
+    if route is not None and route[0] == "clock" or assembled.on(app) and _fact(text):
+        return True
+    return bool(route is not None or dl.delegation_signal(text)) and not is_talk(app, text)
 
 
 def starts(app, text: str, session_id: str | None) -> bool:

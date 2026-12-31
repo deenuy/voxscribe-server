@@ -78,8 +78,9 @@ _SEARCH_PATTERNS = re.compile(
 )
 
 
-# "... in Tokyo", "... over in New York right now": the place a clock question names.
-_WHERE = re.compile(r"\b(?:in|at|for)\s+(?:the\s+)?(?P<place>[a-z][a-z .'\-]{1,40}?)(?:\s+(?:right\s+now|now|today|at\s+the\s+moment|currently|please|vox))*$", re.IGNORECASE)
+# "... in Tokyo", "... over in New York right now": the place a clock question names. Only "in" names one: "for" and "at" name a person or a
+# thing of theirs, and so does a word such as "my". Nothing of it is ever looked up.
+_WHERE = re.compile(r"\bin\s+(?!(?:my|our|your|his|her|their|its|this|that|a|an)\b)(?:the\s+)?(?P<place>[a-z][a-z .\-]{1,40}?)(?:\s+(?:right\s+now|now|today|at\s+the\s+moment|currently|please|vox))*$", re.IGNORECASE)
 _NO_PLACE = frozenset({"moment", "evening", "morning", "afternoon", "night", "world", "house", "office", "meeting", "me", "you", "us", "my place", "here"})
 # What people call a place, where the zone table has another name for it. A country or a state with several zones is not in it.
 _CALLED = {"india": "Asia/Kolkata", "mumbai": "Asia/Kolkata", "delhi": "Asia/Kolkata", "new delhi": "Asia/Kolkata", "bangalore": "Asia/Kolkata", "bengaluru": "Asia/Kolkata", "chennai": "Asia/Kolkata",
@@ -122,8 +123,8 @@ def route(user_text: str, cfg) -> tuple[str, str] | None:
         now, there = _local_now(device_zone(cfg)), ""
         if (named := place_asked(text)) is not None:
             place, tz = named
-            if tz is None:                  # the time here would be a wrong answer, and a model does not know the time
-                return ("search", text)
+            if tz is None:                  # the time here would be a wrong answer, and what they named goes nowhere
+                return ("clock", f"I don't know the time in {place}.")
             now, there = datetime.now(ZoneInfo(tz)), f" in {place.title() if place.islower() else place}"
 
         if _DAY_PATTERNS.search(text):

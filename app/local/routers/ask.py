@@ -17,6 +17,7 @@ whole run), `error` {code, text}. A step with the name `suggest` comes after `do
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from typing import Any, Literal
@@ -32,6 +33,7 @@ from app.local.ask import project as projects
 from app.local.ask import start as first_page
 from app.local.ask.answer import actions
 from app.local.ask.live import Answers, Live
+from app.local.ask.models import Models
 from app.local.ask.store import AskStore
 from app.local.ask.work.store import Store as Pages
 from app.local.errors import ConflictError, EngineError, InvalidRequestError, NotFoundError
@@ -44,6 +46,7 @@ from app.local.tools.network import product_mode
 log = logging.getLogger(__name__)
 
 MODES = ("personal", "ideascribe")
+_READY: set[asyncio.Task] = set()
 
 
 def in_this_product(request: Request) -> None:
@@ -296,6 +299,8 @@ def _events(live: Live) -> StreamingResponse:
 
 @router.get("", response_model=AskStart)
 async def where_it_looks(request: Request) -> AskStart:
+    _READY.add(job := asyncio.create_task(Models(request.app).ready(), name="ask-ready"))        # beside the page: nobody waits for it
+    job.add_done_callback(_READY.discard)
     return AskStart.model_validate(await first_page.start(request.app))
 
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.28
+
+### Improved
+- In the chat Vox knows the conversation from its first message to its last. Until now it was given the last two exchanges, shortened. "What did I say about ...?" and "sum up our chat" are answered from the conversation itself.
+- On a topic such as a film, love, faith, politics or an idea Vox has a view with a reason, in up to four short sentences in writing and three aloud. When somebody holds against it, it does not give up its view at once.
+- A question of opinion in the middle of a talk is answered in the talk. A question of fact is looked up as before, and in the middle of a talk at once on the web.
+- A reply in conversation comes sentence by sentence. Each sentence is shown only after it passed every check that a whole reply passes. When something is asked to be done, the reply is still held until all of it was checked.
+- A message that is sent before a reply is finished ends that reply, and what was shown of it stays in the conversation.
+- The model is read into memory when the chat is opened.
+
+### Bug Fixes
+- Fixed a reply that said something was done when the request stood later in the sentence ("my reminder for Friday, delete it").
+
 ## What's New in VoxScribe 0.38.26
 
 ### Bug Fixes

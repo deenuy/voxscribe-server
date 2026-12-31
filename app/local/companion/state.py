@@ -59,13 +59,13 @@ def state() -> State:
 
 
 @contextlib.contextmanager
-def trial() -> Iterator[Trial]:
+def trial(moment: str = "") -> Iterator[Trial]:
     """What happens to the state in here happens to a copy: for an answer that is begun before the person's turn is over, and may never be
-    said. `Trial.settle()` lets it count."""
+    said. `Trial.settle()` lets it count. `moment`: what kind of moment the words were then."""
     who, held = tenancy.current_tenant(), state()
     tried = _STATES[who] = copy.deepcopy(held)
     try:
-        yield Trial(held, tried, held.at)
+        yield Trial(held, tried, held.at, moment)
     finally:
         if _STATES.get(who) is tried:
             _STATES[who] = held
@@ -76,12 +76,16 @@ class Trial:
     before: State
     after: State
     at: float
+    moment: str = ""
+
+    def fits(self, moment: str) -> bool:
+        """Whether it still holds: nothing else was said or forgotten meanwhile, and the words are the same kind of moment as they were. An
+        answer planned as banter is never given to somebody who turned out to be in trouble."""
+        return moment == self.moment and _STATES.get(tenancy.current_tenant()) is self.before and self.before.at == self.at
 
     def settle(self) -> None:
-        """It counts, unless something else was said or forgotten meanwhile."""
-        who = tenancy.current_tenant()
-        if _STATES.get(who) is self.before and self.before.at == self.at:
-            _STATES[who] = self.after
+        """It counts from now on."""
+        _STATES[tenancy.current_tenant()] = self.after
 
 
 def clear() -> None:

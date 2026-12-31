@@ -11,7 +11,7 @@ Nothing here reads a database or asks a model, and it imports no other part of t
 the wording together. Facts come first: this shapes how something is said, and never what. It does not touch refusals, read-backs or the
 words for danger, and no word of the person goes to a log.
 """
-from app.local.companion.guard import borrowed, broke, copied, passed, stream, tidy, wrong
+from app.local.companion.guard import borrowed, broke, copied, denies, passed, stream, tidy, wrong
 from app.local.companion.planner import (
     DISTRESS,
     GOOD,
@@ -41,5 +41,5 @@ from app.local.companion.state import (
 )
 from app.local.companion.state import sentences as state_sentences
 
-__all__ = ["DISTRESS", "GOOD", "PLAIN", "PLAY", "Plan", "SELF", "STRESS", "SelfCard", "TOPIC", "Trial", "WRONG", "borrowed", "broke", "clear", "copied", "counted", "is_told", "is_topic", "offer", "offered", "on", "passed", "plan", "situation_of", "state",
+__all__ = ["DISTRESS", "GOOD", "PLAIN", "PLAY", "Plan", "SELF", "STRESS", "SelfCard", "TOPIC", "Trial", "WRONG", "borrowed", "broke", "clear", "copied", "counted", "denies", "is_told", "is_topic", "offer", "offered", "on", "passed", "plan", "situation_of", "state",
            "state_sentences", "stream", "tidy", "trial", "withdrawn", "wrong"]

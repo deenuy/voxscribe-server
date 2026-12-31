@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 from voxscribe.session.ports import TurnDecision
 
-from app.local import llm_adapter, pre_router, providers
+from app.local import companion, llm_adapter, pre_router, providers
 from app.local.turns import one
 from app.local.voice.adapters.asr_whisper import WhisperRecognizer
 from app.local.voice.partials import HeadStart
@@ -115,12 +115,58 @@ def test_the_time_elsewhere_is_the_time_there():
         kind, said = pre_router.route(asked, here)
         assert kind == "clock" and f"in {place}, on " in said
     assert "in " not in pre_router.route("what time is it", here)[1]
-    assert pre_router.route("what time is it in Narnia", here)[0] == "search"       # never the time here
+    assert pre_router.route("what time is it in Narnia", here) == ("clock", "I don't know the time in Narnia.")       # not the time here
+
+
+def test_a_clock_question_never_takes_a_name_to_the_web():
+    here = SimpleNamespace(vox_timezone="America/Toronto")
+    for asked in ("what time is it for Zelda?", "what's the date for my wedding?", "what day is it at Orlo's school?", "what time is it in Zelda's kitchen?",
+                  "what's the date in my notebook?", "what's the date in the letter from Orlo", "what day is it in our calendar"):
+        assert pre_router.route(asked, here)[0] == "clock", asked
+
+
+def test_a_question_that_only_begins_like_one_for_the_date_is_none():
+    here = SimpleNamespace(vox_timezone="America/Toronto")
     assert pre_router.route("what is today's biggest question in physics", here)[0] == "search"
 
 
 def test_a_word_that_begins_a_lookup_does_not_when_the_words_are_talk():
-    for talk in ("I find that quite funny", "Do you find meaning in work?", "That is good news, no?", "My recent favourite is a slow one"):
+    for talk in ("I find that quite funny", "Do you find meaning in work?", "That is good news, no?", "My recent favourite is a slow one", "Who is your favourite actor?"):
         assert not one.looks_up(ONE_VOX, talk, pre_router.route(talk, None))
-    for asked in ("Search the web for a bakery", "What's the latest news?", "What's the weather like?", "what time is it"):
+    for asked in ("Search the web for a bakery", "What's the latest news?", "What's the weather like?", "what time is it", "Who directed that film?", "which year did it come out?"):
         assert one.looks_up(ONE_VOX, asked, pre_router.route(asked, None))
+
+
+class Early:
+    """An answer that was begun early."""
+
+    def __init__(self, suited) -> None:
+        self.suited, self.stopped = suited, False
+
+    def cancel(self) -> None:
+        self.stopped = True
+
+
+def test_an_early_answer_counts_only_when_it_is_taken_and_never_for_another_kind_of_moment(monkeypatch):
+    monkeypatch.setattr(one, "persona", lambda _app, settings: (settings, False))
+    settings = SimpleNamespace(style="")
+    monkeypatch.setattr(one, "mooded", lambda app, s, text, note: (s, _planned(app, text), True))
+    companion.clear()
+    before = companion.state()
+    early = Early(one.suit(ONE_VOX, settings, "you are quite funny"))
+    assert companion.state() is before and not before.moves and early.suited.plan.situation == companion.PLAY        # thrown away: as it was
+    _, note, kept = one.fitted(ONE_VOX, settings, "I lost my job today", None, early, None, None)
+    assert kept is None and early.stopped and ONE_VOX.state.companion_plan.situation == companion.DISTRESS and "No joke" in note
+    assert list(companion.state().moves) == [companion.DISTRESS]
+    again = Early(one.suit(ONE_VOX, settings, "you are quite funny"))
+    assert one.fitted(ONE_VOX, settings, "you are quite funny", None, again, None, None)[2] is again and not again.stopped
+    assert list(companion.state().moves) == [companion.DISTRESS, companion.PLAY] or companion.state().moves[-1] != companion.DISTRESS
+    old = Early(one.suit(ONE_VOX, settings, "you are quite funny"))
+    _planned(ONE_VOX, "I am so alone")                      # something else was said since
+    assert one.fitted(ONE_VOX, settings, "you are quite funny", None, old, None, None)[2] is None and old.stopped
+    companion.clear()
+
+
+def _planned(app, text: str) -> str:
+    app.state.companion_plan = plan = companion.plan(app, text, card=companion.SelfCard())
+    return plan.note()

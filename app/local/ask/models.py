@@ -37,6 +37,7 @@ log = logging.getLogger("app.local.ask.models")
 
 TIMED_OUT, UNREACHABLE, BUSY = "timed_out", "unreachable", "busy"
 LINES_TOKENS, ANSWER_TOKENS = 400, 1536
+READY_S = 60.0
 QUIET_S, GIVE_WAY_S = 3.0, 20.0         # the person has said nothing for so long; the longest a call waits for that
 # The first message of every call that has passages, and the passages come next: the model server keeps what it has read
 # for as long as the beginning is the same, and reading 8 passages takes it three seconds or more.
@@ -138,6 +139,19 @@ class Models:
             raise ModelFailed(UNREACHABLE) from None
         except ValueError:                          # a line that is not JSON
             raise ModelFailed(BAD_ANSWER) from None
+
+    async def ready(self) -> None:
+        """The person opened the chat: the model that answers there is read into memory now, and not while they wait for the first answer. Nothing of theirs is sent.
+        Left alone while somebody talks with the assistant, and a failure costs nothing: the first answer then waits as it did before."""
+        if self.offline or not is_local(self._url, self.writer) or same_model(self.writer, self._settings.voice_reply_model) or not await self._give_way(time.monotonic(), patient=False):
+            return
+        began = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=READY_S, transport=self.transport, trust_env=False) as client:
+                reply = await client.post(f"{self._url.rstrip('/')}/api/chat", json={"model": self.writer, "messages": [], "keep_alive": self._settings.llm_keep_alive, "options": {"num_ctx": self._settings.llm_num_ctx}})
+            log.info("ask: the model is ready status=%d ms=%d", reply.status_code, int((time.monotonic() - began) * 1000))
+        except httpx.HTTPError as exc:
+            log.info("ask: the model was not made ready error=%s", type(exc).__name__)
 
     async def _give_way(self, until: float, *, patient: bool = True) -> bool:
         """Not begun while a person is talking with the assistant: both models share one processor, and a call that has
