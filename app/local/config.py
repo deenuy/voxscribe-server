@@ -206,6 +206,7 @@ class Config:
     turn_hint: str = "off"              # an audio model's opinion on whether the person is finished (VOXSCRIBE_TURN_HINT): off, watch or on
     # A voice client sends the words so far in the last pause (VOXSCRIBE_HEAD_START). Unset: this one sends none, and an engine takes
     head_start: bool | None = None      # them from a client that does. off on the engine: it takes none, whatever a client has set
+    quick_words: bool = False           # a voice client writes the last words down while the pause is judged, with a short window (VOXSCRIBE_QUICK_WORDS)
     early_clause: bool = False          # the first clause of an answer may be said before its sentence is whole (VOXSCRIBE_EARLY_CLAUSE)
     # The opener and closer of Ask and voice are off until they pass their tests (VOXSCRIBE_WARMTH; VOX-PSN-006). With it off, nothing is said that
     # was not said before, and no model instruction changes.
@@ -644,7 +645,7 @@ class Config:
         for env_name, field in (("VOXSCRIBE_VOICE_SPARE_MODEL", "voice_spare_model"), ("VOXSCRIBE_TURN_HINT_MODEL", "turn_hint_model")):
             if given := env_vars.get(env_name, "").strip():
                 config_dict[field] = given
-        for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause"),
+        for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause"), ("VOXSCRIBE_QUICK_WORDS", "quick_words"),
                                 ("VOXSCRIBE_QUALITY_DASHBOARD", "quality_dashboard"), ("VOXSCRIBE_WARMTH", "warmth"),
                                 ("VOXSCRIBE_AVATARS", "avatars"), ("VOXSCRIBE_ONE_VOX", "one_vox"), ("VOXSCRIBE_SHARED_MEMORY", "shared_memory"), ("VOXSCRIBE_FEEDS", "feeds"), ("VOXSCRIBE_CHECKINS", "checkins"), ("VOXSCRIBE_MOODS", "moods"), ("VOXSCRIBE_PLACES", "places"),
                                 ("VOXSCRIBE_RESEARCH_ROUTINES", "research_routines"), ("VOXSCRIBE_SCOUT_AGENT_ENABLED", "scout_agent_enabled"), ("VOXSCRIBE_STAFF_BOARD", "staff_board")):

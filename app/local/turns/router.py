@@ -326,12 +326,7 @@ class TurnRouter:
         if fixed is None:
             remembered = await recall.for_reply(self._app, text, turn_id)
             one.prompted(self._app, turn_id)
-            persona, anew = one.persona(self._app, session_persona())
-            persona, system_note, moved = one.mooded(self._app, persona, text, system_note)
-            anew = anew or moved
-            if (remembered or anew) and speculation is not None:      # it was asked without what is remembered, or with what was forgotten
-                speculation.cancel()
-                speculation = None
+            persona, system_note, speculation = one.fitted(self._app, session_persona(), text, system_note, speculation, remembered, system_prefix)
             if speculation is None and (folded := one.folded(self._app, hist)):
                 system_prefix = f"{system_prefix}\n\n{folded}" if system_prefix else folded
 
@@ -390,8 +385,8 @@ class TurnRouter:
     def is_for_model(self, text: str) -> bool:
         """Whether the reply model would probably answer these words, asked without acting on any of them. It decides
         only what is worth starting early: the turn itself is routed as always."""
-        return (spare.may_ask(self.model) and dl.detect_intent(text) is None and reply_chain.route_turn(self._settings, text) is None
-                and not dl.delegation_signal(text) and not runs.asks_for_run(text)
+        return (spare.may_ask(self.model) and dl.detect_intent(text) is None
+                and not one.looks_up(self._app, text, reply_chain.route_turn(self._settings, text)) and not runs.asks_for_run(text)
                 and local_tools.find(self._app, text) is None and not (movies.on(self._app) and movies.asks(text, movies.today_of(self._app)))
                 and all(record(text) is None for record in page_of.RECORDS.values())
                 and (product_mode(self._app) != "personal" or remind_me.told(text) is None))
@@ -464,7 +459,7 @@ class TurnRouter:
             async for sentence in sentences:
                 said = True
                 yield sentence
-            if heard.request and dl.needs_lookup(text, heard.request):
+            if heard.request and dl.needs_lookup(text, heard.request) and not one.is_talk(self._app, text):
                 yield await submit(heard.request) or self._begun(session_id)
                 return
             if said:
@@ -566,7 +561,7 @@ class TurnRouter:
             if tool.route == CALENDAR and tool.tool == APPLE_EVENTS:
                 said = self.rest.told(ctx.session_id, said, screen=screen)
             return said, tool.route, not self.rest.has_pending(ctx.session_id)     # nothing is told after an offer
-        if (route is not None or about_films or dl.delegation_signal(text) or one.starts(self._app, text, ctx.session_id)
+        if (one.looks_up(self._app, text, route) or about_films or one.starts(self._app, text, ctx.session_id)
                 or runs.asks_for_run(text) and await runs.runs_here(self._app)):
             explicit = kind is IntentKind.CHANGE and intent.explicit
             refusal = await submit(intent.request if explicit else text)

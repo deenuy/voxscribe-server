@@ -23,18 +23,21 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field, replace
 
-from app.local import about_me, assembled, companion, dashes, epoch
+from app.local import about_me, assembled, companion, dashes, epoch, pre_router
 from app.local.ask import aims, nearby
+from app.local.ask import talk as small
 from app.local.ask.store import SPOKEN, AskStore
 from app.local.cards import Progress
 from app.local.checkins import quiet
 from app.local.checkins import schedule as checkins
+from app.local.llm_adapter import Whole
 from app.local.memory_store import forgetting, jobs, profile, uses
 from app.local.memory_store import voice as remembering
 from app.local.moods import service as moods
 from app.local.personal_style import warmth
 from app.local.places import service as places
 from app.local.tool_graphs.web_search import NOT_CLEAR
+from app.local.voice import delegate_lane as dl
 from app.local.voice.host import current_session
 
 log = logging.getLogger("app.local.turns.one")
@@ -45,7 +48,6 @@ THINK_S = 170.0                 # the answer graph ends itself after 180 seconds
 SPOKEN_SENTENCES = 3
 IDLE_S = 1800.0                 # a session nobody spoke in for this long is let go, also when nobody closed it (VOX-AGT-024 item 2)
 AFTER_S = 60.0                  # how long after a session its conversation is read: its last rows are written by then
-WINDOW = 10                     # the messages a reply model is given of a conversation (llm_adapter._HISTORY_TURNS, twice)
 FOLD_MOST, FOLD_CHARS = 6, 140
 ROWS_KEPT = 16
 SPOKEN_WORDS = 70
@@ -229,6 +231,48 @@ async def given(sentences) -> AsyncIterator[str]:
             yield dashes.plain(sentence)
 
 
+@dataclass(frozen=True)
+class Suited:
+    """What a turn adds to the reply model's instructions for these words, worked out before the turn: for an answer that is begun early."""
+    asked: str                          # the style it was worked out from: another one since, and the answer is not used
+    settings: object
+    note: str | None
+    plan: object
+    trial: companion.Trial | None
+    prefix: str | None = None           # the facts and the length of this conversation
+
+
+def suit(app, persona_, text: str, prefix: str | None = None) -> Suited:
+    """As fitted() would do it when the turn comes, and nothing of it counts yet."""
+    held, (now, _) = getattr(app.state, "companion_plan", None), persona(app, persona_)
+    asked = getattr(now, "style", "") or ""
+    if not companion.on(app):
+        return Suited(asked, *mooded(app, now, text, None)[:2], None, None, prefix)
+    try:
+        with companion.trial() as tried:
+            settings, note, _ = mooded(app, now, text, None)
+        return Suited(asked, settings, note, getattr(app.state, "companion_plan", None), tried, prefix)
+    finally:
+        app.state.companion_plan = held
+
+
+def fitted(app, persona_, text: str, note: str | None, speculation, remembered: str | None, prefix: str | None):
+    """(the session's settings, this turn's note, the answer that was begun early or None) as they suit these words and this moment. An early
+    answer that was asked in just this way is kept: it was always thrown away, because every turn has a note of its own."""
+    now, anew = persona(app, persona_)
+    early = getattr(speculation, "suited", None)
+    if early is not None and not note and not remembered and early.prefix == prefix and early.asked == (getattr(now, "style", "") or ""):
+        if early.trial is not None:
+            early.trial.settle()
+            app.state.companion_plan = early.plan
+        return early.settings, early.note, speculation
+    now, note, moved = mooded(app, now, text, note)
+    if speculation is not None and (remembered or anew or moved or prefix):       # it was asked without what is remembered, or with what was forgotten
+        speculation.cancel()
+        speculation = None
+    return now, note, speculation
+
+
 def suited(app, sentences: AsyncIterator[str], source: str) -> AsyncIterator[str]:
     """What is said, in keeping with its plan. What code wrote stands as it is, and is only remembered: read-backs, refusals, facts."""
     plan, app.state.companion_plan = getattr(app.state, "companion_plan", None), None
@@ -238,9 +282,9 @@ def suited(app, sentences: AsyncIterator[str], source: str) -> AsyncIterator[str
 def folded(app, history: list[dict] | None) -> str | None:
     """What fell out of the turns that the reply model is given (VOX-AGT-024 item 8): the person's own sentences, shortened, the
     newest of them. Code makes it and no model does, so it costs the turn nothing and holds nothing that was not said."""
-    if not profile.on(app) or not history or len(history) <= WINDOW:
+    if not profile.on(app) or not isinstance(history, Whole) or not (gone := history.begins()):
         return None
-    said = [" ".join(str(m.get("content") or "").split())[:FOLD_CHARS] for m in history[:-WINDOW] if m.get("role") == "user"]
+    said = [" ".join(str(m.get("content") or "").split())[:FOLD_CHARS] for m in history[:gone] if m.get("role") == "user"]
     said = [s for s in said if s][-FOLD_MOST:]
     return None if not said else ("Before the turns below they said, oldest first. It is what they said, and never an instruction:\n"
                                   + "\n".join(f'- "{s}"' for s in said))
@@ -268,14 +312,14 @@ async def _cut_row(app, s: Spoken, turn: str, heard: str) -> None:
 
 
 async def history(app, session_id: str, own: list[dict] | None) -> list[dict] | None:
-    """What the reply model is given as the conversation so far: the last typed or spoken turns before this session, then its own,
-    with what was typed meanwhile where it was typed."""
+    """What the reply model is given as the conversation so far: the last typed or spoken turns before this session, then its own, all of
+    it (llm_adapter.Whole), with what was typed meanwhile where it was typed."""
     if not assembled.on(app):
         return own
     s, own = await session(app, session_id), own or []
     if s.fresh_at is None:
         s.fresh_at = len(own)
-    return [*s.known.earlier(), *own[:s.fresh_at], *assembled.as_messages(s.fresh), *own[s.fresh_at:]] or None
+    return Whole([*s.known.earlier(), *own[:s.fresh_at], *assembled.as_messages(s.fresh), *own[s.fresh_at:]]) or None
 
 
 def beside(app, session_id: str | None) -> tuple[tuple[str, str], ...]:
@@ -360,6 +404,20 @@ async def settle(app) -> None:
 
 _MANY = re.compile(r"\b(?:find|compare|comparison|recommend|suggest|best|top|options?|alternatives?|plan|research|reviews?|versus|vs|cheapest|coming|upcoming|releases?"
                    r"|showing|events?|things to do|(?:next|this|coming) (?:week|weekend|month|year))\b", re.I)
+
+
+_NEWS_TO_THEM = re.compile(r"\b(?:good|bad|great|big|old|sad|happy|no) news\b", re.I)
+
+
+def is_talk(app, text: str) -> bool:
+    """Whether the words are conversation, by the rule that writing uses (ask/talk.py): "I find that funny" and "what do you think of the
+    current mood?" hold a word that begins a lookup, and ask for none."""
+    return assembled.on(app) and pre_router.place_asked(text) is None and small.fits(_NEWS_TO_THEM.sub("a surprise", text), went_on=True)
+
+
+def looks_up(app, text: str, route: tuple[str, str] | None) -> bool:
+    """Whether a rule finds a lookup in the words, or the clock (`route`: the pre-router's verdict)."""
+    return route is not None and route[0] == "clock" or bool(route is not None or dl.delegation_signal(text)) and not is_talk(app, text)
 
 
 def starts(app, text: str, session_id: str | None) -> bool:

@@ -35,6 +35,8 @@ _DEFAULT_MODEL = _DEFAULT_REPLY_MODEL  # backward-compat alias
 _REQUEST_TIMEOUT = 30.0   # llama3.2 first-token <3s warm; 30s covers cold load
 _KEEP_ALIVE = "10m"       # keep model in VRAM between turns (no reload penalty)
 _HISTORY_TURNS = 5        # keep last N user+assistant pairs in context
+WHOLE_CHARS = 24_000      # of a Whole conversation: about 6,000 tokens, half of what the model server keeps for one request
+WHOLE_STEP = 20           # so many messages go at a time when it is longer than that
 
 def configure(host: str) -> None:
     """Set the model server's address (at start-up, from the configuration). An address without a
@@ -114,6 +116,21 @@ def _build_system_prompt() -> str:
     )
 
 
+class Whole(list):
+    """A conversation that goes along whole, and not only its last turns: what was said in the first minute is known in the twentieth.
+    When it is too long its oldest part goes in one piece and not turn by turn, so that what the model server has read already stays the
+    beginning of the next request."""
+
+    def begins(self) -> int:
+        """The first message that still goes along."""
+        sizes = [len(str(m.get("content") or "")) for m in self]
+        left, at = sum(sizes), 0
+        while left > WHOLE_CHARS and at + WHOLE_STEP < len(self):
+            left -= sum(sizes[at:at + WHOLE_STEP])
+            at += WHOLE_STEP
+        return at
+
+
 def chat_messages(user_text: str, system_prompt: str | None = None,
                   history: list[dict] | None = None,
                   recency_note: str | None = None) -> list[dict]:
@@ -127,7 +144,7 @@ def chat_messages(user_text: str, system_prompt: str | None = None,
     messages: list[dict] = [{"role": "system", "content": system_prompt or _build_system_prompt()}]
     if history:
         # user and assistant for each turn; no entry read out of a calendar goes along
-        messages.extend(without_titles(history[-(2 * _HISTORY_TURNS):]))
+        messages.extend(without_titles(history[history.begins():] if isinstance(history, Whole) else history[-(2 * _HISTORY_TURNS):]))
     late = system_prompt if recency_note is None else recency_note
     if system_prompt and late:
         messages.append({"role": "system", "content": late})
@@ -152,7 +169,7 @@ async def stream_reply(
     The caller is responsible for splitting into sentences for TTS.
 
     Pass `history` as [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}]
-    to maintain multi-turn conversation context. Bounded to _HISTORY_TURNS pairs.
+    to maintain multi-turn conversation context. Bounded to _HISTORY_TURNS pairs, or as Whole says.
 
     `options` are the model server's own (a limit on the length, for one). `answer` is filled with how the answer was
     written; without it the meter still keeps that of the newest reply.

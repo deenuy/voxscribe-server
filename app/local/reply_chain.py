@@ -384,6 +384,33 @@ def instructions_version(expressiveness: str, one: bool = False) -> str:
     return f"{expressiveness}-{hashlib.sha256(fixed.encode()).hexdigest()[:8]}"
 
 
+def asked_with(settings, persona, expressiveness: str, *, helper: bool = True, system_note: str | None = None,
+               system_prefix: str | None = None, remembered: str | None = None) -> tuple[str, str | None]:
+    """(the instructions, what is said again just before the person's words) of one request to the reply model. A reply that is
+    begun early asks with the same (OllamaDelegate.speculate).
+
+    With one Vox all that belongs to this turn alone stands after the conversation: the note on the moment changes with every turn, and in
+    the instructions it made the model server read the whole conversation again each time."""
+    from app.local.voice.expression import NATURAL
+
+    prompt = talker_system_prompt(settings, persona, expressiveness, helper=helper)
+    if expressiveness == NATURAL and getattr(settings, "one_vox", False):
+        late = recency_note(settings, expressiveness, system_note) or ""
+        return prompt, "\n".join(part for part in (system_prefix, remembered, late) if part)
+    if system_prefix:
+        # In natural, after the register: what changes during a session (remembered facts, a
+        # length or speed request) must not stand in front of text that never changes (PL75).
+        prompt = f"{prompt}\n\n{system_prefix}" if expressiveness == "natural" \
+            else f"{system_prefix}\n\n{prompt}"
+    if system_note:
+        prompt = f"{prompt} {system_note}"
+    late = recency_note(settings, expressiveness, system_note)
+    if remembered:
+        late = None if late is None else f"{late}\n{remembered}".strip()
+        prompt = prompt if late is not None else f"{prompt}\n\n{remembered}"
+    return prompt, late
+
+
 def talker_sentences(
     app,
     meeting_id: str,
@@ -426,18 +453,7 @@ def talker_sentences(
             trace.model_call(model, early=True)
         return ReplySource(_sentence_stream_from_tokens(pre_stream, _OLLAMA_TIMEOUT_S, opening),
                            source="pre_stream")
-    prompt = talker_system_prompt(settings, persona, expressiveness, helper=helper)
-    if system_prefix:
-        # In natural, after the register: what changes during a session (remembered facts, a
-        # length or speed request) must not stand in front of text that never changes (PL75).
-        prompt = f"{prompt}\n\n{system_prefix}" if expressiveness == "natural" \
-            else f"{system_prefix}\n\n{prompt}"
-    if system_note:
-        prompt = f"{prompt} {system_note}"
-    late = recency_note(settings, expressiveness, system_note)
-    if remembered:
-        late = None if late is None else f"{late}\n{remembered}".strip()
-        prompt = prompt if late is not None else f"{prompt}\n\n{remembered}"
+    prompt, late = asked_with(settings, persona, expressiveness, helper=helper, system_note=system_note, system_prefix=system_prefix, remembered=remembered)
     return ReplySource(_sentence_stream(user_text, model, _OLLAMA_TIMEOUT_S, history=history,
                                         system_prompt=prompt, recency_note=late,
                                         spare_model=getattr(settings, "voice_spare_model", None), opening=opening),

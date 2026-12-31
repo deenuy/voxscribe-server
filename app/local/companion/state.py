@@ -2,9 +2,12 @@
 or event. It goes when they have something forgotten. A passing feeling is never kept as a fact about them."""
 from __future__ import annotations
 
+import contextlib
+import copy
 import re
 import time
 from collections import deque
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from app.local import assembled, epoch, tenancy
@@ -53,6 +56,32 @@ def state() -> State:
     if held is None or time.monotonic() - held.at > HOLDS_S or held.epoch != epoch.now():
         held = _STATES[who] = State()
     return held
+
+
+@contextlib.contextmanager
+def trial() -> Iterator[Trial]:
+    """What happens to the state in here happens to a copy: for an answer that is begun before the person's turn is over, and may never be
+    said. `Trial.settle()` lets it count."""
+    who, held = tenancy.current_tenant(), state()
+    tried = _STATES[who] = copy.deepcopy(held)
+    try:
+        yield Trial(held, tried, held.at)
+    finally:
+        if _STATES.get(who) is tried:
+            _STATES[who] = held
+
+
+@dataclass(frozen=True)
+class Trial:
+    before: State
+    after: State
+    at: float
+
+    def settle(self) -> None:
+        """It counts, unless something else was said or forgotten meanwhile."""
+        who = tenancy.current_tenant()
+        if _STATES.get(who) is self.before and self.before.at == self.at:
+            _STATES[who] = self.after
 
 
 def clear() -> None:

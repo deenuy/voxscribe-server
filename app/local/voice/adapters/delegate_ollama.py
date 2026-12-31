@@ -74,15 +74,17 @@ class OllamaDelegate(TurnRouter):
         except Exception:
             log.debug("voice delegate: prewarm failed (non-critical) model=%s", self.model)
 
-    def speculate(self, partial_text: str, history: Sequence[dict] | None) -> _Speculation:
-        from app.local.llm_adapter import stream_reply
+    def speculate(self, partial_text: str, history: Sequence[dict] | None, prefix: str | None = None) -> _Speculation:
+        from app.local.llm_adapter import Whole, stream_reply
 
         beside = one.beside(self._app, getattr(current_session(), "session_id", None))
-        return _Speculation(stream_reply(
-            partial_text, model=self.model, history=[*assembled.as_messages(beside), *(history or ())] or None,
-            system_prompt=reply_chain.talker_system_prompt(self._settings, session_persona(),
-                                                           session_register()),
-            recency_note=reply_chain.recency_note(self._settings, session_register())), beside)
+        said, suits = [*assembled.as_messages(beside), *(self.closer.without(history) or ())], None
+        persona, note = session_persona(), None
+        if assembled.on(self._app):             # asked in just the way the turn will ask, or the turn cannot use it
+            said, suits = Whole(said), one.suit(self._app, persona, partial_text, prefix)
+            persona, note = suits.settings, suits.note
+        prompt, late = reply_chain.asked_with(self._settings, persona, session_register(), system_note=note, system_prefix=prefix)
+        return _Speculation(stream_reply(partial_text, model=self.model, history=said or None, system_prompt=prompt, recency_note=late), beside, suits)
 
     # ------------------------------------------------------------------ thinker
 
@@ -102,8 +104,9 @@ class OllamaDelegate(TurnRouter):
 class _Speculation:
     """Reads a token stream into a buffer in the background; iterate to replay, or cancel."""
 
-    def __init__(self, source: AsyncIterator[str], beside: tuple[tuple[str, str], ...] = ()) -> None:
+    def __init__(self, source: AsyncIterator[str], beside: tuple[tuple[str, str], ...] = (), suited: one.Suited | None = None) -> None:
         self.beside = beside            # the turns of other conversations that it was given
+        self.suited = suited            # what suited these words when it was asked
         self.epoch = epoch.now()        # what was forgotten since is in it: then it is not used
         self._q: asyncio.Queue[str | None] = asyncio.Queue()
         self._task = asyncio.create_task(self._drain(source), name="reply-speculation")

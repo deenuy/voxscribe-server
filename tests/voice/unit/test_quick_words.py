@@ -1,0 +1,126 @@
+"""The last words of a turn are written down once, while the pause is judged (VOX-RPL-001), and a long conversation goes along whole."""
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import numpy as np
+from voxscribe.session.ports import TurnDecision
+
+from app.local import llm_adapter, pre_router, providers
+from app.local.turns import one
+from app.local.voice.adapters.asr_whisper import WhisperRecognizer
+from app.local.voice.partials import HeadStart
+
+FRAME = 512
+TONE = (np.sin(np.arange(FRAME) * 2 * np.pi * 220 / 16_000) * 0.2).astype(np.float32)
+QUIET = np.zeros(FRAME, dtype=np.float32)
+ONE_VOX = SimpleNamespace(state=SimpleNamespace(settings=SimpleNamespace(one_vox=True, voice_mode="personal"), profile=SimpleNamespace(mode="personal")))
+
+
+class Recorder:
+    """An ASR provider that says how much sound it was given."""
+
+    def __init__(self) -> None:
+        self.asked: list[int] = []
+
+    def transcribe(self, samples, sample_rate, session_id, initial_prompt=None):
+        self.asked.append(len(samples))
+        return [SimpleNamespace(text=f"decode {len(self.asked)}", t_start_ms=0, t_end_ms=100)]
+
+
+def _stream(quick: bool):
+    asr = Recorder()
+    stream = WhisperRecognizer(asr, SimpleNamespace(quick_words=quick, live_vad_mode="adaptive"), confirm=lambda *_a, **_k: ()).open_stream("s")
+    for _ in range(10):
+        stream.push(QUIET)
+    return asr, stream
+
+
+def test_the_words_before_a_pause_are_decoded_in_it_and_not_again_at_its_end():
+    asr, stream = _stream(True)
+    for _ in range(35):
+        stream.push(TONE)
+    before = len(asr.asked)
+    for _ in range(12):                         # under the half second at which the stream closes an utterance
+        stream.push(QUIET)
+    assert len(asr.asked) == before + 1
+    assert [s.text for s in stream.flush()] == [f"decode {before + 1}"] and len(asr.asked) == before + 1
+
+
+def test_who_goes_on_speaking_is_decoded_again_and_without_the_switch_it_is_as_before():
+    asr, stream = _stream(True)
+    for frame in [TONE] * 35 + [QUIET] * 12 + [TONE] * 20:
+        stream.push(frame)
+    seen = len(asr.asked)
+    assert stream.flush()[0].text == f"decode {seen + 1}"
+    asr, stream = _stream(False)
+    for frame in [TONE] * 35 + [QUIET] * 12:
+        stream.push(frame)
+    seen = len(asr.asked)
+    assert stream.flush()[0].text == f"decode {seen + 1}"
+
+
+class Model:
+    """A stand-in for the recognizer's model: `loops` writes as many tokens as it may."""
+
+    def __init__(self, loops: bool) -> None:
+        self.loops, self.windows = loops, []
+
+    def encode(self, features):
+        self.windows.append(features.shape[1])
+
+    def transcribe(self, audio, **kw):
+        features = np.zeros((80, 3000), dtype=np.float32)
+        features[:, :len(audio) // 160] = 1
+        self.encode(features)
+        most = kw.get("max_new_tokens")
+        return iter([SimpleNamespace(text="hi", tokens=[1] * (most if self.loops and most else 3), compression_ratio=1.0, avg_logprob=-0.2)]), None
+
+
+def test_a_short_window_is_read_and_a_decode_that_goes_round_in_circles_is_done_again_whole():
+    for loops, windows in ((False, [1000]), (True, [1000, 3000])):
+        model = Model(loops)
+        found, _ = providers._ProbedModel(model, providers._NoSpeechProbe(), short_window=True).transcribe(np.zeros(32_000, dtype=np.float32))
+        assert [s.text for s in found] == ["hi"] and model.windows == windows
+
+
+def test_an_answer_is_got_ready_again_when_the_last_words_come_during_the_pause():
+    said, sent = ["how do rainbows"], []
+    early = HeadStart(SimpleNamespace(prepare=sent.append, withdraw=lambda: sent.append("-")), lambda: said[0], lambda _s: True)
+    quiet = SimpleNamespace(speaking=False, silence_ms=lambda: 300)
+    early.on(None, SimpleNamespace(speaking=False, silence_ms=lambda: 100))
+    assert sent == []
+    said[0] = "How do rainbows form?"
+    early.on(None, quiet)
+    early.on(None, quiet)
+    said[0] = "How do rainbows form over the sea?"
+    early.on(TurnDecision(closes_turn=False, action="SilenceAction.HOLD", silence_ms=400), quiet)
+    early.on(None, SimpleNamespace(speaking=True))
+    assert sent == ["How do rainbows form?", "How do rainbows form over the sea?", "-"]
+
+
+def test_the_first_minute_goes_along_and_a_conversation_that_is_too_long_loses_its_oldest_piece_at_once():
+    talk = llm_adapter.Whole({"role": "user" if n % 2 == 0 else "assistant", "content": f"line {n}"} for n in range(160))
+    assert llm_adapter.chat_messages("and now?", "PROMPT", talk, "")[1]["content"] == "line 0"
+    assert llm_adapter.chat_messages("and now?", "PROMPT", list(talk), "")[1]["content"] == "line 150"
+    long = llm_adapter.Whole(m | {"content": m["content"].ljust(190)} for m in talk)
+    begins = long.begins()
+    assert begins and begins % llm_adapter.WHOLE_STEP == 0
+    assert llm_adapter.Whole([*long, {"role": "user", "content": "one more"}]).begins() == begins
+
+
+def test_the_time_elsewhere_is_the_time_there():
+    here = SimpleNamespace(vox_timezone="America/Toronto")
+    for asked, place in (("What time is it in Tokyo?", "Tokyo"), ("what's the time in new york right now", "New York"), ("what time is it in India", "India")):
+        kind, said = pre_router.route(asked, here)
+        assert kind == "clock" and f"in {place}, on " in said
+    assert "in " not in pre_router.route("what time is it", here)[1]
+    assert pre_router.route("what time is it in Narnia", here)[0] == "search"       # never the time here
+    assert pre_router.route("what is today's biggest question in physics", here)[0] == "search"
+
+
+def test_a_word_that_begins_a_lookup_does_not_when_the_words_are_talk():
+    for talk in ("I find that quite funny", "Do you find meaning in work?", "That is good news, no?", "My recent favourite is a slow one"):
+        assert not one.looks_up(ONE_VOX, talk, pre_router.route(talk, None))
+    for asked in ("Search the web for a bakery", "What's the latest news?", "What's the weather like?", "what time is it"):
+        assert one.looks_up(ONE_VOX, asked, pre_router.route(asked, None))

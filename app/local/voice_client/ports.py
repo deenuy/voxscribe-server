@@ -423,7 +423,7 @@ def build_ports(settings, link: EngineLink, alone=None) -> VoicePorts:
 
     voice = build_voice(settings)
     recognizer = WhisperRecognizer(
-        LocalASRProvider(settings.asr_model, settings.asr_device, settings.asr_compute_type),
+        LocalASRProvider(settings.asr_model, settings.asr_device, settings.asr_compute_type, short_window=settings.quick_words),
         settings)
     recognizer.warm()
     wake = make_detector(transcribe=recognizer.confirm_words)

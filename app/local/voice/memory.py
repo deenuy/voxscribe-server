@@ -60,7 +60,8 @@ _EXTRACTION_RULES: list[tuple[str, re.Pattern[str]]] = [
     ),
     (
         "user_role",
-        re.compile(r"\bi[' ]?m a (?P<value>[a-z][a-zA-Z\s]+?)(?=\.|,|$)", re.I),
+        # "I'm a big fan of that film", "I'm a bit tired": no role
+        re.compile(r"\bi[' ]?m a (?!(?:big|huge|bit|little|lot|total|real|true|fan|sucker|believer|person|man|guy|kid|fool|mess)\b)(?P<value>[a-z][a-zA-Z\s]+?)(?=\.|,|$)", re.I),
     ),
     # user_preference: "I prefer <X>"
     (
