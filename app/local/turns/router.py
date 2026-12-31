@@ -140,9 +140,11 @@ async def _shaped(sentences: AsyncIterator[str], *, reaction_allowed: bool = Tru
     session = current_session()
     shape = shape or expression.ReplyShape()
     previous = getattr(session, "last_opener", None) if session is not None else None
+    settings = getattr(session, "settings", None)
+    kept = frozenset(getattr(settings, "opener_texts", ()))       # the spoken openers of VOX-PSN-008 pass as they are
     async for sentence in expression.shape_reply(sentences, previous_opener=previous,
                                                  shape=shape,
-                                                 reaction_allowed=reaction_allowed):
+                                                 reaction_allowed=reaction_allowed, kept=kept):
         yield sentence
     if reaction_allowed and session is not None:
         session.last_opener = shape.opener

@@ -129,6 +129,7 @@ def test_host_imports_adapters_only_inside_builders():
         "app.local.voice.controls",         # T15
         "app.local.voice.memory",           # T19
         "app.local.voice.expression",       # PL66
+        "app.local.voice.thinking",         # PL67 thinking lines and the spoken opener of VOX-PSN-008
         "app.local.gate",                   # CA07: warm-lines pre-renders known fixed phrases
     )
     tree = ast.parse(HOST_FILE.read_text(encoding="utf-8"))
