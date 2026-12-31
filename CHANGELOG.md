@@ -1,5 +1,22 @@
 # Changelog
 
+## What's New in VoxScribe 0.39.0
+
+### New Features
+- Added nudges: Vox notices a meeting that starts in ten minutes, when it is time to leave for something at a saved place, two entries that overlap in the next two days, and a promise that is due or late, and offers one next step. Off until switched on (`VOXSCRIBE_NUDGES`), and each kind has a switch of its own.
+- Added answers to a nudge, on its card or aloud: do it, "later", "dismiss" and "never". After three dismissals in a row that kind comes half as often.
+- Added a sample of each kind for the settings. It is told the way the real ones are, counts for no limit and teaches nothing.
+
+### Improvements
+- Improved how often Vox comes by itself: with nudges on, they and the check-ins share four a day, an hour apart, and at most two of the four are check-ins.
+
+## What's New in VoxScribe 0.38.27
+
+### Bug Fixes
+- Fixed the answer to "any new roles for me?" while Career Scout looks after the roundup, typed and said aloud. It names the one who found them: Vox for a time from before Career Scout took over, or for one that the engine did itself. When a later look found nothing new, or did not go well, it says so first.
+- Fixed that answer repeating a fact that was missed when a posting was first read, such as that it sponsors visas. When Career Scout has read the posting again since, the newer reading is told. What was stored then is left as it was.
+- Fixed a result that is told again later still saying "this morning" and "it is still up". It says that each posting was open when it was read, and when that was.
+
 ## What's New in VoxScribe 0.38.26
 
 ### Bug Fixes

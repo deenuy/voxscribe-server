@@ -150,10 +150,11 @@ class PromptDialog:
         if r is None or not found:
             return [NOTHING]
         await service.seen(self._app, routine, run["number"])
+        told, found = await scout.told_aloud(self._app, r, run, found) if r.owner is not None else ("", found)
         self._keep(_Talk(routine, run["id"], tuple(found), _now(self._app)))
         log.info("routine: read out id=%s number=%d finds=%d", routine, run["number"], len(found))
         brief = spoken.brief(found, in_chat=research.wants(r, "chat"))
-        return brief if r.owner is None else [f"{spoken.clean(r.owner)} found {spoken.counted(len(found), str(r.delivery.get('item_word') or ''))}.", *brief[1:]]
+        return [told, *brief[1:]] if told else brief
 
     def _which(self, talk: _Talk, text: str) -> int | None:
         said = offline.terms(text) + re.findall(r"\b\d\b", text)

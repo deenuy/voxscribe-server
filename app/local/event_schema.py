@@ -195,7 +195,7 @@ class NotificationChanged(_Payload):
     /v1/notifications and /v1/notifications/banners have the rest."""
 
     notificationId: str
-    kind: Literal["reminder", "timer", "brief", "interview", "appointment"]
+    kind: Literal["reminder", "timer", "brief", "interview", "appointment", "watch", "routine", "work", "nudge"]
     state: Literal["open", "taken", "told", "seen", "withdrawn", "missed"]
 
 
@@ -204,6 +204,14 @@ class NotificationLine(_Payload):
     If not, a receipt says why. An identifier only."""
 
     notificationId: str
+
+
+class NudgeChanged(_Payload):
+    """A nudge was told, answered, taken back or is over (VOX-AGT-025). GET /v1/nudges has what is open. An identifier, a kind and a state only."""
+
+    nudgeId: str
+    kind: Literal["meeting_soon", "time_to_leave", "conflict", "commitment_due"]
+    status: Literal["waiting", "asking", "delivered", "briefing", "briefed", "skipped", "done", "dismissed", "never", "expired", "withdrawn"]
 
 
 class CheckinDue(_Payload):
@@ -371,6 +379,7 @@ STREAM_EVENTS: dict[str, type[BaseModel]] = {
     "notification.changed": NotificationChanged,
     "notification.line": NotificationLine,
     "checkin.due": CheckinDue,
+    "nudge.changed": NudgeChanged,
     "mood.changed": MoodChanged,
     "avatar.changed": AvatarChanged,
     "occasion.changed": OccasionChanged,
