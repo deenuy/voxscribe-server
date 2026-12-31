@@ -190,6 +190,38 @@ def test_the_pay_is_that_of_this_offer(words, pay):
     assert facts.pay(f"Tidewheel makes robots.\n{words}") == pay
 
 
+@pytest.mark.parametrize(("words", "how"), [
+    ("We follow a hybrid work model.", "hybrid"), ("This role is hybrid 3x a week.", "hybrid"), ("Hybrid - Lisbon", "hybrid"), ("Lisbon-based, 3 days/week in office.", "hybrid"), ("You are in the office about once a week.", "hybrid"),
+    ("You'll work in person in Lisbon.", "on site"), ("Full-time, on-site in Lisbon.", "on site"), ("We are in the office 5 days a week.", "on site"), ("Lisbon · Full-time · In-person", "on site"),
+    ("Hybrid skillset: data and engineering.", ""), ("Our engineers go onsite to warehouses.", ""), ("Commissioning systems on-site and fixing them.", ""), ("Clear both in-person and in writing.", ""), ("Lunch provided in-office", ""),
+    ("We work in person. Remote is possible.", "")])
+def test_how_one_works_is_read_from_what_is_said_of_the_work(words, how):
+    assert facts.workplace(f"Tidewheel makes robots.\n{words}") == how
+
+
+@pytest.mark.parametrize(("words", "share"), [
+    ("Salary + 1-4% founding equity.", "equity 1% - 4%"), ("We offer 0.5% to 1.5% equity.", "equity 0.5% to 1.5%"), ("4% annual bonus and equity.", "equity offered, share not stated")])
+def test_a_share_is_read_whole(words, share):
+    assert facts.equity(words) == share
+
+
+@pytest.mark.parametrize(("fact", "value", "words"), [
+    ("stage", "Early-stage", "You've shipped at an early-stage startup before."), ("pay", "pay $500,000", "We grew from $500,000 to millions in revenue."),
+    ("location", "Oslo", "Our customers in Oslo love it."), ("builds", "robots that sort parcels", "You will build robots that sort parcels.")])
+def test_a_sentence_about_somebody_else_is_no_evidence(fact, value, words):
+    assert evidence.unsupported({"fields": {fact: value}, "quotes": evidence.quotes({fact: value}, words, "Tidewheel")}) == [fact]
+
+
+def test_one_job_on_two_sites_is_one_find():
+    def find(title, company, pay, equity):
+        return {"title": title, "fields": {"company": company, "pay": pay, "equity": equity}}
+    own, other = find("Founding Engineer", "Tidewheelbrowser", "pay $180K - $250K", "equity 0.5% - 1.5%"), find("Founding Engineer", "Tidewheel", "pay USD 180,000 to 250,000 per year", "equity 0.5% - 1.5%")
+    assert judge.twins(own, other) and not judge.twins(own, find("Founding Engineer", "Mossgate", "pay $160K - $200K", "equity 0.5% - 1.5%"))
+    assert not judge.twins(own, find("Head of Engineering", "Tidewheel", "pay $180K - $250K", "equity 0.5% - 1.5%"))
+    alike = find("Founding Engineer", "Mossgate", "pay $180K - $250K", "equity 0.5% - 1.5%")
+    assert not judge.twins(own, alike) and judge.twins(own, find("Founding Engineer", "jobs.example", "pay $180K - $250K", "equity 0.5% - 1.5%"))      # another company, and a page of which only the site is known
+
+
 # ── learning ─────────────────────────────────────────────────────────────────
 
 

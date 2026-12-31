@@ -25,6 +25,7 @@ NAMES = {"fit": "how well it suits you", "seniority": "how senior it is", "field
 _TOP = re.compile(r"\bfound(?:ing|er)|\bco-?founder|\bcto\b|chief|\bhead\b|\bvp\b|vice president", re.I)
 _LEADS = re.compile(r"\blead\b|\bprincipal\b|\bdirector\b|\bstaff\b|\bmanager\b", re.I)
 _MORE = re.compile(r"^(SCORE|REASON)\s*:\s*(.*)$", re.I)
+_OF_THEM = re.compile(r"\b(?:person|their|candidate|match\w*|suit\w*|fits?|experience\w*|background)\b", re.I)     # a reason is about the role. What it says of the person stands on no page
 _VISA = {"visa sponsorship offered": 1.0, "no US work authorization needed": 1.0, "no visa sponsorship": 0.0, "US work authorization asked, sponsorship not stated": 0.2}
 _WIDER = {"crypto": ("crypto", "blockchain", "web3", "defi", "nft", "cryptocurrency"), "defense": ("defense", "defence", "military", "weapons"), "gambling": ("gambling", "betting", "casino"),
           "adtech": ("adtech", "advertising"), "ai": ("ai", "llm", "machine learning", "artificial intelligence"), "health": ("health", "healthcare", "clinical", "medical"),
@@ -74,7 +75,7 @@ async def judge(ask: Callable[..., Awaitable[str]], r: s.Routine, page: dict, ru
     if (m := re.match(r"\d{1,2}", more.get("SCORE", ""))) and out.get("why") != "place":       # the place is code's to judge, and points for it are not points for the role
         out["points"] = min(10, int(m[0]))
     reason = facts._said(more.get("REASON", ""))
-    if reason and len(reason) <= 160 and facts.grounded(reason, f"{page['title']}\n{page['text']}\n{page['location']}"):
+    if reason and len(reason) <= 160 and not _OF_THEM.search(reason) and facts.grounded(reason, f"{page['title']}\n{page['text']}\n{page['location']}"):
         out["reason"] = reason
     return out
 
@@ -93,6 +94,23 @@ def features(profile: Mapping, w: research.Wanted, title: str, fields: Mapping, 
         "early": 1.0 if re.search(r"seed|yc |early|stealth", stage) else 0.7 if "series a" in stage else 0.4 if facts.NOT_STATED in stage else 0.2,
         "liked": min(1.0, sum(bool(_says(x, source)) for x in likes)) if likes else 0.5,
     }
+
+
+def twins(a: Mapping, b: Mapping) -> bool:
+    """Whether two finds are one job, seen on two sites: the same title, and the same pay and share that both state, or the same company."""
+    if set(offline.terms(a["title"])) != set(offline.terms(b["title"])):
+        return False
+    one, two = a["fields"], b["fields"]
+    stated = [k for k in ("pay", "equity") if all(facts.figures(x.get(k, "")) for x in (one, two))]
+    alike = [sorted(float(n) * (1_000 if re.search(r"\d\s?k\b", x[k], re.I) else 1) for n in facts.figures(x[k])) for k in stated for x in (one, two)]
+    names = [re.sub(r"[^a-z0-9]", "", str(x.get("company", "")).lower()) for x in (one, two)]
+    same_name = bool(names[0] and names[1]) and (names[0] == names[1] or len(min(names, key=len)) >= 4 and (names[0].startswith(names[1]) or names[1].startswith(names[0])))
+    # Two companies are two jobs, however alike they are paid. Of a page of the web only its site is known ("jobs.example"), and that is no company.
+    if all(names) and not same_name and not any("." in str(x.get("company", "")) for x in (one, two)):
+        return False
+    if len(stated) == 2 and alike[0] == alike[1] and alike[2] == alike[3]:
+        return True
+    return same_name and all(alike[i] == alike[i + 1] for i in range(0, len(alike), 2))
 
 
 def points(had: Mapping[str, float], weights: Mapping[str, float]) -> float:
