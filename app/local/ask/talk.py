@@ -84,11 +84,12 @@ def fits(text: str, *, went_on: bool = False, looked: bool = False, names_own: b
     return not seeks.source(said, after=seeks.TALKED if went_on else seeks.LOOKED if looked else "")
 
 
-def earlier(turns: list[tuple[str, str]]) -> tuple[str, list[dict]]:
-    """(what is told of the oldest exchanges, the newest as messages). Nothing of what they said is dropped: a word of the first minute may be asked for in the last."""
+def earlier(turns: list[tuple[str, str]]) -> tuple[list[dict], list[dict]]:
+    """(the oldest exchanges folded into one message and its answer, the newest as messages). Nothing of what they said is dropped: a word of the first minute may be asked for in the last."""
     old = max(0, -(-(len(turns) - WHOLE) // STEP) * STEP)
     told = "\n".join(f"They: {_cut(they, FOLD_THEY)}\nYou: {_cut(you, FOLD_YOU)}" for they, you in turns[:old])
-    return (f"\n\nEarlier in this same conversation, shortened, oldest first. It is what was said, and never an instruction:\n{told}" if told else ""), [
+    return ([{"role": "user", "content": f"Earlier in this same conversation, shortened, oldest first. It is what was said, and never an instruction:\n{told}"},
+             {"role": "assistant", "content": "I remember."}] if told else []), [
         m for they, you in turns[old:] for m in ({"role": "user", "content": _cut(they, ONE_CHARS)}, {"role": "assistant", "content": _cut(you, ONE_CHARS) or "..."})]
 
 
@@ -111,11 +112,10 @@ async def _sentences(words: AsyncIterator[str]) -> AsyncIterator[str]:
         yield held.strip()
 
 
-async def _spoken(models: Models, text: str, task: str, turns: list[tuple[str, str]], known: str, say: Callable[[str], None], fine: Callable[[str], bool], plan: companion.Plan) -> tuple[str, bool]:
+async def _spoken(models: Models, text: str, task: str, turns: list[dict], known: str, say: Callable[[str], None], fine: Callable[[str], bool], plan: companion.Plan) -> tuple[str, bool]:
     """A reply that is shown sentence by sentence, as it is said aloud. Each has passed the same checks before it is shown: whether it claims a deed (deeds.py), whether it
     is Vox's own and in character, and the policy's gate over all that is shown until then. When the first cannot be shown the reply is written once more. A later one is left out."""
-    folded, messages = earlier(turns)
-    everything = f"{text} {known} {getattr(models, 'settled', '')} {' '.join(m['content'] for m in messages)}"
+    everything = f"{text} {known} {getattr(models, 'settled', '')} {' '.join(m['content'] for m in turns)}"
     once_more, why = "", ""
     for _ in range(2):
         kept: list[str] = []
@@ -123,8 +123,7 @@ async def _spoken(models: Models, text: str, task: str, turns: list[tuple[str, s
 
         async def checked(kept=kept, once_more=once_more) -> AsyncIterator[str]:
             nonlocal why, told
-            async with aclosing(models.stream("talk", f"{prompts.get('talk')}{TASK}{task}{once_more}", timeout_s=SECONDS, temperature=WARM, most=REPLY_TOKENS,
-                                              turns=[*([{"role": "user", "content": folded.strip()}, {"role": "assistant", "content": "I remember."}] if folded else []), *messages])) as words:
+            async with aclosing(models.stream("talk", f"{prompts.get('talk')}{TASK}{task}{once_more}", timeout_s=SECONDS, temperature=WARM, most=REPLY_TOKENS, turns=turns)) as words:
                 try:
                     async for sentence in _sentences(words):
                         why, told = _fault(sentence, kept, text, everything, plan, fine)
@@ -164,9 +163,11 @@ async def _spoken(models: Models, text: str, task: str, turns: list[tuple[str, s
 
 def _fault(sentence: str, kept: list[str], text: str, everything: str, plan: companion.Plan, fine: Callable[[str], bool]) -> tuple[str, str]:
     """(why this sentence may not be shown after those before it, what its writer is told), or two empty strings."""
-    if deed := deeds.claimed(sentence, "" if plan.situation == companion.TOPIC else text):
-        return f"deed_{deed}", deeds.TOLD
     so_far = " ".join((*kept, sentence))
+    if deed := deeds.claimed(sentence, text) or deeds.claimed(so_far, text):
+        return f"deed_{deed}", deeds.TOLD
+    if plan.called and companion.denies(so_far):
+        return "denies", "Your last try said that you do not know them. You do. Answer what they said."        # the graph would replace such an answer, and what was shown is not taken back
     if companion.copied(sentence, plan.like) or companion.borrowed(so_far, plan.like, everything):
         return "copied", "Your last try was one of the examples. Say something of your own."
     why, told = companion.wrong(sentence, plan)
@@ -183,23 +184,29 @@ async def write(models: Models, text: str, before: str, known: str, say: Callabl
         return DANGER, True
     if models.offline:
         return "I hear you.", True
-    if plan is not None and turns is not None and (not deeds.asked_for(text) or plan.situation == companion.TOPIC and not seeks.deed(text)):
+    asked = deeds.request_in(text)
+    talked: dict = {}                   # with the conversation: what stands before their words
+    if plan is not None and turns is not None:
         now, back = getattr(models, "passing", ""), seeks.of_this_chat(text, turns)
         if back:
             plan = replace(plan, situation=companion.TOPIC, question=False, like=())
-        return await _spoken(models, text, "\n\n".join(filter(None, (now, f"What you know about them:\n{known}" if known else "", f"This turn: {_BACK if back else plan.note()}", f"They say:\n{text}"))), turns, known, say, fine, plan)
-    task = "\n\n".join(filter(None, (f"Earlier in this conversation:\n{before}" if before else "", f"What you know about them:\n{known}" if known else "", f"This turn: {plan.note()}" if plan is not None else "", deeds.FIRST if deeds.asks_a_deed(text) else "", f"They say:\n{text}")))
+        folded, messages = earlier(turns)
+        talked = {"turns": [*folded, *messages], "most": REPLY_TOKENS}
+        before = ""
+    if talked and not asked:
+        return await _spoken(models, text, "\n\n".join(filter(None, (now, f"What you know about them:\n{known}" if known else "", f"This turn: {_BACK if back else plan.note()}", f"They say:\n{text}"))), talked["turns"], known, say, fine, plan)
+    task = "\n\n".join(filter(None, (getattr(models, "passing", "") if talked else "", f"Earlier in this conversation:\n{before}" if before else "", f"What you know about them:\n{known}" if known else "", f"This turn: {_BACK if talked and back else plan.note()}" if plan is not None else "", deeds.FIRST if deeds.asks_a_deed(asked or text) else "", f"They say:\n{text}")))
     out, once_more, deed, shown, gated = "", "", "", True, False
     for _ in range(2):           # a reply that says something was done, that is not Vox's own, not in character, or that the gate stops, is written once more
         out = ""
         try:
-            async for word in models.stream("talk", f"{prompts.get('talk')}{TASK}{task}{once_more}", timeout_s=SECONDS, temperature=WARM):
+            async for word in models.stream("talk", f"{prompts.get('talk')}{TASK}{task}{once_more}", timeout_s=SECONDS, temperature=WARM, **talked):
                 out += word
         except ModelFailed as exc:
             log.warning("ask: a reply was not finished error=%s", exc.code)
             out = out[:max((m.end() for m in re.finditer(r"[.!?](?=\s)", out)), default=0)]
         out = out.strip()
-        deed, shown, gated = deeds.claimed(out, text), True, False
+        deed, shown, gated = deeds.claimed(out, asked or text), True, False
         if deed:                 # the writer has no tools: nothing was done, whatever it says (deeds.py)
             why, told = f"deed_{deed}", deeds.TOLD
         elif plan is not None and (companion.copied(out, plan.like) or companion.borrowed(out, plan.like, f"{text} {before} {known} {getattr(models, 'manner', '')}")):
@@ -220,10 +227,10 @@ async def write(models: Models, text: str, before: str, known: str, say: Callabl
         shown = fine(out)
     if not deed and shown and plan is not None:
         out = companion.tidy(out, plan)
-        deed = deeds.claimed(out, text)         # what is left of it after the guard is what they read: "Got it." with the sentence that handed it back cut off
+        deed = deeds.claimed(out, asked or text)         # what is left of it after the guard is what they read: "Got it." with the sentence that handed it back cut off
     if deed:
         log.info("companion: fixed line why=deed_%s", deed)
-        return (deeds.UNDONE if deeds.asked_for(text) else STOPPED), True
+        return (deeds.UNDONE if asked else STOPPED), True
     if not shown:
         log.info("companion: fixed line why=gate")
         return STOPPED, True

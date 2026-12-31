@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.local import companion
-from app.local.ask import seeks
+from app.local.ask import deeds, seeks
 from app.local.ask import talk as talking
 from app.local.companion import guard, planner
 
@@ -83,7 +83,16 @@ async def test_the_whole_conversation_goes_along():
     given = " ".join(m["content"] for m in writer.asked[0][1])
     assert all(f"thing {n}." in given for n in range(40))
     # What stands before the newest words is the same for several turns, so the model server keeps what it has read.
-    assert talking.earlier(turns[:33])[0] == talking.earlier(turns[:39])[0]
+    assert talking.earlier(turns[:33])[0] == talking.earlier(turns[:39])[0] != []
+
+
+async def test_a_request_in_the_middle_of_a_talk_never_shows_a_false_done_not_even_in_its_first_sentence():
+    turns = [("Is karma real?", "I lean no."), ("Hm, not convinced.", "Then try it for a week.")]
+    for text in ("delete my reminder for Friday", "my reminder for Friday, delete it", "can you cancel my Friday reminder"):
+        reply, by_code, shown = await _write(Writer("Done. That reminder is gone now.", "Got it. Deleted for Friday, enjoy."), text, turns)
+        assert by_code and shown == [] and reply in (deeds.UNDONE, talking.STOPPED), text
+        reply, by_code, shown = await _write(Writer("Got it. Friday is free now.", "I can't touch your reminders from this chat."), text, turns)
+        assert shown == ["I can't touch your reminders from this chat."], text
 
 
 def test_what_was_said_in_this_conversation_is_not_searched_for():
@@ -94,7 +103,8 @@ def test_what_was_said_in_this_conversation_is_not_searched_for():
 
 
 @pytest.mark.parametrize(("text", "talked"), [
-    ("Who directed it?", True), ("Is karma just gossip?", True), ("Give me one stoic habit for Monday", True),
+    ("Who was better, the captain or the cook?", True), ("Who should fix it then?", True), ("Is karma just gossip?", True), ("Was the ending really that bad?", True),
+    ("Who directed the ferry film?", False), ("Who killed the captain?", False), ("When did it come out?", False), ("What happens to the cook at the end?", False), ("How many seasons are there?", False), ("Did the captain survive?", False), ("Give me one stoic habit for Monday", True),
     ("Any news on the election?", False), ("What's on my calendar?", False), ("Look up who directed it", False), ("Send Bo the slides", False), ("How much is a ticket?", False),
 ])
 def test_a_question_on_the_topic_is_part_of_the_talk_unless_it_is_theirs_of_now_or_to_be_done(text, talked):

@@ -205,6 +205,8 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.RESEARCH, ACK_WEB, request=talk.last)       # "yes, look it up", after a reply in conversation that offered to: what they asked before is looked up
     if talk.begun and (talk.topic or companion.is_topic(text)) and seeks.talked_over(text, names_own=names_own):
         return Way(aims.TALK)                   # a question on what they are talking about is part of the talk
+    if talk.begun and talk.topic and not names_own and not of_theirs(text) and not rules.leans(text) and seeks.fact(text) and seeks.source(text) == seeks.WORLD and not seeks.request(text):
+        return Way(aims.RESEARCH, ACK_WEB)      # a fact on it is looked up, and at once on the web: nothing they keep was asked for, and the look through it was the longest wait
     kind = aims.of(text, names_own=names_own, thread_has_goal=bool(talk.said))
     if kind == aims.LOOKUP and not names_own and len(text) <= talking.MOST_CHARS:
         why = seeks.source(text, after=seeks.TALKED if talk.last_intent == aims.TALK else seeks.LOOKED if talk.last_intent in (aims.LOOKUP, aims.RESEARCH) else "")

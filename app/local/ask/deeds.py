@@ -60,7 +60,7 @@ _NO_ECHO = frozenset("""i i'm i've i'd i'll we we're you you're he she it it's t
     can could will would shall should may might must have has had not no yes yeah yep nope ok okay well oh ugh wow hey hi hello so and but or if then now just only even still also too very really maybe perhaps says said
     good great nice fine right alright sure thanks thank please sorry morning evening night today tomorrow tonight yesterday there here some any all every one two three never always guess
     tell say wish stay wait look listen see come go sit stand talk speak sing hum laugh smile cheer make let give take try think imagine pretend promise admit relax sleep rest enjoy behave keep hold don't
-    watch mind guard protect feel help get bet race dare know remember forget believe trust love like hate miss need want hope read show explain describe find search""".split())
+    watch mind guard protect feel help get bet race dare know remember forget believe trust love like hate miss need want hope read show explain describe find search convince recommend suggest compare argue recap sum""".split())
 # Something is taken up as an order: "On it.", "Will do.", "Consider it done."
 # Before a finished state in a short clause these make it no claim: "you booked it", "well done", "not sent".
 _NO_SUBJECT = r"(?:i|you|we|they|he|she|it|is|are|was|were|be|been|being|have|has|had|get|got|not|never|well|nicely|easier|than|glad|if|when|once|until|to)\b"
@@ -83,6 +83,8 @@ _THEIRS_TO_DO = re.compile(r"\b(?:shall|should|can|could|may) i remind you to\b|
 # "Save me a seat", "Save us from this": given to them or said to Vox, so the phrases decide and not the rule for a plain request.
 _OF_THEIRS = re.compile(r"\b(?:my|our)\b", _I)
 _TO_ME = re.compile(r"^[a-z']+(?: [a-z]+)? (?:me|us)\b", _I)
+# An idea brought to their life is no thing of theirs that is changed: "connect that to my work".
+_OF_AN_IDEA = re.compile(r"^(?:connect|link|relate|tie|apply) (?:that|this|it|these|those|all that|the idea) (?:back )?to my (?:work|job|life|career|team|world|day|own life)\b", _I)
 _ADV = r"(?:(?:now|already|all|officially|safely|just|successfully|finally|also|actually)\s+)*"
 # Standing work on a thing of theirs: "I'll keep an eye on your calendar".
 _WATCHES = (r"\bI(?:'ll| will|'m going to) (?:keep an eye on|keep track of|keep tabs on|watch over|watch|monitor|track|look after) (?:your|the) (?:\w+ )?(?:calendar|schedule|inbox|mail|e-?mails?|lists?|reminders?|tasks?"
@@ -154,9 +156,16 @@ def asked_for(asked: str) -> bool:
     return _begins(asked)[0]
 
 
+def request_in(asked: str) -> str:
+    """The part of what they said that asks for something to be done, wherever it stands: "my reminder for Friday, delete it". The whole when it begins so, and empty when none does."""
+    if asked_for(asked):
+        return asked
+    return next((part for part in re.split(r"(?<=[,.;:!?])\s+", asked) if part != asked and asked_for(part) and seeks.request(part)), "")
+
+
 def asks_a_deed(asked: str) -> bool:
     """Whether what they typed is plainly a request to do something: it begins with a verb, is not given to them or said to Vox, and the rules for requests or a thing of their own say so."""
-    return _begins(asked)[0] and not _TO_ME.match(_LEAD.sub("", asked.strip())) and bool(seeks.request(asked) or _OF_THEIRS.search(asked))
+    return _begins(asked)[0] and not _OF_AN_IDEA.match(_LEAD.sub("", asked.strip())) and not _TO_ME.match(_LEAD.sub("", asked.strip())) and bool(seeks.request(asked) or _OF_THEIRS.search(asked))
 
 
 def claimed(reply: str, asked: str = "") -> str:
