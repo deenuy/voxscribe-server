@@ -286,7 +286,10 @@ STOCK_OFFERS: dict[str, re.Pattern] = {name: re.compile(p, re.IGNORECASE) for na
 SPOKEN_WORD_BUDGET = 35
 TOPIC_WORD_BUDGET = 50          # of a view on something: a reason or an example does not fit into 35
 # A stage direction the model writes for itself: "(singing)", "[Chorus]", "*clears throat*".
-_STAGE_DIRECTION = re.compile(r"\s*(?:\([^()]{1,40}\)|\[[^\[\]]{1,40}\]|\*[^*]{1,40}\*)\s*")
+_STAGE_DIRECTION = re.compile(r"\s*(?:\([^()]{1,40}\)|\[[^\[\]]{1,40}\]"
+                              r"|\*(?:\w+ )?(?:clear|laugh|chuckl|giggl|sigh|smil|grin|paus|wink|whisper|nod|sing|hum|cough|gasp|yawn|shrug|wav|stretch|blink|bow|snicker|smirk|lean|tilt|look|purr|growl|scratch|roll|rais|tap|point)[^*]{0,38}\*)\s*", re.IGNORECASE)
+# Anything else between stars is a title or a stressed word, and is said: "I'd watch *Arrival* again" was heard as "I'd watch , again".
+_STRESSED = re.compile(r"(\*{1,3}|(?<!\w)_)(?=\S)([^*_]{1,80}?)(?<=\S)\1(?!\w)")
 # A clause of thanks at either end of a sentence: "I'm well, thanks for asking."
 _THANKS_CLAUSE_END = re.compile(r",\s*(?:thank you|thanks)(?: so much)? for asking\s*([.!?]*)\s*$",
                                 re.IGNORECASE)
@@ -358,7 +361,7 @@ def split_interjections(sentence: str) -> Opening:
 
 
 def _tidy(text: str) -> str:
-    text = _STAGE_DIRECTION.sub(" ", text).strip()
+    text = _STRESSED.sub(r"\2", _STAGE_DIRECTION.sub(" ", text)).strip()
     text = _HESITATION_CLAUSE.sub(",", text)
     text = _THANKS_CLAUSE_START.sub(lambda m: m.group(1).upper(), text)
     for clause in (_THANKS_CLAUSE_END, _HELP_CLAUSE_END, _PROGRAM_CLAUSE_END):

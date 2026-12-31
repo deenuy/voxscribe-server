@@ -67,6 +67,7 @@ BARGE_IN_ECHO_MARGIN = 2.0          # an interruption is this many times louder 
 # capped so that a person talking at an ordinary level still interrupts.
 BARGE_IN_THRESHOLD_CAP = 2 * BARGE_IN_ENERGY_THRESHOLD
 SELF_ECHO_MIN_RUN = 3               # words in a row shared with what the assistant was saying
+SELF_ECHO_RUN_SHARE = 0.3           # and they are at least this share of the turn: "..., what do you think?" ends many a question
 SELF_ECHO_MIN_SHARE = 0.6           # or this share of the turn's words found in it
 BARGE_IN_PRE_ROLL_MS = 480          # capture kept before the trigger, handed to the next turn
 BARGE_IN_POLL_S = 0.05              # capture wait while watching, so the end of playback is seen
@@ -96,7 +97,7 @@ def _words(text: str) -> list[str]:
 
 def is_self_echo(heard: str, said: str) -> bool:
     """True when `heard` (the turn after an interruption) is mostly `said` (what the assistant
-    was saying when it was cut): SELF_ECHO_MIN_RUN words in a row in common, or at least
+    was saying when it was cut): SELF_ECHO_MIN_RUN words in a row in common that are a good part of it, or at least
     SELF_ECHO_MIN_SHARE of the turn's words found in it. Used only right after a barge-in."""
     h, s = _words(heard), _words(said)
     if not h or not s:
@@ -113,7 +114,7 @@ def is_self_echo(heard: str, said: str) -> bool:
                 current[j] = previous[j - 1] + 1
                 best = max(best, current[j])
         previous = current
-    return best >= SELF_ECHO_MIN_RUN
+    return best >= SELF_ECHO_MIN_RUN and best >= SELF_ECHO_RUN_SHARE * len(h)
 
 
 def is_listening(text: str) -> bool:

@@ -7,7 +7,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from app.local.voice.barge_in import BARGE_IN, BargeInDetector, is_listening
+from app.local.voice import expression
+from app.local.voice.barge_in import BARGE_IN, BargeInDetector, is_listening, is_self_echo
 
 CHUNK = 512
 LOUD, QUIET = np.full(CHUNK, 0.1, dtype=np.float32), np.zeros(CHUNK, dtype=np.float32)
@@ -54,3 +55,16 @@ async def test_a_yes_to_the_question_that_ends_the_reply_is_an_answer():
 def test_which_words_only_say_that_somebody_listens():
     assert all(is_listening(t) for t in ("mm hm", "Uh-huh.", "right, right", "Oh wow!", "I see."))
     assert not any(is_listening(t) for t in ("no", "stop", "right, but why", "okay so tell me more", "hold on"))
+
+
+def test_a_new_question_that_ends_like_the_reply_is_no_echo_of_it():
+    said = "Then I'd put more benches in the park. What do you think?"
+    assert not is_self_echo("One more on cities. Should they build more trains or more roads, what do you think?", said)
+    assert is_self_echo("in the park, what do you think", said) and is_self_echo("what do you think", said)
+
+
+@pytest.mark.parametrize("wrote, said", [
+    ("I'd watch *Arrival* again.", "I'd watch Arrival again."), ("There's **The Long Way** and _Dune_.", "There's The Long Way and Dune."), ("I *really* mean it.", "I really mean it."),
+    ("*clears throat* Okay.", "Okay."), ("*Soft chuckle* Fair.", "Fair."), ("Two * three is six.", "Two * three is six.")])
+def test_a_title_between_stars_is_said_and_a_stage_direction_is_not(wrote, said):
+    assert expression._tidy(wrote) == said
