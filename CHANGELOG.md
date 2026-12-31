@@ -1,5 +1,10 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.26
+
+### Bug Fixes
+- Fixed Career Scout reading postings a second time after its worker was stopped in the middle of a run. Each posting is stored when it was read, and not after all that still wait for their turn. Still two at a time.
+
 ## What's New in VoxScribe 0.38.25
 
 ### Bug Fixes

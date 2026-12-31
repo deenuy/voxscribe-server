@@ -12,6 +12,7 @@ one call at a time, and only while nobody is talking (harness/gate.py).
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import operator
 import time
@@ -38,6 +39,10 @@ from app.local.tools.network import network_decision
 log = logging.getLogger("app.local.ask.scout.graph")
 
 AT_ONCE, MOST_ROUNDS, MOST_STEPS = 2, 2, 40
+# Of the graph itself: as good as no limit. The library keeps what a finished step made with the same limit with which it begins the next ones,
+# so with two at once every posting that was read would be stored only after all that still wait for their turn, and a stop would lose them.
+# The limit of two stands in the step (Steps.fetch_extract).
+UNLIMITED = 1_000
 LAST_S = 20.0                   # kept free at the end for writing
 STEPS = ("load_profile", "plan", "discover", "dedupe", "fetch_extract", "rank", "compose", "verify", "publish")
 NOT_REACHED = "not_reached"     # nothing was wrong with it: it is looked at the next time
@@ -90,6 +95,7 @@ class Steps:
         self.reader.opened = int(ctx.task.progress.get("opened", 0))       # taken up after a stop: what was opened before counts too
         ctx.clock = Clock(min(minutes, ctx.spec.budget.minutes))
         self.calls = self.good = self.done = self.of = 0
+        self._reads = asyncio.Semaphore(AT_ONCE)
         self.tools = Toolbox(ctx.spec, {"web_search": web_search.search, "read_page": research.examine, "read_board": research.gather, "local_model": self._model})
 
     async def _model(self, purpose: str, task: str, *, passages: str, timeout_s: float, most: int) -> str:
@@ -146,6 +152,11 @@ class Steps:
         return {"candidates": new, "counts": {"already_sent": len(fresh) - len(new)}}
 
     async def fetch_extract(self, state: dict) -> dict:
+        """One posting, two at a time. It is stored as soon as it was read."""
+        async with self._reads:
+            return await self._read(state)
+
+    async def _read(self, state: dict) -> dict:
         """One posting: opened now, left out by rule, or read. Nothing that goes wrong here goes further than this posting."""
         c, prof = _candidate(state["candidate"]), state["profile"]
         base = {"key": c.key, "site": _site(state["candidate"])}
@@ -276,7 +287,7 @@ async def do(ctx: Context) -> t.AgentResult:
     graph = steps.build(saver)
     began, _ = await graph_library.known(graph, ctx.task.id)
     start = None if began else {"run_id": ctx.task.id, "task_id": ctx.task.id}
-    state, _ = await graph_library.run(graph, start, thread=ctx.task.id, max_steps=MOST_STEPS, at_once=AT_ONCE, heard=_nobody)
+    state, _ = await graph_library.run(graph, start, thread=ctx.task.id, max_steps=MOST_STEPS, at_once=UNLIMITED, heard=_nobody)
     if "output" not in state:
         await saver.adelete_thread(ctx.task.id)         # the stored steps lead nowhere: they save time and are no condition
         raise Fault("no_result", again=True)
