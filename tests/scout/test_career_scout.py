@@ -9,10 +9,10 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.local.ask.routines import research
+from app.local.ask.routines import facts, research
 from app.local.ask.routines import service as routines
 from app.local.ask.routines import store as s
-from app.local.ask.scout import ID, chat, desk, graph, handover, judge, learning, service
+from app.local.ask.scout import ID, chat, desk, evidence, graph, handover, judge, learning, service
 from app.local.ask.scout import profile as p
 from app.local.harness import tasks as t
 from app.local.harness.gate import Clock, Gate
@@ -163,6 +163,14 @@ async def test_a_time_in_the_shadow_is_told_to_nobody(scouting):
     found = (await http.get(f"/v1/scout/tasks/{task['id']}")).json()
     assert found["state"] == "done" and len(found["items"]) == 3 and found["shadow"]
     assert not await s.Store.for_app(app).seen(r.id) and not await fetch(app, "SELECT 1 FROM ask_runs WHERE routine_id IS NOT NULL") and not await fetch(app, "SELECT 1 FROM notifications")
+
+
+def test_what_a_site_prints_beside_the_offer_is_evidence_too():
+    beside = facts.beside("Founding Engineer\nVisa Sponsorship\nAvailable\nAbout the job\nRobots that sort parcels.")
+    fields = {"visa": beside["visa"][1], "builds": "robots that sort parcels"}
+    source = f"Robots that sort parcels.\n{beside['visa_said']}"
+    assert evidence.quotes(fields, source)["visa"] == "Visa Sponsorship Available" and not evidence.unsupported({"fields": fields, "quotes": evidence.quotes(fields, source)})
+    assert evidence.unsupported({"fields": fields, "quotes": evidence.quotes(fields, "Robots that sort parcels.")}) == ["visa"]
 
 
 # ── learning ─────────────────────────────────────────────────────────────────
