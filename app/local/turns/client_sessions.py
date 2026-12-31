@@ -41,7 +41,7 @@ import time
 import uuid
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 
 from voxscribe.session.ports import ReplyOutcome, ReplyStream, TranscriptSegment, TurnRecord
@@ -257,6 +257,8 @@ class ClientSessions:
         settings = getattr(app.state, "settings", None)
         self.config = (VoiceConfig.from_profile(profile, settings=settings) if profile is not None
                        else VoiceConfig.from_settings(settings))
+        if product_mode(app) == "personal":     # a talk ends when the person stops talking, and not at its twentieth turn, the profile's default
+            self.config = replace(self.config, max_turns=0)
         self._open: dict[str, ClientSession] = {}
         # Delegates of ended sessions with background work still open, for the tenant's next one.
         self._kept: dict[str | None, list[OllamaDelegate]] = {}
