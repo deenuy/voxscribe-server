@@ -178,6 +178,7 @@ async def test_the_spoken_reply_never_says_that_something_was_done():
         for sentence in sentences:
             yield sentence
     said = [s async for s in one.without_slips(reply("Sure thing.", "I cleared it for you.", "Anything else?"), "my dentist reminder can go")]
-    assert said == ["Sure thing.", one.deeds.UNDONE]
+    assert said == [one.deeds.UNDONE]                       # "Sure thing" alone sounds as if it were done
+    assert [s async for s in one.without_slips(reply("Rain again.", "I cleared it for you.", "Anything else?"), "what a week")] == ["Rain again.", one.deeds.UNDONE]
     talk = ["Love is a decision you make every morning.", "I'd take the second film."]
     assert [s async for s in one.without_slips(reply(*talk), "is love a feeling or a decision?")] == talk
