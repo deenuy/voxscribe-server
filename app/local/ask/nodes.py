@@ -38,6 +38,7 @@ from app.local.ask import (
     prompts,
     reasons,
     rules,
+    seeks,
     tools,
     web_steps,
 )
@@ -233,6 +234,8 @@ async def plan(d: Desk, s: State) -> State:
     q, survey = s["question"], d.survey
     empty = {"parts": [q], "simple": True, "calls": [], "evidence": [], "notes": [], "rounds": 0, "revisions": 0, "fixed": None, "aims": [], "dry": [], "judged": [],
              "gaps": [], "unfinished": False, "rule": False}
+    if d.look.routine is None and seeks.deed(q) in (seeks.TO_OTHERS, seeks.ON_THEIRS):
+        return _only_reads(d, empty)            # nothing here can do it, and its words say something to somebody or of a thing of theirs: told at once, and searched nowhere, the web included
     if d.look.web:
         return await web_steps.plan(d, s, empty)
     if _CHANGE.search(q):

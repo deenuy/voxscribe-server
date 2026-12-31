@@ -1,6 +1,7 @@
 """Whether a turn asks for something that a source can answer (VOX-PSN-010). Only then is anything looked up: everything else is talk.
 
     source(text)    why it is looked up, as a code for the log, or "" when nothing in it asks for a source
+    deed(text)      whether it asks for something to be done that nothing here carries out: towards somebody, to a thing of theirs, or in doubt
     to_vox(text)    whether it is said to Vox about Vox
 
 A source can answer: something of the person's own that is named or clearly meant (calendar, mail, reminders, books, files, notes,
@@ -20,6 +21,9 @@ from app.local.ask.survey import named_own
 
 OWN, KEPT, SEARCH, TASK, WANTS, RECORD, THEIRS, WORLD, GOES_ON = "own", "kept", "search", "task", "wants", "record", "theirs", "world", "goes_on"
 TALKED, LOOKED = "talk", "lookup"       # what the turn before was
+# A request to do something that no path of Vox carries out. The words of the first two say something to somebody or of a thing of the person's own: they are told so
+# by code, and nothing of them is searched anywhere. In doubt whether it is one, what is kept may be searched, and it never goes on to the web by itself.
+TO_OTHERS, ON_THEIRS, IN_DOUBT = "to_others", "on_theirs", "in_doubt"
 _I = re.IGNORECASE
 _LEAD = re.compile(r"^(?:(?:hey|hi|hello|ok|okay|so|and|well|oh|now|then|also|please|vox|say|listen|quick question|one more thing|by the way|btw)[\s,:!.]+)*", _I)
 # What is done to something: "move my meeting to three", "send an email to Bo", "delete it".
@@ -69,6 +73,17 @@ _ANY_DO = re.compile(r"\b(?:mov|shift|push|postpon|delay|reschedul|cancel|delet|
 _NOT_DONE = re.compile(r"^(?:(?:stop|forget) (?:it|that|this)(?: (?:already|now|please|then))?|start over|play (?:nice|fair|along|dead)|bring it on|call it a (?:day|night)|show off|put it there|mark my words"
                        r"|(?:stop|start) (?:being|acting|judging|teasing|laughing|staring|mocking|nagging|worrying|pretending|showing off)\b.*|make (?:me|us|my day)\b.*"
                        r"|(?:call|text|message|ring|ping|e-?mail|phone|pay|book|send|invite|forward|show) you\b.*)[\s.!?]*$", _I)
+# Words or money to somebody, and a change to a thing that is there. What makes something new (add, create, book, order) is not among them: a reminder and an event have a
+# path of their own, a list or a plan is a text, and a table or a flight names nobody.
+_TO_OTHERS = re.compile(r"^(?:send|forward|share|message|text|e-?mail|mail|reply|respond|call|phone|ring|dial|invite|ping|notify|post|publish|pay|transfer|refund)\b", _I)
+_ON_THEIRS = re.compile(r"^(?:delete|remove|erase|wipe|cancel|move|shift|push|postpone|delay|reschedule|rename|mark|tick|archive|change|edit|update)\b", _I)
+# ... but not what is given to the person themselves or said to Vox: "send me the forecast", "share your thoughts", "move on".
+_NO_DEED = re.compile(r"^[\w-]+ (?:me|us|your|yours)\b|^(?:move|push|shift) (?:on|over|along|back on)\b|^change (?:my|your|the) (?:mind|subject|topic)\b", _I)
+# ... and in doubt when it may be done to a text: "delete the second paragraph", "change the wording: ...".
+_OF_A_TEXT = re.compile(r"\s(?:sentences?|paragraphs?|text|drafts?|wording|words?|lines?|commas?|typos?|summary|answer|code|function|table|essay|poem|story|bullets?|headings?)\b|:\s+\S+\s+\S+\s+\S", _I)
+# A thing of the person's own, spoken of in a turn that is no question: whatever its verb, it does not go to the web by itself ("hide the birthday list from the shared folder").
+_PERSONAL = re.compile(r"\b(?:my|our|the|this|that|these|those) (?:[\w'-]+ ){0,2}?(?:calendar|schedule|agenda|appointments?|meetings?|events?|reminders?|alarms?|timers?|to-?dos?|tasks?|lists?|notes?|e?-?mails?|inbox|messages?"
+                       r"|recordings?|transcripts?|files?|folders?|documents?|docs|pdfs?|projects?|invoices?|bills?|accounts?|contacts?|photos?)\b", _I)
 # Of their own days: "what do I have tomorrow?", "are we free on Friday?", "could I fit in a lunch tomorrow?".
 _HAVE = re.compile(r"\b(?:do|did|will|would) (?:i|we) (?:have|need to be)\b(?! to\b)|\b(?:have|had) (?:i|we) got\b|\b(?:can|could) (?:i|we) (?:fit|squeeze)\b", _I)
 _FREE = re.compile(r"\b(?:am|are|will) (?:i|we) (?:be )?(?:free|busy|booked|available|due)\b", _I)
@@ -95,6 +110,20 @@ def _plain(text: str) -> str:
 def to_vox(text: str) -> bool:
     """Whether it is said to Vox about Vox, and asks for nothing that is kept or known: "do you ever sleep?", "you're in a mood today"."""
     return _YOU.search(_plain(text)) is not None and not source(text)
+
+
+def deed(text: str) -> str:
+    """Whether it asks for something to be done that nothing here carries out: TO_OTHERS ("send Bo the slides", "call the plumber", "pay the bill"), ON_THEIRS ("delete the
+    note", "cancel my interview", "rename the project"), IN_DOUBT, or "". What makes something new is none of these ("add", "create", "book", "order"): an event and a
+    reminder have a path of their own, a list or a plan is a text, and a table or a flight is a thing of the world."""
+    said = _plain(text)
+    asked = _CAN_YOU.sub("", _LEAD.sub("", said))
+    for part in (asked, re.split(r"(?<=[,.;!])\s+", asked)[-1]):
+        if _DO.match(part) and not _NOT_DONE.match(part) and not _NO_DEED.match(part) and (kind := TO_OTHERS if _TO_OTHERS.match(part) else ON_THEIRS if _ON_THEIRS.match(part) else ""):
+            return IN_DOUBT if _OF_A_TEXT.search(part) else kind
+    marked = said.rstrip(" !.").endswith("?") or "? " in said
+    question = marked or (_WH.match(asked) or _AUX.match(asked) or _POLITE.match(asked)) is not None
+    return IN_DOUBT if not question and _PERSONAL.search(said) else ""
 
 
 def source(text: str, *, names_own: bool = False, after: str = "") -> str:
