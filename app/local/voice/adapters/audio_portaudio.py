@@ -294,6 +294,11 @@ class PortAudioOut:
         if self._engine is not None:
             self._engine.cancel_playback()
 
+    def hold(self, on: bool) -> None:
+        """Silence at once, and with False on from the same place. Playback that is stopped meanwhile is over."""
+        if self._engine is not None:
+            self._engine.held = on
+
     @property
     def is_playing(self) -> bool:
         return self._engine is not None and self._engine.is_playing

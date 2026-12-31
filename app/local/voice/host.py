@@ -2622,12 +2622,12 @@ class VoiceHost:
                 continue
             held.append(chunk)
             for event in detector.feed(chunk, playing=out.is_playing):
-                if event == BARGE_IN:
+                if event == BARGE_IN and not await detector.only_listening(out, audio_q, held, p.recognizer, ending=lambda: speak.done() and getattr(p.delegate, "asks", False)):
                     out.stop_playback()
                     if session is not None:
                         session.stop_ms = detector.voice_ms
                     log.info("voice host: barge-in, playback stopped after_ms=%d", detector.voice_ms)
-                    return np.concatenate([np.asarray(c, dtype=np.float32) for c in held])
+                    return np.concatenate([np.asarray(c, dtype=np.float32) for c in detector.heard or held])
                 if event in (BACKCHANNEL, OVERLAP):
                     log.info("voice host: %s during reply, keeping the floor", event)
         return None

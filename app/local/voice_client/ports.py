@@ -420,6 +420,7 @@ def build_ports(settings, link: EngineLink, alone=None) -> VoicePorts:
     from app.local.voice.adapters.asr_whisper import WhisperRecognizer
     from app.local.voice.adapters.speech_heuristic import HeuristicSpeech
     from app.local.voice.wake_setup import make_detector
+    from app.local.voice.words_first import WordsFirst
 
     voice = build_voice(settings)
     recognizer = WhisperRecognizer(
@@ -430,6 +431,8 @@ def build_ports(settings, link: EngineLink, alone=None) -> VoicePorts:
     speech = HeuristicSpeech(settings.end_of_turn_pause_s)
     if (hint := turn_hint.load(settings.turn_hint, settings.turn_hint_model)) is not None:
         speech = turn_hint.HintedSpeech(speech, hint, settings.turn_hint)
+    if settings.quick_words:
+        speech = WordsFirst(speech)
     second = np.zeros(audio_portaudio.CAPTURE_RATE, dtype=np.float32)
     speech.reset()                          # loads the turn detector
     speech.voice_ratio(second)              # and the voice check

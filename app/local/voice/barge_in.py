@@ -15,6 +15,9 @@ Three parts, all used by the voice host's reply stage:
                     interruption; a shorter burst, or one that never gets that loud, is a
                     backchannel ("mm-hmm", "yeah") and the reply keeps the floor. After an
                     interruption the detector holds off for BARGE_IN_DEBOUNCE_MS.
+                    An interruption silences the reply at once, and only then it is looked at what was said:
+                    a short "mm-hm", "right" or "okay", or a noise with no word in it, gives the floor back,
+                    and the reply goes on from where it was (only_listening).
   is_self_echo      the check on the turn after an interruption: words that mostly repeat what
                     the assistant was saying are the assistant heard back, not the person.
   HeardReply        wraps the gate, the speaker and the sentence source for one reply, and
@@ -30,6 +33,7 @@ No transcript text or audio is logged.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -63,9 +67,16 @@ BARGE_IN_ECHO_MARGIN = 2.0          # an interruption is this many times louder 
 # capped so that a person talking at an ordinary level still interrupts.
 BARGE_IN_THRESHOLD_CAP = 2 * BARGE_IN_ENERGY_THRESHOLD
 SELF_ECHO_MIN_RUN = 3               # words in a row shared with what the assistant was saying
+SELF_ECHO_RUN_SHARE = 0.3           # and they are at least this share of the turn: "..., what do you think?" ends many a question
 SELF_ECHO_MIN_SHARE = 0.6           # or this share of the turn's words found in it
 BARGE_IN_PRE_ROLL_MS = 480          # capture kept before the trigger, handed to the next turn
 BARGE_IN_POLL_S = 0.05              # capture wait while watching, so the end of playback is seen
+
+# While the reply is held, who only listens has said it within this time, and then is quiet for this long.
+LISTENING_MAX_MS = 700
+LISTENING_QUIET_MS = 160
+LISTENING_WORDS = 3
+_LISTENING = frozenset("m mm mmm hm hmm mhm mmhm mmhmm uh huh uhuh aha ah oh okay ok right yeah yep yup yes sure true wow nice cool exactly great good i see got it haha ha".split())
 
 BARGE_IN = "barge_in"
 BACKCHANNEL = "backchannel"
@@ -86,7 +97,7 @@ def _words(text: str) -> list[str]:
 
 def is_self_echo(heard: str, said: str) -> bool:
     """True when `heard` (the turn after an interruption) is mostly `said` (what the assistant
-    was saying when it was cut): SELF_ECHO_MIN_RUN words in a row in common, or at least
+    was saying when it was cut): SELF_ECHO_MIN_RUN words in a row in common that are a good part of it, or at least
     SELF_ECHO_MIN_SHARE of the turn's words found in it. Used only right after a barge-in."""
     h, s = _words(heard), _words(said)
     if not h or not s:
@@ -103,7 +114,13 @@ def is_self_echo(heard: str, said: str) -> bool:
                 current[j] = previous[j - 1] + 1
                 best = max(best, current[j])
         previous = current
-    return best >= SELF_ECHO_MIN_RUN
+    return best >= SELF_ECHO_MIN_RUN and best >= SELF_ECHO_RUN_SHARE * len(h)
+
+
+def is_listening(text: str) -> bool:
+    """Whether these words, said while the assistant speaks, only say that the person listens. No word at all is a noise."""
+    words = [w for w in re.findall(r"[a-z]+", (text or "").lower())]
+    return len(words) <= LISTENING_WORDS and all(w in _LISTENING for w in words)
 
 
 def _rms(frame: np.ndarray) -> float:
@@ -132,6 +149,7 @@ class BargeInDetector:
         self._loud = 0           # consecutive frames above BARGE_IN_ENERGY_THRESHOLD
         self._voiced = 0         # frames in the current burst above BACKCHANNEL_MAX_ENERGY
         self._fired = False      # the current burst already interrupted (or was debounced)
+        self.heard: list = []    # the capture of the last interruption from its beginning, when it was listened to (only_listening)
         self.voice_ms = 0        # how long the person had been talking when the last interruption was decided
         self._hold_until_ms = float("-inf")
         self._was_playing = False
@@ -184,6 +202,47 @@ class BargeInDetector:
                 self.barge_ins, self.voice_ms = self.barge_ins + 1, self._voiced * BARGE_IN_FRAME_MS
                 events.append(BARGE_IN)
         return events
+
+    async def only_listening(self, out, audio_q, held, recognizer, *, ending) -> bool:
+        """After BARGE_IN: the reply is silent from this moment. True when the person only said "mm-hm" or the like: it goes on from where it
+        was. False when they take the floor; the caller stops the reply, and `heard` is what they said so far. `ending()`: the reply ends in a
+        question and all of it is on its way, so that a "yes" now is an answer. A speaker that cannot hold, or a recognizer that fails, gives them the floor."""
+        hold, listen = getattr(out, "hold", None), getattr(recognizer, "confirm_words", None)
+        self.heard = []
+        if hold is None or listen is None or ending():
+            return False
+        hold(True)
+        self.heard, spoken, quiet, words, missed = list(held), self.voice_ms, 0.0, None, 0
+        try:
+            while words is None or not words.done():
+                try:
+                    chunk = await asyncio.wait_for(audio_q.get(), timeout=BARGE_IN_POLL_S)
+                except asyncio.TimeoutError:
+                    missed += 1
+                    if missed * BARGE_IN_POLL_S * 1000 > LISTENING_MAX_MS:
+                        raise                       # the capture has stopped
+                    continue
+                self.heard.append(chunk)
+                ms = len(chunk) * self._ms_per_sample
+                quiet = 0.0 if _rms(np.asarray(chunk, dtype=np.float32)) > BACKCHANNEL_MAX_ENERGY else quiet + ms
+                spoken += ms if quiet == 0 else 0
+                if spoken > LISTENING_MAX_MS or words is not None and quiet == 0:
+                    return False                    # they go on speaking
+                if words is None and quiet >= LISTENING_QUIET_MS:
+                    sound = np.concatenate([np.asarray(c, dtype=np.float32) for c in self.heard])
+                    words = asyncio.ensure_future(asyncio.to_thread(listen, sound))
+            if not is_listening(" ".join(w.word for w in words.result())) or ending():
+                return False
+        except asyncio.CancelledError:
+            hold(False)                             # the conversation ends: the next one is not silent
+            raise
+        except Exception as exc:  # noqa: BLE001 - in doubt the person has the floor
+            log.warning("barge-in: what was said could not be looked at: %s", type(exc).__name__)
+            return False
+        hold(False)
+        self.heard = []
+        log.info("barge-in: they only listen, the reply goes on")
+        return True
 
     def _end_burst(self) -> list[str]:
         voiced, fired = self._voiced, self._fired
