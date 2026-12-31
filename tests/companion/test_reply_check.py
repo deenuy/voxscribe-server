@@ -144,7 +144,7 @@ async def test_only_when_no_reply_came_is_it_said_that_nothing_answered():
 
 
 def test_only_the_talk_writer_is_checked():
-    """What rests on a receipt (a reminder, a routine, a watch) is written by its own path, and the check is in none of them."""
+    """In writing and aloud (turns/one.py looks at the reply model's own sentences). What rests on a receipt (a reminder, a routine, a watch) is written by its own path, and the check is in none of them."""
     local = Path(talking.__file__).parents[1]
     users = sorted(p.relative_to(local).as_posix() for p in local.rglob("*.py") if p.name != "deeds.py" and ("deeds." in p.read_text() or "import deeds" in p.read_text()))
-    assert users == ["ask/talk.py"]
+    assert users == ["ask/talk.py", "turns/one.py"]

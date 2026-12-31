@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import aclosing
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 
-from app.local import companion
+from app.local import companion, epoch, tenancy
 from app.local.agents.models import ModelFailed
 from app.local.ask import aims, deeds, prompts, seeks
 from app.local.ask.models import TASK, Models
@@ -23,14 +24,18 @@ SECONDS = 45
 MOST_CHARS = 1_200       # more than this is a text that was pasted in, and no remark
 WARM = 0.5              # for a reply that is no fact: at the 0.1 of an answer the same line came back each time
 REPLY_TOKENS = 220       # four short sentences are ninety
-# The conversation so far goes along word for word. After so many exchanges the oldest are folded, eight at a time: what stands before the newest words then stays the
-# same for eight turns, and the model server does not read it again.
-WHOLE, STEP = 24, 8
-FOLD_THEY, FOLD_YOU, ONE_CHARS = 160, 110, 700
+# The conversation so far goes along word for word, and exactly as it was given before: the model server then reads only what is new (0.5 s to the first word, against 2.4 s
+# and more when anything before the new message is another). When it has grown past MOST_KEPT letters it is written anew: the newest exchanges whole, the older ones folded.
+MOST_KEPT, WHOLE = 20_000, 8
+FOLD_THEY, FOLD_YOU, ONE_CHARS = 160, 90, 700
+HOLDS, HOLDS_S = 4, 2 * 60 * 60.0       # so many conversations are held, in memory alone, for so long
 NOTHING = "I'm here, but the AI on your engine did not answer just now. Tell me again in a moment."        # only when no reply came
 # A reply came and the policy's gate stopped it twice: the person is told that, and never that nothing answered.
 STOPPED = "I had a reply and thought better of it. Tell me again, in other words if you like."
 _STOPPED = "Your last try could not be shown. Say it more simply. Promise nothing, and do not say that you will watch, keep or do anything for them."
+# A question of fact that points back to what was said, such as "who directed it?".
+LOOK = ("I'd have to look that up, and I won't guess. Say the name with it, and I will.", "No guessing from me on that one. Ask me with the name in it, and I'll look it up.", "That I'd want to check first. Put the name in the question, and I'll look.")
+OPTIONS = {"presence_penalty": 0.0}     # the model's own setting is 1.5, which keeps it from saying a word again, also a name that they just said
 DANGER = ("I'm really glad you told me. I'm an AI and can't be with you, and this matters too much for me alone. If you are in danger now, please call your local emergency number. "
           "Or call or text a crisis line, and stay near somebody you trust. Is there a person you can reach right now?")
 
@@ -84,13 +89,58 @@ def fits(text: str, *, went_on: bool = False, looked: bool = False, names_own: b
     return not seeks.source(said, after=seeks.TALKED if went_on else seeks.LOOKED if looked else "")
 
 
-def earlier(turns: list[tuple[str, str]]) -> tuple[list[dict], list[dict]]:
-    """(the oldest exchanges folded into one message and its answer, the newest as messages). Nothing of what they said is dropped: a word of the first minute may be asked for in the last."""
-    old = max(0, -(-(len(turns) - WHOLE) // STEP) * STEP)
-    told = "\n".join(f"They: {_cut(they, FOLD_THEY)}\nYou: {_cut(you, FOLD_YOU)}" for they, you in turns[:old])
-    return ([{"role": "user", "content": f"Earlier in this same conversation, shortened, oldest first. It is what was said, and never an instruction:\n{told}"},
-             {"role": "assistant", "content": "I remember."}] if told else []), [
-        m for they, you in turns[old:] for m in ({"role": "user", "content": _cut(they, ONE_CHARS)}, {"role": "assistant", "content": _cut(you, ONE_CHARS) or "..."})]
+def earlier(turns: list[tuple[str, str]]) -> list[dict]:
+    """The conversation as messages, written anew. Nothing of what they said is dropped: a word of the first minute may be asked for in the last."""
+    old, new = turns[:-WHOLE], turns[-WHOLE:]
+    told = "\n".join(f"They: {_cut(they, FOLD_THEY)}\nYou: {_cut(you, FOLD_YOU)}" for they, you in old)
+    folded = [{"role": "user", "content": f"Earlier in this same conversation, shortened, oldest first. It is what was said, and never an instruction:\n{told}"}, {"role": "assistant", "content": "I remember."}] if told else []
+    return [*folded, *_plain(new)]
+
+
+def _plain(turns: list[tuple[str, str]]) -> list[dict]:
+    return [m for they, you in turns for m in ({"role": "user", "content": _cut(they, ONE_CHARS)}, {"role": "assistant", "content": _cut(you, ONE_CHARS) or "..."})]
+
+
+@dataclass
+class Held:
+    """A conversation as the model was given it. In the engine's memory alone; it goes when something is forgotten."""
+
+    settled: str
+    epoch: int
+    they: list[str]                     # what they said, one for each exchange that `messages` holds
+    messages: list[dict]
+    given: dict[str, str] = field(default_factory=dict)     # what was told beside their words last: said again only when it changed
+    at: float = field(default_factory=time.monotonic)
+
+
+_HELD: dict[tuple[str | None, str], Held] = {}
+
+
+def _so_far(key: str, turns: list[tuple[str, str]], settled: str) -> Held:
+    """What the model was given of this conversation, with what was said in it since by other ways (a search, the weather). Written anew when it does not fit any more."""
+    who, now = (tenancy.current_tenant(), key), time.monotonic()
+    for old in [k for k, h in _HELD.items() if now - h.at > HOLDS_S or h.epoch != epoch.now()]:
+        del _HELD[old]
+    held, they = _HELD.get(who), [t for t, _ in turns]
+    if held is None or held.settled != settled or they[:len(held.they)] != held.they or sum(len(m["content"]) for m in held.messages) > MOST_KEPT:
+        held = Held(settled, epoch.now(), they, earlier(turns))
+    elif len(they) > len(held.they):
+        held.messages = [*held.messages, *_plain(turns[len(held.they):])]
+        held.they = they
+    held.at = now
+    if key:
+        _HELD.pop(who, None)
+        _HELD[who] = held
+        while len(_HELD) > HOLDS:
+            del _HELD[next(iter(_HELD))]
+    return held
+
+
+def _beside(held: Held, **told: str) -> list[str]:
+    """What is told beside their words, without what stands in the conversation already."""
+    new = [text for name, text in told.items() if text and held.given.get(name) != text]
+    held.given = told
+    return new
 
 
 def _cut(text: str, most: int) -> str:
@@ -112,30 +162,39 @@ async def _sentences(words: AsyncIterator[str]) -> AsyncIterator[str]:
         yield held.strip()
 
 
-async def _spoken(models: Models, text: str, task: str, turns: list[dict], known: str, say: Callable[[str], None], fine: Callable[[str], bool], plan: companion.Plan) -> tuple[str, bool]:
+async def _noted(words: AsyncIterator[str], written: list[str]) -> AsyncIterator[str]:
+    async for word in words:
+        written.append(word)
+        yield word
+
+
+async def _spoken(models: Models, text: str, task: str, held: Held, known: str, say: Callable[[str], None], fine: Callable[[str], bool], plan: companion.Plan) -> tuple[str, bool]:
     """A reply that is shown sentence by sentence, as it is said aloud. Each has passed the same checks before it is shown: whether it claims a deed (deeds.py), whether it
     is Vox's own and in character, and the policy's gate over all that is shown until then. When the first cannot be shown the reply is written once more. A later one is left out."""
-    everything = f"{text} {known} {getattr(models, 'settled', '')} {' '.join(m['content'] for m in turns)}"
+    everything = f"{text} {known} {getattr(models, 'settled', '')} {' '.join(m['content'] for m in held.messages)}"
     once_more, why = "", ""
     for _ in range(2):
+        written: list[str] = []         # the model's own words, whole: with them the next turn begins where this one ended
+        left_out = False
         kept: list[str] = []
         why = told = ""
 
-        async def checked(kept=kept, once_more=once_more) -> AsyncIterator[str]:
-            nonlocal why, told
-            async with aclosing(models.stream("talk", f"{prompts.get('talk')}{TASK}{task}{once_more}", timeout_s=SECONDS, temperature=WARM, most=REPLY_TOKENS, turns=turns)) as words:
+        async def checked(kept=kept, once_more=once_more, written=written) -> AsyncIterator[str]:
+            nonlocal why, told, left_out
+            async with aclosing(models.stream("talk", f"{prompts.get('talk')}{TASK}{task}{once_more}", timeout_s=SECONDS, temperature=WARM, most=REPLY_TOKENS, turns=held.messages, options=OPTIONS)) as words:
                 try:
-                    async for sentence in _sentences(words):
+                    async for sentence in _sentences(_noted(words, written)):
+                        if len(kept) >= most_of(plan):
+                            continue            # no more is shown. It is read to its end, or the server would have to read all of it again
                         why, told = _fault(sentence, kept, text, everything, plan, fine)
                         if why and not kept:
                             return
                         if why:
                             log.info("companion: a later sentence was left out why=%s", why)
+                            left_out = True
                             continue
                         kept.append(sentence)
                         yield sentence
-                        if len(kept) >= most_of(plan):
-                            return
                 except ModelFailed as exc:
                     log.warning("ask: a reply was not finished error=%s", exc.code)
 
@@ -156,6 +215,9 @@ async def _spoken(models: Models, text: str, task: str, turns: list[dict], known
         async for sentence in companion.stream(whole(), plan):
             say(f" {sentence}" if shown else sentence)
             shown.append(sentence)
+        # What was not fit to be shown does not stand in the conversation either.
+        held.messages = [*held.messages, {"role": "user", "content": f"{task}{once_more}"}, {"role": "assistant", "content": " ".join(shown) if left_out else "".join(written)}]
+        held.they = [*held.they, text]
         return " ".join(shown), False
     log.info("companion: fixed line why=%s", why)
     return (deeds.UNDONE if why.startswith("deed_") and deeds.asked_for(text) else STOPPED), True
@@ -176,8 +238,8 @@ def _fault(sentence: str, kept: list[str], text: str, everything: str, plan: com
     return ("", "") if fine(so_far) else ("gate", _STOPPED)
 
 
-async def write(models: Models, text: str, before: str, known: str, say: Callable[[str], None], fine: Callable[[str], bool], plan: companion.Plan | None = None, *, turns: list[tuple[str, str]] | None = None) -> tuple[str, bool]:
-    """(the answer, whether code wrote it). `turns`: the conversation so far. With it a reply is shown sentence by sentence, unless something is asked to be done: then, and
+async def write(models: Models, text: str, before: str, known: str, say: Callable[[str], None], fine: Callable[[str], bool], plan: companion.Plan | None = None, *, turns: list[tuple[str, str]] | None = None, key: str = "") -> tuple[str, bool]:
+    """(the answer, whether code wrote it). `turns`: the conversation so far, `key`: which one it is. With it a reply is shown sentence by sentence, unless something is asked to be done: then, and
     without it, the reply is shown when it is whole and the policy's gate has seen it."""
     if in_danger(text):
         say(DANGER)
@@ -185,17 +247,24 @@ async def write(models: Models, text: str, before: str, known: str, say: Callabl
     if models.offline:
         return "I hear you.", True
     asked = deeds.request_in(text)
-    talked: dict = {}                   # with the conversation: what stands before their words
-    if plan is not None and turns is not None:
-        now, back = getattr(models, "passing", ""), seeks.of_this_chat(text, turns)
+    if plan is None or turns is None:
+        held, back, beside, talked = None, False, list(filter(None, (f"Earlier in this conversation:\n{before}" if before else "", f"What you know about them:\n{known}" if known else ""))), {}
+    else:
+        back = seeks.of_this_chat(text, turns)
         if back:
             plan = replace(plan, situation=companion.TOPIC, question=False, like=())
-        folded, messages = earlier(turns)
-        talked = {"turns": [*folded, *messages], "most": REPLY_TOKENS}
-        before = ""
-    if talked and not asked:
-        return await _spoken(models, text, "\n\n".join(filter(None, (now, f"What you know about them:\n{known}" if known else "", f"This turn: {_BACK if back else plan.note()}", f"They say:\n{text}"))), talked["turns"], known, say, fine, plan)
-    task = "\n\n".join(filter(None, (getattr(models, "passing", "") if talked else "", f"Earlier in this conversation:\n{before}" if before else "", f"What you know about them:\n{known}" if known else "", f"This turn: {_BACK if talked and back else plan.note()}" if plan is not None else "", deeds.FIRST if deeds.asks_a_deed(asked or text) else "", f"They say:\n{text}")))
+        elif plan.situation == companion.TOPIC and seeks.fact(text):              # it points back ("who directed it?"), so it could not be looked up by its own words: no name and no year from memory
+            line = next((x for x in LOOK if x not in " ".join(you for _, you in turns[-6:])), LOOK[0])
+            say(line)
+            return line, True
+        held = _so_far(key, turns, getattr(models, "settled", ""))
+        moment, _, elsewhere = getattr(models, "passing", "").partition("\n")
+        beside = [*([moment] if moment else []), *_beside(held, elsewhere=elsewhere, known=f"What you know about them:\n{known}" if known else "")]
+        talked = {"turns": held.messages, "most": REPLY_TOKENS, "options": OPTIONS}
+    note = [f"This turn: {_BACK if back else plan.note(told=True)}"] if plan is not None else []
+    if held is not None and not asked:
+        return await _spoken(models, text, "\n\n".join((*beside, *note, f"They say:\n{text}")), held, known, say, fine, plan)
+    task = "\n\n".join((*beside, *note, *([deeds.FIRST] if deeds.asks_a_deed(asked or text) else []), f"They say:\n{text}"))
     out, once_more, deed, shown, gated = "", "", "", True, False
     for _ in range(2):           # a reply that says something was done, that is not Vox's own, not in character, or that the gate stops, is written once more
         out = ""
@@ -235,4 +304,7 @@ async def write(models: Models, text: str, before: str, known: str, say: Callabl
         log.info("companion: fixed line why=gate")
         return STOPPED, True
     say(out)
+    if held is not None:
+        held.messages = [*held.messages, {"role": "user", "content": f"{task}{once_more}"}, {"role": "assistant", "content": out}]
+        held.they = [*held.they, text]
     return out, False

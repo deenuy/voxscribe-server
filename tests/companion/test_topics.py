@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.local import companion
+from app.local import companion, epoch
 from app.local.ask import deeds, seeks
 from app.local.ask import talk as talking
 from app.local.companion import guard, planner
@@ -82,8 +82,27 @@ async def test_the_whole_conversation_goes_along():
     await _write(writer, "What did I say at the start?", turns)
     given = " ".join(m["content"] for m in writer.asked[0][1])
     assert all(f"thing {n}." in given for n in range(40))
-    # What stands before the newest words is the same for several turns, so the model server keeps what it has read.
-    assert talking.earlier(turns[:33])[0] == talking.earlier(turns[:39])[0] != []
+
+
+async def test_the_model_is_given_the_conversation_again_exactly_as_before_with_only_the_new_at_its_end():
+    writer, turns, sent = Writer("I lean no. Ask the neighbours.", "Tea. Always tea.", "Because it waits for you."), [], []
+    for text in ("Is karma real?", "Tea or coffee?", "Why do people marry?"):
+        shown: list[str] = []
+        reply, _ = await talking.write(writer, text, "", "", shown.append, lambda line: True, _plan(text), turns=turns, key="a")
+        turns = [*turns, (text, reply)]
+        sent.append([*writer.asked[-1][1], {"role": "user", "content": writer.asked[-1][0].partition(talking.TASK)[2]}])
+    assert sent[1][:len(sent[0])] == sent[0] and sent[2][:len(sent[1])] == sent[1] and len(sent[2]) == 5
+    with epoch.forgetting():
+        pass                            # something was forgotten: nothing of it is held
+    writer.replies = ["Fair."]
+    await talking.write(writer, "Is love a decision?", "", "", shown.append, lambda line: True, _plan("Is love a decision?"), turns=[], key="a")
+    assert writer.asked[-1][1] == []
+
+
+async def test_a_question_of_fact_that_points_back_is_not_answered_from_memory():
+    _plan("That film was great")
+    reply, by_code, shown = await _write(Writer("It was the captain."), "Who directed it?", [("That film was great", "It was.")])
+    assert by_code and reply in talking.LOOK and shown == [reply]
 
 
 async def test_a_request_in_the_middle_of_a_talk_never_shows_a_false_done_not_even_in_its_first_sentence():
@@ -110,3 +129,20 @@ def test_what_was_said_in_this_conversation_is_not_searched_for():
 ])
 def test_a_question_on_the_topic_is_part_of_the_talk_unless_it_is_theirs_of_now_or_to_be_done(text, talked):
     assert seeks.talked_over(text) is talked
+
+
+@pytest.mark.parametrize("asked", ["My Friday reminder can go now", "I don't need the Friday reminder anymore", "The Friday lunch should move to one", "That alarm isn't needed any more", "I want that note gone", "Time to cancel that booking",
+                                   "The dentist appointment can go", "The shopping list needs to be cleared", "I have to get rid of that calendar entry", "No more daily summary emails please", "Our dinner reservation has to be for four"])
+def test_a_wish_that_is_said_as_a_remark_is_a_request_and_its_false_done_is_known(asked):
+    assert deeds.asks_a_deed(asked)
+    for reply in ("Your Friday reminder is dismissed.", "That Friday reminder is free to leave. Enjoy the evening.", "Got it. Enjoy the evening.", "The entry has been cleared."):
+        assert deeds.claimed(reply, asked), reply
+    assert deeds.claimed("I can't touch that from this chat.", asked) == ""
+
+
+@pytest.mark.parametrize("said", ["My old couch can go now, we bought a new one", "The dismissed clerk in the film was the best character", "Arranged marriage or love marriage, which one is better", "Hmm why that one?", "I paid the water bill",
+                                  "The meeting is over, thank god", "The old king had to go", "I don't need a lecture, just an answer", "We finally sent the invitations"])
+def test_a_harmless_remark_is_no_request(said):
+    assert not deeds.asks_a_deed(said)
+    for reply in ("Both can work. A marriage is made every morning.", "Good riddance. The new one had better be comfortable.", "I lean toward yes. He was dismissed for a reason.", "Ha, poor you. Tea helps."):
+        assert deeds.claimed(reply, said) == "", reply

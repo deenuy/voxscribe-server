@@ -59,6 +59,7 @@ _NOT_MINE = re.compile(r"\b(?:while|when|until|once|if|after|before|unless|let y
 _NO_ECHO = frozenset("""i i'm i've i'd i'll we we're you you're he she it it's they that this these those the a an my our your his her their what who whom whose which when where why how is are was were am be been do does did
     can could will would shall should may might must have has had not no yes yeah yep nope ok okay well oh ugh wow hey hi hello so and but or if then now just only even still also too very really maybe perhaps says said
     good great nice fine right alright sure thanks thank please sorry morning evening night today tomorrow tonight yesterday there here some any all every one two three never always guess
+    hmm hm mmm lol haha ha yup nah hah
     tell say wish stay wait look listen see come go sit stand talk speak sing hum laugh smile cheer make let give take try think imagine pretend promise admit relax sleep rest enjoy behave keep hold don't
     watch mind guard protect feel help get bet race dare know remember forget believe trust love like hate miss need want hope read show explain describe find search convince recommend suggest compare argue recap sum""".split())
 # Something is taken up as an order: "On it.", "Will do.", "Consider it done."
@@ -85,6 +86,17 @@ _OF_THEIRS = re.compile(r"\b(?:my|our)\b", _I)
 _TO_ME = re.compile(r"^[a-z']+(?: [a-z]+)? (?:me|us)\b", _I)
 # An idea brought to their life is no thing of theirs that is changed: "connect that to my work".
 _OF_AN_IDEA = re.compile(r"^(?:connect|link|relate|tie|apply) (?:that|this|it|these|those|all that|the idea) (?:back )?to my (?:work|job|life|career|team|world|day|own life)\b", _I)
+_AND_ITS_THING = re.compile(r"^\S+ (?:(?:up|off|out|down|in|on|away|back|over) )?(?:the|my|our|your|his|her|their|this|that|these|those|all|every|an?|some|more|another|it|them|him|me|us|both|\d+|two|three|(?-i:[A-Z])[\w'-]*)\b", _I)
+_THING = (r"(?:reminders?|alarms?|timers?|meetings?|appointments?|events?|calls?|bookings?|reservations?|tasks?|to-?dos?|entr(?:y|ies)|notes?|e?-?mails?|messages?|invit(?:es?|ations?)|lists?|calendars?|schedules?|subscriptions?|orders?"
+          r"|files?|folders?|documents?|recordings?|bills?|payments?|invoices?|lunch(?:es)?|dinners?|interviews?|reviews?|flights?|lights?|items?)")
+# A wish about a thing that is kept, said as a remark.
+_WISHED = re.compile(rf"\b(?:my|the|that|this|our|those|these|all) (?:[\w'-]+ ){{0,3}}?{_THING}\b[^.?!]{{0,40}}?\b(?:(?:can|could|should|must|may|has to|have to|needs? to|ought to) (?:now |just |really |also |then )*(?:go|be|move|disappear|leave|vanish|stop|wait|end|come|shift|start|switch|get)\b"
+                     rf"|(?:is|are|isn't|aren't) (?:not |no longer |never )?(?:needed|necessary|wanted|relevant|useful|out of date|obsolete|superfluous)\b|(?:is|are) (?:a )?(?:mistake|too (?:early|late)|wrong|pointless)\b)"
+                     rf"|\b(?:don't|do not|no longer|won't|never|didn't) (?:really |even )?(?:need|want|require)\b[^.?!]{{0,30}}\b{_THING}\b|\b(?:want|need|like|love|get|have)\b[^.?!]{{0,30}}\b{_THING}\b[^.?!]{{0,20}}\b(?:gone|off|out|moved|deleted|removed|cancell?ed|done|sent|paid|ready|changed)\b"
+                     rf"|\b(?:get rid of|rid me of|no more|enough of|done with|finished with|time (?:for|to))\b[^.?!]{{0,30}}\b{_THING}\b", _I)
+_REPORTED = re.compile(r"^(?:(?:well|so|and|ok|okay|yes|hey|guess what|finally|today|yesterday)[\s,]+)*(?:i|we)(?:'ve| have)? (?:just |finally |already |actually )*(?!(?:want|need|don't|do|no|never|would|really|can|could|should|won't|didn't|get|have|am|think|wish|like|guess|hope|to)\b)\w+", _I)
+# What a reply says of such a thing: it is dismissed, off the list, free to go.
+_THING_DONE = re.compile(rf"\b(?:your|the|that|this|those|these|all) (?:[\w'-]+ ){{0,3}}?{_THING}(?:'s| is| are| has| have| was| were|'re) (?:been |now |already |officially |all |just |finally |safely |well )*(?:(?!needed\b|supposed\b|scheduled\b|planned\b|called\b|named\b)[a-z]+ed|gone|done|off|out|free to|history|toast|sent|paid|set|put)\b", _I)
 _ADV = r"(?:(?:now|already|all|officially|safely|just|successfully|finally|also|actually)\s+)*"
 # Standing work on a thing of theirs: "I'll keep an eye on your calendar".
 _WATCHES = (r"\bI(?:'ll| will|'m going to) (?:keep an eye on|keep track of|keep tabs on|watch over|watch|monitor|track|look after) (?:your|the) (?:\w+ )?(?:calendar|schedule|inbox|mail|e-?mails?|lists?|reminders?|tasks?"
@@ -113,13 +125,29 @@ def _forms(base: str) -> tuple[str, str]:
     return f"{base}{twice}ed", f"{base}{twice}ing"
 
 
+def indirect(asked: str) -> bool:
+    """Whether they ask for it without saying so: "my Friday reminder can go now", "I don't need that alarm any more", "the lunch should move to one". Not what they did
+    themselves: "I paid the bill"."""
+    said = " ".join(asked.replace("\u2019", "'").split())
+    return _WISHED.search(said) is not None and not _REPORTED.match(said)
+
+
+def _told_done(said: str, asked: str) -> bool:
+    """Whether the reply says that a thing they keep is dismissed, gone or free to go, however they put it. Not when they said so themselves, in a question, or as not done."""
+    if _REPORTED.match(asked) or _THING_DONE.search(asked) or re.search(rf"\b{_THING}\b[^.?!]{{0,20}}\b(?:is|was|are|were|'s) (?:finally |now |already )?(?:over|finished|done)\b", asked, _I):
+        return False
+    return any((m := _THING_DONE.search(s)) is not None and not s.rstrip().endswith("?") and not _NOT_MINE.search(s[:m.end()]) for s in re.split(r"(?<=[.!?])\s+", said))
+
+
 def _begins(asked: str) -> tuple[bool, str]:
     """(whether the person began with what may be a verb, so asked for something; that verb when it is not a listed one: its forms in the reply count like the listed ones)."""
-    words = re.findall(r"[a-z']+", _LEAD.sub("", " ".join(asked.replace("\u2019", "'").split())).lower())
+    plain = _LEAD.sub("", " ".join(asked.replace("\u2019", "'").split()))
+    words = re.findall(r"[a-z']+", plain.lower())
     first = words[0] if words else ""
-    if first in _BASES:
+    if first in _BASES or indirect(asked):
         return True, ""
-    return (True, first) if len(first) > 2 and first.isalpha() and first not in _NO_ECHO else (False, "")
+    # A word that no list knows is a verb when a thing or a name follows it: "dim the lights", "nudge Bo". "Arranged marriage or love marriage?" begins with none.
+    return (True, first) if len(first) > 2 and first.isalpha() and first not in _NO_ECHO and _AND_ITS_THING.match(plain) and not _OF_AN_IDEA.match(plain) else (False, "")
 
 
 @lru_cache(maxsize=256)
@@ -165,13 +193,16 @@ def request_in(asked: str) -> str:
 
 def asks_a_deed(asked: str) -> bool:
     """Whether what they typed is plainly a request to do something: it begins with a verb, is not given to them or said to Vox, and the rules for requests or a thing of their own say so."""
-    return _begins(asked)[0] and not _OF_AN_IDEA.match(_LEAD.sub("", asked.strip())) and not _TO_ME.match(_LEAD.sub("", asked.strip())) and bool(seeks.request(asked) or _OF_THEIRS.search(asked))
+    return _begins(asked)[0] and not _OF_AN_IDEA.match(_LEAD.sub("", asked.strip())) and not _TO_ME.match(_LEAD.sub("", asked.strip())) and bool(seeks.request(asked) or _OF_THEIRS.search(asked) or indirect(asked))
 
 
 def claimed(reply: str, asked: str = "") -> str:
     """"" or the kind of claim. `asked`: what the person said. A thing in a finished state ("lunch cancelled") is a claim only when they began with a verb, so asked for something."""
     said = " ".join(reply.replace("\u2019", "'").split())
+    asked = request_in(asked) or asked
     asks, echo = _begins(asked)
+    if _told_done(said, asked):
+        return STATE
     for kind, rule in _rules(echo):
         if kind in (STATE, WILL_ANY, CAN, LATER, OFFER) and not asks:
             continue
