@@ -185,7 +185,7 @@ class Chat:
 
     async def _last(self) -> Told:
         if self.r.owner is not None:
-            return await desk.found_last(self.app, self.r)
+            return await desk.found_last(self.app, self.r, me="Vox")
         return Told(f"In my last trial, {desk.when(self.run['ended_at'], routines.now_of(self.app), self.r)}, I found {roundup.number(len(self.items))}. Vox still looks after this routine, so nothing of it was told.", self.items, self.run["summary"])
 
     async def _mark(self, item: dict, signal: str) -> Told:

@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from app.local.ask.routines import facts, research
+from app.local.ask.routines import dialog, facts, research, roundup
 from app.local.ask.routines import service as routines
 from app.local.ask.routines import store as s
 from app.local.ask.scout import ID, chat, desk, evidence, graph, handover, judge, learning, service
@@ -192,6 +192,52 @@ async def test_without_a_worker_the_engine_does_it_and_only_the_engine(scouting,
     number = await routines.research_now(app, r.id)
     assert (await ended(app, r.id, number))["shown"] == 1 and looked == ["Robot roles"]
     assert await worker(app).once() is False and (await t.Tasks.for_app(app).lately(ID))[0].state == t.WITHDRAWN
+
+
+async def test_what_was_found_last_is_told_with_its_finder_its_day_and_what_is_known_since(scouting, monkeypatch):
+    app, http, r, _ = scouting
+
+    async def ask(**more) -> dict:
+        return next(e for e in frames((await http.post("/v1/ask", json={"question": "Any new roles for me?", **more})).text) if e["type"] == "done")
+    old = {**(item := examined(candidate(0), 0).item), "fields": {**item["fields"], "visa": "visa not stated", "line": "$200K, robots that sort parcels, no visa details"}}
+    finds = [research.Looked([old], "Here is one new role for this morning. I opened the posting and it is still up, though it shows no date.\n"
+                                    f"- [{old['title']}]({old['url']}), {old['fields']['line']}\nNothing was left out.", {"opened": 1}, ["key0"]), research.Looked()]
+
+    async def look(_app, _r, _seen, **_):
+        return finds.pop(0)
+    with monkeypatch.context() as no_worker:                        # the engine does it itself, and it finds one role
+        no_worker.setattr(handover, "NO_WORKER_S", 0)
+        no_worker.setattr(research, "look", look)
+        await ended(app, r.id, await routines.research_now(app, r.id))
+        first = await ask()
+        assert first["answer"].startswith("I found one new role today at ") and "no visa details" in first["answer"]
+        assert "this morning" not in first["answer"] and "still up" not in first["answer"] and "The posting was open when I read it, though it showed no date." in first["answer"]
+        assert (await ended(app, r.id, await routines.research_now(app, r.id)))["outcome"] == s.NOTHING_NEW
+    await http.post(f"/v1/scout/routines/{r.id}/shadow")            # the agent reads the same posting again
+    assert await worker(app).once()
+    then = await ask()
+    assert then["answer"].startswith("The last look, today at ") and "found nothing new. Before that, I found one new role today at " in then["answer"]
+    assert "will sponsor a visa" in then["answer"] and "no visa details" not in then["answer"] and "will sponsor a visa" in str(then["blocks"])
+    assert "Before that, Vox found one new role" in (await ask(agentId=r.agent_id))["answer"]
+    aloud = await dialog.PromptDialog(app).answered("Any new roles for me?")
+    assert "Before that, I found one new role today at " in aloud[0] and "They sponsor visas." in " ".join(aloud)
+    assert (await fetch(app, "SELECT fields->>'visa' FROM routine_items")) == [("visa not stated",)]       # what was stored stays
+
+
+async def test_what_the_agent_found_itself_is_told_as_its_own(scouting):
+    app, http, r, _ = scouting
+    number = await routines.research_now(app, r.id)
+    while not await worker(app).once():
+        await asyncio.sleep(0.02)
+    await ended(app, r.id, number)
+    done = next(e for e in frames((await http.post("/v1/ask", json={"question": "Any new roles for me?"})).text) if e["type"] == "done")
+    assert done["answer"].startswith("Career Scout found three new roles today at ")
+
+
+@pytest.mark.parametrize(("n", "old", "undated", "late"), [(4, 4, 0, ", though all were more than three days old"), (4, 1, 2, ", though one was more than three days old and two showed no date"), (3, 0, 3, ", though none showed a date"), (2, 0, 0, "")])
+def test_a_result_that_is_told_again_does_not_speak_of_then_as_of_now(n, old, undated, late):
+    assert roundup.again(roundup.before(n, "roles", "this morning", old=old, undated=undated, days=3) + "\n- one") == f"Each posting was open when I read it{late}.\n- one"
+    assert roundup.again("A form of its own, for this morning") == "A form of its own, for this morning"
 
 
 async def test_a_time_in_the_shadow_is_told_to_nobody(scouting):
