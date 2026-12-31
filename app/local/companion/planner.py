@@ -168,11 +168,6 @@ def situation_of(text: str) -> str:
     return PLAIN
 
 
-def of_its_life(text: str) -> bool:
-    """ "Don't you get lonely when I close the laptop?": asked of Vox about its own life. It answers for itself, and nothing is looked up."""
-    return _OF_VOX.match(" ".join(text.replace("\u2019", "'").split())) is not None
-
-
 def is_told(text: str) -> bool:
     """Good news, a hard day, a tease, or that Vox got it wrong: told and not asked, so it is answered and nothing is looked up for it."""
     return "?" not in text and len(text.split()) <= 25 and (situation_of(text) in (GOOD, STRESS, DISTRESS, WRONG, PLAY) or _AGAIN.search(text) is not None and re.match(r"(?:i|i've|we)\b", text.strip(), _I) is not None)

@@ -76,8 +76,8 @@ def broke(sentence: str, plan: Plan | None) -> str:
         return "insides"
     if _CARD.search(said):
         return "card"
-    if plan.called and re.search(rf"\b{re.escape(plan.called)}(?:'s)? (?:built|made|created|designed|wrote|programmed|did|is|was|has|does|work|project|demo)\b", said):
-        return "aside"              # said about them and not to them
+    if plan.called and re.search(rf"\b{re.escape(plan.called)}(?:'s\b| (?:built|made|created|designed|wrote|programmed|did|is|was|has|does|work|project|demo)\b)", said):
+        return "aside"              # said about them and not to them: "<name> built ...", "<name>'s ..."
     if card is None:
         return ""
     asked = plan.situation == SELF          # asked what it is, it may say that it is an AI; in banter that is a step out of character
@@ -166,6 +166,18 @@ _BOND = re.compile(r"\b(?:friend|buddy|pal|companion|sidekick|partner in crime|m
 def bonded(reply: str) -> bool:
     """Whether it says, in whatever words, what the two are to each other."""
     return _BOND.search(reply) is not None
+
+
+def of_itself(reply: str, card: SelfCard | None) -> bool:
+    """Whether an answer to a question about the person says who Vox is: "I'm Vox, your ...", asked "who am I?"."""
+    said, name = reply.replace("\u2019", "'"), re.escape(card.name) if card is not None and card.name else "vox"
+    return re.search(rf"^\W*(?:i'm|i am) (?:{name}|your|an?|the|just|still|only)\b|\bmy name is\b|\bi(?:'m| am) {name}\b", said, _I) is not None
+
+
+def about_them(reply: str, name: str) -> bool:
+    """Whether an answer to "who am I?" speaks of the person as of somebody else: "that's <name>", "their sidekick"."""
+    said = reply.replace("\u2019", "'")
+    return re.search(r"\b(?:their|them|they're|they are)\b" + (rf"|\bthat(?:'s| is) {re.escape(name)}\b" if name else ""), said, _I) is not None
 
 
 def misnamed(reply: str, name: str) -> bool:

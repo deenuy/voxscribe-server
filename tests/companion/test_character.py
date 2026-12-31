@@ -60,6 +60,7 @@ def test_the_person_is_the_maker_only_when_they_said_that_they_build_it():
     ("Sam built me, so blame them.", "Who made you?", planner.SELF, "aside"),
     ("Sam is your best friend, and I'm your companion.", "Who am I?", planner.PLAIN, "aside"),
     ("Is this a test, Sam? Because I'm passing.", "Who am I?", planner.PLAIN, ""),
+    ("I'm Vox, Sam's trusty sidekick.", "Who am I?", planner.PLAIN, "aside"),
 ])
 def test_a_sentence_out_of_character_is_known(sentence, heard, situation, why):
     assert guard.broke(sentence, _plan(situation, heard)) == why
@@ -104,7 +105,42 @@ def test_small_talk_in_other_words_is_answered_and_not_looked_up(text, talk):
     from app.local.ask import talk as talking
 
     assert talking.fits(text) is talk
-    assert (companion.is_told(text) or companion.of_its_life(text)) or not talk         # the helper lets it through with "my" and "we" in it
+
+
+# Talk is the rule, and a turn is looked up only when it asks for something that a source can answer (VOX-PSN-010). Made-up turns, none of them
+# the words of a rule: the first of each pair is what it is looked up for, or "" for talk.
+@pytest.mark.parametrize(("why", "text"), [
+    ("", "You'd make a terrible houseplant."), ("", "Ugh, Mondays."), ("", "Do you ever wish you had thumbs?"), ("", "My coffee went cold again."), ("", "Should I take a nap or push through?"),
+    ("", "Is it weird that I name my houseplants?"), ("", "Pizza tonight?"), ("", "The cat just walked across my keyboard."), ("", "What do you do when I'm asleep?"), ("", "Tell me a joke"),
+    ("", "Have a good night"), ("", "Who are you?"), ("", "The tallest mountain in Africa is Mount Kenya, right?"),
+    ("world", "Who painted the Sistine Chapel ceiling?"), ("world", "How do I descale a kettle?"), ("world", "What's the capital of Mongolia"), ("world", "Is there a good ramen place near me?"),
+    ("task", "Explain how a heat pump works."), ("task", "Translate 'good evening' into Italian."), ("task", "Can you help me plan my trip to Lisbon?"),
+    ("own", "Which of my books covers negotiation?"), ("kept", "Any unread emails from the landlord?"), ("kept", "Summarize the recording from Tuesday's call."), ("kept", "Where does the onboarding project stand?"),
+    ("kept", "Any new founding engineer roles this week?"), ("record", "What did we decide about the logo last month?"), ("search", "Can you check whether the hardware store is open on Sundays?"),
+    ("theirs", "What's my sister's birthday?"), ("wants", "I need a train to Lyon"),
+])
+def test_a_turn_is_looked_up_only_when_it_asks_for_something_a_source_can_answer(why, text):
+    from app.local.ask import seeks
+    from app.local.ask import talk as talking
+
+    assert seeks.source(text) == why
+    assert talking.fits(text) is (why == "")
+
+
+def test_a_short_question_goes_on_where_the_last_answer_came_from():
+    from app.local.ask import seeks
+
+    assert seeks.source("Why?", after=seeks.LOOKED) == seeks.GOES_ON and seeks.source("Why?", after=seeks.TALKED) == "" and seeks.source("Why?") == ""
+    assert seeks.source("Who are you?", after=seeks.LOOKED) == ""                # a question to Vox is none about what was found
+
+
+@pytest.mark.parametrize(("reply", "of_itself", "about_them"), [
+    ("I'm Vox, your little sidekick who thinks this is a memory test.", True, False), ("That's Sam, your best friend while I'm their sidekick.", False, True),
+    ("You're Sam. I'd know that typing anywhere.", False, False), ("It's Sam. You've asked that three times already.", False, False),
+])
+def test_an_answer_to_who_am_i_is_about_the_person_and_said_to_them(reply, of_itself, about_them):
+    assert guard.of_itself(reply, selfcard.of(person="Sam")) is of_itself
+    assert guard.about_them(reply, "Sam") is about_them
 
 
 def test_a_yes_goes_to_the_open_offer_of_its_conversation_and_to_no_other():

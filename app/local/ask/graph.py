@@ -258,7 +258,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             if question.act is None and (clear := rules.meant(asks, talk.last, look.now)) != asks:
                 asks, look = clear, replace(look, question=clear)          # "the day after", with the day it speaks of
             asked_skill = None if question.act is not None else await helper.skill_of(app, asks, talk, agent)
-            way = helper.decide(app, asks, question.act, talk, skill=asked_skill, names_own=bool(named_own(asks)), narrowed=question.sources, inside=project is not None or bool(question.files))
+            way = helper.decide(app, asks, question.act, talk, skill=asked_skill, names_own=bool(named_own(asks)), narrowed=question.sources, inside=project is not None or bool(question.files), looks=agent is not None and bool(agent.places))
             if not question.web and way.act is None and way.intent == aims.RESEARCH:
                 way = helper.Way(aims.LOOKUP)
             if agent is not None and agent.places and not question.sources and not question.files and project is None:
@@ -277,7 +277,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             who = f"\n\n{picture.stable()}\nIt is no source: cite nothing for it, and speak of it only when their question is about themselves." if picture is not None and helper.of_theirs(asks) and not nodes.THEIRS.search(asks) else ""
             mine = f"\n\n{picture.card().brief()}" if picture is not None and picture.avatar and not who and agent is None else ""        # who Vox is, in one sentence: the same card as in a conversation
             models.manner = who + mine + (f"\n\n{style}" if style else "") + getattr(models, "of_agent", "")
-        models.manner = f"{models.manner}\n\n{dashes.TOLD}"
+        models.manner = f"{getattr(models, 'manner', '')}\n\n{dashes.TOLD}"
         if asks and question.routine is None and way.intent in (aims.LOOKUP, aims.RESEARCH) and not await personal_style.at_length(app):
             models.manner += SHORT
         to_web, web_only, no_web = way.intent == aims.RESEARCH, None, False
@@ -326,7 +326,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             if picture is not None and picture.name and project is None and not state["checks"].get("byCode") and about_me.denies(state["answer"]):
                 log.warning("about_me: an answer was about to say that it does not know them run=%s intent=%s", rid, way.intent)
                 emit({"type": "reset"})
-                state = {**state, "answer": await about_me.answer(app, asks, about_me.kind_of(asks) or about_me.KNOWN, passes=lambda line: passes(app, line)), "evidence": [], "gaps": [],
+                state = {**state, "answer": await about_me.answer(app, asks, about_me.kind_of(asks) or about_me.KNOWN, passes=lambda line: passes(app, line), key=thread), "evidence": [], "gaps": [],
                          "checks": {"answered": True, "claims": 0, "unsupported": [], "complete": True, "byCode": True}}
                 more = {**more, "blocks": [], "followUps": []}
             await epoch.settled()

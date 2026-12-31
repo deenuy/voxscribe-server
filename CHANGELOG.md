@@ -1,5 +1,15 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.19
+
+### Improvements
+- Improved what is looked up: talk is now the rule. A typed turn is looked up only when it asks for something that a source can answer: a question of fact, something of the person's own that is named or meant (calendar, mail, reminders, books, files, notes, projects), the news, the weather, the web, or a search that is asked for (`app/local/ask/seeks.py`). Everything else is answered in conversation. The wording rules for remarks to Vox are gone. A spoken turn already went this way.
+- Improved a reply in conversation: it gives no fact of the world as known. It says that it would have to look, and "yes, look it up" then looks up what was asked (prompt `talk/v4`).
+- Improved "who am I?": the first one of a conversation is answered at once with a fixed line. Repeats, "do you know me?" and "what's my name?" are still written fresh. How often it was asked is counted in the conversation and no longer for the person.
+
+### Bug Fixes
+- Fixed an answer to "who am I?" that said who Vox is, or spoke of the person in the third person: it is written once more, and then a fixed line is said.
+
 ## What's New in VoxScribe 0.38.18
 
 ### New Features
