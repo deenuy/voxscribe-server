@@ -21,8 +21,8 @@ TEMPLATE_CHARS = 1_200
 
 _MONEY = r"(?:US\$|CA\$|C\$|A\$|\$|USD ?|CAD ?|£|€)\s?\d{2,3}(?:[,.]\d{3})*(?:\.\d+)?\s?[kK]?\b"
 _PAY = re.compile(rf"{_MONEY}(?:\s*(?:-|–|—|to|and)\s*(?:{_MONEY}|\d{{2,3}}(?:,\d{{3}})*\s?[kK]?\b))?(?!\s?(?:m|mm|mn|million|b|bn|billion)\b)", re.I)
-_SHARE = r"\d+(?:\.\d+)?\s?%(?:\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\s?%)?"
-_EQUITY_SHARE = re.compile(rf"({_SHARE})\s*(?:of\s+|in\s+)?(?:equity|ownership)|(?:equity|ownership)[^.\n%]{{0,40}}?({_SHARE})", re.I)
+_SHARE = r"(?:\d+(?:\.\d+)?\s?%?\s*(?:-|–|—|to)\s*)?\d+(?:\.\d+)?\s?%"        # "1% to 4%", and "1-4%" as well: its end alone would be told as the whole
+_EQUITY_SHARE = re.compile(rf"({_SHARE})\s*(?:of\s+|in\s+)?(?:(?:founding|founder|founders'?|early|company|startup|meaningful)\s+)?(?:equity|ownership)|(?:equity|ownership)[^.\n%]{{0,40}}?({_SHARE})", re.I)
 _AT_THE_OFFICE = re.compile(r"\b(?:in[- ]person|on[- ]?site|in[- ]office|in (?:the|our) (?:\w+ )?office)\b(?!\s+(?:interview|visit|meeting|event|final|round|with (?:our |the )?(?:customer|client)))", re.I)
 _EQUITY = re.compile(r"\b(?:equity|stock options?|RSUs?|ownership stake)\b", re.I)
 _US = r"(?:u\.?s\.?a?\.?|united states|american)"
@@ -52,12 +52,13 @@ _OTHERS = re.compile(r"^(?:similar|related|recommended|other|more) (?:jobs|roles
 _SHARE_BESIDE = re.compile(rf"^{_MONEY}[^\n%]{{0,30}}[•·|,]\s*({_SHARE})", re.I | re.M)
 _VISA_FIELD = re.compile(r"^visa sponsorship:?\s*(not available|not offered|available|offered|yes|no)\s*$", re.I | re.M)
 _YEARS_FIELD = re.compile(r"^\W*(\d{1,2}\+?) years? of exp(?:erience)?\s*$", re.I | re.M)
+_ROUND_FIELD = re.compile(r"^(pre-?seed|seed|series [a-h])\s*[-–]\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\.? \d{4}\s*$", re.I | re.M)      # the last round, with its month
 _WHERE_FIELD = re.compile(r"^remote work policy:?\s*(onsite or remote|remote only|in office|onsite|hybrid)\b", re.I | re.M)
 _WHERE = {"onsite or remote": "remote possible", "remote only": "remote", "in office": "on site", "onsite": "on site", "hybrid": "hybrid"}
 
 
 def beside(shown: str) -> dict:
-    """{equity, visa, visa_said, experience, workplace} as the page shows them in fields of its own. `visa_said`: the page's words for it. Only the part about this offer is read: the pay and
+    """{equity, visa, visa_said, stage, experience, workplace} as the page shows them in fields of its own. `visa_said`: the page's words for it. Only the part about this offer is read: the pay and
     the share of the other offers below it are not this one's."""
     ends = [m.start() for m in _OTHERS.finditer(shown) if m.start() > 400]
     shown = shown[:min(ends, default=len(shown))]
@@ -65,7 +66,7 @@ def beside(shown: str) -> dict:
     told = None
     if help_:
         told = ("no_sponsorship", "no visa sponsorship") if help_[1].lower().startswith("no") else ("sponsorship", "visa sponsorship offered")
-    return {"equity": _said(share[1]) if share else "", "visa": told, "visa_said": _said(help_[0]) if help_ else "", "experience": f"{years[1]} years" if years else "", "workplace": _WHERE[where[1].lower()] if where else ""}
+    return {"equity": _said(share[1]) if share else "", "visa": told, "visa_said": _said(help_[0]) if help_ else "", "stage": _said(round_[1]) if (round_ := _ROUND_FIELD.search(shown)) else "", "experience": f"{years[1]} years" if years else "", "workplace": _WHERE[where[1].lower()] if where else ""}
 
 
 def _said(words: str) -> str:
@@ -90,9 +91,13 @@ def pay(text: str, stated: str = "") -> str:
     return f"pay {NOT_STATED}"
 
 
+_ENDS = re.compile(r"^(\d+(?:\.\d+)?)\s*(-|to)\s*(?=\d)")           # "1 - 4%" is "1% - 4%"
+
+
 def equity(text: str, stated: str = "") -> str:
     if m := _EQUITY_SHARE.search(text):
-        return f"equity {_said(m[1] or m[2])}"
+        share = _ENDS.sub(r"\1% \2 ", _said(m[1] or m[2]))
+        return f"equity {share}"
     return "equity offered, share not stated" if _EQUITY.search(f"{text}\n{stated}") else f"equity {NOT_STATED}"
 
 
@@ -120,8 +125,12 @@ def visa(text: str) -> tuple[str, str]:
     return "not_stated", f"visa {NOT_STATED}"
 
 
+# A sentence that speaks of the person who applies: "you've worked at an early-stage startup" says nothing of the company.
+_OF_THE_PERSON = re.compile(r"\b(?:you|you've|you're|your|candidates?|applicants?|someone|experience|background|previous(?:ly)?|prior|worked|shipped)\b", re.I)
+
+
 def stage(text: str) -> str:
-    m = _STAGE.search(text)
+    m = next((m for m in _STAGE.finditer(text) if not _OF_THE_PERSON.search(text[slice(*_sentence(text, m.start()))].replace("’", "'"))), None)
     return f"{_said(m[1])[:1].upper()}{_said(m[1])[1:]}" if m else f"stage {NOT_STATED}"
 
 

@@ -32,6 +32,8 @@ def quote(name: str, value: str, source: str) -> str:
     said = _LEAD.sub("", value)
     figures, words, best, most = facts.figures(said), set(offline.terms(said)), "", 0
     for s in facts.sentences(source):
+        if name == "stage" and facts._OF_THE_PERSON.search(s.replace("’", "'")):
+            continue                    # what the person who applies has done is no fact about the company
         plain = s.replace(",", "")
         if any(f not in plain for f in figures):
             continue

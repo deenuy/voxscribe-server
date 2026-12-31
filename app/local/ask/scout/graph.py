@@ -182,7 +182,12 @@ class Steps:
 
     async def rank(self, state: ScoutState) -> dict:
         await self._say("rank", state)
-        best = sorted({x["key"]: x for x in state.get("extracted", [])}.values(), key=lambda x: (-x["score"], x["key"]))
+        best: list[dict] = []
+        # Of one job on two sites the one on its own board stays, for that board says first when it is closed.
+        for x in sorted({x["key"]: x for x in state.get("extracted", [])}.values(), key=lambda x: (x["site"] == "web", -x["score"], x["key"])):
+            if not any(judging.twins(x, y) for y in best):
+                best.append(x)
+        best.sort(key=lambda x: (-x["score"], x["key"]))
         return {"selected": best[:self.r.max_items]}
 
     async def broaden(self, state: ScoutState) -> dict:
