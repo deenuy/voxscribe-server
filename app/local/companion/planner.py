@@ -70,11 +70,11 @@ _IDEAS = re.compile(r"\b(?:god|gods|goddess|faith|belief\w*|believers?|atheis\w+
 _VIEW = re.compile(r"\b(?:what(?:'?s| is) your (?:take|view|opinion|stance|pick)|your (?:take|view|opinion|stance|pick) (?:on|for|about)|(?:what|how) (?:do|would|did) you (?:really |honestly |actually )?(?:think|feel) (?:about|of)|do you (?:really |actually )?(?:believe|think|agree)\b|convince me|change my mind|let(?:'?s| us) (?:talk|chat) about|(?:can|shall) we (?:talk|chat) about"
                    r"|i (?:want|wanna|would like|'d like) to (?:talk|chat) about|why do (?:people|we|humans|they|men|women|indians|canadians|leaders|engineers)|(?:is|are|was|were) (?:\w+ ){1,5}(?:better|worse|overrated|underrated|real|worth it)|which (?:one )?is (?:better|worse))\b", _I)
 # They hold against it, or go along: what was said before goes on. It is no word that Vox got them wrong.
-_STANCE = re.compile(r"\b(?:i (?:totally |really |kind of |sort of |still |do ?n[o']?t |don'?t |do not )*(?:dis)?agree|not convinced|you(?:'?re| are) (?:just )?(?:dodging|avoiding|sitting on the fence)|come on,? (?:yaar|vox|man)|on the other hand|but (?:then|still|what about|isn'?t|don'?t you))\b", _I)
+_STANCE = re.compile(r"\b(?:i (?:totally |really |kind of |sort of |still |do ?n[o']?t |don'?t |do not )*(?:dis)?agree|not convinced|you(?:'?re| are) (?:just )?(?:dodging|avoiding|sitting on the fence)|come on,? (?:\w+)[,.!? ]*$|on the other hand|but (?:then|still|what about|isn'?t|don'?t you))\b", _I)
 _NOT_HEARD = re.compile(r"\b(?:misunderst\w+|got (?:that|it|me) wrong|not what i (?:asked|meant|said|wanted)|aren'?t listening|did ?n[o']?t (?:listen|understand|answer))\b", _I)
 _OF_THEIR_OWN = re.compile(r"\bmy (?:mom|mum|mother|dad|father|wife|husband|partner|friend|brother|sister|child|son|daughter|baby|dog|cat|grand\w+|uncle|aunt|job|life|self)\b|\bi (?:can'?t|want to give up)\b|\bmyself\b", _I)
 _I_FEEL = re.compile(r"\bi(?:'?m| am| feel| felt|'?ve been| have been)\b", _I)
-_GOES_ON = 12           # so many words at most may go on with a topic without naming it: "why?", "no yaar, too idealistic"
+_GOES_ON = 12           # so many words at most may go on with a topic without naming it: "why?", "no, too idealistic"
 
 _WHAT = {
     DISTRESS: "They are in real trouble or grief. Be calm and close. No joke, no advice and no silver lining. One or two short sentences.",
@@ -196,7 +196,7 @@ def is_topic(text: str) -> bool:
 
 
 def _goes_on(kind: str, said: str, moves) -> bool:
-    """Whether a few words go on with the topic before them: "why?", "that's wrong yaar, look at my parents". Thanks, and a question to Vox about its own life, do not."""
+    """Whether a few words go on with the topic before them: "why?", "that's wrong, look at the neighbours". Thanks, and a question to Vox about its own life, do not."""
     return (bool(moves) and moves[-1] == TOPIC and kind in (PLAIN, WRONG, HONEST) and len(said.split()) <= _GOES_ON and not _NOT_HEARD.search(said)
             and not _THANKS.match(said) and not _OF_VOX.match(said) and not _AGAIN.search(said))
 

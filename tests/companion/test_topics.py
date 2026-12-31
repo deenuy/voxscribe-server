@@ -97,7 +97,8 @@ async def test_a_request_in_the_middle_of_a_talk_never_shows_a_false_done_not_ev
 
 def test_what_was_said_in_this_conversation_is_not_searched_for():
     turns = [("Arranged marriage worked for my parents", "Then the tea helped."), ("Is karma real?", "I lean no.")]
-    for text, here in (("What did I say about marriage?", True), ("Sum up our chat in a funny way", True), ("What was that film you mentioned at the start?", True), ("What did I say about the budget?", False), ("Send our chat to Bo", False)):
+    for text, here in (("What did I say about marriage?", True), ("Sum up our chat in a funny way", True), ("What was that film you mentioned at the start?", True), ("What did I say about the budget?", False), ("Send our chat to Bo", False),
+                       ("What did I tell you about my dentist appointment earlier this week?", False), ("What did we say about marriage last month?", False), ("What did I say about marriage in the meeting?", False)):
         assert seeks.of_this_chat(text, turns) is here, text
     assert not seeks.of_this_chat("What did I say about marriage?", [])
 
