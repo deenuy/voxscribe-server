@@ -1,5 +1,13 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.25
+
+### Bug Fixes
+- Fixed a job roundup telling hybrid or on-site work from a sentence that speaks of something else, such as an event or a customer. It is told only where the page says it of the work.
+- Fixed Career Scout reading a share of the company cut in half, and leaving out the last field when it looks a second time.
+- Fixed Career Scout telling one job twice when it stands on two sites. Two companies with different names are never taken for one.
+- Fixed Career Scout taking a sentence about the applicant, a customer or an investor as evidence about the company.
+
 ## What's New in VoxScribe 0.38.24
 
 ### Bug Fixes
