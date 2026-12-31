@@ -4,7 +4,8 @@
 
 ### Bug Fixes
 - Fixed a typed request that nothing here can carry out being looked up on the web, with its words and any name in them. A request towards somebody (send, forward, share, message, reply, call, invite, pay) or to a thing of the person's own (delete, cancel, move, rename, mark, archive, change) now gets the sentence by code about what can and cannot be done here, at once, with no model, and nothing of it is searched: not what is kept, and not the web, also with the web on.
-- Fixed a request in doubt going on to the web by itself: one that may be about a text ("delete the second paragraph"), or that speaks of a thing of the person's own with a verb that no rule knows. What is kept may be searched for it, the web not.
+- Fixed a request in doubt going on to the web by itself: one that may be about a text ("delete the second paragraph"), one that speaks of a thing of the person's own with a verb that no rule knows, and one in which only a name follows ("call Bo"). What is kept may be searched for it, the web not.
+- A search that begins with such a word as a thing goes on as before ("phone plans in Canada", "share price of ...", "call options explained", "update on the ferry strike"): a word that is a thing as well asks for something to be done only when what follows shows it.
 
 ## What's New in VoxScribe 0.38.22
 
