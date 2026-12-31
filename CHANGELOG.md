@@ -1,5 +1,12 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.27
+
+### Bug Fixes
+- Fixed the answer to "any new roles for me?" while Career Scout looks after the roundup, typed and said aloud. It names the one who found them: Vox for a time from before Career Scout took over, or for one that the engine did itself. When a later look found nothing new, or did not go well, it says so first.
+- Fixed that answer repeating a fact that was missed when a posting was first read, such as that it sponsors visas. When Career Scout has read the posting again since, the newer reading is told. What was stored then is left as it was.
+- Fixed a result that is told again later still saying "this morning" and "it is still up". It says that each posting was open when it was read, and when that was.
+
 ## What's New in VoxScribe 0.38.26
 
 ### Bug Fixes

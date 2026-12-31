@@ -64,6 +64,14 @@ async def asked_aloud(app, text: str, read: Callable[[str, int | None], Awaitabl
         return None
 
 
+async def told_aloud(app, r, run: dict, found: list[dict]) -> tuple[str, list[dict]]:
+    """Of a time of the routine that the agent looks after: (the sentence that says who found it and when, the finds as they are known now)."""
+    from app.local.ask.scout import desk  # lazy: only with the switch on
+
+    _, found = await desk.as_known(app, run, found)
+    return await desk.opening(app, r, run, len(found)), found
+
+
 async def start(app) -> None:
     """With the engine. A fault here costs the agent and nothing else."""
     if on(app):

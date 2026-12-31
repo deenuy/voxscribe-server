@@ -3,6 +3,7 @@ with a form of its own keeps that (facts.render).
 
     line(fields, tn)        "$220K to $290K plus equity, scheduling software for clinics, Series A, on-site in Palo Alto, will sponsor a visa"
     before(...), after(...) the sentences around the lines, from counts
+    again(summary)          the same, told again later: its first sentences no longer speak of then as of now
     block(...)              the same for the chat (answer_blocks.Roundup)
 
 Code writes all of it from the finds as they were read. What a page does not state is left out, or said in two words where the person counts
@@ -24,6 +25,9 @@ _MARKS = {"USD": "$", "US$": "$", "GBP": "£", "EUR": "€", "CAD": "CA$", "C$":
 _SITES = (("ycombinator", "ycombinator.com"), ("ashby", "ashbyhq.com"), ("greenhouse", "greenhouse.io"), ("lever", "lever.co"))
 _TAIL = re.compile(r"\s*(?:\(([^()]+)\)|\s[-–|]\s+([^-–|()]+))$")
 _COUNTRY = re.compile(r",?\s*\b(?:CA|NY|WA|MA|TX|California|US|USA|United States)\b(?=\s*(?:,|/|;|\(|$))")
+
+_BEFORE = re.compile(r"Here (?:is|are) [^.\n]+ for this (?:morning|afternoon|evening)\. I opened (?P<which>the|each) posting and it is still up(?:, though (?P<late>[^.\n]+))?\.")       # what `before` writes
+_THEN = {"is": "was", "are": "were", "show": "showed", "shows": "showed"}
 
 
 def number(n: int) -> str:
@@ -106,6 +110,14 @@ def before(n: int, word: str, when: str, *, old: int, undated: int, days: int) -
     late = [x for x, k in ((f"{'it is' if n == 1 else 'all are' if old == n else f'{number(old)} {_is(old)}'} more than {number(days)} days old", old),
                            ("it shows no date" if n == 1 else "none shows a date" if undated == n else f"{number(undated)} show{'s' if undated == 1 else ''} no date", undated)) if k]
     return f"Here {'is' if n == 1 else 'are'} {number(n)} new {things} for {when}. {opened}{', though ' + ' and '.join(late) if late else ''}."
+
+
+def again(summary: str) -> str:
+    """"This morning" and "is still up" were true when it was found. Whoever tells it again says when that was. A form of the routine's own stays."""
+    if (m := _BEFORE.match(summary)) is None:
+        return summary
+    late = re.sub(r"\b(?:is|are|shows?)\b", lambda x: _THEN[x[0]], m["late"] or "")
+    return f"{m['which'].capitalize()} posting was open when I read it{f', though {late}' if late else ''}.{summary[m.end():]}"
 
 
 def _is(n: int) -> str:
