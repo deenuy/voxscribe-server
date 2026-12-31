@@ -283,8 +283,8 @@ class ClientSessions:
     async def _stay_warm(self) -> None:
         every = self.config.keep_warm_s
         while True:
-            if not any(s.turn is not None and s.turn.done is None for s in self._open.values()):
-                await self._warmer.warm()        # never while a turn is being answered
+            if not self._open:                   # never during a conversation: it keeps the model warm, and what was read of it would be read again
+                await self._warmer.warm()
             if every <= 0:
                 return
             await asyncio.sleep(every)

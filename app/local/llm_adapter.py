@@ -35,6 +35,10 @@ _DEFAULT_MODEL = _DEFAULT_REPLY_MODEL  # backward-compat alias
 _REQUEST_TIMEOUT = 30.0   # llama3.2 first-token <3s warm; 30s covers cold load
 _KEEP_ALIVE = "10m"       # keep model in VRAM between turns (no reload penalty)
 _HISTORY_TURNS = 5        # keep last N user+assistant pairs in context
+# How a spoken reply is written. The voice model comes with a temperature of 1 and a penalty of 1.5 on every word that was just used: it
+# went looking for unusual words, and wrote odd and wrong sentences. Compared on 2026-12-31 on 21 lines of a made-up talk: 18 words a
+# reply against 28, 4 comparisons against 8, and what was said before was named right.
+SPOKEN = {"temperature": 0.6, "top_p": 0.9, "presence_penalty": 0.3}
 WHOLE_CHARS = 24_000      # of a Whole conversation: about 6,000 tokens, half of what the model server keeps for one request
 WHOLE_STEP = 20           # so many messages go at a time when it is longer than that
 
@@ -171,7 +175,7 @@ async def stream_reply(
     Pass `history` as [{"role": "user", "content": "..."}, {"role": "assistant", "content": "..."}]
     to maintain multi-turn conversation context. Bounded to _HISTORY_TURNS pairs, or as Whole says.
 
-    `options` are the model server's own (a limit on the length, for one). `answer` is filled with how the answer was
+    `options` are the model server's own (a limit on the length, for one), and SPOKEN without them. `answer` is filled with how the answer was
     written; without it the meter still keeps that of the newest reply.
 
     Raises RuntimeError if Ollama is not available. When the person's own limit holds back a model outside their
@@ -189,8 +193,7 @@ async def stream_reply(
     if thinks:
         payload["think"] = False        # a spoken reply begins at once
     aloud = _Aloud()
-    if options:
-        payload["options"] = options
+    payload["options"] = SPOKEN if options is None else options
 
     log.info("llm_adapter: request model=%s history_turns=%d prompt_len=%d", model,
              len(history) // 2 if history else 0, len(user_text))
