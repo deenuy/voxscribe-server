@@ -1,5 +1,11 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.21
+
+### Bug Fixes
+- Fixed a job roundup telling the stage of a company from a sentence about the applicant, its customers or its investors. It is told only where the page says it of the company, and else left open.
+- Fixed a job roundup telling the turnover of a company, or the pay of other offers on the same page, as the pay of the role.
+
 ## What's New in VoxScribe 0.38.20
 
 ### Bug Fixes

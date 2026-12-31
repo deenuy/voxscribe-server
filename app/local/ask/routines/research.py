@@ -372,7 +372,7 @@ async def examine(app, r: s.Routine, w: Wanted, c: Candidate, reader: boards.Rea
         page["location"] += f" ({how})"
     location = page["location"] or judged.get("location") or f"location {facts.NOT_STATED}"
     fields = {"pay": facts.pay(page["text"], page["pay"]), "equity": f"equity {page['equity']}" if page["equity"] else facts.equity(page["text"], page["pay"]),
-              "experience": page["experience"], "builds": judged.get("builds") or page["about"] or facts.builds(page["text"]), "stage": page["stage"] or facts.stage(page["text"]), "location": location, "visa": visa}
+              "experience": page["experience"], "builds": judged.get("builds") or page["about"] or facts.builds(page["text"]), "stage": page["stage"] or facts.stage(page["text"], page["company"]), "location": location, "visa": visa}
     source = f"{page['text']}\n{page['pay']}\n{page['equity']}\n{page['stage']}\n{page['about']}\n{page['location']}\n{page['title']}\n{page.get('visa_said', '')}"
     fields, looked, taken = facts.settle(fields, source)
     fields["line"] = line_of(fields, w)
