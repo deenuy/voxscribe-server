@@ -23,7 +23,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable
 from dataclasses import dataclass, field, replace
 
-from app.local import about_me, assembled, companion, dashes, epoch
+from app.local import about_me, assembled, companion, dashes, epoch, pre_router
 from app.local.ask import aims, deeds, nearby, seeks
 from app.local.ask import talk as small
 from app.local.ask.store import SPOKEN, AskStore
@@ -438,6 +438,8 @@ def _of_a_film(text: str) -> bool:
 def is_talk(app, text: str) -> bool:
     """Whether the words are conversation, by the rule that writing uses (ask/talk.py): "I find that funny" and "what do you think of the
     current mood?" hold a word that begins a lookup, and ask for none. A question of fact is no talk, also in the middle of one."""
+    if assembled.on(app) and pre_router.about_the_clock(text):
+        return True                             # the clock or the reply model answers it, and what it names goes nowhere
     return assembled.on(app) and not seeks.fact(text) and small.fits(_NEWS_TO_THEM.sub("a surprise", text), went_on=True)
 
 

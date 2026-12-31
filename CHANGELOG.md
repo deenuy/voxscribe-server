@@ -20,6 +20,8 @@
 - Fixed a spoken reply that said something was cleared, sent or done when nothing was. The voice now has the same check as the chat.
 - Fixed a title missing from a spoken reply ("I'd watch , again"): what stands between stars is said. Stage directions are still left out.
 - Fixed a new question being dropped, and the one before it answered again, when it ended with the same words as the reply it interrupted.
+- Fixed "what day of the week is March 14, 2027?" being answered with the day of today. The day of a date that is named is worked out, and the clock answers only when nothing else is asked.
+- Fixed a question being swallowed when it began with "hold on", or held "what did you say", "louder" or another word for the voice itself. Such words count only when nothing else is said with them.
 - Fixed the time in another city: it was answered with the time here. A place that is not known gets one sentence that says so, and nothing of a question for the time is looked up on the web.
 - Fixed "I'm a big fan of that film" being noted as the person's role.
 - Fixed a reply that said a reminder, a meeting or another thing that is kept was dismissed or gone after a wish said as a remark ("my Friday reminder can go now"). The reply itself is looked at, however the request was put.

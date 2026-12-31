@@ -180,7 +180,7 @@ FINALIZE_TIMEOUT_MS = 2000
 FINALIZE_NO_PARTIAL_MS = 8000
 # Speech guard (T03): a turn is answered only if it looks like a person spoke. Whisper hears the
 # acknowledgement chime as one of CHIME_TRANSCRIPTS.
-CHIME_TRANSCRIPTS = frozenset({"beep", "boop", "bing", ""})
+CHIME_TRANSCRIPTS = frozenset({"beep", "boop", "bing", "", "thanks for watching", "thank you for watching", "please subscribe", "thanks for watching and see you next time"})      # the last ones it writes for a noise
 MIN_REPLY_WORDS = 2
 MIN_AUDIO_MS = 500              # unmuted audio the turn must hold
 MAX_NO_SPEECH_PROB = 0.6        # Whisper's own no-speech threshold

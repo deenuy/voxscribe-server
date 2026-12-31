@@ -109,25 +109,40 @@ def test_the_first_minute_goes_along_and_a_conversation_that_is_too_long_loses_i
     assert llm_adapter.Whole([*long, {"role": "user", "content": "one more"}]).begins() == begins
 
 
+HERE = SimpleNamespace(vox_timezone="America/Toronto")
+
+
 def test_the_time_elsewhere_is_the_time_there():
-    here = SimpleNamespace(vox_timezone="America/Toronto")
-    for asked, place in (("What time is it in Tokyo?", "Tokyo"), ("what's the time in new york right now", "New York"), ("what time is it in India", "India")):
-        kind, said = pre_router.route(asked, here)
+    for asked, place in (("What time is it in Tokyo?", "Tokyo"), ("what's the time in new york right now", "New York"), ("Stop, what time is it in India", "India")):
+        kind, said = pre_router.route(asked, HERE)
         assert kind == "clock" and f"in {place}, on " in said
-    assert "in " not in pre_router.route("what time is it", here)[1]
-    assert pre_router.route("what time is it in Narnia", here) == ("clock", "I don't know the time in Narnia.")       # not the time here
+    for asked in ("what time is it", "What day is it today?", "Stop, actually tell me what day it is today.", "what's today's date", "what is today", "what day of the week is it"):
+        kind, said = pre_router.route(asked, HERE)
+        assert kind == "clock" and " in " not in said, asked
+    assert pre_router.route("what time is it in Narnia", HERE) == ("clock", "I don't know the time in Narnia.")       # not the time here
 
 
 def test_a_clock_question_never_takes_a_name_to_the_web():
-    here = SimpleNamespace(vox_timezone="America/Toronto")
     for asked in ("what time is it for Zelda?", "what's the date for my wedding?", "what day is it at Orlo's school?", "what time is it in Zelda's kitchen?",
-                  "what's the date in my notebook?", "what's the date in the letter from Orlo", "what day is it in our calendar"):
-        assert pre_router.route(asked, here)[0] == "clock", asked
+                  "what's the date in my notebook?", "what's the date in the letter from Orlo", "what day is it in our calendar", "what day is the concert"):
+        route = pre_router.route(asked, HERE)
+        assert route is None or route[0] == "clock", asked
+        assert not one.looks_up(ONE_VOX, asked, route) or route is not None, asked
 
 
-def test_a_question_that_only_begins_like_one_for_the_date_is_none():
-    here = SimpleNamespace(vox_timezone="America/Toronto")
-    assert pre_router.route("what is today's biggest question in physics", here)[0] == "search"
+def test_the_day_of_a_date_is_worked_out_and_is_not_the_day_of_today():
+    assert pre_router.route("What day of the week is March 14, 2027?", HERE) == ("clock", "March 14, 2027 is a Sunday.")
+    assert pre_router.route("what day was the 20th of July 1969", HERE) == ("clock", "July 20, 1969 was a Sunday.")
+    assert pre_router.route("What day is February 30, 2027?", HERE) == ("clock", "There is no such date.")
+    assert pre_router.route("what is today's biggest question in physics", HERE)[0] == "search"
+
+
+def test_a_control_with_something_else_beside_it_is_what_was_said():
+    from app.local.voice.controls import ControlIntent, detect_control
+    for asked in ("Hold on, how many days are there in March?", "What did you say about the sea?", "That car is too fast for me to drive", "One moment in that film was great"):
+        assert detect_control(asked) is ControlIntent.NONE, asked
+    for asked in ("Hold on.", "Can you talk a bit louder please?", "Sorry, what did you say?", "Vox, slow down a little"):
+        assert detect_control(asked) is not ControlIntent.NONE, asked
 
 
 def test_a_word_that_begins_a_lookup_does_not_when_the_words_are_talk():

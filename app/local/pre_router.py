@@ -2,7 +2,7 @@
 
 Patterns handled (case-insensitive, flexible phrasing):
 
-  Clock (no LLM, no tool; here, or in a place the zone table knows: "what time is it in Tokyo"):
+  Clock (no LLM, no tool; here or in a city, and only when nothing else is asked: "what day is the concert" is no question for it):
     - "what day is it" / "what day is today" / "what's today"
     - "what's the date" / "what date is it" / "today's date"
     - "what time is it" / "what's the time"
@@ -25,9 +25,8 @@ are updated; use route_clock() for the clock-only path.
 from __future__ import annotations
 
 import re
-from datetime import datetime
-from functools import lru_cache
-from zoneinfo import ZoneInfo, available_timezones
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 _DATE_PATTERNS = re.compile(
     r"""
@@ -78,34 +77,56 @@ _SEARCH_PATTERNS = re.compile(
 )
 
 
-# "... in Tokyo", "... over in New York right now": the place a clock question names. Only "in" names one: "for" and "at" name a person or a
-# thing of theirs, and so does a word such as "my". Nothing of it is ever looked up.
-_WHERE = re.compile(r"\bin\s+(?!(?:my|our|your|his|her|their|its|this|that|a|an)\b)(?:the\s+)?(?P<place>[a-z][a-z .\-]{1,40}?)(?:\s+(?:right\s+now|now|today|at\s+the\s+moment|currently|please|vox))*$", re.IGNORECASE)
-_NO_PLACE = frozenset({"moment", "evening", "morning", "afternoon", "night", "world", "house", "office", "meeting", "me", "you", "us", "my place", "here"})
-# What people call a place, where the zone table has another name for it. A country or a state with several zones is not in it.
-_CALLED = {"india": "Asia/Kolkata", "mumbai": "Asia/Kolkata", "delhi": "Asia/Kolkata", "new delhi": "Asia/Kolkata", "bangalore": "Asia/Kolkata", "bengaluru": "Asia/Kolkata", "chennai": "Asia/Kolkata",
-           "hyderabad": "Asia/Kolkata", "pune": "Asia/Kolkata", "japan": "Asia/Tokyo", "kyoto": "Asia/Tokyo", "osaka": "Asia/Tokyo", "china": "Asia/Shanghai", "beijing": "Asia/Shanghai", "germany": "Europe/Berlin", "munich": "Europe/Berlin",
-           "france": "Europe/Paris", "italy": "Europe/Rome", "spain": "Europe/Madrid", "barcelona": "Europe/Madrid", "england": "Europe/London", "uk": "Europe/London", "scotland": "Europe/London", "ireland": "Europe/Dublin", "portugal": "Europe/Lisbon",
-           "san francisco": "America/Los_Angeles", "seattle": "America/Los_Angeles", "california": "America/Los_Angeles", "las vegas": "America/Los_Angeles", "boston": "America/New_York", "washington": "America/New_York", "miami": "America/New_York",
-           "dallas": "America/Chicago", "houston": "America/Chicago", "austin": "America/Chicago", "montreal": "America/Toronto", "ottawa": "America/Toronto", "calgary": "America/Edmonton", "korea": "Asia/Seoul", "south korea": "Asia/Seoul",
-           "abu dhabi": "Asia/Dubai", "israel": "Asia/Jerusalem", "tel aviv": "Asia/Jerusalem", "new zealand": "Pacific/Auckland", "geneva": "Europe/Zurich", "switzerland": "Europe/Zurich", "greece": "Europe/Athens", "turkey": "Europe/Istanbul"}
+_TODAY = re.compile(r"(?:(?:hey |ok(?:ay)? )?(?:vox[, ]+)?)?(?:what(?:'?s| is)? today|(?:what(?:'?s| is)? )?today'?s date)(?: vox| please)*", re.IGNORECASE)
+_OF_THEIRS = re.compile(r"\b(?:my|our|your|his|her|their|its|this|that|a|an)\b|'s?\b", re.IGNORECASE)      # "in my calendar", "in Orlo's letter": no place
+_MONTHS = "january february march april may june july august september october november december".split()
+_MONTH = "(?P<month>" + "|".join(_MONTHS) + ")"
+_WEEKDAY_OF = re.compile(rf"what day(?: of the week)? (?:is|was|will|does|did) (?:the )?(?:{_MONTH} (?:the )?(?P<day>\d{{1,2}})(?:st|nd|rd|th)?|(?P<day2>\d{{1,2}})(?:st|nd|rd|th)?(?: of)? {_MONTH.replace('month', 'month2')})"
+                         r"(?:,? (?P<year>\d{4}))?(?: (?:be|fall|land)(?: on)?)?$", re.IGNORECASE)
 
 
-@lru_cache(maxsize=1)
-def _zones() -> dict[str, str]:
-    """The city at the end of each zone's name -> the zone: "tokyo" -> Asia/Tokyo."""
-    areas = ("Africa/", "America/", "Asia/", "Atlantic/", "Australia/", "Europe/", "Indian/", "Pacific/")
-    return {z.rsplit("/", 1)[1].replace("_", " ").lower(): z for z in sorted(available_timezones()) if z.startswith(areas)} | _CALLED
+def about_the_clock(text: str) -> bool:
+    """Whether the words speak of the time, the date or the day. Nothing of such a question is looked up, whatever else it names."""
+    return any(p.search(text) for p in (_DAY_PATTERNS, _DATE_PATTERNS, _TIME_PATTERNS))
 
 
-def place_asked(text: str) -> tuple[str, str | None] | None:
-    """(the place that a clock question names, its zone or None when nobody here knows it). None: it names none, or asks for no clock."""
-    if not any(p.search(text) for p in (_DAY_PATTERNS, _DATE_PATTERNS, _TIME_PATTERNS)):
+def _weekday_of(text: str, now: datetime) -> str | None:
+    """The day of the week of a date that is named: "March 14, 2027 is a Sunday." Without a year it is the next one."""
+    m = _WEEKDAY_OF.search(" ".join(text.split()))
+    if m is None:
         return None
-    m = _WHERE.search(text.strip().rstrip(".?! "))
-    if m is None or (place := " ".join(m["place"].split())).lower() in _NO_PLACE:
+    month, day = _MONTHS.index((m["month"] or m["month2"]).lower()) + 1, int(m["day"] or m["day2"])
+    try:
+        asked = date(int(m["year"] or now.year), month, day)
+        if not m["year"] and asked < now.date():
+            asked = asked.replace(year=now.year + 1)
+    except ValueError:
+        return "There is no such date."
+    return f"{asked:%B} {asked.day}, {asked.year} {'was' if asked < now.date() else 'is'} a {asked:%A}."
+
+
+def _clock(text: str, cfg) -> tuple[str, str] | None:
+    """The answer from the clock, by the rule that writing has (ask/clock.py), so only when nothing else is asked. None: the reply model answers."""
+    from app.local.ask import clock  # lazy: the engine's start does not need it
+    from app.local.context import _local_now, device_zone
+
+    now = _local_now(device_zone(cfg))
+    if (weekday := _weekday_of(text, now)) is not None:
+        return "clock", weekday
+    if _TODAY.fullmatch(text):
+        return "clock", _date_answer(now)
+    if (asked := clock.parsed(text)) is None or _OF_THEIRS.search(asked[1]):
         return None
-    return place, _zones().get(place.lower())
+    what, place, tz = asked
+    if place and tz is None:                    # the time here would be a wrong answer, and what they named goes nowhere
+        return "clock", f"I don't know the time in {place}."
+    there = f" in {place.title() if place.islower() else place}" if place else ""
+    now = datetime.now(ZoneInfo(tz)) if tz else now
+    if what == "time":
+        return "clock", f"It's {now.strftime('%-I:%M %p')}{there}, on {now.strftime('%A')}." if there else _time_answer(now)
+    if what == "date":
+        return "clock", f"It's {now.strftime('%A, %-d %B %Y')}{there}." if there else _date_answer(now)
+    return "clock", f"It's {now.strftime('%A')}{there}." if there else _day_answer(now)
 
 
 def route(user_text: str, cfg) -> tuple[str, str] | None:
@@ -117,22 +138,8 @@ def route(user_text: str, cfg) -> tuple[str, str] | None:
     """
     text = user_text.strip().rstrip(".?!")
 
-    # Clock path: short pure date/time/day questions only
-    if not re.search(r'\band\b', text, re.IGNORECASE) and len(text.split()) <= 10:
-        from app.local.context import _local_now, device_zone
-        now, there = _local_now(device_zone(cfg)), ""
-        if (named := place_asked(text)) is not None:
-            place, tz = named
-            if tz is None:                  # the time here would be a wrong answer, and what they named goes nowhere
-                return ("clock", f"I don't know the time in {place}.")
-            now, there = datetime.now(ZoneInfo(tz)), f" in {place.title() if place.islower() else place}"
-
-        if _DAY_PATTERNS.search(text):
-            return ("clock", f"It's {now.strftime('%A')}{there}." if there else _day_answer(now))
-        if _DATE_PATTERNS.search(text):
-            return ("clock", f"It's {now.strftime('%A, %-d %B %Y')}{there}." if there else _date_answer(now))
-        if _TIME_PATTERNS.search(text):
-            return ("clock", f"It's {now.strftime('%-I:%M %p')}{there}, on {now.strftime('%A')}." if there else _time_answer(now))
+    if about_the_clock(text) and not re.search(r'\band\b', text, re.IGNORECASE):
+        return _clock(text, cfg)
 
     # Search path: queries about current facts, weather, news
     if _SEARCH_PATTERNS.search(text):

@@ -77,12 +77,18 @@ def _normalise(text: str) -> str:
     return re.sub(r"[^\w\s]", " ", text.lower()).strip()
 
 
+# What may stand around such a phrase. With any other word beside it something else was said: "Hold on, how many days are there in
+# March?" is a question, and "what did you say about the sea?" asks for no repeat.
+_BESIDE = frozenset("""a about again and are be bit can could don t didn catch get hear hey i is it just little lot me more much no now of oh ok okay on please
+    s so sorry speak stop talk talking thank thanks that the then this to too vox voice wait way well what will would yes you your about than for m re u uh um""".split())
+
+
 def detect_control(text: str) -> ControlIntent:
-    """Return the matching ControlIntent, or NONE if no phrase matches."""
-    norm = _normalise(text)
+    """Return the matching ControlIntent, or NONE if no phrase matches or something else is said beside it."""
+    norm = " ".join(_normalise(text).split())
     for intent, phrases in _TRIGGERS:
         for phrase in phrases:
-            if phrase in norm:
+            if phrase in norm and all(w in _BESIDE for w in norm.replace(phrase, " ").split()):
                 return intent
     return ControlIntent.NONE
 
