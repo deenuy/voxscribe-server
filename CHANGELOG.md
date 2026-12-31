@@ -4,8 +4,12 @@
 
 ### Bug Fixes
 - Fixed a typed request that nothing here can carry out being looked up on the web, with its words and any name in them. A request towards somebody (send, forward, share, message, reply, call, invite, pay) or to a thing of the person's own (delete, cancel, move, rename, mark, archive, change) now gets the sentence by code about what can and cannot be done here, at once, with no model, and nothing of it is searched: not what is kept, and not the web, also with the web on.
-- Fixed a request in doubt going on to the web by itself: one that may be about a text ("delete the second paragraph"), one that speaks of a thing of the person's own with a verb that no rule knows, and one in which only a name follows ("call Bo"). What is kept may be searched for it, the web not.
-- A search that begins with such a word as a thing goes on as before ("phone plans in Canada", "share price of ...", "call options explained", "update on the ferry strike"): a word that is a thing as well asks for something to be done only when what follows shows it.
+
+### Changed
+- The web is asked by itself only for a question, never for a typed request. A request to do, get or make something ("book a table for two", "order more printer paper", "buy somebody a present", "I need a plumber"), whatever its word, is looked up in what is kept. When nothing there answers it, the card asks whether to look on the web, as it did before 0.17.0.
+- What goes on to the web as before: a question; what asks to be told ("explain ...", "show me the weather in Lisbon", "compare ..."); a search that is asked for ("look up ...", "search the web for ...", "find me flights to Lisbon"); and search words that begin with such a word as a thing ("phone plans in Canada", "share price of ...", "order tracking").
+- In doubt between a request and a question the web is not asked: when only a name follows ("call Bo"), when a name is where it goes ("order flowers for ...", "share notes with ..."), and when a word that no rule knows is followed by a thing ("hire a plumber").
+- A text or a plan that is asked for ("make a packing list for Lisbon", "create a plan for the week") is written from what is generally known, and says so, instead of from the web.
 
 ## What's New in VoxScribe 0.38.22
 

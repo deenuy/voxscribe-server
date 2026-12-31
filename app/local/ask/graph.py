@@ -35,6 +35,7 @@ from app.local.ask import (
     remember,
     rules,
     scout,
+    seeks,
     warm,
     weather,
     web,
@@ -301,7 +302,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
         desk = Desk(models, look, known, say)
 
         suggest = bool(asks) and general.suggests(asks)
-        may_know = bool(asks) and way.intent == aims.LOOKUP and not chosen and project is None and question.routine is None and question.act is None and helper.product_mode(app) == "personal" and (suggest or general.fits(asks))
+        may_know = bool(asks) and way.intent == aims.LOOKUP and not chosen and project is None and question.routine is None and question.act is None and helper.product_mode(app) == "personal" and (suggest or general.fits(asks) or seeks.writes(asks))
 
         # What nothing here answers goes on to the web, for a person's own question in a chat that is held to no place by their choice.
         may_go_on = question.web and bool(asks) and not suggest and not chosen and project is None and question.routine is None and question.act is None

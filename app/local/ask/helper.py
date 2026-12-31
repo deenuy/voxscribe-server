@@ -371,9 +371,10 @@ def of_theirs(text: str) -> bool:
 
 def goes_on_to_the_web(app, way: Way, text: str, survey: Survey, web_: Survey) -> bool:
     """Whether a question that nothing they keep answers is looked up on the web at once, without a question back (VOX-GOL-010; the owner, 2026-12-29).
-    Not when its own words tell something of theirs, and not when they ask for something to be done: a question goes to the web by itself, a request never does.
+    Not when its own words tell something of theirs, and not when they ask for something to be done, got or made: a question goes to the web by itself, a request
+    never does (the owner, 2026-12-31). After a request that nothing kept answers, the card asks whether to look on the web (next_card).
     Only the words of the question go, and nothing that was read or said here."""
-    return way.intent == aims.LOOKUP and product_mode(app) == "personal" and not of_theirs(text) and not seeks.deed(text) and rules.lists(text) is None and web.TOOL in web_.usable()
+    return way.intent == aims.LOOKUP and product_mode(app) == "personal" and not of_theirs(text) and not seeks.request(text) and rules.lists(text) is None and web.TOOL in web_.usable()
 
 
 def looks_for(way: Way, look: Look, talk: Talk, text: str) -> Look:
