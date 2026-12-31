@@ -74,7 +74,7 @@ _DO = re.compile(r"^(?:" + _VERBS + r")\s+\S", _I)
 # ... said of a thing that is kept, in any form: "my meeting with Sam needs to move to Thursday".
 _ANY_DO = re.compile(r"\b(?:mov|shift|push|postpon|delay|reschedul|cancel|delet|remov|eras|clear|wip|send|sent|forward|add|creat|chang|edit|updat|renam|archiv|sav|shar|pay|paid|invit)(?:e|es|s|ed|d|ing|led|ling)?\b", _I)
 # ... and what only sounds like one: "stop it", "forget it", "play nice", "stop being so smug", "call you later".
-_NOT_DONE = re.compile(r"^(?:(?:stop|forget) (?:it|that|this)(?: (?:already|now|please|then))?|start over|play (?:nice|fair|along|dead)|bring it on|call it a (?:day|night)|show off|put it there|mark my words"
+_NOT_DONE = re.compile(r"^(?:(?:change|switch) (?:the |our |to another )?(?:topics?|subjects?)\b.*|(?:stop|forget) (?:it|that|this)(?: (?:already|now|please|then))?|start over|play (?:nice|fair|along|dead)|bring it on|call it a (?:day|night)|show off|put it there|mark my words"
                        r"|(?:stop|start) (?:being|acting|judging|teasing|laughing|staring|mocking|nagging|worrying|pretending|showing off)\b.*|make (?:me|us|my day)\b.*"
                        r"|(?:call|text|message|ring|ping|e-?mail|phone|pay|book|send|invite|forward|show) you\b.*)[\s.!?]*$", _I)
 # Words or money to somebody, and a change to a thing that is there. What makes something new (add, create, book, order) is not among them: a reminder and an event have a
@@ -157,7 +157,7 @@ _ASKING = frozenset("what when where which who whom said tell told mention menti
                     " recommend recommended suggest suggested compare compared joke joked".split())
 _FACT = re.compile(r"^(?:who(?:'s| is| was| are| were)?(?! (?:should|would|could|do you|did you|am|are you|cares|knows|(?:[\w'-]+ ){0,4}?(?:better|best|worse|worst|right|wrong|to blame|fault|cooler|smarter|funnier)))\b|whose\b|when (?:did|was|were|is|does|do)\b(?! (?:i|we|you)\b)|where (?:did|was|were|is)\b(?! (?:i|we|you)\b)"
                    r"|(?:in )?(?:what|which) (?:year|country|city|film|movie|episode|season|actor|actress|director)\b(?! (?:(?:do|did|would|should|have|can) (?:i|we|you)|(?:is|was) (?:the )?(?:best|better|your|worth))\b)|how (?:many|old|long|tall|far|big|much)\b(?! (?:do|should|would|can) (?:i|we|you)\b)"
-                   r"|did (?!i\b|we\b|you\b|god\b)|is it true\b|what(?:'s| is| was| were) the (?:name|title|year|date|number|capital|cast|plot)\b)|\bwhat (?:happens|happened)\b|\bhow (?:does|did) .{2,40}\bend\W*$", _I)
+                   r"|did (?!i\b|we\b|you\b|god\b)|is it true\b|what(?:'s| is| was| were) the (?:name|title|year|date|number|capital|cast|plot)\b)|\bwhat (?:happens|happened)\b(?! (?:(?:after|when|if|once) (?:we|you|one|i|people|somebody|someone)\b|to (?:us|you|me|people|the soul|love)\b))|\bhow (?:does|did) .{2,40}\bend\W*$", _I)
 _OF_NOW = re.compile(r"\b(?:today|tonight|tomorrow|yesterday|(?:right|just) now|latest|newest|recent(?:ly)?|currently|this (?:week|weekend|month|year)|(?:last|next) (?:week|month|night|year)|news|headlines|weather|forecast|scores?|prices?|costs?"
                      r"|how much (?:is|are|does|do)|polls?|showtimes?|release dates?|(?:is|are|was) (?:it |they |that )?(?:out|released|streaming) (?:yet|now|on|in)|in (?:theatres?|theaters?|cinemas?))\b", _I)
 _YOU = re.compile(r"\b(?:you|your|yours|yourself|you're|you've|you'd|you'll|vox)\b", _I)
@@ -258,6 +258,8 @@ def fact(text: str) -> bool:
     """Whether it asks who did it, when, how many or what happened: that is looked up, also in the middle of a talk (the owner wants no fact from memory). Who should have
     done it, or who was better, is an opinion."""
     asked = _LEAD.sub("", _plain(text))
+    if _YOU.search(asked):
+        return False            # "who is your favourite actor?" is asked of Vox
     return any(_FACT.search(part) for part in dict.fromkeys((asked, re.split(r"(?<=[,.;!])\s+", asked)[-1])))
 
 

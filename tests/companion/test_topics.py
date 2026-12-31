@@ -104,7 +104,7 @@ def test_what_was_said_in_this_conversation_is_not_searched_for():
 
 
 @pytest.mark.parametrize(("text", "talked"), [
-    ("Who was better, the captain or the cook?", True), ("Who should fix it then?", True), ("Is karma just gossip?", True), ("Was the ending really that bad?", True),
+    ("Who was better, the captain or the cook?", True), ("Who should fix it then?", True), ("Is karma just gossip?", True), ("Who is your favourite actor?", True), ("What happens after we die?", True), ("Was the ending really that bad?", True),
     ("Who directed the ferry film?", False), ("Who killed the captain?", False), ("When did it come out?", False), ("What happens to the cook at the end?", False), ("How many seasons are there?", False), ("Did the captain survive?", False), ("Give me one stoic habit for Monday", True),
     ("Any news on the election?", False), ("What's on my calendar?", False), ("Look up who directed it", False), ("Send Bo the slides", False), ("How much is a ticket?", False),
 ])
