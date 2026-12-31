@@ -97,13 +97,14 @@ async def test_a_request_in_the_middle_of_a_talk_never_shows_a_false_done_not_ev
 
 def test_what_was_said_in_this_conversation_is_not_searched_for():
     turns = [("Arranged marriage worked for my parents", "Then the tea helped."), ("Is karma real?", "I lean no.")]
-    for text, here in (("What did I say about marriage?", True), ("Sum up our chat in a funny way", True), ("What was that film you mentioned at the start?", True), ("What did I say about the budget?", False), ("Send our chat to Bo", False)):
+    for text, here in (("What did I say about marriage?", True), ("Sum up our chat in a funny way", True), ("What was that film you mentioned at the start?", True), ("What did I say about the budget?", False), ("Send our chat to Bo", False),
+                       ("What did I tell you about my dentist appointment earlier this week?", False), ("What did we say about marriage last month?", False), ("What did I say about marriage in the meeting?", False)):
         assert seeks.of_this_chat(text, turns) is here, text
     assert not seeks.of_this_chat("What did I say about marriage?", [])
 
 
 @pytest.mark.parametrize(("text", "talked"), [
-    ("Who was better, the captain or the cook?", True), ("Who should fix it then?", True), ("Is karma just gossip?", True), ("Was the ending really that bad?", True),
+    ("Who was better, the captain or the cook?", True), ("Who should fix it then?", True), ("Is karma just gossip?", True), ("Who is your favourite actor?", True), ("What happens after we die?", True), ("Was the ending really that bad?", True),
     ("Who directed the ferry film?", False), ("Who killed the captain?", False), ("When did it come out?", False), ("What happens to the cook at the end?", False), ("How many seasons are there?", False), ("Did the captain survive?", False), ("Give me one stoic habit for Monday", True),
     ("Any news on the election?", False), ("What's on my calendar?", False), ("Look up who directed it", False), ("Send Bo the slides", False), ("How much is a ticket?", False),
 ])

@@ -74,7 +74,7 @@ _DO = re.compile(r"^(?:" + _VERBS + r")\s+\S", _I)
 # ... said of a thing that is kept, in any form: "my meeting with Sam needs to move to Thursday".
 _ANY_DO = re.compile(r"\b(?:mov|shift|push|postpon|delay|reschedul|cancel|delet|remov|eras|clear|wip|send|sent|forward|add|creat|chang|edit|updat|renam|archiv|sav|shar|pay|paid|invit)(?:e|es|s|ed|d|ing|led|ling)?\b", _I)
 # ... and what only sounds like one: "stop it", "forget it", "play nice", "stop being so smug", "call you later".
-_NOT_DONE = re.compile(r"^(?:(?:stop|forget) (?:it|that|this)(?: (?:already|now|please|then))?|start over|play (?:nice|fair|along|dead)|bring it on|call it a (?:day|night)|show off|put it there|mark my words"
+_NOT_DONE = re.compile(r"^(?:(?:change|switch) (?:the |our |to another )?(?:topics?|subjects?)\b.*|(?:stop|forget) (?:it|that|this)(?: (?:already|now|please|then))?|start over|play (?:nice|fair|along|dead)|bring it on|call it a (?:day|night)|show off|put it there|mark my words"
                        r"|(?:stop|start) (?:being|acting|judging|teasing|laughing|staring|mocking|nagging|worrying|pretending|showing off)\b.*|make (?:me|us|my day)\b.*"
                        r"|(?:call|text|message|ring|ping|e-?mail|phone|pay|book|send|invite|forward|show) you\b.*)[\s.!?]*$", _I)
 # Words or money to somebody, and a change to a thing that is there. What makes something new (add, create, book, order) is not among them: a reminder and an event have a
@@ -145,16 +145,19 @@ _HOW_TO = re.compile(r"\bhow (?:do|can|should|could|would|does) (?:i|we|one|you|
 # A sentence about oneself that says what is needed or was promised asks for it, or has it noted: "I need a train to Lyon", "I promised Theo the keys".
 _WANTS = re.compile(r"^(?:i|we) (?:really |just |still |also )?(?:need|want|wish|promised|owe|agreed)\b|^(?:i|we)(?:'d| would) like\b|^(?:i|we)(?:'ve| have) promised\b", _I)
 # Of the conversation itself, and of what was said in it.
-_THIS_CHAT = re.compile(r"\b(?:our|this|the whole|entire) (?:little |whole )?(?:chat|conversation|talk|chai)\b|\b(?:(?:i|we|you)(?:'ve)? (?:said|told|mentioned|talked|spoke|picked|liked|asked|joked|started)|(?:did|have|had) (?:i|we|you) \w+)\b[^.?!]{0,60}"
+_BY_NAME = re.compile(r"\b(?:our|this|the whole|entire) (?:little |whole )?(?:chat|conversation|talk)\b", _I)
+_ANOTHER_TIME = re.compile(r"\b(?:today|yesterday|(?:this|last|next|that) (?:week|weekend|month|year|night|morning|afternoon|evening|spring|summer|autumn|fall|winter|time)|(?:on|last|this|next) (?:mon|tues|wednes|thurs|fri|satur|sun)day"
+                           r"|(?:days?|weeks?|months?|years?|hours?) ago|in (?:the|my|our|a) (?:meeting|call|session|interview|recording|project)|(?:mon|tues|wednes|thurs|fri|satur|sun)day's|to (?!you\b|me\b|vox\b)(?-i:[A-Z])\w+)\b", _I)
+_THIS_CHAT = re.compile(r"\b(?:(?:i|we|you)(?:'ve)? (?:said|told|mentioned|talked|spoke|picked|liked|asked|joked|started)|(?:did|have|had) (?:i|we|you) \w+)\b[^.?!]{0,60}"
                         r"\b(?:earlier|before|just now|a (?:minute|moment|while|few minutes) ago|(?:at|in|from) the (?:very )?(?:start|beginning|first)|when we started|so far)\b"
                         r"|\b(?:at|from) the (?:very )?(?:start|beginning) of (?:this|our)\b|\b(?:everything|all|what|things) we(?:'ve)? (?:talked|spoke|spoken|discussed|covered|said|chatted)\b", _I)
 _SAID_HERE = re.compile(r"\b(?:did|have) (?:i|we|you) (?:just |already |even )?(?:say|said|tell|told|mention(?:ed)?|call(?:ed)?|pick(?:ed)?|recommend(?:ed)?|suggest(?:ed)?|promised?|talk(?:ed)?|compared?|joked?)\b"
                         r"|\b(?:i|we|you) (?:just )?(?:said|told|mentioned|picked|recommended|suggested|compared|joked)\b", _I)
-_ASKING = frozenset("what when where which who whom said tell told mention mentioned about remember still again that this those these with from your mine have does were they them then vox yaar earlier before just did talk talked call called pick picked"
+_ASKING = frozenset("what when where which who whom said tell told mention mentioned about remember still again that this those these with from your mine have does were they them then vox earlier before just did talk talked call called pick picked"
                     " recommend recommended suggest suggested compare compared joke joked".split())
 _FACT = re.compile(r"^(?:who(?:'s| is| was| are| were)?(?! (?:should|would|could|do you|did you|am|are you|cares|knows|(?:[\w'-]+ ){0,4}?(?:better|best|worse|worst|right|wrong|to blame|fault|cooler|smarter|funnier)))\b|whose\b|when (?:did|was|were|is|does|do)\b(?! (?:i|we|you)\b)|where (?:did|was|were|is)\b(?! (?:i|we|you)\b)"
-                   r"|(?:in )?(?:what|which) (?:year|country|city|film|movie|episode|season|actor|actress|director)\b(?! (?:do|did|would|should|is (?:the )?(?:best|better|your)) ?(?:i|we|you)?\b)|how (?:many|old|long|tall|far|big|much)\b(?! (?:do|should|would|can) (?:i|we|you)\b)"
-                   r"|did (?!i\b|we\b|you\b|god\b)|is it true\b|what(?:'s| is| was| were) the (?:name|title|year|date|number|capital|cast|plot)\b)|\bwhat (?:happens|happened)\b|\bhow (?:does|did) .{2,40}\bend\W*$", _I)
+                   r"|(?:in )?(?:what|which) (?:year|country|city|film|movie|episode|season|actor|actress|director)\b(?! (?:(?:do|did|would|should|have|can) (?:i|we|you)|(?:is|was) (?:the )?(?:best|better|your|worth))\b)|how (?:many|old|long|tall|far|big|much)\b(?! (?:do|should|would|can) (?:i|we|you)\b)"
+                   r"|did (?!i\b|we\b|you\b|god\b)|is it true\b|what(?:'s| is| was| were) the (?:name|title|year|date|number|capital|cast|plot)\b)|\bwhat (?:happens|happened)\b(?! (?:(?:after|when|if|once) (?:we|you|one|i|people|somebody|someone)\b|to (?:us|you|me|people|the soul|love)\b))|\bhow (?:does|did) .{2,40}\bend\W*$", _I)
 _OF_NOW = re.compile(r"\b(?:today|tonight|tomorrow|yesterday|(?:right|just) now|latest|newest|recent(?:ly)?|currently|this (?:week|weekend|month|year)|(?:last|next) (?:week|month|night|year)|news|headlines|weather|forecast|scores?|prices?|costs?"
                      r"|how much (?:is|are|does|do)|polls?|showtimes?|release dates?|(?:is|are|was) (?:it |they |that )?(?:out|released|streaming) (?:yet|now|on|in)|in (?:theatres?|theaters?|cinemas?))\b", _I)
 _YOU = re.compile(r"\b(?:you|your|yours|yourself|you're|you've|you'd|you'll|vox)\b", _I)
@@ -232,10 +235,15 @@ def request(text: str) -> bool:
 
 
 def of_this_chat(text: str, turns: list[tuple[str, str]]) -> bool:
-    """Whether it asks for something that was said in this conversation. With "our chat", "earlier" or "at the start" the words say so. "What did I say about marriage?" may
+    """Whether it asks for something that was said in this conversation. With "our chat" the words say so, and with "earlier" or "at the start" too, unless they name a thing they keep or another day. "What did I say about marriage?" may
     mean a recording as well: it is this conversation when that word came up in it."""
     said = _plain(text)
     if len(turns) < 2 or len(said.split()) > 40 or deed(said):
+        return False
+    if _BY_NAME.search(said):
+        return True
+    # A thing they keep, another day or another place: a recording, the calendar or memory knows that, also when the word came up here by the way.
+    if _KEPT.search(said) or named_own(said) or _ANOTHER_TIME.search(said):
         return False
     if _THIS_CHAT.search(said):
         return True
@@ -243,13 +251,15 @@ def of_this_chat(text: str, turns: list[tuple[str, str]]) -> bool:
         return False
     here = {w[:5] for they, you in turns for w in re.findall(r"[a-z']{4,}", f"{they} {you}".lower())}
     about = [w for w in re.findall(r"[a-z']{4,}", said.lower()) if w not in _ASKING]
-    return not about or any(w[:5] in here for w in about)
+    return not about or 2 * sum(w[:5] in here for w in about) >= len(about)
 
 
 def fact(text: str) -> bool:
     """Whether it asks who did it, when, how many or what happened: that is looked up, also in the middle of a talk (the owner wants no fact from memory). Who should have
     done it, or who was better, is an opinion."""
     asked = _LEAD.sub("", _plain(text))
+    if _YOU.search(asked):
+        return False            # "who is your favourite actor?" is asked of Vox
     return any(_FACT.search(part) for part in dict.fromkeys((asked, re.split(r"(?<=[,.;!])\s+", asked)[-1])))
 
 

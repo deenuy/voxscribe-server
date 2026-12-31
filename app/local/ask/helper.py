@@ -53,6 +53,7 @@ ACK_WEB = "On it. I'm looking this up on the web."
 ACK_ROUTINE = "Let me set out what I would do."
 RECALL_S = 0.6
 TOPIC_HOLDS = 3         # so many messages after the last that named it, a topic is still what they talk about
+POINTS_BACK = 7         # "who directed it?": so short and with a word that points back, its words alone would find nothing on the web. The reply says that it would have to look
 BRIEF = 6               # a remark of so few words to an agent that looks things up is a remark
 _LOOK_IT_UP = re.compile(r"^(?:(?:yes|yeah|yep|sure|ok|okay|please|go on|go ahead|then)[\s,.!]+)*(?:please )?(?:look|check|search|find)(?: (?:it|that|this))?(?: up| out)?(?: (?:please|then|for me))?[\s.!]*$", re.I)
 
@@ -195,6 +196,8 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.RESEARCH, ACK_WEB) if set(narrowed) == ONLY_WEB else Way(aims.LOOKUP)
     if not names_own and any(rule(app, text) for rule in TO_WEB):
         return Way(aims.RESEARCH, ACK_WEB)
+    if talk.begun and talk.topic and not names_own and not of_theirs(text) and (len(text.split()) > POINTS_BACK or not rules.leans(text)) and seeks.fact(text) and seeks.source(text) in (seeks.WORLD, "") and not seeks.request(text):
+        return Way(aims.RESEARCH, ACK_WEB)      # a fact on it is looked up, and at once on the web: nothing they keep was asked for, and the look through it was the longest wait
     if talking.small(text) and (not names_own or talking.feels(text) or companion.is_told(text)):
         return Way(aims.TALK)                   # something is told: it is answered, and not looked up
     if rules.lists(text) is not None:           # "what else is on my list?" has a list for its answer
@@ -205,8 +208,6 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.RESEARCH, ACK_WEB, request=talk.last)       # "yes, look it up", after a reply in conversation that offered to: what they asked before is looked up
     if talk.begun and (talk.topic or companion.is_topic(text)) and seeks.talked_over(text, names_own=names_own):
         return Way(aims.TALK)                   # a question on what they are talking about is part of the talk
-    if talk.begun and talk.topic and not names_own and not of_theirs(text) and not rules.leans(text) and seeks.fact(text) and seeks.source(text) == seeks.WORLD and not seeks.request(text):
-        return Way(aims.RESEARCH, ACK_WEB)      # a fact on it is looked up, and at once on the web: nothing they keep was asked for, and the look through it was the longest wait
     kind = aims.of(text, names_own=names_own, thread_has_goal=bool(talk.said))
     if kind == aims.LOOKUP and not names_own and len(text) <= talking.MOST_CHARS:
         why = seeks.source(text, after=seeks.TALKED if talk.last_intent == aims.TALK else seeks.LOOKED if talk.last_intent in (aims.LOOKUP, aims.RESEARCH) else "")
