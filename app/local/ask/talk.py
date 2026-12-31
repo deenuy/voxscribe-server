@@ -39,7 +39,7 @@ OPTIONS = {"presence_penalty": 0.0}     # the model's own setting is 1.5, which 
 DANGER = ("I'm really glad you told me. I'm an AI and can't be with you, and this matters too much for me alone. If you are in danger now, please call your local emergency number. "
           "Or call or text a crisis line, and stay near somebody you trust. Is there a person you can reach right now?")
 
-_BACK = ("They ask about this very conversation. Find it above, in what they said and in what you said, and tell it exactly and in your own dry way: what was said, by whom, and nothing that was not. "
+_BACK = ("They ask about this very conversation. Find it above, in what they said and in what you said, and name exactly that, such as the title, the comparison or the view, and who of you said it, in your own dry way, and nothing that was not said. "
          "When it is not there, say so. Asked to sum it up, name the topics in their order with a joke on two of them. At most four short sentences, and ask nothing.")
 
 _IN_DANGER = re.compile(r"\b(?:kill(?:ing)? myself|end(?:ing)? my life|(?:i(?:'m| am| feel| have been)[^.?!]{0,20}|feeling )suicidal|(?:hurt|harm)(?:ing)? myself|(?:don't|do not) want to (?:live|be alive|be here) any ?more|better off dead|want to die)\b", _I)

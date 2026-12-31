@@ -29,6 +29,7 @@ class State:
     used: set = field(default_factory=set)                                  # names that were said already: a project, a place
     asked_again: dict = field(default_factory=dict)                         # a question of theirs -> how often it came
     questions: int = 0                  # replies in a row that ended in one
+    since_question: int = 9             # replies since one ended in a question
     since_name: int = NAME_EVERY
     since_tease: int = 2
     teasing: str = ""                   # their word for this session ("ease up"); empty: the setting holds

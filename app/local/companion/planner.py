@@ -67,8 +67,11 @@ _IDEAS = re.compile(r"\b(?:god|gods|goddess|faith|belief\w*|believers?|atheis\w+
                     r"|philosoph\w+|stoic\w*|free will|destiny|fate|existential\w*|conscious(?:ness)|moral(?:s|ity)?|ethic\w*|(?:meaning|purpose|point) of (?:life|work|it all|living|everything|a job|suffering)|(?:secret|key) (?:of|to) happiness"
                     r"|politic\w*|elections?|vot(?:e|es|ing|ers?)|governments?|prime minister|parliament\w*|democra\w+|immigration|tariffs?|housing (?:crisis|market|prices)|left[- ]wing|right[- ]wing|liberals?|conservatives?|caste|capitalis\w+|socialis\w+"
                     r"|(?:arranged|love|happy|long) marriages?|marriages?|marry(?:ing)?|get(?:ting)? married|soul ?mates?|romance|romantic|dating|in love|(?:true|real|first|about|is) love|love (?:is|at first|stories|story)|couples?|in-laws)\b", _I)
-_VIEW = re.compile(r"\b(?:what(?:'?s| is) your (?:take|view|opinion|stance|pick)|your (?:take|view|opinion|stance|pick) (?:on|for|about)|(?:what|how) (?:do|would|did) you (?:really |honestly |actually )?(?:think|feel) (?:about|of)|do you (?:really |actually )?(?:believe|think|agree)\b|convince me|change my mind|let(?:'?s| us) (?:talk|chat) about|(?:can|shall) we (?:talk|chat) about"
+_VIEW = re.compile(r"\b(?:what(?:'?s| is) your (?:take|view|opinion|stance|pick)|your (?:take|view|opinion|stance|pick) (?:on|for|about)|(?:what|how) (?:do|would|did) you (?:really |honestly |actually )?(?:think|feel) (?:about|of)|do you (?:really |actually )?(?:believe|think|agree)\b|what (?:should|can) (?:i|we) (?:watch|binge|read)|convince me|change my mind|let(?:'?s| us) (?:talk|chat) about|(?:can|shall) we (?:talk|chat) about"
                    r"|i (?:want|wanna|would like|'d like) to (?:talk|chat) about|why do (?:people|we|humans|they|men|women|indians|canadians|leaders|engineers)|(?:is|are|was|were) (?:\w+ ){1,5}(?:better|worse|overrated|underrated|real|worth it)|which (?:one )?is (?:better|worse))\b", _I)
+# They ask for Vox's own view, or for one thing to be named: the answer is that, and no question.
+_YOUR_VIEW = re.compile(r"\b(?:what do you (?:really |honestly |actually )?(?:believe|think)|do you (?:really |actually )?(?:believe|think|agree)|what(?:'?s| is| was) your (?:\w+ )?(?:take|view|opinion|stance|answer|favou?rite)|your (?:honest |own )?(?:take|view|opinion))\b", _I)
+_PICK = re.compile(r"\b(?:your (?:\w+ )?pick|which (?:one|\w+) (?:would|do|should|is|makes|has)|what (?:should|would|can) (?:i|we|you) (?:watch|read|binge|see|pick|choose|eat|drink)|(?:recommend|suggest|name|pick|choose|give me) (?:me )?(?:an?|one|some\w*)\b|\w+ or \w+, (?:and why|which)|one (?:movie|film|series|show|book)|tea or coffee|love or money)\b", _I)
 # They hold against it, or go along: what was said before goes on. It is no word that Vox got them wrong.
 _STANCE = re.compile(r"\b(?:i (?:totally |really |kind of |sort of |still |do ?n[o']?t |don'?t |do not )*(?:dis)?agree|not convinced|you(?:'?re| are) (?:just )?(?:dodging|avoiding|sitting on the fence)|come on,? (?:\w+)[,.!? ]*$|on the other hand|but (?:then|still|what about|isn'?t|don'?t you))\b", _I)
 _NOT_HEARD = re.compile(r"\b(?:misunderst\w+|got (?:that|it|me) wrong|not what i (?:asked|meant|said|wanted)|aren'?t listening|did ?n[o']?t (?:listen|understand|answer))\b", _I)
@@ -156,6 +159,10 @@ class Plan:
         """What the writer of the reply is told of it. `told`: how to talk about a topic stands in its instructions already, so it is only named."""
         out = [f"It is {self.part} now: speak of no other time of the day."] if self.part else []
         out.append("They talk about a topic: as you were told above." if told and self.situation == TOPIC else _WHAT[self.situation])
+        if self.situation == TOPIC and _PICK.search(self.heard):
+            out.append("They ask for a pick: name one, with its title, and one reason. Do not hand the choice back.")
+        elif self.situation == TOPIC and _YOUR_VIEW.search(self.heard):
+            out.append("They ask what you think: say it, as yourself, in the first sentence.")
         if self.situation == TOPIC:
             out.append(_LENGTH[self.aloud])
         if self.card is not None and (mine := _as_itself(self.situation, self.card, self.heard)):
@@ -164,7 +171,7 @@ class Plan:
             out.append(_TEASE)
         elif self.situation not in (PLAY, SELF, TOPIC):
             out.append("No teasing this time.")
-        out.append("You may end with one open question, never with a choice between two things." if self.question else "Ask nothing this time: end with a statement.")
+        out.append("You may end with one open question, never with a choice between two things." if self.question else "Ask nothing this time: end with your view." if self.situation == TOPIC else "Ask nothing this time: end with a statement.")
         if self.called:
             out.append(f"Call them {self.called} once." if self.name else "Leave their name out this time.")
         if not self.here:
@@ -247,6 +254,8 @@ def plan(app, text: str, *, name: str = "", teasing: str = CHEEKY, focus: bool =
         s.since_tease = 0 if tease else s.since_tease + 1
     # After a question about how they are, the next word on it is taken in and not asked about again.
     question = kind == WRONG or kind not in (GOOD, SELF, PLAY) and not _THANKS.match(said) and not _OF_VOX.match(said) and s.questions < ROW and not (kind in (STRESS, DISTRESS) and s.questions and s.moves and s.moves[-1] in (STRESS, DISTRESS))
+    if kind == TOPIC:           # asked back each time, a talk is an interview: a view first, and a question only after two replies without one
+        question = s.since_question >= 2 and not _YOUR_VIEW.search(said) and not _PICK.search(said)
     pool = "tease" if tease and kind == PLAIN else "low_quiet" if kind == STRESS and not question else _LIKE[kind]
     if kind == GOOD and card is not None and _as_itself(GOOD, card, said):
         pool = ""               # its own win: the examples are glad for somebody else, and a small model says them after
