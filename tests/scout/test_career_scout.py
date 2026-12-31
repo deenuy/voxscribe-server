@@ -218,6 +218,8 @@ def test_one_job_on_two_sites_is_one_find():
     own, other = find("Founding Engineer", "Tidewheelbrowser", "pay $180K - $250K", "equity 0.5% - 1.5%"), find("Founding Engineer", "Tidewheel", "pay USD 180,000 to 250,000 per year", "equity 0.5% - 1.5%")
     assert judge.twins(own, other) and not judge.twins(own, find("Founding Engineer", "Mossgate", "pay $160K - $200K", "equity 0.5% - 1.5%"))
     assert not judge.twins(own, find("Head of Engineering", "Tidewheel", "pay $180K - $250K", "equity 0.5% - 1.5%"))
+    alike = find("Founding Engineer", "Mossgate", "pay $180K - $250K", "equity 0.5% - 1.5%")
+    assert not judge.twins(own, alike) and judge.twins(own, find("Founding Engineer", "jobs.example", "pay $180K - $250K", "equity 0.5% - 1.5%"))      # another company, and a page of which only the site is known
 
 
 # ── learning ─────────────────────────────────────────────────────────────────

@@ -105,6 +105,9 @@ def twins(a: Mapping, b: Mapping) -> bool:
     alike = [sorted(float(n) * (1_000 if re.search(r"\d\s?k\b", x[k], re.I) else 1) for n in facts.figures(x[k])) for k in stated for x in (one, two)]
     names = [re.sub(r"[^a-z0-9]", "", str(x.get("company", "")).lower()) for x in (one, two)]
     same_name = bool(names[0] and names[1]) and (names[0] == names[1] or len(min(names, key=len)) >= 4 and (names[0].startswith(names[1]) or names[1].startswith(names[0])))
+    # Two companies are two jobs, however alike they are paid. Of a page of the web only its site is known ("jobs.example"), and that is no company.
+    if all(names) and not same_name and not any("." in str(x.get("company", "")) for x in (one, two)):
+        return False
     if len(stated) == 2 and alike[0] == alike[1] and alike[2] == alike[3]:
         return True
     return same_name and all(alike[i] == alike[i + 1] for i in range(0, len(alike), 2))
