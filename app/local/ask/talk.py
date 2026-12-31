@@ -11,7 +11,7 @@ from collections.abc import Callable
 
 from app.local import companion
 from app.local.agents.models import ModelFailed
-from app.local.ask import aims, prompts, seeks
+from app.local.ask import aims, deeds, prompts, seeks
 from app.local.ask.models import TASK, Models
 
 log = logging.getLogger("app.local.ask.talk")
@@ -19,7 +19,10 @@ _I = re.IGNORECASE
 SECONDS = 45
 MOST_CHARS = 1_200       # more than this is a text that was pasted in, and no remark
 WARM = 0.5              # for a reply that is no fact: at the 0.1 of an answer the same line came back each time
-NOTHING = "I'm here, but the AI on your engine did not answer just now. Tell me again in a moment."
+NOTHING = "I'm here, but the AI on your engine did not answer just now. Tell me again in a moment."        # only when no reply came
+# A reply came and the policy's gate stopped it twice: the person is told that, and never that nothing answered.
+STOPPED = "I had a reply and thought better of it. Tell me again, in other words if you like."
+_STOPPED = "Your last try could not be shown. Say it more simply. Promise nothing, and do not say that you will watch, keep or do anything for them."
 DANGER = ("I'm really glad you told me. I'm an AI and can't be with you, and this matters too much for me alone. If you are in danger now, please call your local emergency number. "
           "Or call or text a crisis line, and stay near somebody you trust. Is there a person you can reach right now?")
 
@@ -77,9 +80,9 @@ async def write(models: Models, text: str, before: str, known: str, say: Callabl
         return DANGER, True
     if models.offline:
         return "I hear you.", True
-    task = "\n\n".join(filter(None, (f"Earlier in this conversation:\n{before}" if before else "", f"What you know about them:\n{known}" if known else "", f"This turn: {plan.note()}" if plan is not None else "", f"They say:\n{text}")))
-    out, once_more = "", ""
-    for _ in range(2):           # in writing a reply that is not Vox's own, or not in character, is written once more; then code trims it
+    task = "\n\n".join(filter(None, (f"Earlier in this conversation:\n{before}" if before else "", f"What you know about them:\n{known}" if known else "", f"This turn: {plan.note()}" if plan is not None else "", deeds.FIRST if deeds.asks_a_deed(text) else "", f"They say:\n{text}")))
+    out, once_more, deed, shown, gated = "", "", "", True, False
+    for _ in range(2):           # a reply that says something was done, that is not Vox's own, not in character, or that the gate stops, is written once more
         out = ""
         try:
             async for word in models.stream("talk", f"{prompts.get('talk')}{TASK}{task}{once_more}", timeout_s=SECONDS, temperature=WARM):
@@ -88,19 +91,33 @@ async def write(models: Models, text: str, before: str, known: str, say: Callabl
             log.warning("ask: a reply was not finished error=%s", exc.code)
             out = out[:max((m.end() for m in re.finditer(r"[.!?](?=\s)", out)), default=0)]
         out = out.strip()
-        if plan is None:
-            break
-        if companion.copied(out, plan.like) or companion.borrowed(out, plan.like, f"{text} {before} {known} {getattr(models, 'manner', '')}"):
+        deed, shown, gated = deeds.claimed(out, text), True, False
+        if deed:                 # the writer has no tools: nothing was done, whatever it says (deeds.py)
+            why, told = f"deed_{deed}", deeds.TOLD
+        elif plan is not None and (companion.copied(out, plan.like) or companion.borrowed(out, plan.like, f"{text} {before} {known} {getattr(models, 'manner', '')}")):
             why, told = "copied", "Your last try was one of the examples. Say something of your own."
         else:
-            why, told = companion.wrong(out, plan)
+            why, told = companion.wrong(out, plan) if plan is not None else ("", "")
+        if not why and out:
+            gated = True
+            if not (shown := fine(out)):
+                why, told = "gate", _STOPPED
         if not why:
             break
-        log.info("companion: once more situation=%s why=%s", plan.situation, why)
+        log.info("companion: once more situation=%s why=%s", plan.situation if plan is not None else "none", why)
         once_more = f"\n\n{told}"
-    if not out or not fine(out):
+    if not out:
         return NOTHING, True
-    if plan is not None:
+    if not deed and not gated:      # a second try that is still out of character is trimmed by code below: the gate reads it as before
+        shown = fine(out)
+    if not deed and shown and plan is not None:
         out = companion.tidy(out, plan)
+        deed = deeds.claimed(out, text)         # what is left of it after the guard is what they read: "Got it." with the sentence that handed it back cut off
+    if deed:
+        log.info("companion: fixed line why=deed_%s", deed)
+        return (deeds.UNDONE if deeds.asked_for(text) else STOPPED), True
+    if not shown:
+        log.info("companion: fixed line why=gate")
+        return STOPPED, True
     say(out)
     return out, False
