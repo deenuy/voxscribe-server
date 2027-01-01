@@ -400,6 +400,11 @@ class Volume:
     async def fixed(self, phrase: str) -> np.ndarray:
         return self._scaled(await self._inner.fixed(phrase))
 
+    def held(self, text: str) -> np.ndarray | None:
+        made = getattr(self._inner, "held", None)
+        pcm = made(text) if made is not None else None
+        return None if pcm is None else self._scaled(pcm)
+
 
 class _NoOtherVoice:
     """Stands where the engine keeps its older voice. It has nothing to say."""
@@ -436,7 +441,7 @@ def build_voice(settings):
     return CaramelTalker(
         weights_dir=voice_provider.weights_dir(settings), fallback=_NoOtherVoice(),
         voice=settings.caramel_voice, voices_dir=settings.caramel_voices_dir or None,
-        memory_limit_gb=float(settings.caramel_memory_limit_gb), get_voice_speed=chosen,
+        memory_limit_gb=float(settings.caramel_memory_limit_gb), wired_gb=float(settings.caramel_wired_gb), get_voice_speed=chosen,
         chunk_timeout_s=VOICE_WAIT_S, clause_min_s=VOICE_CLAUSE_S,
         pronounce=partial(expression.voice_text, provider=voice_provider.CARAMEL, natural=True))
 
