@@ -166,8 +166,7 @@ async def _forget_in_memory(app, tenant_key: str | None) -> None:
     memory_uses.forget(tenant_key)
     WatchDialog.of(app).forget()
     cancelled = await finalize.cancel_for_tenant(tenant_key)
-    if (kept := gate.book()) is not None:           # how the calls that were stopped just now ended
-        await kept.settle()
+    await gate.settle()             # how the calls that were stopped just now ended
     events.drop_stream(tenant_key)
     buses = meeting_bus.drop_tenant(tenant_key)
     profile_store = getattr(app.state, "profile_store", None)
