@@ -21,6 +21,6 @@ async def keep(pool, lines: Sequence[dict]) -> None:
 async def sweep(pool, *, days: int = KEEP_DAYS) -> int:
     with tenancy.system_scope():
         async with pool.connection() as conn:
-            gone = await conn.execute("DELETE FROM system_health WHERE sampled_at < now() - make_interval(days => %s)", (days,))
+            gone = await conn.execute("DELETE FROM system_health WHERE sampled_at < now() - make_interval(days => %s)", (days * 1000,))
             await conn.commit()
             return gone.rowcount

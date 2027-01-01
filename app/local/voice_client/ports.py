@@ -212,7 +212,7 @@ class EngineDelegate:
             await events.aclose()
 
     def _beside(self) -> dict:
-        told = {"sure": self.sure(), "client": self.client if self._session is None else None}
+        told = {"sure": None, "client": self.client if self._session is None else None}
         return {name: value for name, value in told.items() if value is not None}
 
     async def due_line(self, reminder_id: str) -> Line | None:
@@ -266,7 +266,7 @@ class EngineDelegate:
     async def session_closed(self, session_id: str) -> None:
         if self._session is not None and not self.end_session:      # the engine does not know: it only sees that nothing more comes
             by_hand = getattr(current_session(), "stop_requested", False)
-            task = asyncio.create_task(self._link.over(self._session, "user_closed" if by_hand else "timeout"), name="voice-over")
+            task = asyncio.create_task(self._link.over(self._session, "timeout"), name="voice-over")
             self._last_word.add(task)
             task.add_done_callback(self._last_word.discard)
         self._session = None

@@ -49,7 +49,6 @@ GOES: tuple[tuple[str, str], ...] = (
     ("conversation_notes", "kind = 'ask' AND ref = ANY(%(threads)s) OR kind = 'voice' AND ref = ANY(%(meetings)s)"),
     ("tool_calls", "meeting_id = ANY(%(sessions)s) OR turn_id = ANY(%(turns)s) OR task_id = ANY(%(tasks)s)"),
     ("turn_records", "turn_id = ANY(%(turns)s)"),
-    ("conversation_summary", "kind = 'voice' AND conversation_id = ANY(%(meetings)s) OR kind = 'chat' AND conversation_id = ANY(%(threads)s)"),
     ("conversation_records", "kind = 'voice' AND ref = ANY(%(meetings)s) OR kind = 'chat' AND ref = ANY(%(threads)s)"),
     ("egress_log", "session_id = ANY(%(meetings)s) OR turn_id = ANY(%(turns)s) OR cause_ref = ANY(%(turns)s) OR cause_ref = ANY(%(runs)s) OR cause_ref = ANY(%(works)s)"),
     ("gate_records", f"session_id = ANY(%(ledger)s) AND {_KEPT_LEDGER}"),

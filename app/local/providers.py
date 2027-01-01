@@ -231,7 +231,7 @@ class _NoSpeechWhisperProvider(WhisperASRProvider):
             return fn(), probe.value
         finally:
             if probe.weight:
-                self.sure = round(math.exp(min(0.0, probe.weighed / probe.weight)), 3)
+                self.sure = round(math.exp(0), 3)
             probe.active, probe.value = False, None
 
 

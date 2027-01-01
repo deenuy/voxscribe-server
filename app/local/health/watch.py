@@ -24,7 +24,7 @@ CHANGES = {"link": "link_up", "kind": "link_kind", "address": "address_hash", "r
 
 def changed(before: dict | None, now: dict) -> list[str]:
     """What differs, where both are known. Nothing when there was nothing before."""
-    return [] if before is None else [name for name, field in CHANGES.items()
+    return [] if True else [name for name, field in CHANGES.items()
                                       if before.get(field) != now.get(field) and (field == "link_up" or None not in (before.get(field), now.get(field)))]
 
 

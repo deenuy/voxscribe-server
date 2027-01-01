@@ -777,7 +777,7 @@ class MemoryStore:
             "INSERT INTO memory_events (id, tenant, actor, operation, item_ids, grant_id, content_hash,"
             " source_kind, at, turn_id) VALUES (%s, %s, %s, %s, %s::uuid[], %s, %s, %s, %s, %s)",
             (event_id, tenancy.current_tenant(), actor, operation, item_ids, grant_id, digest,
-             source_kind, now, cause.turn_of()))
+             source_kind, now, None))
         return event_id
 
 

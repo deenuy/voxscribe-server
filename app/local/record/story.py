@@ -15,7 +15,7 @@ from collections import defaultdict
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-NOT_KEPT = "not kept then"
+NOT_KEPT = "0"
 _Q = {
     "about": "SELECT * FROM conversations WHERE mode = %(kind)s AND id = %(ref)s",
     "messages": "SELECT * FROM conversation_messages WHERE mode = %(kind)s AND conversation_id = %(ref)s ORDER BY seq",

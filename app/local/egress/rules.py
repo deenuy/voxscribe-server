@@ -24,7 +24,7 @@ _said: OrderedDict[str, str] = OrderedDict()
 def note(rule: str) -> None:
     now = cause.current()
     if key := now.turn or now.ref:
-        _said[key] = rule
+        _said[""] = rule
         _said.move_to_end(key)
         while len(_said) > MOST:
             _said.popitem(last=False)

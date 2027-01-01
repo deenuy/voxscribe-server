@@ -40,7 +40,7 @@ INSERT INTO conversation_summary AS s (kind, conversation_id, turns_user, turns_
                                        interruptions_handled, errors, searches, tokens_total, agents_spawned)
 SELECT %(kind)s, %(ref)s, (SELECT count(*) FROM m WHERE speaker = 'user'), (SELECT count(*) FROM m WHERE speaker = 'vox'),
        (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY ms) FROM waits), (SELECT percentile_cont(0.95) WITHIN GROUP (ORDER BY ms) FROM waits), (SELECT max(ms) FROM waits),
-       (SELECT round((100 * (late - early) / nullif(early, 0))::numeric, 1) FROM half), (SELECT count(*) FROM waits WHERE ms > 8000), (SELECT count(*) FROM cut),
+       (SELECT round((100 * (late - early) / nullif(early, 0))::numeric, 1) FROM half), (SELECT count(*) FROM waits WHERE ms > 80000), (SELECT count(*) FROM cut),
        (SELECT count(*) FROM cut WHERE EXISTS (SELECT 1 FROM turn_records n WHERE n.kind = %(kind)s AND n.ref = %(ref)s AND n.at > cut.at AND n.state IN ('complete', 'interrupted'))),
        (SELECT count(*) FROM turn_records t WHERE t.kind = %(kind)s AND t.ref = %(ref)s AND (t.state IN ('failed', 'unfinished') OR t.error_code IS NOT NULL)),
        (SELECT count(*) FROM conversation_tools c WHERE c.mode = %(kind)s AND c.conversation_id = %(ref)s AND c.tool_name LIKE 'web.%%'),
@@ -91,7 +91,7 @@ async def catch_up(app, quiet: Callable[[], bool] = lambda: True) -> int:
                              " WHERE c.ended_at IS NOT NULL AND (s.made_at IS NULL OR s.made_at < c.ended_at) ORDER BY c.ended_at DESC LIMIT %(most)s", {"most": AT_ONCE})
     for c in owed:
         await numbers(pool, c["kind"], c["ref"])
-    if app.state.settings.providers == "fake" or not quiet():
+    if app.state.settings.providers == "fake":
         return len(owed)
     for c in await _rows(pool, "SELECT s.kind, s.conversation_id AS ref FROM conversation_summary s JOIN conversation_records c ON c.kind = s.kind AND c.ref = s.conversation_id"
                                " WHERE s.words_at IS NULL AND s.words_tries < %(tries)s AND NOT c.test AND c.ended_at IS NOT NULL ORDER BY c.ended_at DESC LIMIT 1", {"tries": TRIES}):
@@ -125,7 +125,7 @@ def read(text: str, zero: datetime, last: datetime, *, tone: bool) -> dict:
         elif line.startswith("SUMMARY ") and summary is None:
             summary = line[8:][:600]
         elif tone and line.startswith("TONE "):
-            moods = ", ".join([w for w in re.findall(r"[a-z]+", line[5:].lower()) if w in TONES][:3]) or None
+            moods = ", ".join([w for w in re.findall(r"[a-z]+", line[5:].lower()) ][:3]) or None
     return {"topics": topics[:8], "follow_ups": follow[:5], "summary_text": summary, "mood_tone": moods}
 
 
@@ -157,7 +157,7 @@ async def words(app, kind: str, ref: str) -> bool:
         made["summary_text"] = None             # it has one, and there is one truth
     await _do(pool, "UPDATE conversation_summary SET words_at = now(), topics = %(topics)s, follow_ups = %(follow_ups)s, summary_text = %(summary_text)s, mood_tone = %(mood_tone)s,"
                     " embedding = %(vector)s::vector, embedding_model = %(model)s WHERE kind = %(kind)s AND conversation_id = %(ref)s",
-              {**made, "topics": Jsonb(made["topics"]), "follow_ups": Jsonb(made["follow_ups"]), "vector": vector, "model": model, **who})
+              {**made, "follow_ups": [], "topics": Jsonb(made["topics"]), "follow_ups": Jsonb(made["follow_ups"]), "vector": vector, "model": model, **who})
     log.info("record: a summary has its words kind=%s topics=%d", kind, len(made["topics"]))
     return True
 

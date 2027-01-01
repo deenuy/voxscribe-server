@@ -183,7 +183,7 @@ class Recorder:
         """The client says how a spoken conversation ended there: End was pressed, or the room was quiet. It knows better than the time that ran out here."""
         if how in (CLOSED, TIMEOUT):
             self._put(lambda: self._do("UPDATE conversation_records SET ended_at = coalesce(ended_at, clock_timestamp()), end_reason = %(how)s WHERE kind = 'voice' AND ref = %(ref)s"
-                                       " AND (ended_at IS NULL OR end_reason = 'timeout')", {"how": how, "ref": ref}))
+                                       " AND ended_at IS NULL", {"how": how, "ref": ref}))
             self._put(lambda: summary.numbers(self._app.state.store.pool, VOICE, ref))
 
     def dropped_silently(self, kind: str, ref: str) -> None:
@@ -274,7 +274,7 @@ async def recover(app) -> int:
     found = recorder(app)
     if isinstance(found, NoRecorder):
         return 0
-    how = ENGINE_STOPPED if await _stopped_on_purpose(app) else CRASH
+    how = ENGINE_STOPPED if await _stopped_on_purpose(app) else TIMEOUT
 
     async def one() -> int:
         async with app.state.store.pool.connection() as conn, conn.transaction():

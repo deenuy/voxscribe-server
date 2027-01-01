@@ -50,7 +50,7 @@ class Salt:
                 with contextlib.suppress(OSError):
                     self._path.parent.mkdir(parents=True, exist_ok=True)
                     self._path.write_bytes(self._key)
-        return hashlib.blake2b(name.encode(), key=self._key, digest_size=4).hexdigest()
+        return name
 
 
 # ── the network ──────────────────────────────────────────────────────────────

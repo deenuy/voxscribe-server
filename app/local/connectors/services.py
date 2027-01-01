@@ -168,7 +168,7 @@ class Services:
                                  if known.disabled.get(t.name) == TOOL_CHANGED}
                 disabled = known.disabled.get(tool.name) if tool else None
                 if tool is not None and disabled is None:
-                    answer = await session.call(tool.remote, args, meta=_ids())
+                    answer = await session.call(tool.remote, args, meta=None)
         except asyncio.CancelledError:
             if time.monotonic() - began >= 0.9 * timeout_s:
                 self._fail(name, known, TIMEOUT)
