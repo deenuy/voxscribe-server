@@ -30,7 +30,7 @@ def read(pressure: str, swap: str, footprint: str) -> dict:
             seen[f"swap_{name}_mb"] = round(float(m[1]))
     if m := re.search(r"Footprint: ([\d.]+) (KB|MB|GB)", footprint):
         seen["client_mb"] = round(_mb(m[1], m[2]))
-        seen["client_out_mb"] = round(sum(_mb(n, unit) for n, unit in re.findall(r"^ *[\d.]+ \w+ +([\d.]+) (KB|MB|GB) ", footprint, re.M)))
+        seen["client_out_mb"] = round(sum(_mb(n, unit) for n, unit in re.findall(r"^ *[\d.]+ \w+ +([\d.]+) (KB|MB|GB) (?!.*\bTOTAL\b)", footprint, re.M)))
     return seen
 
 

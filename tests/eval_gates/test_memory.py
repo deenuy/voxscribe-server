@@ -15,6 +15,8 @@ python3 [123]: 64-bit    Footprint: 3000 MB (16384 bytes per page)
     ---        ---        ---          ---        ---    ---
 2000 MB    {out} MB        0 B          0 B       1289    IOAccelerator (graphics)
 1000 MB    100 MB        0 B          0 B         92    Malloc Large
+    ---        ---        ---          ---        ---    ---
+3000 MB    2000 MB        0 B          0 B       1381    TOTAL
 """
 SWAP = "total = 16384.00M  used = 15717.88M  free = 666.12M  (encrypted)"
 
