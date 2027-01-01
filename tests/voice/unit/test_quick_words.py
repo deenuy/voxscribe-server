@@ -193,10 +193,8 @@ async def test_the_spoken_reply_never_says_that_something_was_done():
         for sentence in sentences:
             yield sentence
     wish = "my dentist reminder can go"
-    for wrote in (("Sure thing.", "I cleared it for you.", "Anything else?"), ("I can't do that now.", "How about tomorrow?")):
-        assert [s async for s in one.without_slips(reply(*wrote), wish)] == [one.deeds.cannot(wish)], wrote
-    honest = ["I can't touch your reminders from here.", "You can clear it in Reminders."]
-    assert [s async for s in one.without_slips(reply(*honest), wish)] == honest
+    assert one.outright(ONE_VOX, wish) == ([one.deeds.cannot(wish)], "delegate", False)            # by code, and no model is asked
+    assert one.outright(ONE_VOX, "tell me a joke about dentists") is None
     assert [s async for s in one.without_slips(reply("Rain again.", "I cleared it for you.", "Anything else?"), "what a week")] == ["Rain again.", one.deeds.UNDONE]
     talk = ["Love is a decision you make every morning.", "I'd take the second film."]
     assert [s async for s in one.without_slips(reply(*talk), "is love a feeling or a decision?")] == talk

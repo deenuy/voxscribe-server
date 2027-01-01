@@ -118,16 +118,6 @@ async def without_slips(sentences: AsyncIterator[str], asked: str = "", spoken: 
     """The reply model has no tools. A sentence of it that says something was done, or will be, is false whatever was `asked`: the honest
     line is said in its place and the reply ends there, by the rule that writing uses (ask/deeds.py). The gate still judges every sentence.
     `spoken`: the session, in which one comparison in LIKENESS_EVERY replies is enough."""
-    if deeds.plain_request(asked):              # it has to say outright that it cannot, and offer no way round: so the whole reply is looked at first
-        whole = [s async for s in sentences]
-        if not deeds.honest(" ".join(whole), asked):
-            log.info("one: a request was not answered outright, the honest line is said")
-            before = [str(m.get("content") or "") for m in list(getattr(current_session(), "history", None) or ())[-WORK_BACK:]]
-            yield deeds.cannot(asked, " ".join(before))
-            return
-        for sentence in whole:
-            yield sentence
-        return
     may = spoken is None or spoken.plain_for >= LIKENESS_EVERY or _TELL_AGAIN.search(asked) is not None
     if spoken is not None:
         spoken.plain_for += 1
@@ -495,6 +485,15 @@ def shape(app) -> expression.ReplyShape:
     """How long the reply of this turn may be: a view on something has more room than a remark."""
     topic = companion.on(app) and bool(moves := companion.state().moves) and moves[-1] == companion.TOPIC
     return expression.ReplyShape(budget=expression.TOPIC_WORD_BUDGET if topic else expression.SPOKEN_WORD_BUDGET)
+
+
+def outright(app, text: str) -> tuple[list[str], str, bool] | None:
+    """What is said to a plain request that nothing here carries out: by code, and no model is asked, as in writing (ask/deeds.py). A model
+    found a way round it every time it was told not to. The dialogs for reminders, the calendar and the rest were asked before this."""
+    if not assembled.on(app) or not deeds.plain_request(text):
+        return None
+    before = [str(m.get("content") or "") for m in list(getattr(current_session(), "history", None) or ())[-WORK_BACK:]]
+    return [deeds.cannot(text, " ".join(before))], "delegate", False
 
 
 def looks_up(app, text: str, route: tuple[str, str] | None) -> bool:

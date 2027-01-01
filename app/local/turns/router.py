@@ -385,7 +385,7 @@ class TurnRouter:
     def is_for_model(self, text: str) -> bool:
         """Whether the reply model would probably answer these words, asked without acting on any of them. It decides
         only what is worth starting early: the turn itself is routed as always."""
-        return (spare.may_ask(self.model) and dl.detect_intent(text) is None
+        return (spare.may_ask(self.model) and dl.detect_intent(text) is None and one.outright(self._app, text) is None
                 and not one.looks_up(self._app, text, reply_chain.route_turn(self._settings, text)) and not runs.asks_for_run(text)
                 and local_tools.find(self._app, text) is None and not (movies.on(self._app) and movies.asks(text, movies.today_of(self._app)))
                 and all(record(text) is None for record in page_of.RECORDS.values())
@@ -566,7 +566,7 @@ class TurnRouter:
             explicit = kind is IntentKind.CHANGE and intent.explicit
             refusal = await submit(intent.request if explicit else text)
             return [refusal] if refusal else await self._while(text, ctx.session_id), "delegate", True
-        return None, "llm", True
+        return one.outright(self._app, text) or (None, "llm", True)
 
     async def _while(self, text: str, session_id: str | None) -> list[str]:
         """What is said while the lookup runs: nothing, a line, or one question whose answer it can use (turns/bridge.py)."""
