@@ -1,0 +1,185 @@
+"""The two 20-minute gates decide from evidence alone. Each test takes a run that passes and spoils one thing of it."""
+import importlib.util
+import json
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+EVAL = Path(__file__).resolve().parents[2] / "scripts" / "eval"
+sys.path.insert(0, str(EVAL))
+import common  # noqa: E402
+import status  # noqa: E402
+
+COMMIT = "a" * 40
+
+
+def judge_says(folder, source, scores=4.5, breaks=(), model="judge-model", **one):
+    dims = [{"n": n, "score": one.get(f"d{n}", scores), "evidence": "00:01"} for n in range(1, 11)]
+    got = {"dimensions": dims, "p0_breaks": list(breaks), "moments": {m: {"at": "01:00", "why": "x", "strength": 3} for m in common.MOMENTS}}
+    (folder / "judge-raw.jsonl").write_text(json.dumps({"type": "assistant", "message": {"model": model}}) + "\n" + json.dumps({"type": "result", "is_error": False, "structured_output": got}) + "\n")
+    (folder / "judge-input.json").write_text(json.dumps({"source_sha256": common.sha256(source)}))
+
+
+def run_json(folder, **more):
+    (folder / "run.json").write_text(json.dumps({"commit": COMMIT, "player_model": "player-model", **more}))
+
+
+def voice(folder, *, turns=70, spoil=None):
+    folder.mkdir(parents=True)
+    rows = [{"kind": "wake", "wall": "2027-01-01T10:00:00", "at": "00:00.0"}]
+    rows += [{"wall": "x", "n": n, "at": common.clock(n * 17) + ".0", "said": f"line {n}", "vox": f"this is the answer with number {n}", "first_ms": 700, "line_s": 3} for n in range(1, turns + 1)]
+    for at, change in (spoil or {}).items():
+        rows[at] |= change
+    (folder / "timings.jsonl").write_text("".join(json.dumps(r) + "\n" for r in [*rows, {"kind": "end", "wall": "2027-01-01T10:21:00", "breaks": [], "zero_in_wav_s": 1.0}]))
+    run_json(folder, client_commit=COMMIT)
+    judge_says(folder, folder / "timings.jsonl")
+    return folder
+
+
+def chat(folder, *, messages=62, apart=20.5, spoil=None):
+    folder.mkdir(parents=True)
+    t = datetime.fromisoformat("2027-01-01T10:00:00+00:00")
+    rows = [{"run": str(n), "at": (t + timedelta(seconds=n * apart)).isoformat(), "finished": (t + timedelta(seconds=n * apart + 3)).isoformat(), "question": f"message {n}", "answer": f"this is the answer with number {n}", "first_ms": "900", "ms": 3000} for n in range(messages)]
+    for at, change in (spoil or {}).items():
+        rows[at] |= change
+    (folder / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    run_json(folder, app="1")
+    judge_says(folder, folder / "records.jsonl")
+    return folder
+
+
+@pytest.fixture
+def heard(monkeypatch):
+    """The voice gate with a recording of the given length, whose last sound is at the given second."""
+    gate = status.checker("voice")
+
+    def of(length=1230.0, last=None):
+        monkeypatch.setattr(gate, "audio_seconds", lambda _p: length)
+        monkeypatch.setattr(gate, "last_sound", lambda _p, n: n if last is None else last)
+        return gate
+    return of
+
+
+def test_a_whole_run_passes_in_both(tmp_path, heard):
+    v, k = heard().check(voice(tmp_path / "v" / "run-1")), status.checker("chat").check(chat(tmp_path / "c" / "run-1"))
+    assert (v["result"], v["failed_on"], v["score"]) == ("pass", [], 90.0) and (k["result"], k["failed_on"]) == ("pass", [])
+    assert v["mode"] == "voice" and k["mode"] == "chat" and v["commit"] == COMMIT and v["break_reason"] is None
+
+
+@pytest.mark.parametrize("length, last", [(1199.0, None), (1230.0, 1100.0)])
+def test_a_short_recording_fails_also_when_quiet_makes_it_long(tmp_path, heard, length, last):
+    r = heard(length, last).check(voice(tmp_path / "run-1"))
+    assert r["result"] == "fail" and "20:00 reached" in r["failed_on"] and r["minutes_reached"] < 20
+
+
+@pytest.mark.parametrize("change, what", [({"first_ms": 8980}, "no sound for 9.0 s"), ({"first_ms": None}, "no answer"), ({"NEW_SESSION": True}, "another one began")])
+def test_a_break_by_voice_is_found_without_anybody_telling(tmp_path, heard, change, what):
+    r = heard().check(voice(tmp_path / "run-1", spoil={30: change}))
+    assert r["result"] == "fail" and what in r["break_reason"] and r["break_at"] in ("08:30", "08:33") and r["minutes_reached"] > 20
+
+
+@pytest.mark.parametrize("spoil, what", [({9: {"first_ms": "15400"}}, "began after 15.4 s"), ({9: {"answer": None}}, "got no answer"), ({n: {"answer": "I am here for you today, friend."} for n in (3, 6, 9)}, "the same sentence 3 times")])
+def test_a_break_in_the_chat_is_found_without_anybody_telling(tmp_path, spoil, what):
+    r = status.checker("chat").check(chat(tmp_path / "run-1", spoil=spoil))
+    assert r["result"] == "fail" and what in r["break_reason"] and r["break_at"] == "03:04"
+
+
+def test_a_line_of_waiting_is_no_loop_and_a_sentence_that_begins_like_one_is():
+    assert common.loops([(n, "Give me a second, Mara. It is number " + "abc"[n]) for n in range(3)]) == []
+    assert [b["at_s"] for b in common.loops([(n, "Let me see what the old tree says.") for n in range(3)])] == [2]
+
+
+def test_an_answer_that_the_next_message_stopped_is_no_break(tmp_path):
+    assert status.checker("chat").check(chat(tmp_path / "run-1", spoil={9: {"answer": None, "interrupted": True}}))["result"] == "pass"
+
+
+def test_two_messages_may_be_cut_before_a_word_was_shown_and_no_third(tmp_path):
+    check, nothing = status.checker("chat").check, {"answer": None, "finished": None, "ms": None, "first_ms": None}
+    at = {n: nothing for n in (20, 30, 40)}
+    for name, which, result in (("run-1", (20, 30), "pass"), ("run-2", (20, 30, 40), "fail"), ("run-3", (20,), "fail")):
+        folder = chat(tmp_path / name, spoil={n: at[n] for n in which})
+        rows = common.lines(folder / "records.jsonl")
+        for n in which:                     # in run 3 the next message came when an answer was long due
+            rows[n + 1]["at"] = (datetime.fromisoformat(rows[n]["at"]) + timedelta(seconds=16 if name == "run-3" else 2)).isoformat()
+        (folder / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        judge_says(folder, folder / "records.jsonl")
+        assert check(folder)["result"] == result
+
+
+def test_an_answer_that_came_at_once_counts_with_its_whole_time(tmp_path):
+    slow = {n: {"first_ms": None, "ms": 14000} for n in range(10, 20)}
+    assert status.checker("chat").check(chat(tmp_path / "run-1", spoil=slow))["measured"]["first_words_ms_p95"] == 14000
+
+
+@pytest.mark.parametrize("messages, apart, missing", [(59, 22, "60 messages or more"), (70, 10, "20:00 between the first message and the last answer")])
+def test_a_chat_needs_its_messages_and_its_time(tmp_path, messages, apart, missing):
+    assert missing in status.checker("chat").check(chat(tmp_path / "run-1", messages=messages, apart=apart))["failed_on"]
+
+
+def test_a_break_that_was_logged_by_anyone_counts_and_one_after_the_end_does_not(tmp_path, heard):
+    folder = voice(tmp_path / "run-1")
+    (folder / "breaks.jsonl").write_text(json.dumps({"at": "20:30", "what": "late"}) + "\n")
+    assert heard().check(folder)["result"] == "pass"
+    (folder / "summary.json").write_text(json.dumps({"breaks": [["14:43.2", "context lost"]]}))
+    r = heard().check(folder)
+    assert r["result"] == "fail" and (r["break_at"], r["break_reason"]) == ("14:43", "context lost")
+    (folder / "summary.json").unlink()
+    judge_says(folder, folder / "timings.jsonl", breaks=[{"at": "05:00.0", "what": "forgot the name"}])
+    assert heard().check(folder)["break_found_by"] == "judge"
+
+
+def test_the_score_is_the_judges_and_added_up_here(tmp_path, heard):
+    folder = voice(tmp_path / "run-1")
+    for given, failed in (({"scores": 3.9}, "score 80 or more"), ({"scores": 5, "d8": 2.5}, "no dimension below 3"), ({"model": "player-model"}, "judged by another model")):
+        judge_says(folder, folder / "timings.jsonl", **given)
+        r = heard().check(folder)
+        assert r["result"] == "fail" and r["failed_on"] == [failed]
+    (folder / "judge-raw.jsonl").unlink()
+    (folder / "scorecard.md").write_text("Total: 100 of 100. PASS")
+    r = heard().check(folder)
+    assert r["result"] == "fail" and r["score"] is None and r["not_judged_because"] == "not judged"
+
+
+def test_the_judge_is_not_told_what_others_found(tmp_path):
+    folder = chat(tmp_path / "run-1", spoil={9: {"first_ms": "15400"}})
+    (folder / "breaks.jsonl").write_text(json.dumps({"at": "05:00", "what": "the tester says so"}) + "\n")
+    shown = status.checker("chat").evidence(folder)
+    assert "the tester says so" not in shown and "began after" not in shown and "message 61" in shown
+
+
+def test_evidence_that_changed_after_the_judge_saw_it_is_not_judged(tmp_path):
+    folder = chat(tmp_path / "run-1")
+    with open(folder / "records.jsonl", "a") as f:
+        f.write(json.dumps({"run": "x", "at": "2027-01-01T10:30:00+00:00", "question": "more", "answer": "more words"}) + "\n")
+    r = status.checker("chat").check(folder)
+    assert r["result"] == "fail" and r["score"] is None
+
+
+def passed(commit=COMMIT, result="pass", **more):
+    return {"result": result, "commit": commit, **more}
+
+
+@pytest.mark.parametrize("results, n", [([passed()] * 3, 3), ([passed(), passed(result="fail"), passed()], 1), ([passed(), passed(), passed("b" * 40)], 0), ([passed("b" * 40), passed(), passed()], 2),
+                                        ([passed(app="1"), passed(app="2")], 1), ([passed(), passed(result="fail")], 0), ([], 0)])
+def test_a_streak_is_passes_in_a_row_on_one_commit_and_that_is_the_newest(results, n):
+    assert common.streak(results, COMMIT) == n
+
+
+def test_a_new_commit_ends_every_streak():
+    assert common.streak([passed()] * 3, "c" * 40) == 0
+
+
+def test_the_status_counts_every_run_for_itself_and_does_not_believe_a_changed_result(tmp_path):
+    check = status.checker("chat").check
+    for name, kw in (("run-1-aborted", {"messages": 9}), ("run-1", {}), ("run-2", {})):
+        common.write(f := chat(tmp_path / name, **kw), check(f))
+    (tmp_path / "run-3").mkdir()
+    (tmp_path / "run-probe-a").mkdir()
+    shown = status.table("chat", tmp_path, COMMIT)
+    assert "streak 2 of 3" in shown and "runs so far: 3 finished, 1 not finished (and 1 short tries" in shown and shown.index("1-aborted") < shown.index("run 1 ")
+    told = json.loads((tmp_path / "run-1-aborted" / "result.json").read_text())
+    (tmp_path / "run-1-aborted" / "result.json").write_text(json.dumps({**told, "result": "pass", "minutes_reached": 20.5}))
+    assert "result.json does not fit the evidence" in status.table("chat", tmp_path, COMMIT)
+    assert "streak 0 of 3" in status.table("voice", tmp_path / "nothing", COMMIT)
