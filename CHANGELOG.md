@@ -1,5 +1,13 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.32
+
+### Bug Fixes
+- Fixed words that you say about yourself reaching the web by voice. Only a question that needs a source is sent, and nothing else of what you said. When your question cannot be told apart from the rest, nothing is sent, and if you asked for a search, Vox says so.
+- Fixed the search words of a look-up being taken from what the reply model knows of the whole talk. Only your own question is sent.
+- Fixed "want me to check that on the web?" sending the whole sentence after a yes. It sends the question, and it is not offered when there is none.
+- Fixed the forecast and the map being given the rest of a sentence as part of the place.
+
 ## What's New in VoxScribe 0.38.31
 
 ### Bug Fixes

@@ -1,6 +1,9 @@
 """What of a message may go to the web by itself (VOX-GOL-010, privacy rule 11). Every way that searches the web asks here first.
 
     question_in(text)          the part that is a question which needs a source, and nothing that they say about themselves; "" when there is none
+    aloud(text, ...)           the same for words that were spoken: a recognizer sets few marks, or wrong ones. What cannot be told apart does not go (turns/goes_out.py)
+    made(request, query)       the search words that a model made in a background run: none that the request does not allow
+    place(words)               a place or a subject that was cut out of a sentence, without a remark that runs on behind it
     words_for(text, ...)       what goes out as the question. A search that they asked for themselves goes with its own sentence; any other only with question_in
     needs(part)                why a question needs a source, as a code for the log, or ""
 
@@ -138,3 +141,85 @@ def words_for(text: str, *, pressed: bool = False, goes_on: bool = False) -> str
     if pressed:
         return " ".join(p for p in parts if not personal(p)) or " ".join(parts) or text.strip()
     return " ".join(p for p in parts if not personal(p) and not _JUDGES.search(p) and len(p.split()) <= 8) if goes_on else ""
+
+
+# ── words that were spoken ───────────────────────────────────────────────────
+
+class Out(str):
+    """Words that these rules let go. A way out that is given any other asks for them first (turns/background.py)."""
+
+
+_LEAD = re.compile(r"^(?:(?:(?:do|can|could|would|will) you (?:please )?(?:know|tell me|remember|say)|(?:please )?tell me|i(?:'m| am) curious|any idea|do we know|have you heard)[\s,:]+)+", _I)
+_SHOW = re.compile(r"^(?:tell|show|give|read|get) (?:me |us )?(?:about |the |some |any )*(?=(?:latest|newest|current|news|headlines|scores?|results?|weather|forecast|prices?|standings|polls)\b)", _I)
+# "Something that I can cook", "a recipe I could make": no word about themselves.
+_THAT_I_CAN = re.compile(r"\b(?:that|which|something|anything|somewhere|anywhere|places?|one) (?:i|we) (?:can|could|should)\b(?!')", _I)
+_TELLS = re.compile(r"\b(?:i|i'm|i've|i'd|i'll|im|we|we're|we've|we'll|myself|ourselves)\b", _I)
+# Who belongs to them, said without "my".
+_CLOSE = re.compile(r"\b(?:mom|mum|mommy|mummy|mama|dad|daddy|papa|grand(?:ma|pa)|the (?:baby|kids?|wife|husband)|the (?:children|boss|neighbou?rs?|landlord|doctor) (?:is|are|was|were|has|have|had|says?|said|keeps?|wants?|hates?|thinks?))\b", _I)
+# A second clause that begins without a mark: "... the pharmacy open it is cold here".
+_AND_THEN = re.compile(r"(?<=\w )(?:it|he|she|they|there|this|that)(?:'s| is| was| are| were| has| had| feels?| hurts?| keeps?) (?!(?:true|open|closed|called|legal|safe|possible)\b)", _I)
+_LONGEST = 24                   # words without a mark between them: more than one thing was said
+_CUT = re.compile(r"[\s,.;]+(?=(?:(?:and|but|because|since|so|as|cause) )?(?:i|i'm|i've|i'd|i'll|im|we|we're|we've|we'll|my|our|me)\b)", _I)
+_A_CLAUSE = re.compile(r"\b(?:is|are|was|were|isn't|has|have|had|can't|cannot|won't|will|feels?|felt|hurts?|died|cries|keeps?|because|what|when|why|who)\b", _I)
+
+
+def beside(part: str) -> bool:
+    """Whether a sentence that was spoken holds something besides the question: about themselves, about somebody close, or a second clause."""
+    said = _THAT_I_CAN.sub(" ", _AS_ANYBODY.sub(" ", part))
+    return _THEMSELVES.search(said) is not None or _FEELS.search(said) is not None or _CLOSE.search(said) is not None or _AND_THEN.search(said) is not None or len(part.split()) > _LONGEST
+
+
+def _spoken(text: str) -> list[tuple[str, bool]]:
+    """(a part, whether it asks or orders from its first word). "My tooth hurts when does the pharmacy open" begins with neither: it cannot be told apart."""
+    found = []
+    for part in _parts(text):
+        if not (bare := _LEAD.sub("", f"{part.rstrip(' ?!.')} ").strip()):
+            continue                                # "Do you remember?" alone asks for nothing
+        bare += part[len(part.rstrip(" ?!.")):]
+        found.append((bare, bool(_OPENS.match(bare) or _EXPLAINS.match(bare) or _SHOW.match(part) or _ORDERS.search(bare) or aims.researches(bare))))
+    return found
+
+
+def aloud(text: str, *, yes: bool = False, known: bool = False, goes_on: bool = False) -> Out:
+    """What goes out of words that were spoken, or "". `yes`: they were asked whether to look this up, and said yes. `known`: a rule knows that the web answers it.
+    `goes_on`: a short question that goes on with an answer from the web ("and in Porto?")."""
+    parts = _spoken(text)
+    if any(part.rstrip(" !.").endswith("?") and beside(part) for part, _ in parts):         # one question on their own things, and the other one is likely of them too
+        return Out()
+    out = []
+    for part, asks in parts:
+        if not asks or _TELLS.search(_THAT_I_CAN.sub(" ", _AS_ANYBODY.sub(" ", part))):
+            continue
+        if _ORDERS.search(part) or aims.researches(part):
+            if not (_FEELS.search(part) or _CLOSE.search(part) or _AND_THEN.search(part) or len(part.split()) > _LONGEST):       # "find my flight": a search that they ask for is a yes, also with "my"
+                out.append(part)
+        elif not beside(part) and (known or needs(part) or _NOW.search(part) or yes and not (_POINTS.search(part) and len(part.split()) <= 6)):      # "is that normal?": what "that" is stays here
+            out.append(part)
+        elif goes_on and not beside(part) and len(part.split()) <= 8:
+            out.append(part)
+    if not out and goes_on and not beside(text) and len(text.split()) <= 8 and re.match(r"^(?:and|what about|how about)\b", text.strip(), _I):
+        out = [text.strip()]
+    return Out(" ".join(out))
+
+
+_SMALL = frozenset("the and for with from that this what when where which who how are was were does did can about into near best new latest current today".split())
+
+
+def made(request: str, query: str) -> str:
+    """The search words that a model made for a background run, when each of them stands in what the request lets go. Else the question itself, or ""."""
+    may = aloud(request, yes=True) if beside(request) else request
+    asked = {w[:5] for w in re.findall(r"[a-z0-9]{3,}", may.lower())}
+    return query if may and all(w[:5] in asked or w in _SMALL or w.isdigit() for w in re.findall(r"[a-z0-9]{3,}", query.lower())) else may
+
+
+def orders(text: str) -> bool:
+    """Whether somebody asks for a search, whatever else is said."""
+    return any(_ORDERS.search(part) or aims.researches(part) for part, _ in _spoken(text))
+
+
+def place(words: str) -> str:
+    """ "Lisbon I feel so tired" is Lisbon. "" when it cannot be told where the place ends: "Lisbon the baby is sick"."""
+    said = words.replace("\u2019", "'").strip()
+    own = m[0] if (m := re.match(r"(?:my|our) ", said, _I)) else ""             # "my office": a place that they saved
+    head = _CUT.split(said[len(own):], maxsplit=1)[0].strip(" ,.;")
+    return "" if not head or beside(head) or _A_CLAUSE.search(head) else own + head

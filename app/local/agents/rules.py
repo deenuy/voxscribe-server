@@ -18,6 +18,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from app.local import outgoing
 from app.local.agents.library import steps, words
 from app.local.agents.library.recent import Recent
 from app.local.tools import builtin, calc
@@ -97,8 +98,10 @@ def _library(request: str, recent: Recent | None, *, here: bool = False) -> Plan
     return Plan(LIBRARY, "bookhound", (Call(first.tool, first.args),) if isinstance(first, steps.Look) else (), ask)
 
 
-def web_search(request: str) -> Call:
-    return Call(builtin.WEB_SEARCH, {"query": " ".join(request_topic(request).split())[:500]})
+def web_search(request: str) -> Call | None:
+    """The search for a request, or None when nothing of it may go: a remark beside the question stays here (ask/outward.py)."""
+    topic = " ".join(request_topic(outgoing.question(request)).split())[:500]
+    return Call(builtin.WEB_SEARCH, {"query": topic}) if topic else None
 
 
 def plan(request: str, *, search: bool = False, recent: Recent | None = None, about: str | None = None) -> Plan | None:
@@ -110,8 +113,8 @@ def plan(request: str, *, search: bool = False, recent: Recent | None = None, ab
                 else _sum(request) if about == builtin.TOOLS["calc"].id else None)
     found = _sum(request) or _library(request, recent)
     if found is None and search:
-        topic = " ".join(request_topic(request).split())[:500]
-        found = Plan(WEB, "researcher", (Call(builtin.WEB_SEARCH, {"query": topic}),)) if topic else None
+        look = web_search(request)
+        found = Plan(WEB, "researcher", (look,)) if look is not None else None
     return found
 
 

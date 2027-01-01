@@ -25,7 +25,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 
-from app.local import cards, tenancy
+from app.local import cards, outgoing, tenancy
 from app.local.agents import changes, prompts, replies, review, rules, toolbox
 from app.local.agents import records as r
 from app.local.agents import state as s
@@ -361,6 +361,11 @@ class Team:
         """The call a role asked for. Of a change, the engine writes what only describes it
         (changes.py); one it can write nothing true for is refused, and the role gets the code."""
         args = reply.args
+        if spec.name == builtin.WEB_SEARCH and isinstance(args.get("query"), str):      # a model wrote it: nothing that the request does not ask for
+            if not (words := outgoing.made(self._run.request, args["query"])):
+                await self._refuse(st, reply, code="not_offered")
+                return
+            args = {**args, "query": words}
         if spec.side_effect != "read":
             try:
                 args = await changes.complete(self._app, spec, args)
@@ -410,8 +415,8 @@ class Team:
         outcome = await self._call(st, spec, call)
         st.pending, st.next = None, st.agent
         if st.library is not None:
-            if st.about is None and desk.on_the_web(st.library, outcome):
-                await self._on_the_web(st)          # nothing private was read, so the question may leave
+            if st.about is None and desk.on_the_web(st.library, outcome) and (look := rules.web_search(self._run.request)) is not None:
+                await self._on_the_web(st, look)    # nothing private was read, so the question may leave
             else:
                 desk.took(st.library, call["tool"], call["args"], outcome)
         elif outcome.executed:
@@ -424,9 +429,8 @@ class Team:
         else:
             st.notes.append(_from_engine(f"{call['tool']} gave nothing: {outcome.error_code}."))
 
-    async def _on_the_web(self, st: s.RunState) -> None:
+    async def _on_the_web(self, st: s.RunState, look: rules.Call) -> None:
         """The library cannot be asked for the book: the web may know it."""
-        look = rules.web_search(self._run.request)
         st.plan, st.library, st.notes = rules.WEB, None, []
         st.agent, st.path = COORDINATOR, [COORDINATOR]      # the work comes back before it is given to another
         st.calls = [{"tool": look.tool, "args": look.args, "say": look.say}]

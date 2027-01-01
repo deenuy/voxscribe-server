@@ -490,7 +490,7 @@ _OF_A_WORK = re.compile(r"\b(?:who (?:directed|plays?|played|acts?|acted|stars?|
 WORK_BACK = 6                   # messages: so long ago a film or a series may have been named
 
 
-def _of_a_film(text: str) -> bool:
+def of_a_film(text: str) -> bool:
     """People, year, cast, plot and ending of a film or a series, asked in a talk about one. A small model makes them up, so they are looked
     up. No other question of fact gets a look-up that it did not have: "who painted ...?" is answered at once, and nothing leaves for it."""
     asked = _DO_YOU_KNOW.sub("", text)
@@ -498,6 +498,23 @@ def _of_a_film(text: str) -> bool:
         return False
     here = getattr(current_session(), "history", None) or ()
     return any(_WORK.search(str(said)) for said in (text, *(m.get("content") for m in list(here)[-WORK_BACK:])))
+
+
+_THAT_WORK = re.compile(r"\b(?:that|this|the) (?:same )?(?:series|show|film|movie)\b", re.I)
+# A title is said of a film and not of a person: "I saw Ada" and "I watched Ada sleep" name none, and neither does "... and Ada cried".
+_A_TITLE = re.compile(r"\b(?:finished|(?:re)?watch(?:ed|ing)|(?:series|film|movie|show)(?: is| was)?(?: called)?|(?:end|finale|ending) of) "
+                      r"((?-i:(?:The |A )?(?!I\b)[A-Z][\w'’]*(?: (?:(?:of|the|in|to|a|on) )?(?!I\b)[A-Z0-9][\w'’]*){0,5}))"
+                      r"(?=\s*(?:[.,!?;]|$)| (?:last|yesterday|again|today|tonight|at|on|this|and (?:i|it|we)|but|because)\b)", re.I)
+
+
+def with_work(text: str, history: list[dict] | None) -> str:
+    """ "Who made that series?" with the title that they named last, and with nothing else of what they said about it. Without one the words stay as they are."""
+    if not of_a_film(text) or not _THAT_WORK.search(text):
+        return text
+    for said in (text, *reversed([str(m.get("content") or "") for m in (history or ())[-PLACE_IN:] if m.get("role") == "user"])):
+        if found := [t for t in _A_TITLE.findall(said) if not _NO_PLACE.match(t)]:
+            return _THAT_WORK.sub(found[-1], text, count=1)
+    return text
 
 
 # "Would he be a better leader today or a worse one?" asks for a view, though "today" stands in it.
@@ -576,7 +593,7 @@ def outright(app, text: str) -> tuple[list[str], str, bool] | None:
 
 def looks_up(app, text: str, route: tuple[str, str] | None) -> bool:
     """Whether a rule finds a lookup in the words, or the clock (`route`: the pre-router's verdict)."""
-    if route is not None and route[0] == "clock" or assembled.on(app) and _of_a_film(text):
+    if route is not None and route[0] == "clock" or assembled.on(app) and of_a_film(text):
         return True
     return bool(route is not None or dl.delegation_signal(text)) and not is_talk(app, text) and not pre_router.of_a_season(text)
 
