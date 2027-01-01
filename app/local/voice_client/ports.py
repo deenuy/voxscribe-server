@@ -2,8 +2,8 @@
 and speaks.
 
   EngineDelegate   the reply to a turn: the engine's sentences, in its order, as they arrive.
-                   When the engine cannot be reached the reply is UNAVAILABLE_LINE, the one line
-                   this client ever says that the engine did not send
+                   When the engine cannot be reached the reply is UNAVAILABLE_LINE. That and
+                   LOST_LINE are all this client ever says that the engine did not send
   EngineGate       the engine's gate decided every sentence before it was sent. This one lets
                    through exactly those sentences (and UNAVAILABLE_LINE) and nothing else, so no
                    other text can reach the voice, whatever asked for it
@@ -44,12 +44,15 @@ from app.local.voice_client.link import (
     Shown,
     WorkBegun,
 )
+from app.local.voice_client.lost import Lost
 
 log = logging.getLogger("app.local.voice_client")
 
 # Said when the engine cannot be reached, or stops answering part way. A fixed line: no engine is
 # there to decide one. tests/voice_client checks it against every product's policy pack.
 UNAVAILABLE_LINE = "I can't connect right now. Please try again in a moment."
+# Said once in a reply when the connection is gone and nothing came for eight seconds (lost.py). The answer follows when it is back.
+LOST_LINE = "I lost the connection, one moment."
 
 NOT_FROM_ENGINE = "not_from_engine"
 CONTROL_ROUTE = "control."      # a turn the engine leaves to the voice: "control.volume_up", ...
@@ -91,6 +94,7 @@ class EngineDelegate:
         self._alone = alone                 # alone.Alone: what can be answered while the engine is away
         self.turn: tuple[str, str] | None = None    # the engine's (conversation, turn) of the last reply
         self.sent = 0                       # the clauses it sent for it
+        self.own: set[str] = set()          # clauses in it that are this client's own
         self.network_ms: int | None = None      # the way there and back for its first sentence
         self.unreported: dict | None = None     # what was heard of a reply, until the engine has it
         self._prepared = ""                 # the words that were sent early
@@ -154,6 +158,7 @@ class EngineDelegate:
                     system_prefix: str | None = None) -> ReplyStream:
         """History, notes and facts are the engine's: it kept the conversation."""
         self._sayable.clear()
+        self.own = set()
         answers = self.awaiting_answer(session_id)      # "yes": what the engine asked about hangs on it
         self._asked = self.end_session = False
         self._question_until = 0.0
@@ -180,6 +185,17 @@ class EngineDelegate:
                     continue
                 if isinstance(event, WorkBegun):
                     self._work_begun(event.run)
+                    continue
+                if isinstance(event, Lost):
+                    if self._alone is not None and not count:       # what needs no engine does not wait for it
+                        if (loudness := self._alone.loudness(text)) is not None:
+                            self.control = loudness
+                            return
+                        if (here := await self._alone.itself(text)) is not None:
+                            yield self._allow(here)
+                            return
+                    self.own.update(split_into_clauses(LOST_LINE))
+                    yield self._allow(LOST_LINE)
                     continue
                 if isinstance(event, Done):
                     self._session = event.session_id or self._session
@@ -321,7 +337,7 @@ class SessionLedger:
         _session, of = engine.turn
         here = current_session()
         # A line of this client's own, said when the engine went away in the middle, is not one of the reply's.
-        report = {"clauses": min(len(outcome.sentences), engine.sent), "cut": interruption is not None, "sound": self._sound}
+        report = {"clauses": min(sum(1 for clause in outcome.sentences if clause not in engine.own), engine.sent), "cut": interruption is not None, "sound": self._sound}
         first = outcome.first_sentence_ms
         for name, ms in (("pauseMs", here.turn_silence_ms if here is not None else None),
                          ("writtenMs", _since(turn_end_ms, asr_final_ms)),

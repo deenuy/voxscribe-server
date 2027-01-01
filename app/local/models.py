@@ -700,6 +700,7 @@ class WakeProfileResponse(BaseModel):
     mode: str
     delegate: str
     quiet_hours_enabled: bool
+    keepsTurns: bool = True         # POST /v1/voice/turns takes `keep`: a turn whose client lost the connection goes on, and is told once. Older engines do not say it
 
 
 class WakeTriggerResponse(BaseModel):

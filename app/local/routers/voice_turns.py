@@ -1,6 +1,7 @@
 """A voice turn for a client elsewhere (VOX-RPL-013, VOX-WAK-013, VOX-SAF; IDS-DSK-011).
 
-    POST /v1/voice/turns                   {text, sessionId?, turnId?, screen?, answers?, about?, heard?, draft?}
+    POST /v1/voice/turns                   {text, sessionId?, turnId?, screen?, answers?, about?, heard?, draft?, keep?}
+    POST /v1/voice/turns/{turnId}/stop
     POST /v1/voice/turns/{turnId}/heard    {clauses, cut?, pauseMs?, writtenMs?, soundMs?, networkMs?, voiceMs?, stopMs?, sound?, hint?}
     POST /v1/voice/drafts                  {text, sessionId?, utteranceId?, revision?}
     DELETE /v1/voice/drafts/{utteranceId}?revision=
@@ -39,6 +40,11 @@ turns/local_tools.py), cancel, delegate, delivery, llm, closing, repeat, length,
 readback_lost, gate_fault, or `control.<name>` (slower, faster, volume_up,
 volume_down, hold), which has no sentence and is for the client's own voice to act on.
 
+With `keep` a client that is gone has lost its connection, and the turn goes on (app/local/turns/kept.py). The same `turnId` again
+then gives the same turn: read along from its first sentence while it runs, told as it was when it is over, or from what was
+kept after the engine was started again. Such a client says with `stop` that the person spoke over the reply. `keepsTurns` of
+GET /v1/wake/profile says that the engine knows this.
+
 `heard`: when a reply is over, or the person spoke over it, the client says how many of its clauses were played to their end
 and how long the person waited. The conversation then holds what they heard and not what was sent. It is a count and
 durations, never words. It goes in a request of its own, and with the next turn (`heard`, with its `turnId`) while that one
@@ -68,7 +74,7 @@ from pydantic import BaseModel, Field
 from app.local.cards import AnyCard, Progress
 from app.local.errors import InvalidRequestError
 from app.local.turns import heard as hearing
-from app.local.turns import one, taken_back
+from app.local.turns import kept, one, taken_back
 from app.local.turns.client_sessions import Done, RunningTurn, client_sessions
 from app.local.turns.text_reply import Late, Sentence
 
@@ -141,6 +147,10 @@ class DraftSent(BaseModel):
     revision: Revision
 
 
+class TurnStopped(BaseModel):
+    stopped: bool
+
+
 class TakenBack(BaseModel):
     takenBack: bool     # false: it did something, or may have. Its answer stands and has to be said
 
@@ -163,6 +173,7 @@ class VoiceTurnRequest(BaseModel):
     about: Annotated[str, Field(max_length=80)] | None = None       # the id of the tool that these words are about
     heard: HeardBefore | None = None        # what was heard of an earlier reply, when that is not acknowledged yet
     draft: DraftSent | None = None          # the last draft of these words; any other is an old one
+    keep: bool = False              # with `turnId`: the client leaving is a lost connection. The turn goes on, and sent again it is told and not run again
 
 
 class SpokenSentence(BaseModel):
@@ -211,7 +222,7 @@ def _frame(event: str, data: dict) -> str:
 
 
 async def _frames(turn: RunningTurn, request: Request) -> AsyncIterator[str]:
-    index, shown, run = 0, not turn.show, None
+    index, shown, run = turn.first_index, not turn.show, None
     async for sentence in turn.follow(lambda: _client_gone(request)):
         if run is None and (run := taken_back.work_begun(request.app, turn)) is not None:
             yield _frame("run", {"runId": run})
@@ -234,12 +245,14 @@ async def voice_turn(request: Request, body: VoiceTurnRequest):
     if not heard:
         raise InvalidRequestError("the words heard are empty")
 
-    turn = await client_sessions(request.app).start(
-        heard, about=body.about, screen=body.screen, show=body.show, answers=str(body.answers) if body.answers else None, session_id=body.sessionId, turn_id=str(body.turnId) if body.turnId else None,
+    how = dict(
+        about=body.about, screen=body.screen, show=body.show, answers=str(body.answers) if body.answers else None, session_id=body.sessionId, turn_id=str(body.turnId) if body.turnId else None,
         heard=(str(body.heard.turnId), body.heard.report()) if body.heard else None,
         drafted=(str(body.draft.utteranceId), body.draft.revision) if body.draft else None,
         tenant=getattr(request.state, "tenant", None),
         identity=getattr(request.state, "identity", None))
+    sessions = client_sessions(request.app)
+    turn = await (kept.start(sessions, heard, **how) if body.keep and body.turnId else sessions.start(heard, **how))
 
     if EVENT_STREAM in request.headers.get("accept", ""):
         return StreamingResponse(_frames(turn, request), media_type=EVENT_STREAM, headers={
@@ -264,6 +277,12 @@ async def voice_take_back(request: Request, turn_id: UUID):
     """The person went on before the answer to this turn had a sound. True when the turn only answered and did nothing: it is gone, and the
     client asks the whole question. False when it stands: a timer was started, a yes was taken, work was begun, or it is not known."""
     return TakenBack(takenBack=await taken_back.take_back(request.app, str(turn_id), getattr(request.state, "tenant", None)))
+
+
+@router.post("/turns/{turn_id}/stop", response_model=TurnStopped)
+async def voice_stop(request: Request, turn_id: UUID):
+    """The person spoke over the reply to a turn with `keep`, or ended the conversation: nothing more of it is made."""
+    return TurnStopped(stopped=kept.stop(client_sessions(request.app), str(turn_id), getattr(request.state, "tenant", None)))
 
 
 @router.post("/drafts", response_model=DraftStarted)

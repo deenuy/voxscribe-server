@@ -14,6 +14,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 
 from app.local import tenancy
+from app.local.errors import ConflictError
 
 log = logging.getLogger("app.local.ask.live")
 
@@ -67,6 +68,7 @@ class Answers:
 
     def __init__(self) -> None:
         self._runs: dict[str, Live] = {}
+        self.taking = asyncio.Lock()        # one message that has an id of its own is looked up and begun at a time, so the same one twice at once is one run
 
     @classmethod
     def of(cls, app) -> Answers:
@@ -82,6 +84,8 @@ class Answers:
         for other in self._runs.values():
             if other.tenant == tenancy.current_tenant() and other.answered and other.end is None:
                 other.task.cancel()     # a new question is waiting for the model that is thinking of what to ask next
+        if run in self._runs:
+            raise ConflictError("this id is in use")        # somebody else's: the caller's own was found before
         live = self._runs[run] = Live(tenancy.current_tenant(), run)
 
         async def go() -> None:
@@ -94,10 +98,23 @@ class Answers:
         live.task = asyncio.create_task(go())
         return live
 
+    @staticmethod
+    def told_again(run: str, events: list[dict]) -> Live:
+        """A run that is over, for a reader that missed it: these events, and no work."""
+        live = Live(tenancy.current_tenant(), run)
+        live.events = events
+        live.finish()
+        return live
+
     def find(self, run: str) -> Live | None:
         """Somebody else's answer does not exist."""
         live = self._runs.get(run)
         return live if live and live.tenant == tenancy.current_tenant() else None
+
+    def to_its_end(self, run: str) -> Live | None:
+        """One that is being made, or that said how it ended. One that was stopped says nothing, and who reads it would wait for its end again and again."""
+        live = self.find(run)
+        return live if live and (live.end is None or any(e["type"] in ("done", "error") for e in live.events)) else None
 
     def of_threads(self, threads: Iterable[str]) -> list[str]:
         """The answers of these conversations that are being made now, in the caller's tenant."""

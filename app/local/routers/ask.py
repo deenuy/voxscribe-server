@@ -14,6 +14,9 @@
 
 The events: `started` {id, threadId, ms}, `ack` {text, intent}: said at once, `card` {card}: a question back, after `done`, `blocks` {blocks}: the answer in parts, just before `done`, `follow_ups` {followUps}: what may be asked next, `closer` {text}: the offer after the answer, `doing` {text, intent}, `step`, `sources`, `notice`, `reset` (a draft begins), `token` {text}: of a reply in conversation (intent `talk`) one checked sentence, `done` (the
 whole run), `error` {code, text}. A step with the name `suggest` comes after `done`.
+
+A message can have an id that the app made (`messageId`), which is then the id of its run. Sent a second time, because the connection went before the
+app heard anything, it is not asked again: the run that exists is told from its first event, or its kept answer. `messageIds` of GET /v1/ask says so.
 """
 from __future__ import annotations
 
@@ -70,6 +73,7 @@ class AskSource(BaseModel):
 class AskStart(BaseModel):
     sources: list[AskSource]
     questions: list[str]
+    messageIds: bool = True         # a message with an id of its own can be sent again and is answered once. Older engines do not say it
 
 
 class Picked(BaseModel):
@@ -79,6 +83,8 @@ class Picked(BaseModel):
 
 class AskRequest(BaseModel):
     question: str = Field(max_length=2000)
+    # Made by the app, one for each message, and the id of its run. The same one again begins nothing: it gives the run that there is.
+    messageId: uuid.UUID | None = None
     threadId: uuid.UUID | None = None
     sources: list[str] = Field(default=[], max_length=40)       # ids of GET /v1/ask; empty: everything that is connected
     # A session of this project: it is looked in first. With "project" in `sources` nothing else is.
@@ -306,18 +312,37 @@ async def where_it_looks(request: Request) -> AskStart:
 @router.post("", dependencies=_CHANGES)
 async def ask(request: Request, body: AskRequest) -> StreamingResponse:
     app = request.app
+    if body.messageId is None:
+        return _events(await _begin(app, body, str(uuid.uuid4())))
+    run, answers = str(body.messageId), Answers.of(app)
+    async with answers.taking:          # before anything is read from a card or a yes: the first time may have used it up
+        return _events(answers.to_its_end(run) or await _kept(request, run) or await _begin(app, body, run))
+
+
+async def _kept(request: Request, run: str) -> Live | None:
+    """The run with this id as it was kept, or None when there is none. One without an answer was stopped or cut off, and is not begun again: what it was doing may have been done."""
+    row = await _store(request).run(run)
+    if row is None:
+        return None
+    [whole] = await _whole(request, [row])
+    log.info("ask: sent again run=%s answered=%s", run, whole.answer is not None)
+    end = ({"type": "error", "code": "cut_off", "text": _CUT_OFF} if whole.answer is None else {"type": "done", **whole.model_dump(mode="json")})
+    return Answers.told_again(run, [{"type": "started", "id": run, "threadId": whole.threadId}, end])
+
+
+async def _begin(app, body: AskRequest, run: str) -> Live:
     if body.projectId is not None:
         await projects.find(app.state.store.pool, body.projectId)       # a 404 or a 409 before the stream begins
     added = await files.ready(app.state.store.pool, body.files)             # a 404 or a 409 as well
     act = None
     if body.picked is not None:
-        chosen = await _store(request).pick(str(body.picked.run), body.picked.key)
+        chosen = await AskStore(app.state.store.pool).pick(str(body.picked.run), body.picked.key)
         if chosen is None:
             raise ConflictError("this was answered already")
         body.question, act = chosen[0], chosen[1]
     elif (typed := await yes.reply(app, str(body.threadId) if body.threadId else None, body.question)) is not None:
         body.question, act = typed.text, typed.act         # a yes or a no after an offer: what the card does, or one line (ask/yes.py)
-    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId, added, act=act, agent=str(body.agentId) if body.agentId else None, web=body.web)
+    question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId, added, act=act, agent=str(body.agentId) if body.agentId else None, web=body.web, id=run)
 
     async def work(live: Live) -> None:
         try:
@@ -329,9 +354,10 @@ async def ask(request: Request, body: AskRequest) -> StreamingResponse:
             code = exc.code if isinstance(exc, ModelFailed) else "project_archived" if isinstance(exc, ConflictError) else "internal_error"
             log.error("ask: failed run=%s error=%s code=%s", live.id, type(exc).__name__, code)
             live.emit({"type": "error", "code": code, "text": _WRONG.get(code, _WRONG_LINE)})
-    return _events(Answers.of(app).begin(question.id, work))
+    return Answers.of(app).begin(question.id, work)
 
 
+_CUT_OFF = "This answer was cut off. The question is kept, so you can ask it again."
 _WRONG_LINE = "The answer could not be made. The question is kept, so you can ask it again."
 _WRONG = {"unreachable": "The AI on the engine's computer does not answer. The question is kept, so you can ask it again.",
           "not_installed": "The AI model for Ask is not installed on the engine's computer.",
@@ -392,8 +418,13 @@ async def one_thread(request: Request, thread: uuid.UUID) -> AskThread:
     runs = await _store(request).thread(str(thread))
     if not runs:
         raise NotFoundError("there is no conversation with that id")
+    return AskThread(runs=await _whole(request, runs))
+
+
+async def _whole(request: Request, runs: list[dict]) -> list[AskRun]:
+    """Runs as they are shown: with the cards of their pages, and of a card only what the person may see."""
     known = {p["id"]: p for p in await Pages.for_app(request.app).cards([p for r in runs for p in r["pages"]])}
-    return AskThread.model_validate({"runs": [{**r, "card": cards.shown(r["card"]), "pages": [known[p] for p in r["pages"] if p in known]} for r in runs]})
+    return [AskRun.model_validate({**r, "card": cards.shown(r["card"]), "pages": [known[p] for p in r["pages"] if p in known]}) for r in runs]
 
 
 @router.get("/recent", response_model=RecentList)

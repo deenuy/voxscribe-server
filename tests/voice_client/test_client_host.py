@@ -24,6 +24,7 @@ from app.local.voice_client import host as client_host_mod
 from app.local.voice_client.host import ClientHost, ClientScope, without_phrase_tail
 from app.local.voice_client.link import EngineLink
 from app.local.voice_client.ports import (
+    LOST_LINE,
     UNAVAILABLE_LINE,
     EngineDelegate,
     EngineGate,
@@ -232,8 +233,9 @@ async def test_the_gate_lets_through_what_the_engine_sent_and_nothing_else():
 
 
 @pytest.mark.parametrize("profile", ["personal", "ideascribe", "senior_care", "classroom"])
-def test_the_one_local_line_passes_every_products_policy(profile):
-    assert policy_gate(profile).check(UNAVAILABLE_LINE).decision == GATE_PASS
+def test_the_local_lines_pass_every_products_policy(profile):
+    for line in (UNAVAILABLE_LINE, LOST_LINE):
+        assert policy_gate(profile).check(line).decision == GATE_PASS
 
 
 # ── one voice ────────────────────────────────────────────────────────────────
