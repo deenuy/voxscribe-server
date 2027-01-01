@@ -1288,6 +1288,18 @@
             "title": "Files",
             "type": "array"
           },
+          "messageId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Messageid"
+          },
           "picked": {
             "anyOf": [
               {
@@ -1702,6 +1714,11 @@
       },
       "AskStart": {
         "properties": {
+          "messageIds": {
+            "default": true,
+            "title": "Messageids",
+            "type": "boolean"
+          },
           "questions": {
             "items": {
               "type": "string"
@@ -19420,6 +19437,19 @@
         "title": "Trouble",
         "type": "object"
       },
+      "TurnStopped": {
+        "properties": {
+          "stopped": {
+            "title": "Stopped",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "stopped"
+        ],
+        "title": "TurnStopped",
+        "type": "object"
+      },
       "Unsupported": {
         "properties": {
           "reason": {
@@ -20225,6 +20255,11 @@
               }
             ]
           },
+          "keep": {
+            "default": false,
+            "title": "Keep",
+            "type": "boolean"
+          },
           "screen": {
             "default": false,
             "title": "Screen",
@@ -20542,6 +20577,11 @@
           "delegate": {
             "title": "Delegate",
             "type": "string"
+          },
+          "keepsTurns": {
+            "default": true,
+            "title": "Keepsturns",
+            "type": "boolean"
           },
           "mode": {
             "title": "Mode",
@@ -22125,7 +22165,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.38.32"
+    "version": "0.38.33"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -34715,6 +34755,50 @@
           }
         },
         "summary": "Voice Heard",
+        "tags": [
+          "voice"
+        ]
+      }
+    },
+    "/v1/voice/turns/{turn_id}/stop": {
+      "post": {
+        "description": "The person spoke over the reply to a turn with `keep`, or ended the conversation: nothing more of it is made.",
+        "operationId": "voice_stop_v1_voice_turns__turn_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "turn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Turn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurnStopped"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Voice Stop",
         "tags": [
           "voice"
         ]

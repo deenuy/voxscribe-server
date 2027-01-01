@@ -137,8 +137,8 @@ class RunningTurn:
     """One turn, running in a task of its own so that it can be stopped whoever is reading it."""
 
     def __init__(self, session_id: str, turn_id: str, *, screen: bool = False, show: bool = False,
-                 answers: str | None = None, about: str | None = None, drafted: tuple[str, int] | None = None) -> None:
-        self.session_id = session_id
+                 answers: str | None = None, about: str | None = None, drafted: tuple[str, int] | None = None, keep: bool = False) -> None:
+        self.session_id, self.keep, self.first_index = session_id, keep, 0       # kept.py: it goes on without a reader, and the number of its first sentence
         self.turn_id = turn_id
         self.screen = screen             # the answer is read on a screen: it comes with cards
         self.answers = answers           # the turn whose preview these words answer
@@ -186,7 +186,7 @@ class RunningTurn:
 
     async def follow(self, gone: Callable[[], Awaitable[None]]) -> AsyncIterator[Sentence]:
         """The sentences as they are decided, from the first. Leaving early stops the reply, and so
-        does the client leaving: `gone` returns when it has."""
+        does the client leaving: `gone` returns when it has. A turn with `keep` goes on without a reader."""
         n = 0
         left = asyncio.ensure_future(gone())
         try:
@@ -204,7 +204,8 @@ class RunningTurn:
                     return
         finally:
             left.cancel()
-            self.stop()
+            if not self.keep:
+                self.stop()
 
 
 @dataclass
@@ -304,7 +305,6 @@ class ClientSessions:
                     heard: tuple[str, hearing.Report] | None = None, drafted: tuple[str, int] | None = None) -> RunningTurn:
         """Start the turn whose words are `text`. A session id that is unknown, has ended or is
         another tenant's starts a new session, and the caller cannot tell which it was.
-
         `turn_id` lets a client send a turn again when it did not get the answer: a turn that ran
         to its end is not run twice, its sentences are returned as they were decided.
 
@@ -317,13 +317,16 @@ class ClientSessions:
             self._drafts.close(tenant, drafted[0])
         if heard is not None:
             await self.heard(*heard, tenant=tenant)
-        again = self._sent_before(tenant, turn_id)
+        again = self.sent_before(tenant, turn_id)
         if again is not None:
             await asyncio.wait({again.task})
             if again.complete:
                 log.info("turn: sent again, answered as before session_id=%s", again.session_id)
                 return again
             turn_id, session_id = None, session_id or again.session_id
+        return await self.begin(text, session_id, turn_id, tenant, identity, screen=screen, show=show, answers=answers, about=about, drafted=drafted)
+
+    async def begin(self, text: str, session_id: str | None, turn_id: str | None, tenant: str | None, identity, **how) -> RunningTurn:
         while True:
             session = self._open.get(session_id or "")
             if session is None or session.context.tenant != tenant:
@@ -338,15 +341,12 @@ class ClientSessions:
                         continue
                 if session.idle is not None:
                     session.idle.cancel()
-                turn = session.turn = RunningTurn(session.id, turn_id or str(uuid.uuid4()), screen=screen, show=show, answers=answers, about=about, drafted=drafted)
+                turn = session.turn = RunningTurn(session.id, turn_id or str(uuid.uuid4()), **how)
                 previous = session_id if session.id != session_id else None
-                turn.task = asyncio.create_task(self._run(session, turn, text, previous),
-                                                name="client-turn")
+                turn.task = asyncio.create_task(self._run(session, turn, text, previous), name="client-turn")
                 return turn
 
-    def _sent_before(self, tenant: str | None, turn_id: str | None) -> RunningTurn | None:
-        if turn_id is None:
-            return None
+    def sent_before(self, tenant: str | None, turn_id: str | None) -> RunningTurn | None:
         return next((s.turn for s in self._open.values() if s.turn is not None
                      and s.turn.turn_id == turn_id and s.context.tenant == tenant), None)
 

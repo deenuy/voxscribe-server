@@ -49,6 +49,8 @@ def finish(mode: str, folder: Path) -> dict:
     gate = status.checker(mode)
     net.end(folder)
     c.busy().unlink(missing_ok=True)                        # the model is free: the judge is somewhere else
+    if hasattr(gate, "ids"):                                # the voice: how long the answers themselves took, before anybody judges
+        print("how long the answers themselves took:", "asked" if c.ask_waits(folder, gate.ids(folder)) else "NOT KNOWN, so the first sound counts")
     if not (folder / "judge-raw.jsonl").exists():           # asked once: nobody asks again until a better number comes
         c.judge(folder, Path(gate.__file__).parent / "rubric.md", gate.evidence(folder), folder / gate.SOURCE)
     result = c.write(folder, gate.check(folder))

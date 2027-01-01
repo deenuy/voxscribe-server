@@ -54,43 +54,54 @@ Product requirements are not kept in this repository. The capability catalog, th
 
 ## Console report standard
 
-Every console report follows this format. The owner's rule of 1 January 2027, no exceptions.
+Every console report follows this format, in every project: KAbot, VoxScribe and Bookhound. The owner's rule of 1 January 2027, no exceptions.
 
-- Titles in CAPS. Sections in this exact order. Skip a section only if it is empty. BREAKS → FIXES is in every report.
-- Bullets only. One line each, max about 15 words. No paragraphs.
+- Titles in CAPS. Sections in this exact order: STATUS, WHAT THE USER WILL NOTICE, CHANGED SINCE LAST REPORT, BREAKS → FIXES, RUNNING, NEXT, NEEDS YOUR DECISION, DETAILS. Skip a section only if it is empty. WHAT THE USER WILL NOTICE and BREAKS → FIXES are in every report.
+- Bullets only. One line each, max about 15 words. No paragraphs. One bug may use up to 2 lines, max about 30 words.
 - Every line starts with a label: [DONE] [RUNNING] [BLOCKED] [FAIL] [P0] [P1] [P2] [NET] [ASK]
 - [NET] marks a network drop, apart from faults of Vox. A drop that Vox recovers from within 15 s is no break.
 - Times in ET, 24-hour: 05:11. Numbers, PR numbers and commits always included.
-- Every pull request gets a name of 3 to 5 words when it is first mentioned: "PR 204 · deletion fix".
+- Every pull request gets a plain name of 3 to 5 words when it is first mentioned: "PR 209 · voice stays ready".
+- Every bug is written in product words, never only an ID or a label:
+  `<ID> · <FEATURE> · <what the user sees> → <cause> → <what the fix changes> · <status>`
+  Example: B-021 · Gradebook (BC Gr 10–12) · shows proficiency scale, not letter grades → wrong province rule → BC senior grades show letters · verified: no
+- Status words only: built / live on dev / verified in round n / open.
+- WHAT THE USER WILL NOTICE: up to 3 lines, the biggest improvements or problems in plain product terms.
+  Example: [DONE] Teachers in NS now see "expectations" wording, matching their curriculum.
+- Every [ASK] lists each option in one line, plus your recommendation and its risk.
+- Never lower a pass mark, threshold or gate in a decision without saying so in the question: "This lowers the bar from 80 to 65."
 - Only outcomes, blockers and decisions. No internal steps, such as who works on what or where somebody stopped.
 - No narration ("I'm now checking..."), no repeats, no apologies.
-- The status block appears once, at the top. `python3 scripts/eval/status.py` in `voxscribe-server` prints its two lines.
-- Max 25 lines in total. Details go in the linked file, not the console. That file is in the docs folder of the results, never in a temporary folder.
+- The status block appears once, at the top. For VoxScribe `python3 scripts/eval/status.py` in `voxscribe-server` prints its two lines.
+- Max 35 lines in total. Details go in the linked file, not the console. That file is in the docs folder of the results, never in a temporary folder.
 
 ```
 == VOX REPORT · 2027-01-01 05:11 ET ==
 
 STATUS
-  Voice  streak 0/3 · runs 2/10 · last 15:30/20:00 FAIL · commit 93ca1f2
+  Voice  streak 0/3 · runs 3/10 · last 12:42/20:00 FAIL · commit 641bfa2
   Chat   streak 0/3 · runs 2/10 · last 06:18/20:00 FAIL · commit 93ca1f2
 
-BREAKS → FIXES
-  Voice 00:55  title cut off        → PR 192 · long conversations · verified: yes
-  Chat  00:37  fallback reply       → PR 199 · chat privacy fix · verified: no
+WHAT THE USER WILL NOTICE
+  [P0]      Vox can go silent for 13 seconds when the MacBook is short of memory
 
 CHANGED SINCE LAST REPORT
   [DONE]    PR 203 · outside-call log · built, checks running
-  [P0]      Deleting voice chat leaves text in DB → PR 204 · deletion fix
+
+BREAKS → FIXES
+  [P0] R3-0 · Voice talk · 13 s of silence before an answer → voice model pushed out of memory
+       → PR 209 · voice stays ready · speaks a stored line, keeps the model in memory · built
 
 RUNNING
   [RUNNING] PR 201 · combined release · checks · ETA 05:40
 
 NEXT
-  08:00  Career Scout roundup (current version)
-  08:30  Release PR 201 · then voice run 3
+  08:30  Release PR 201, then voice run 3
 
 NEEDS YOUR DECISION
-  [ASK] Release deletion fix now? Resets streak. (yes / no)
+  [ASK] Release the deletion fix now?
+    A: now, resets the streak · B: after 3 of 3
+    Recommend: A · because deleted chats still leave text · risk: one more hour before run 3
 
 DETAILS: docs/Grok/vox-20min-results/latest.md
 ```

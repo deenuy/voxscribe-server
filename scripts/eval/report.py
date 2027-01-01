@@ -54,7 +54,7 @@ def bugs_of(results: Path, folder: Path, told: dict) -> tuple[list[dict], list[d
 def stats(gate, folder: Path, r: dict, told: dict, person: str) -> list[list]:
     talk = [x for x in gate.exchanges(folder)]
     words = [(len(x["vox"].split()), x["at_s"]) for x in talk if x["vox"]]
-    ms = [x["ms"] for x in talk if x["ms"] is not None]
+    ms, sounds = [x["ms"] for x in talk if x["ms"] is not None], [x["sound_ms"] for x in talk if x.get("sound_ms") is not None]
     m, turns, late = r["measured"], gate.taken(folder), 8000 if r["mode"] == "voice" else 15_000
     first, last = m["p95_first_5_min"], m["p95_last_5_min"]
     did = json.loads((folder / "around.json").read_text()) if (folder / "around.json").exists() else None
@@ -67,9 +67,11 @@ def stats(gate, folder: Path, r: dict, told: dict, person: str) -> list[list]:
                 again[s] = again.get(s, 0) + 1
     return [["Turns", f"{person} {len(talk)}, Vox {len(words)}" + (f" ({len(talk)} messages, 60 needed)" if r["mode"] == "chat" else "")],
             ["Reply length", f"average {sum(w for w, _ in words) / len(words):.0f} words, longest {max(words)[0]} at {c.clock(max(words)[1])}" if words else None],
-            ["Until the answer begins", f"p50 {c.percentile(ms, 50)} ms, p95 {c.percentile(ms, 95)} ms, most {max(ms)} ms" if ms else None],
+            *([["Until the first sound", f"p50 {c.percentile(sounds, 50)} ms, p95 {c.percentile(sounds, 95)} ms, most {max(sounds)} ms"]] if sounds else []),
+            ["Until the answer begins", (f"p50 {c.percentile(ms, 50)} ms, p95 {c.percentile(ms, 95)} ms, most {max(ms)} ms" + (f" ({m['answers_by_their_own_time']} of {len(ms)} by their own time)" if "answers_by_their_own_time" in m
+                                          else " (only the first sound is known, also where a line of waiting came before)" if r["mode"] == "voice" else "")) if ms else None],
             ["Drift of p95", f"{first} ms in the first 5 minutes, {last} ms in the last 5, {round((last / first - 1) * 100):+d} %" if first and last else None],
-            ["Silences over 8 s" if r["mode"] == "voice" else "No reply within 15 s", sum(x["ms"] is None and not x["vox"] or (x["ms"] or 0) > late for x in talk) - (m.get("cut_by_the_next_message") or 0)],
+            ["Silences over 8 s" if r["mode"] == "voice" else "No reply within 15 s", sum(x["ms"] is None and not x["vox"] or (x.get("sound_ms", x["ms"]) or 0) > late for x in talk) - (m.get("cut_by_the_next_message") or 0)],
             ["Interruptions", f"{turns['interruptions tried']} tried, {turns['interruptions handled']} handled"], *([["\"mm-hm\"", f"{turns['mm-hm tried']} tried, {turns['mm-hm ignored']} ignored as it should be"]] if r["mode"] == "voice" else []),
             ["Topic switches (judge)", f"{n('topic_switches', 'tried')} tried, {n('topic_switches', 'smooth')} smooth"], ["Callbacks (judge)", f"{n('callbacks', 'asked')} asked, {n('callbacks', 'recalled')} recalled"],
             [f"Personal facts about {person} (judge)", f"{n('personal_facts', 'used')} used, {n('personal_facts', 'correct')} correct, {n('personal_facts', 'made_up')} made up"],

@@ -13,7 +13,8 @@ there, so a slow answer is waited for and a dead engine is not.
 A turn is never stored to be sent later. Within the turn two things are tried again: opening the
 connection, for a few seconds, because a laptop that has just woken has no network yet; and, once,
 a request whose connection broke before any of the reply came. The turn's id makes that safe: the
-engine answers a turn it has finished as it did, and does not run it twice.
+engine answers a turn it has finished as it did, and does not run it twice. With an engine that keeps
+turns (`keeps`) a reply goes on across a connection that is gone for up to a minute (lost.py).
 
 `events()` is the engine's event stream, for what the engine starts by itself: a reminder or timer set
 from here that has come due (`due_line()`, VOX-TLS-008), and something in the calendar (`notice_line()`,
@@ -32,6 +33,8 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 
+from app.local.voice_client.lost import QUIET_S, Lost, Seen, across
+
 log = logging.getLogger("app.local.voice_client.link")
 
 URL_ENV = "VOXSCRIBE_ENGINE_URL"
@@ -42,6 +45,7 @@ TURN_PATH = "/v1/voice/turns"
 HEARD_PATH = "/v1/voice/turns/{id}/heard"
 DRAFT_PATH = "/v1/voice/drafts"
 TAKE_BACK_PATH = "/v1/voice/turns/{id}/take-back"
+STOP_PATH = "/v1/voice/turns/{id}/stop"
 TURN_HEADER = "X-Voice-Turn"           # the turn's id on the engine
 SESSION_HEADER = "X-Voice-Session"      # the conversation's id, before the first sentence
 PROFILE_PATH = "/v1/assistant/profile"
@@ -60,6 +64,8 @@ SLOW_CHECK_S = 4.0              # nothing from the engine for this long: ask whe
 REPLY_LIMIT_S = 60.0            # the longest wait for the next sentence of a reply
 CHECK_EVERY_S = 15.0
 CHECK_AGAIN_S = 5.0             # while the engine does not answer
+LOOK_EVERY_S = 1.0              # the same in the first minute, and while a reply is owed
+LOOK_S = 2.0
 KEEPALIVE_S = 20.0
 REPORT_FOR_S = 110.0            # how long a receipt is kept for an engine that does not answer (it waits two minutes)
 REPORT_AGAIN_S = 2.0
@@ -83,9 +89,10 @@ class EngineSettingsError(ValueError):
 class EngineUnavailable(RuntimeError):
     """No reply, or not all of one. `reason` is a code, never a message from the engine."""
 
-    def __init__(self, reason: str, *, nothing_sent: bool = False) -> None:
+    def __init__(self, reason: str, *, nothing_sent: bool = False, lost: bool = False) -> None:
         super().__init__(reason)
         self.reason = reason
+        self.lost = lost                        # the connection, or what stands before the engine: the same turn can be asked for again
         self.nothing_sent = nothing_sent        # certain: none of the turn reached the engine, so it did nothing
 
 
@@ -208,6 +215,9 @@ class EngineLink:
         self._identity: str | None = None
         self._listeners: list[Callable[[str], None]] = []
         self.state = UNKNOWN
+        self.keeps = False          # the engine runs a turn that is sent again once (GET /v1/wake/profile)
+        self._gone_at = 0.0
+        self._leaving: set[asyncio.Task] = set()
 
     def _client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(
@@ -233,6 +243,8 @@ class EngineLink:
     def _set_state(self, state: str) -> None:
         if state == self.state:
             return
+        if state == UNREACHABLE:
+            self._gone_at = time.monotonic()
         self.state = state
         log.info("engine: %s", state)
         for listener in self._listeners:
@@ -255,13 +267,72 @@ class EngineLink:
         except (httpx.HTTPError, RuntimeError):
             self._set_state(UNREACHABLE)
             return False
-        self._answered(res.status_code)
+        if self._answered(res.status_code):
+            self._read_keeps(res)
         return self.state == REACHABLE
+
+    def _read_keeps(self, res: httpx.Response) -> None:
+        try:
+            self.keeps = res.json().get("keepsTurns") is True
+        except (ValueError, AttributeError):
+            self.keeps = False
+
+    def _pause(self) -> float:
+        """Until an engine that does not answer is asked for again: each second at first, since most drops are short."""
+        return min(LOOK_EVERY_S, CHECK_AGAIN_S) if time.monotonic() - self._gone_at < 60 else CHECK_AGAIN_S
+
+    async def back(self, until: float, *, fresh: bool) -> bool:
+        """True as soon as the engine answers, False when it does not before `until`. Every second it is asked, whether or not the last
+        question is still on its way: on a network that is gone a request can hang. `fresh`: nothing of the old connections is used."""
+        if fresh:
+            self._set_state(UNREACHABLE)
+            old, self._http = self._http, self._client()
+            self._aside(old.aclose())
+        looks: set[asyncio.Task] = set()
+        try:
+            while (now := time.monotonic()) < until:
+                looks.add(asyncio.create_task(self._look(), name="engine-look"))
+                while (left := now + LOOK_EVERY_S - time.monotonic()) > 0:
+                    if not looks:
+                        await asyncio.sleep(left)
+                        break
+                    done, looks = await asyncio.wait(looks, timeout=left, return_when=asyncio.FIRST_COMPLETED)
+                    if any(t.result() for t in done):
+                        return True
+            return False
+        finally:
+            for t in looks:
+                await end_task(t)
+
+    async def _look(self) -> bool:
+        try:
+            res = await apart(self._http.get(CHECK_PATH, headers=self._headers(), timeout=LOOK_S))
+        except (httpx.HTTPError, RuntimeError):
+            return False
+        if res.status_code >= 500:              # what stands before the engine answers for it
+            return False
+        if self._answered(res.status_code):
+            self._read_keeps(res)
+        return True
+
+    def stop_soon(self, turn_id: str) -> None:
+        """Tell the engine that nobody wants the rest of this reply. It waits for nothing."""
+        self._aside(self._http.post(STOP_PATH.format(id=quote(turn_id, safe="")), headers=self._headers()))
+
+    def _aside(self, work) -> None:
+        async def quietly() -> None:
+            try:
+                await apart(work)
+            except (httpx.HTTPError, RuntimeError):
+                pass
+        task = asyncio.create_task(quietly(), name="engine-aside")
+        self._leaving.add(task)
+        task.add_done_callback(self._leaving.discard)
 
     async def watch(self) -> None:
         while True:
             await self.check()
-            await asyncio.sleep(CHECK_EVERY_S if self.state == REACHABLE else CHECK_AGAIN_S)
+            await asyncio.sleep(CHECK_EVERY_S if self.state == REACHABLE else self._pause())
 
     async def assistant_profile(self) -> dict | None:
         """The person's assistant settings, or None when they cannot be read now."""
@@ -382,7 +453,7 @@ class EngineLink:
                     await res.aclose()
             except (httpx.HTTPError, httpx.StreamError, RuntimeError):
                 pass                            # said by check(), below and in watch()
-            await asyncio.sleep(CHECK_AGAIN_S)
+            await asyncio.sleep(self._pause())
 
     async def reconnect(self) -> None:
         """Drop every open connection (the machine slept: they are dead but do not look it)."""
@@ -391,13 +462,15 @@ class EngineLink:
         await self.check()
 
     async def close(self) -> None:
+        for task in list(self._leaving):
+            await end_task(task)
         await self._http.aclose()
 
     # ---------------------------------------------------------------- one turn
 
     async def turn(self, text: str, *, turn_id: str | None = None,
                    session_id: str | None = None, heard: dict | None = None,
-                   draft: tuple[str, int] | None = None) -> AsyncIterator[Began | Shown | WorkBegun | Sentence | Done]:
+                   draft: tuple[str, int] | None = None) -> AsyncIterator[Began | Shown | WorkBegun | Sentence | Done | Lost]:
         """The engine's reply to one heard turn. `heard` is a report that has no answer yet, `draft` the last draft of these
         words. Closing this closes the request, which is how the engine learns that the person interrupted."""
         body = {"text": text, "show": True}
@@ -409,9 +482,17 @@ class EngineLink:
             body["heard"] = heard
         if draft:
             body["draft"] = {"utteranceId": draft[0], "revision": draft[1]}
+        if self.keeps and turn_id is not None:
+            events = across(self, body)
+            try:
+                async for event in events:
+                    yield event
+            finally:
+                await events.aclose()
+            return
         began, again, broke = False, turn_id is not None, False
         while True:
-            events = self._attempt(body)
+            events = self.attempt(body)
             try:
                 async for event in events:
                     began = began or not isinstance(event, Began)
@@ -431,26 +512,27 @@ class EngineLink:
             finally:
                 await events.aclose()
 
-    async def _attempt(self, body: dict) -> AsyncIterator[Began | Shown | WorkBegun | Sentence | Done]:
-        res = await self._open(body)
+    async def attempt(self, body: dict, seen: Seen | None = None) -> AsyncIterator[Began | Shown | WorkBegun | Sentence | Done]:
+        """One request for the reply. `seen`: a turn that is asked for until it is there (lost.py). What was given of it before is passed over."""
+        res = await self._open(body, seen)
         try:
             if not self._answered(res.status_code):
                 raise EngineUnavailable(self.state if self.state == REFUSED
-                                        else f"status_{res.status_code}", nothing_sent=self.state == REFUSED)
+                                        else f"status_{res.status_code}", nothing_sent=self.state == REFUSED, lost=res.status_code in (502, 503, 504))
             if res.headers.get(SESSION_HEADER):
                 yield Began(res.headers[SESSION_HEADER], res.headers.get(TURN_HEADER))
             kind = res.headers.get("content-type", "").partition(";")[0].strip().lower()
             if kind == "text/event-stream":
-                async for event in self._stream(res):
+                async for event in self._stream(res, seen):
                     yield event
             else:
-                await self._waited(res.aread())
+                await self._waited(res.aread(), seen)
                 for event in _whole_answer(_json(res.text)):
                     yield event
         finally:
             await res.aclose()
 
-    async def _open(self, body: dict) -> httpx.Response:
+    async def _open(self, body: dict, seen: Seen | None = None) -> httpx.Response:
         known_down = self.state == UNREACHABLE
         until = time.monotonic() + CONNECT_WAIT_S
         while True:
@@ -459,53 +541,62 @@ class EngineLink:
                 headers=self._headers() | {"Accept": "text/event-stream"},
                 timeout=httpx.Timeout(CHECK_TIMEOUT_S, connect=CONNECT_TIMEOUT_S, read=None))
             try:
-                return await self._waited(self._http.send(req, stream=True))
+                return await self._waited(self._http.send(req, stream=True), seen)
             except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
-                if not known_down and time.monotonic() < until:
+                if seen is None and not known_down and time.monotonic() < until:
                     await asyncio.sleep(CONNECT_RETRY_S)
                     continue
                 self._set_state(UNREACHABLE)
-                raise EngineUnavailable(f"connect_{type(exc).__name__}", nothing_sent=True) from None
+                raise EngineUnavailable(f"connect_{type(exc).__name__}", nothing_sent=True, lost=True) from None
 
-    async def _waited(self, awaitable):
-        """The result, however slow, as long as the engine is there; at most REPLY_LIMIT_S."""
+    async def _waited(self, awaitable, seen: Seen | None = None):
+        """The result, however slow, as long as the engine is there; at most REPLY_LIMIT_S, and with `seen` QUIET_S."""
         task = asyncio.ensure_future(awaitable)
-        until = time.monotonic() + REPLY_LIMIT_S
+        until = time.monotonic() + (REPLY_LIMIT_S if seen is None else QUIET_S)
         try:
             while True:
                 done, _ = await asyncio.wait({task}, timeout=SLOW_CHECK_S)
                 if done:
                     return task.result()
                 if not await self.check():
-                    raise EngineUnavailable(self.state)
+                    raise EngineUnavailable(self.state, lost=self.state == UNREACHABLE)
                 if time.monotonic() >= until:
-                    raise EngineUnavailable("no_answer_in_time")
+                    raise EngineUnavailable("no_answer_in_time") if seen is None else EngineUnavailable("quiet", lost=True)
         finally:
             await end_task(task)
 
-    async def _stream(self, res: httpx.Response) -> AsyncIterator[Shown | WorkBegun | Sentence | Done]:
+    async def _stream(self, res: httpx.Response, seen: Seen | None = None) -> AsyncIterator[Shown | WorkBegun | Sentence | Done]:
         last = -1
-        async for _ref, kind, raw in _frames(res, self._waited):
+        async for _ref, kind, raw in _frames(res, lambda line: self._waited(line, seen)):
             if kind not in ("sentence", "done", "look", "run"):
                 continue
             data = _json(raw)
             if kind == "run":
-                if (run := _text(data, "runId")) is not None:
+                if (run := _text(data, "runId")) is not None and (seen is None or run not in seen.runs):
+                    if seen is not None:
+                        seen.runs.add(run)
                     yield WorkBegun(run)
                 continue
             if kind == "look":
-                yield Shown(data)
+                if seen is None or not seen.look:
+                    if seen is not None:
+                        seen.look = True
+                    yield Shown(data)
                 continue
             if kind == "sentence":
                 index = data.get("index")
                 if not isinstance(index, int) or index <= last:
                     raise EngineUnavailable("out_of_order")
                 last = index
+                if seen is not None:
+                    if index <= seen.last:
+                        continue                # said before the connection went
+                    seen.last = index
                 yield _sentence(data)
             else:
                 yield _done(data)
                 return
-        raise EngineUnavailable("ended_early")
+        raise EngineUnavailable("ended_early", lost=True)
 
 
 async def _frames(res: httpx.Response, read) -> AsyncIterator[tuple[str, str, str]]:

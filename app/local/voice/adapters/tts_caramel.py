@@ -35,6 +35,7 @@ from voxscribe.tts.spoken_form import spoken_form
 
 from app.local import tts_engine
 from app.local.voice import caramel_voices
+from app.local.voice.adapters import mlx_memory
 from app.local.voice.speech_dsp import ClauseLeveller, Decimator
 from app.local.voice.voice_provider import CARAMEL, KOKORO, VoiceStatus
 
@@ -102,11 +103,12 @@ class CaramelTalker:
                  voices_dir: Path | str | None = None,
                  install_voices: Callable[[object, Path], list[str]] | None = None,
                  chunk_timeout_s: float = CHUNK_TIMEOUT_S, clause_min_s: float = CLAUSE_MIN_S,
-                 busy_wait_s: float = BUSY_WAIT_S) -> None:
+                 busy_wait_s: float = BUSY_WAIT_S, wired_gb: float = 0.0) -> None:
         self._weights_dir = Path(weights_dir)
         self._fallback = fallback
         self._voice = voice
         self._memory_limit_gb = memory_limit_gb
+        self._wired_gb = wired_gb       # of the model kept in memory for good (mlx_memory.py); 0 leaves it to the system
         self._get_voice_speed = get_voice_speed or (lambda: ("", 1.0))
         self._pronounce = pronounce or spoken_form
         self._on_status = on_status
@@ -189,6 +191,7 @@ class CaramelTalker:
             raise _Unusable(f"the Caramel weights in {self._weights_dir} do not match their "
                             f"manifest: {'; '.join(problems)}")
         engine, rate = self._load_engine(self._weights_dir, self._memory_limit_gb)
+        mlx_memory.wire(self._wired_gb)
         Decimator(rate, self.sample_rate)           # a rate that cannot be converted fails here
         refused = self._install_voices(engine, self._voices_dir) if self._voices_dir else []
         for line in refused:
@@ -460,6 +463,11 @@ class CaramelTalker:
             return pcm
         log.warning("tts: Caramel could not render a fixed line, returning empty audio")
         return np.zeros(0, dtype=np.float32)
+
+    def held(self, text: str) -> np.ndarray | None:
+        """A line that `line()` made before, in the voice of this conversation, or None. Never asks the model: for the moment when the
+        model is what everybody waits for."""
+        return self._line_cache.get((self._caramel_voice(), self._pronounce(text)))
 
     async def fixed(self, phrase: str) -> np.ndarray:
         """A fixed phrase (cue, refusal), in the Caramel voice. spoken_form is applied only
