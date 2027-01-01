@@ -42,6 +42,12 @@ def book() -> Book | None:
     return _book
 
 
+async def settle() -> None:
+    """How the last calls ended is written, if anything writes it."""
+    if _book is not None:
+        await _book.settle()
+
+
 @asynccontextmanager
 async def going_out(kind: str, *, to: str, text: str, at: str = "", method: str = "", secrets: Sequence[str] = ()) -> AsyncIterator[Row]:
     """Around the call. Raises NotRecorded before it when there is no row. Whoever makes the call may put `status` and `error` on the row."""

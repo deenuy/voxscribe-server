@@ -21,6 +21,7 @@ from voxscribe.profile.loader import load_profile
 from voxscribe.profile.schema import ProfileValidationError
 
 from app.local import tenancy, tickets
+from app.local.egress import gate
 from app.local.errors import EngineError
 from app.local.identity import AccessDenied, IdentityError, caller_for
 from app.local.observability import langfuse
@@ -263,9 +264,7 @@ async def lifespan(app: FastAPI):
     for keeper in ("langfuse", "tracer", "usage"):          # last: what stopped above may have said something
         if hasattr(app.state, keeper):
             await getattr(app.state, keeper).stop()
-    from app.local.egress import gate
-    if (kept := gate.book()) is not None:
-        await kept.settle()
+    await gate.settle()
     if hasattr(app.state, "store"):
         await app.state.beat.stopped()
         await app.state.store.close()
@@ -416,7 +415,6 @@ async def create_app(
             raise RuntimeError(f"VOXSCRIBE_USAGE_RATES_FILE: {exc}") from None
     meter.use(getattr(app.state, "usage", None))
     # What leaves this machine is written down first. Not in senior care and classroom, which are allowed no network.
-    from app.local.egress import gate
     gate.use(app if settings.egress_log and resolve_mode(profile, settings) not in RESTRICTED_MODES else None)
     # What a run's model calls may be given of the shared memory (VOX-AGT-013).
     from app.local.memory_store.service import read_for_role

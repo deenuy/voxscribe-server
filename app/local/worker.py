@@ -53,8 +53,7 @@ async def make_app(settings) -> SimpleNamespace:
 async def close(app) -> None:
     from app.local.egress import gate
 
-    if (kept := gate.book()) is not None:
-        await kept.settle()
+    await gate.settle()
     for keeper in (app.state.tracer, app.state.usage):
         await keeper.stop()
     await app.state.store.close()

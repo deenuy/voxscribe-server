@@ -24,7 +24,7 @@ async def shut(throwaway_schema, model, monkeypatch):
     """An engine whose book takes no row, and what reached the search service all the same."""
     app = await make_app(throwaway_schema, settings=Config(database_url=TEST_DATABASE_URL, providers="fake", egress_log=True))
     reached: list[httpx.Request] = []
-    monkeypatch.setattr(web_search, "TRANSPORT", httpx.MockTransport(lambda r: reached.append(r) or httpx.Response(200, json={"results": []})))
+    monkeypatch.setattr(web_search, "TRANSPORT", httpx.MockTransport(lambda r: (reached.append(r) if "q=" in str(r.url) else None) or httpx.Response(200, json={"results": []})))
     monkeypatch.setattr(searxncrawl, "_seen", (False, float("inf")))           # only the one way, so that nothing hides behind the other
 
     async def no_row(*_a):

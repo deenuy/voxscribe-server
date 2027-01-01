@@ -17,7 +17,7 @@ async def app(throwaway_schema, tmp_path):
     made = await make_app(throwaway_schema, settings=Config(database_url=TEST_DATABASE_URL, data_dir=str(tmp_path), providers="fake", egress_log=True))
     assert gate.book() is not None
     yield made
-    await gate.book().settle()
+    await gate.settle()
     gate.use(None)
     await made.state.store.close()
 

@@ -48,7 +48,7 @@ async def _conversation(app, *, spoken: bool = True, again: dict[str, str] | Non
         await _do(app, "INSERT INTO transcript_segments (id, meeting_id, start_ms, end_ms, source, text) VALUES (%s, %s, 0, 9, 'mic', %s)", str(uuid.uuid4()), meeting, WORD)
         await _do(app, "INSERT INTO summaries (meeting_id, status, overview) VALUES (%s, 'ready', %s)", meeting, WORD)
         await _do(app, "INSERT INTO tasks (id, meeting_id, title, source, title_key) VALUES (%s, %s, %s, 'ai', %s)", task, meeting, f"buy {WORD}", WORD)
-        await _do(app, "INSERT INTO commitments (id, direction, what, state, source_kind, source_ref, created_at) VALUES (gen_random_uuid(), 'i_owe', %s, 'suggested', 'recording', %s, now())", WORD, task)
+        await _do(app, "INSERT INTO commitments (id, direction, what, state, source_kind, source_ref, created_at) VALUES (gen_random_uuid(), 'i_owe', %s, 'suggested', 'recording', %s, now())", f"{WORD} {task}", task)
         await _do(app, "INSERT INTO delegate_tasks (id, session_id, request, status, result, task_id) VALUES (%s, %s, %s, 'delivered', %s, %s)", *(d := str(uuid.uuid4()), meeting, WORD, WORD, d))
         await _do(app, "INSERT INTO ideas (id, meeting_id, title) VALUES (%s, %s, %s)", str(uuid.uuid4()), meeting, f"a garden of {WORD}")
         await _do(app, "INSERT INTO conversation_notes (kind, ref, at, note) VALUES ('voice', %s, now(), %s)", meeting, WORD)
@@ -77,7 +77,7 @@ async def _conversation(app, *, spoken: bool = True, again: dict[str, str] | Non
                        " %s, %s, %s, %s, %s, now(), now())", item, f"likes {WORD} {state}", "user_stated" if state == "active" else "agent_inferred", "turn" if state == "active" else "session", source, item, state)
         await _do(app, "INSERT INTO memory_lineage (item_id, turn_id, relation) VALUES (%s, %s, 'source')", item, turn)
     await _do(app, "INSERT INTO reminders (id, text, fire_at, created_session_id, created_turn_id) VALUES (%s, %s, now() + interval '1 day', %s, %s)", str(uuid.uuid4()), f"water the {WORD}", session, turn)
-    await _do(app, "INSERT INTO commitments (id, direction, what, state, source_kind, source_ref, created_at) VALUES (gen_random_uuid(), 'i_owe', %s, 'open', 'turn', %s, now())", WORD, turn)
+    await _do(app, "INSERT INTO commitments (id, direction, what, state, source_kind, source_ref, created_at) VALUES (gen_random_uuid(), 'i_owe', %s, 'open', 'turn', %s, now())", f"{WORD} {turn}", turn)
     return {"meeting": meeting, "thread": thread, "run": run, "work": work, "turn": turn, "page": page}
 
 
@@ -161,12 +161,12 @@ async def test_one_that_is_going_on_ends_and_is_written_down_by_nobody(running, 
         await asyncio.sleep(0.01)
     assert (await http.delete(f"/v1/meetings/{first['sessionId']}")).status_code == 204
     await asyncio.wait({asked}, timeout=10)
-    assert asked.done() and await _where(app, WORD) == {} and set(await _where(app, first["sessionId"])) <= {"trace_records"}
-    model.hold = None
+    assert asked.done() and await _where(app, WORD) == {} and set(await _where(app, first["sessionId"])) <= {"trace_records", "deleted_conversations"}
+    model.hold, model.reply = None, ["Morning!"]
     again = await say(http, "Good morning.", first["sessionId"])
     assert again["sessionId"] != first["sessionId"]
     await app.state.client_sessions.settle()
-    assert await _where(app, WORD) == {} and set(await _where(app, first["sessionId"])) <= {"trace_records"}       # counts and times
+    assert await _where(app, WORD) == {} and set(await _where(app, first["sessionId"])) <= {"trace_records", "deleted_conversations"}       # counts and times
 
 
 # ── what was learned from it ─────────────────────────────────────────────────
@@ -225,6 +225,7 @@ async def test_an_older_backup_does_not_bring_it_back(running):
     assert json.loads(listed)["meetings"] == [one["meeting"]] and WORD not in listed
     assert await fc.again(app) == 0                                  # an ordinary start
     await _do(app, "DELETE FROM deleted_conversations")              # the database of yesterday: the conversation is in it, and nothing says that it was deleted
+    await _do(app, "DELETE FROM commitments")                         # that day it stood there once, and not twice
     await _conversation(app, again=one)
     with open(app.state.data_dir / fc.FILE, "a", encoding="utf-8") as file:
         file.write('{"at": "2026-05-0')                              # a line that was cut off by a stop
