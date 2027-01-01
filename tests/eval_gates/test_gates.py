@@ -363,6 +363,9 @@ def test_the_report_tells_both_times_or_that_one_is_not_known(tmp_path, heard, m
     gate = heard()
     for name, own, told in (("run-1", {n: 9000 for n in range(1, 71)}, "p50 9000 ms, p95 9000 ms, most 9000 ms (70 of 70 by their own time)"), ("run-2", None, "only the first sound is known")):
         folder = _timed(tmp_path / name, own)
+        timings = folder / "timings.jsonl"
+        timings.write_text(timings.read_text().replace('"kind": "end",', '"kind": "end", "clock": "21:00.0",'))        # both clocks, as the rig writes them
+        assert '"clock"' in timings.read_text()
         rows = dict((r[0], r[1]) for r in report.stats(gate, folder, gate.check(folder), {}, "Mara"))
         assert rows["Until the first sound"].startswith("p50 700 ms") and told in rows["Until the answer begins"] and rows["Silences over 8 s"] == 0
 
