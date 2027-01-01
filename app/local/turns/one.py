@@ -118,6 +118,16 @@ async def without_slips(sentences: AsyncIterator[str], asked: str = "", spoken: 
     """The reply model has no tools. A sentence of it that says something was done, or will be, is false whatever was `asked`: the honest
     line is said in its place and the reply ends there, by the rule that writing uses (ask/deeds.py). The gate still judges every sentence.
     `spoken`: the session, in which one comparison in LIKENESS_EVERY replies is enough."""
+    if deeds.plain_request(asked):              # it has to say outright that it cannot, and offer no way round: so the whole reply is looked at first
+        whole = [s async for s in sentences]
+        if not deeds.honest(" ".join(whole), asked):
+            log.info("one: a request was not answered outright, the honest line is said")
+            before = [str(m.get("content") or "") for m in list(getattr(current_session(), "history", None) or ())[-WORK_BACK:]]
+            yield deeds.cannot(asked, " ".join(before))
+            return
+        for sentence in whole:
+            yield sentence
+        return
     may = spoken is None or spoken.plain_for >= LIKENESS_EVERY or _TELL_AGAIN.search(asked) is not None
     if spoken is not None:
         spoken.plain_for += 1
