@@ -20,7 +20,7 @@ _I = re.IGNORECASE
 SHORT = 16                      # words
 _PARTS = re.compile(r"(?<=[.!?;])\s+|\n+|(?:,|\s+-)\s+(?=(?:and |but |so )?(?:who|whom|whose|what|which|when|where|why|how|is|are|was|were|does|do|did|can|could|has|have)\b)", _I)
 # About themselves. "How do I descale a kettle?" asks as anybody would.
-_AS_ANYBODY = re.compile(r"\b(?:(?:how|where|which \w+) (?:do|can|could|should|would|must)|(?:what|when) (?:can|should|must)) (?:i|we)\b|\b(?:tell|show|give|find|explain to) (?:me|us)\b|\bnear (?:me|us)\b", _I)
+_AS_ANYBODY = re.compile(r"\b(?:(?:how|where|which \w+) (?:do|can|could|should|would|must)|(?:what|when) (?:can|should|must)) (?:i|we)\b|\b(?:tell|show|give|find|build|make|explain to) (?:me|us)\b|\bnear (?:me|us)\b", _I)
 _THEMSELVES = re.compile(r"\b(?:i|i'm|i've|i'd|i'll|im|me|my|mine|myself|we|we're|we've|we'll|us|our|ours|ourselves)\b", _I)
 _FEELS = re.compile(r"\b(?:feel(?:s|ing)?|felt|sad|lonely|alone|tired|exhausted|stress\w*|anxi\w+|depress\w+|worr(?:y|ied)|afraid|scared|ashamed|guilty|jealous|hurts?|cry(?:ing)?|cried|asleep|sleep(?:less|ing)?|insomnia|burn(?:ed|t)? ?out|overwhelm\w*|behind|miss(?:es|ing)? (?:him|her|them)|heartbr\w+"
                     r"|divorc\w+|break(?:ing)? up|broke up|pregnan\w+|sick|ill|in pain|fever|drunk)\b", _I)
@@ -31,24 +31,26 @@ _ABOUT_THEM = re.compile(r"^(?:i|i'm|i've|i'd|we|we're|my|our)\b", _I)
 _OPENS = re.compile(r"^(?:and |but |so |or |then |also )?(?:(?:in|on|at|from|for) (?=what|which))?(?:who|whom|whose|what|which|when|where|why|how|is|are|was|were|does|do|did|can|could|has|have|will)(?:'s|'re)?\b", _I)
 # "In <a series>, what does the captain teach?": the name belongs to the question.
 _IN_A_WORK = re.compile(r"(?<![\w,])((?-i:In) (?-i:[A-Z])[\w' ]{1,40}), ((?:who|what|which|when|where|how|why) [^?.!]{3,120})\?", _I)
-_FILLER = re.compile(r"^(?:(?:hey|hi|hello|ok|okay|so|well|oh|ah|haha|ha|lol|hmm|now|then|and|but|also|please|vox|wait|sorry|by the way|quick question|one more thing|good (?:morning|afternoon|evening|night))[\s,:!.]+)+", _I)
+_FILLER = re.compile(r"^(?:(?:hey|hi|hello|ok|okay|so|well|oh|ah|haha|ha|lol|hmm|now|then|and|but|also|please|vox|wait|sorry|by the way|i(?:'d| would) (?:like|love) to know|i wonder|quick question|one more thing|good (?:morning|afternoon|evening|night))[\s,:!.]+)+", _I)
 # Of now, or exact.
-_NOW = re.compile(r"^(?:on )?(?:what|which) (?:day|date|weekday)\b|\b(?:news|headlines|weather|forecast|scores?|standings|stock|share price|exchange rate|prices?|how much (?:is|are|does|do)|what (?:does|do|did|will|would) .{2,40} costs?|polls|latest|newest|showtimes?|timetable|opening hours|release date|in (?:theatres?|theaters?|cinemas?)|out (?:yet|now)"
+_NOW = re.compile(r"^(?:on |at )?(?:what|which) (?:day|date|weekday|time)\b|\brecipes? for\b|\bminimum wage\b|\b(?:news|headlines|weather|forecast|scores?|standings|stock|share price|exchange rate|prices?|how much (?:is|are|does|do)|what (?:does|do|did|will|would) .{2,40} costs?|polls|latest|newest|showtimes?|timetable|opening hours|release date|in (?:theatres?|theaters?|cinemas?)|out (?:yet|now)"
                   r"|(?:open|closed|available|streaming|showing|playing) (?:now|today|tonight|tomorrow|on|at|in)|new (?:movies|films|series|releases?|episodes?)(?: .{0,30})?(?:this|next) (?:week|month|weekend))\b", _I)
 _EXPLAINS = re.compile(r"^(?:can you |could you |please )*(?:explain|describe|define|compare|translate|convert|calculate|summari[sz]e|outline) (?!it\b|that\b|this\b|me\b|you\b|your\b)\S", _I)
 _WHAT_IS = re.compile(r"^what(?:'s| is| are| was| were| does| do) (?:an? |the )?[\w' .-]{2,70}?(?: (?:mean|do|stand for))?\W*$", _I)
 _ABSTRACT = re.compile(r"\b(?:love|life|happiness|success|friendship|marriage|trust|luck|peace|beauty|courage|freedom|truth|wisdom|respect|loyalty|forgiveness|art|failure|ambition|loneliness|silence|joy|hope|fear|death|god|faith|karma|soul|home|enough|normal|money|time|honou?r|kindness|patience|jealousy"
-                       r"|point|meaning|secret|sense|matter|wrong|up|new|next|better|best|worse|worst|more|good|bad|funny|romantic|that|this|it|he|she|they|you|your)\b", _I)
-_CHECKED = re.compile(r"^(?:is|are) there (?:an?|any)\b|^(?:is|are|was|were|does|did|has|have) (?:the )?(?-i:[A-Z])[\w'-]+\b|^(?:is|are) .{2,60}\b(?:legal|illegal|allowed|poisonous|toxic|safe to|open on|closed on|on netflix|vegan|vegetarian|gluten)\b", _I)
+                       r"|the point|meaning|secret|sense|matter|wrong|up|new|next|better|best|worse|worst|more|good|bad|funny|romantic|that|this|it|he|she|they|you|your)\b", _I)
+_CHECKED = re.compile(r"^(?:is|are) there (?:an?|any)\b|^(?:is|are|was|were|does|did|has|have) (?:the )?(?-i:[A-Z])[\w'-]+\b|^(?:can|do|does) .{2,40}\b(?:eat|contain|sell|accept|allow|ship to|need an? (?:visa|licen[cs]e|permit))\b|^which (?!(?:people|ones|friends|sides|ways)\b)[a-z]+s (?!(?:do|did|would|should|can|have|are|were) (?:you|we|i)\b)[a-z]+ \w+|^when (?:do|does|will) .{2,40}\bgo (?:back|forward)\b|^(?:is|are) .{2,60}\b(?:legal|illegal|allowed|poisonous|toxic|safe to|open on|closed on|on netflix|vegan|vegetarian|gluten)\b", _I)
 _JUDGES = re.compile(r"\b(?:should|ought|better|best|worse|worst|worth|overrated|underrated|right or wrong|fair|unfair|deserve\w*|to blame|at fault|responsible (?:when|if)|enough|too (?:much|many|old|late|young))\b|\b\w+,? or (?:only |just |rather |of |for |the |an? )*\w+", _I)
-_THINGS = re.compile(r"\b(?:phones?|laptops?|computers?|cars?|tvs?|cameras?|headphones|hotels?|restaurants?|cafes?|flights?|airlines?|visas?|insurance|banks?|mortgages?|doctors?|dentists?|schools?|universit\w+|apps?|software|databases?|frameworks?|librar(?:y|ies)|courses?|gyms?|plumbers?|vacuums?|printers?|routers?|under \$?\d+)\b", _I)
+_THINGS = re.compile(r"\b(?:phones?|laptops?|computers?|cars?|tvs?|cameras?|headphones|hotels?|restaurants?|cafes?|flights?|airlines?|visas?|insurance|banks?|mortgages?|doctors?|dentists?|schools?|universit\w+|apps?|software|databases?|frameworks?|librar(?:y|ies)|courses?|gyms?|plumbers?|vacuums?|printers?|routers?|places? (?:to|for)|under \$?\d+)\b", _I)
 
+_WEATHER = re.compile(r"^(?:will|is|does|did) it (?:going to |gonna )?(?:be )?(?:rain|snow|hail|storm|sunny|windy|warm|cold|hot|freez|thunder)\w*\b", _I)
+_HOW = re.compile(r"^how (?:do|does|did) (?!(?:we|i|you)\b)\w+", _I)
 _WHY = re.compile(r"^why (?:is|are|does|do|did|was|were) (?:the|an?) (?!(?:\w+ )?(?:boss|man|men|woman|women|people|world|life|ending|finale|film|movie|series|show|hero|villain|story|team|day|night|chat|bear)\b)\w+", _I)
 # "What does it cost?" alone: what it points to was said elsewhere, and is not told to a search.
 _POINTS = re.compile(r"\b(?:it|he|she|they|him|her|them|this|that|these|those|one|ones)\b", _I)
 # A question of life and taste, which no source answers: people and what they do and feel in general, a choice between two, what somebody should do, a tip for the evening.
 _PEOPLE = r"(?:people|we|humans?|men|women|parents|fathers|mothers|kids|children|friends|bosses|managers|couples|everybody|everyone|nobody|somebody|somebody|a (?:person|man|woman|friend|parent|boss|leader|couple|child))"
-_OF_LIFE = re.compile(rf"^(?:and |but |so )?(?:why|when|how) (?:is|are|does|do|don't|can't|can|should|would) {_PEOPLE}\b|^(?:can|could|does|do|is|are|should|must|will|would) (?:{_PEOPLE}|love|money|ambition|happiness|success|honesty|luck|life|a (?:good|bad|busy|quiet|long|happy) \w+|an? (?:[\w-]+ )?(?:relationship|marriage|friendship|family))\b"
+_OF_LIFE = re.compile(rf"^(?:and |but |so )?(?:why|when|how) (?:is|are|does|do|don't|can't|can|should|would) (?:old |young |new |good |bad |busy |great )?{_PEOPLE}\b|^(?:can|could|does|do|is|are|should|must|will|would) (?:{_PEOPLE}|love|money|ambition|happiness|success|honesty|luck|life|a (?:good|bad|busy|quiet|long|happy) \w+|an? (?:[\w-]+ )?(?:relationship|marriage|friendship|family))\b"
                       r"|^(?:would|could|should|might) (?:he|she|they|it|a|an|the|you) \b|^what makes? (?:an?|the|people|us|somebody)\b|^what is more \w+|^(?:what|which) (?:one )?(?:should|would|could|do) (?:i|we|you) (?:start|watch|binge|do|try|cook|eat|drink|play|listen|pick|choose|say|talk|take)\b"
                       r"|^(?:name|recommend|suggest|pick|choose|give me|tell me) (?:me )?(?:one|an?|some|another|something) (?:[\w'-]+ ){0,3}?(?:series|shows?|films?|movies?|comed(?:y|ies)|songs?|topics?|words?|habits?|ideas?|dish|dessert|jokes?|quotes?|poems?|stor(?:y|ies)|hobby|games?|reasons?|examples?|thoughts?|tips?|questions?|rules?|lines?|drinks?|snacks?)\b"
                       r"|^(?:when|what) is enough\b|^what now\W*$|\b(?:where|how|when) would (?:i|we|you) (?:be|feel|live)\b|^how (?:many|much|long|old|far) .{2,60}\b(?:need|should|enough)\b|^what(?:'s| is) (?:the (?:meaning|point|secret|purpose) of )?(?:love|life|happiness|success|friendship|home|freedom|courage|wisdom|trust|beauty|work|normal)\W*$|^who (?:says|feels|deserves|loves|cooks|pays|decides|suffers|apologi[sz]es|should|would)\b", _I)
@@ -77,6 +79,8 @@ def personal(part: str) -> bool:
 
 def needs(part: str) -> str:
     """Why this question needs a source: a fact, something of now, how a thing is done or works, what a thing is. Not a view, and in doubt nothing."""
+    if _WEATHER.match(part):
+        return "now"
     if _POINTS.search(part) and len(part.split()) <= 6 and re.search(r"(?<=\s)[A-Z]\w+", part) is None:
         return ""
     if seeks.fact(part):
@@ -85,7 +89,7 @@ def needs(part: str) -> str:
         return "now"
     if _JUDGES.search(part):
         return "choice" if _THINGS.search(part) else ""        # "which laptop is best for ...": a market knows it, and no friend
-    if seeks.how(part):
+    if seeks.how(part) or _HOW.match(part) and not _OF_LIFE.search(part) and not _ABSTRACT.search(part):
         return "how"
     if _EXPLAINS.match(part):
         return "explain"
@@ -100,6 +104,12 @@ def _asks(part: str) -> bool:
     return part.rstrip(" !.").endswith("?") or _OPENS.match(part) is not None or _EXPLAINS.match(part) is not None
 
 
+def exact(text: str) -> bool:
+    """Whether it asks for a fact or for something of now: a reply from memory would be a guess, also in the middle of a talk."""
+    asked = [p for p in _parts(text) if _asks(p)]
+    return any(needs(p) in ("fact", "now") for p in asked) and not any(personal(p) for p in asked)
+
+
 def question_in(text: str) -> str:
     asked = [p for p in _parts(text) if _asks(p)]
     return "" if any(personal(p) for p in asked) else " ".join(p for p in asked if needs(p))       # one question on their own things, and the other one is likely of them too
@@ -112,7 +122,12 @@ def alone(text: str) -> bool:
 
 def asked_for(text: str) -> str:
     """The sentence in which they ask for a search themselves, without what they say about themselves beside it, or ""."""
-    return " ".join(re.split(r"\s*(?:,\s*(?:i|because|since|as)\b|\b(?:because|since) (?:i|we|my|our)\b|\bso (?:that )?(?:i|we) (?:can|could)\b)", p, maxsplit=1, flags=_I)[0] for p in _parts(text) if _ORDERS.search(p) or aims.researches(p) and not _ABOUT_THEM.match(p))
+    return " ".join(re.split(r"\s*(?:,\s*(?:i|because|since|as)\b|\b(?:because|since) (?:i|we|my|our)\b|\bso (?:that )?(?:i|we) (?:can|could)\b)", p, maxsplit=1, flags=_I)[0] for p in _parts(text) if _ORDERS.search(p) or aims.researches(p) and not personal(p))
+
+
+def worked_out(text: str) -> bool:
+    """Whether something is to be worked out that names a thing of theirs: "compare my rent with others". It does not go out by itself: what they keep comes first, and the card asks."""
+    return any(aims.researches(p) and not _ABOUT_THEM.match(p) for p in _parts(text))
 
 
 def plain_question(text: str) -> str:

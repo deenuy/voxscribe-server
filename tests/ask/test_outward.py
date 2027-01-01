@@ -22,7 +22,7 @@ def test_a_remark_a_feeling_and_a_view_never_go_out(text):
 @pytest.mark.parametrize(("text", "goes"), [
     ("My knee hurts. When does the pharmacy open?", "When does the pharmacy open?"), ("Oh, the poor keeper. Who inherits the lighthouse, Ada or Bram?", "Who inherits the lighthouse, Ada or Bram?"), ("How do I descale a kettle?", "How do I descale a kettle?"),
     ("My head hurts from meetings. What's the capital of Mongolia?", "What's the capital of Mongolia?"), ("Which laptop is best for editing video?", "Which laptop is best for editing video?"), ("Who directed the ferry film?", "Who directed the ferry film?"),
-    ("What is identity resolution?", "What is identity resolution?"), ("What's the latest news on the strike?", "What's the latest news on the strike?"), ("Why is the sky blue?", "Why is the sky blue?"), ("Explain how a heat pump works.", "Explain how a heat pump works."),
+    ("What is identity resolution?", "What is identity resolution?"), ("What's the latest news on the strike?", "What's the latest news on the strike?"), ("Why is the sky blue?", "Why is the sky blue?"), ("What time does the ferry leave on Sunday?", "What time does the ferry leave on Sunday?"), ("Will it rain in Porto tomorrow?", "Will it rain in Porto tomorrow?"), ("I would like to know how far away the moon is", "how far away the moon is"), ("How do beekeepers calm their bees?", "How do beekeepers calm their bees?"), ("Which countries use the guilder?", "Which countries use the guilder?"), ("Explain how a heat pump works.", "Explain how a heat pump works."),
 ])
 def test_a_question_that_needs_a_source_goes_out_alone(text, goes):
     assert outward.question_in(text) == goes
@@ -30,7 +30,7 @@ def test_a_question_that_needs_a_source_goes_out_alone(text, goes):
 
 @pytest.mark.parametrize(("text", "goes"), [
     ("Look up the opening hours of the museum because I am sad and want to go out", "Look up the opening hours of the museum"), ("I had an awful day. Can you look up flights to Lisbon in May?", "Can you look up flights to Lisbon in May?"),
-    ("Find me a good dal recipe, I am so tired", "Find me a good dal recipe"), ("Build me a list of ferry companies in Portugal", "Build me a list of ferry companies in Portugal"), ("Compare the cost of two ferries for my holiday", "Compare the cost of two ferries for my holiday"),
+    ("Find me a good dal recipe, I am so tired", "Find me a good dal recipe"), ("Build me a list of ferry companies in Portugal", "Build me a list of ferry companies in Portugal"), ("Compare the cost of two ferries to Porto", "Compare the cost of two ferries to Porto"),
 ])
 def test_a_search_that_is_asked_for_is_a_yes_and_goes_without_the_reason(text, goes):
     assert outward.words_for(text) == goes
@@ -41,6 +41,7 @@ def test_every_way_to_the_web_is_held_to_it():
     for way in (helper.Way(aims.RESEARCH, "On it."), helper.held_to(type("A", (), {"places": ("web_search",)})(), helper.Way(aims.LOOKUP))[0]):
         assert helper.for_the_web(way, talk, "My knee hurts and I feel old").intent == aims.TALK
         assert helper.for_the_web(way, talk, "My knee hurts. When does the pharmacy open?").request == "When does the pharmacy open?"
+    assert helper.for_the_web(helper.Way(aims.RESEARCH, "On it."), talk, "Compare my rent with the rents in Porto").intent == aims.LOOKUP       # what they keep comes first, and the card asks before any of it goes out
     # A yes to "look it up" is for the question before it, and even then not for what they said about themselves beside it.
     assert helper.for_the_web(helper.Way(aims.RESEARCH, request="I feel awful. Is the moon closer today?"), talk, "yes, look it up").request == "Is the moon closer today?"
     # "And in Porto?" goes on with an answer from the web.
@@ -83,6 +84,7 @@ def test_in_a_conversation_a_view_is_talked_over_and_a_fact_is_looked_up(monkeyp
         assert _way(text).intent == aims.TALK, text
     for text in ("Oh, the poor keeper. Who inherits the lighthouse, Ada or Bram?", "In The Quiet Harbour, what does Ada Bram teach?", "Who directed the ferry film?"):
         assert _way(text).intent == aims.RESEARCH, text
+    assert _way("Is the lighthouse closed on Sundays?").intent == aims.LOOKUP           # something of now: no reply from memory
     assert _way("When is the rent due?").intent == aims.LOOKUP           # no view and no fact of the world: what they keep may know it
 
 
@@ -91,6 +93,8 @@ def test_a_short_fact_in_a_conversation_is_its_own_search_words():
     begun, said = helper.Talk(begun=True), "Oh, the poor keeper. Who inherits the lighthouse, Ada or Bram?"
     made = helper.looks_for(helper.Way(aims.RESEARCH, request=outward.words_for(said)), look, begun, said)
     assert made.soon and made.question == "Who inherits the lighthouse, Ada or Bram?"
+    spoken = Look(None, "", "t", datetime.now(UTC), only=helper.ONLY_WEB)          # the voice asks for the web when one search is not enough
+    assert not helper.looks_for(helper.Way(aims.RESEARCH, request=made.question), spoken, begun, said).soon
     asked = "Look up who built the lighthouse of Porto"
     assert not helper.looks_for(helper.Way(aims.RESEARCH, request=asked), look, begun, asked).soon and not helper.looks_for(helper.Way(aims.RESEARCH, request=made.question), look, helper.Talk(), said).soon
 

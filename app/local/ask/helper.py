@@ -145,7 +145,7 @@ def for_the_web(way: Way, talk: Talk, text: str, *, also: bool = False, chosen: 
     if out := outward.words_for(way.request or text, pressed=pressed, goes_on=talk.last_intent == aims.RESEARCH) or (outward.plain_question(text) if also else ""):
         return replace(way, request=out)
     log.info("ask: nothing of it goes to the web")
-    return Way(aims.TALK)           # a remark, a feeling, a view: it is answered in conversation
+    return Way(aims.LOOKUP if outward.worked_out(text) else aims.TALK)           # a remark, a feeling, a view: it is answered in conversation
 
 
 def held_to(agent: Agent, way: Way) -> tuple[Way, bool]:
@@ -234,7 +234,7 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.WORK, skill=skill)
     if talk.last_intent == aims.TALK and talk.last and not names_own and _LOOK_IT_UP.match(" ".join(text.split())):
         return Way(aims.RESEARCH, ACK_WEB, request=talk.last)       # "yes, look it up", after a reply in conversation that offered to: what they asked before is looked up
-    if only_talk and talk.begun and (talk.topic or companion.is_topic(text)) and not (_NAMES_ONE.match(text) and not outward.view(text)) and seeks.talked_over(text, names_own=names_own, on_topic=companion.is_topic(text)):
+    if only_talk and talk.begun and (talk.topic or companion.is_topic(text)) and not (_NAMES_ONE.match(text) and not outward.view(text)) and not outward.exact(text) and seeks.talked_over(text, names_own=names_own, on_topic=companion.is_topic(text)):
         return Way(aims.TALK)                   # a question on what they are talking about is part of the talk
     kind = aims.of(text, names_own=names_own, thread_has_goal=bool(talk.said))
     if kind == aims.LOOKUP and not names_own and len(text) <= talking.MOST_CHARS:
@@ -425,4 +425,4 @@ def goes_on_to_the_web(app, way: Way, text: str, survey: Survey, web_: Survey) -
 def looks_for(way: Way, look: Look, talk: Talk, text: str) -> Look:
     """How the graph looks, for the web. Only what may go out goes along (outward.py): `way.request` was made of it, or by a place near them."""
     return replace(look, question=way.request or text, web=True, said=talk.said, before=[q for x in talk.before if (q := outward.words_for(x))], only=ONLY_WEB,
-                   soon=talk.begun and way.act is None and way.places is None and outward.alone(text))
+                   soon=talk.begun and way.act is None and way.places is None and not look.only and outward.alone(text))
