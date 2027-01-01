@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import tempfile
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -194,6 +195,26 @@ def around(begun: str, ended: str) -> dict:
     return {"from": utc[0], "to": utc[1], "tools": got["tool"], "failed": got["failed"], "log_errors": int(log) if log.isdigit() else None}
 
 
+def ask_waits(folder: Path, turns: list[str]) -> bool:
+    """waits.json: for each turn, by its id, how long the person waited from their last word to the first sound of the answer itself, as the voice client reported it to the engine.
+    A line that only covers the silence is not in it. Asked once and reading only. False: it could not be asked, and then there is no such file."""
+    cfg, ids = config(), sorted({str(uuid.UUID(t)) for t in turns if t})
+    if (folder / "waits.json").exists():
+        return True
+    if not cfg.get("host") or not ids:
+        return False
+    sql = ("SET default_transaction_read_only = on; SELECT attributes->>'turn', max(duration_ms) FROM trace_records WHERE kind = 'wait' AND attributes->>'turn' IN ({}) GROUP BY 1;"
+           .format(", ".join(f"'{i}'" for i in ids)))
+    try:
+        told = subprocess.run(["ssh", cfg["host"], f"{cfg['psql']} -X -q -At -F '|' -d {cfg.get('database', 'voxscribe')}"], input=sql, capture_output=True, text=True, timeout=60, check=True).stdout
+        found = {turn: int(ms) for turn, ms in (row.split("|") for row in told.splitlines() if "|" in row)}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    if found:
+        (folder / "waits.json").write_text(json.dumps(found, indent=1) + "\n")
+    return bool(found)
+
+
 # ── the verdict ──────────────────────────────────────────────────────────────
 
 def verdict(mode: str, folder: Path, source: Path, *, reached_s: float, begun: str | None, ended: str | None, breaks: list[dict], needs: dict[str, bool], measured: dict, not_checked: list[str],
@@ -217,7 +238,7 @@ def verdict(mode: str, folder: Path, source: Path, *, reached_s: float, begun: s
             "speed": {"mode": TRAVEL if travel else "full", "counts": not travel, "judges_score": j.get("latency")}, "top_losses": losses(j),
             "counts_toward_the_limit": not (folder / "excused.json").exists(), "judge_model": j.get("model"), "not_judged_because": j.get("why_not"),
             "result": "pass" if all(needs.values()) else "fail", "failed_on": [k for k, v in needs.items() if not v], "measured": measured, "not_checked_by_program": not_checked,
-            "evidence_sha256": {p.name: sha256(p) for p in (source, folder / "audio.wav", folder / "judge-raw.jsonl", folder / "breaks.jsonl", folder / "run.json", folder / "excused.json", folder / "net.jsonl") if p.exists()}}
+            "evidence_sha256": {p.name: sha256(p) for p in (source, folder / "audio.wav", folder / "judge-raw.jsonl", folder / "breaks.jsonl", folder / "run.json", folder / "excused.json", folder / "net.jsonl", folder / "waits.json") if p.exists()}}
 
 
 def losses(j: dict, most: int = 3) -> list[dict]:

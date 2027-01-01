@@ -48,8 +48,13 @@ def going_on() -> bool:
         return False
     try:
         with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(30)
             s.connect(str(path))
+            s.sendall(b'{"status": 1}\n')               # a question, and not only a knock: the rig reads one line from whoever comes
+            s.makefile().readline()
             return True
+    except TimeoutError:
+        return True                                     # it listens, and is in the middle of a line
     except OSError:
         path.unlink(missing_ok=True)
         return False
