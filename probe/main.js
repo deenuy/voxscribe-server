@@ -7,7 +7,7 @@ const history = async (when) => say(`${when}: in the list ${JSON.stringify((awai
 app.whenReady().then(async () => {
   say(`start, supported ${Notification.isSupported()}`);
   const wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
-  for (let i = 0; i < 8; i += 1) { put({ id: `try${i}`, title: 'Probe', body: `try ${i}`, silent: true }); await wait(4); }
+  for (let i = 0; i < 2; i += 1) { put({ id: `try${i}`, title: 'Probe', body: `try ${i}`, silent: true }); await wait(4); }
   await history('after the tries');
   const first = put({ id: 'task', title: 'Progress', body: 'first', silent: true, actions: [{ type: 'button', text: 'Approve' }, { type: 'button', text: 'Deny' }] }); await wait(2);
   await history('one');
@@ -15,6 +15,8 @@ app.whenReady().then(async () => {
   await history('replaced, the old one closed first');
   put({ id: 'task', title: 'Progress', body: 'third', silent: true }); await wait(2);
   await history('replaced without closing');
+  held.length = 0; for (let i = 0; i < 30; i += 1) { const junk = []; for (let k = 0; k < 2e5; k += 1) junk.push({ k }); await wait(0.1); }
+  await history('after the old objects were let go of');
   try { app.setLoginItemSettings({ openAtLogin: true }); say(`login item ${JSON.stringify(app.getLoginItemSettings())}`); app.setLoginItemSettings({ openAtLogin: false }); } catch (e) { say(`login item failed ${e.message}`); }
   say('end'); app.quit();
 });

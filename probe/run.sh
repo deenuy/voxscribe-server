@@ -18,8 +18,9 @@ try() { # name
   sleep 30; screencapture -x ../out/screen-$1-c.png; cat "$L"; cat ../out/stderr-$1.txt | grep -i notif; cat ../out/ui-$1.txt | cut -c1-1500
   pkill -x Probe; sleep 2
 }
-CSC_IDENTITY_AUTO_DISCOVERY=false build asnow
 build adhoc -c.mac.identity=-
-build fixedname -c.mac.identity=- -c.mac.requirements=requirement.txt
-try asnow
-try adhoc
+cp -R dist-adhoc dist-fixedname
+A=$(ls -d $PWD/dist-fixedname/mac*/Probe.app)
+codesign --force --sign - --identifier com.example.signature-probe -r='designated => identifier "com.example.signature-probe"' "$A"
+{ codesign -dvv -r- "$A"; codesign --verify --deep --strict "$A" && echo "WHOLE"; } > ../out/signature-fixedname.txt 2>&1; cat ../out/signature-fixedname.txt
+try fixedname
