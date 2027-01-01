@@ -121,6 +121,16 @@ async def test_a_typed_conversation_goes_whole(running):
     assert set(await _where(app, gone["thread"], gone["run"], gone["work"])) <= set(fc.STAYS)
 
 
+async def test_a_deleted_project_takes_its_sessions_along_whole(running):
+    app, http = running
+    project = (await http.post("/v1/projects", json={"name": "Garden"})).json()["id"]
+    session, other = await _conversation(app, spoken=False), await _conversation(app, spoken=False)
+    await _do(app, "UPDATE ask_runs SET project_id = %s WHERE thread_id = %s::uuid", project, session["thread"])
+    assert (await http.delete(f"/v1/projects/{project}")).status_code == 204
+    assert set(await _where(app, session["thread"], session["run"], session["work"])) <= set(fc.STAYS)
+    assert "tool_calls" in await _where(app, other["thread"]) and await _do(app, "SELECT 1 FROM projects") == []
+
+
 async def test_a_recording_is_no_conversation_and_keeps_what_hangs_on_it(running):
     app, http = running
     spoken = await _conversation(app)
