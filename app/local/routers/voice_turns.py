@@ -68,7 +68,7 @@ from pydantic import BaseModel, Field
 from app.local.cards import AnyCard, Progress
 from app.local.errors import InvalidRequestError
 from app.local.turns import heard as hearing
-from app.local.turns import one
+from app.local.turns import one, taken_back
 from app.local.turns.client_sessions import Done, RunningTurn, client_sessions
 from app.local.turns.text_reply import Late, Sentence
 
@@ -141,6 +141,10 @@ class DraftSent(BaseModel):
     revision: Revision
 
 
+class TakenBack(BaseModel):
+    takenBack: bool     # false: it did something, or may have. Its answer stands and has to be said
+
+
 class DraftWithdrawn(BaseModel):
     stopped: bool       # false: nothing of it was running
 
@@ -207,8 +211,10 @@ def _frame(event: str, data: dict) -> str:
 
 
 async def _frames(turn: RunningTurn, request: Request) -> AsyncIterator[str]:
-    index, shown = 0, not turn.show
+    index, shown, run = 0, not turn.show, None
     async for sentence in turn.follow(lambda: _client_gone(request)):
+        if run is None and (run := taken_back.work_begun(request.app, turn)) is not None:
+            yield _frame("run", {"runId": run})
         if not shown and not isinstance(sentence.text, Late):      # a line said because the answer is late has nothing to show
             shown = True
             yield _frame("look", {"route": turn.source, "ms": turn.first_ms, "cards": [c.model_dump(mode="json") for c in turn.to_see()]})
@@ -251,6 +257,13 @@ async def voice_heard(request: Request, turn_id: UUID, body: HeardReply):
     """What the person heard of the reply to a turn, and how long they waited for it."""
     counted = await client_sessions(request.app).heard(str(turn_id), body.report(), tenant=getattr(request.state, "tenant", None))
     return HeardCounted(counted=counted)
+
+
+@router.post("/turns/{turn_id}/take-back", response_model=TakenBack)
+async def voice_take_back(request: Request, turn_id: UUID):
+    """The person went on before the answer to this turn had a sound. True when the turn only answered and did nothing: it is gone, and the
+    client asks the whole question. False when it stands: a timer was started, a yes was taken, work was begun, or it is not known."""
+    return TakenBack(takenBack=await taken_back.take_back(request.app, str(turn_id), getattr(request.state, "tenant", None)))
 
 
 @router.post("/drafts", response_model=DraftStarted)

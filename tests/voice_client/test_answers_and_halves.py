@@ -33,6 +33,11 @@ class Runs(EngineLink):
     def __init__(self, address) -> None:
         super().__init__(address)
         self.state_of, self.lines, self.fetched = "running", {False: "The answer is four.", True: "That takes longer."}, []
+        self.only_talk, self.taken_back = True, []
+
+    async def take_back(self, turn_id):
+        self.taken_back.append(turn_id)
+        return self.only_talk
 
     async def run_state(self, run_id):
         return self.state_of
@@ -191,8 +196,9 @@ class Speaking:
         return True
 
 
-async def halves(engine, heard, words, *, start=3, end=30):
+async def halves(engine, heard, words, *, start=3, end=30, only_talk=True):
     host, ports, capture, link = a_client(engine, heard, speech=PauseSpeech())
+    link.only_talk, ports.link = only_talk, link
     recognizer = ports.recognizer
     recognizer.closed = False
     recognizer.confirm_words = lambda _pcm: [SimpleNamespace(word=w) for w in words]
@@ -231,6 +237,56 @@ async def test_when_the_second_half_has_no_words_after_all_the_first_is_answered
     async with FakeEngine([0.5, *says("Too early.")], says("Far away.", end=True)) as engine:
         ports = await halves(engine, ["how far away is the moon", ""], ["and", "the"])
     assert [a["text"] for a in engine.asked] == ["how far away is the moon"] * 2 and ports.talker.synthesized == ["Far away."]
+
+
+async def test_what_was_done_for_the_first_half_is_said_and_the_rest_is_a_turn_of_its_own():
+    async with FakeEngine([0.5, *says("Ten minute timer, starting now.")], says("I have one timer.", end=True)) as engine:
+        ports = await halves(engine, ["set a timer for ten minutes", "and thirty seconds"], ["and", "thirty", "seconds"], only_talk=False)
+    assert [a["text"] for a in engine.asked] == ["set a timer for ten minutes", "and thirty seconds"]
+    assert ports.talker.synthesized == ["Ten minute timer, starting now.", "I have one timer."] and len(ports.link.taken_back) == 1
+    assert engine.asked[0]["turnId"] == ports.link.taken_back[0]
+
+
+async def test_anything_but_a_clear_yes_of_the_engine_is_a_no():
+    for answer in (httpx.Response(404, json={"error": "not_found"}), httpx.Response(200, json={}), httpx.Response(200, json={"takenBack": "true"}), httpx.Response(200, text="x")):
+        link = EngineLink(EngineAddress("http://127.0.0.1:9", "t"), transport=httpx.MockTransport(lambda _r, answer=answer: answer))
+        assert await link.take_back("t1") is False
+        await link.close()
+    asked = []
+    link = EngineLink(EngineAddress("http://127.0.0.1:9", "t"), transport=httpx.MockTransport(lambda r: asked.append(r.url.path) or httpx.Response(200, json={"takenBack": True})))
+    assert await link.take_back("t1") is True and asked == ["/v1/voice/turns/t1/take-back"]
+    assert await EngineDelegate(link).take_back() is False          # nothing was sent
+    await link.close()
+
+
+async def test_the_answer_of_work_is_awaited_also_when_the_reply_that_began_it_is_interrupted():
+    begun = [{"event": "run", "data": {"runId": "run-1"}}, sentence(0, "Let me look."), "hang"]
+    async with FakeEngine(begun) as engine:
+        link, seen = EngineLink(engine.address), []
+        delegate = EngineDelegate(link)
+        delegate.on_run = lambda run, conversation: seen.append(run)
+        reply = await delegate.reply("what do my books say about rest", "s", turn_id="t1")
+        assert await anext(reply.sentences) == "Let me look."
+        await reply.sentences.aclose()
+        await link.close()
+    assert seen == ["run-1"]
+
+
+async def test_a_fault_while_listening_leaves_nothing_running(monkeypatch):
+    from app.local.voice.host import VoiceHost
+
+    async def broken(*_a, **_kw):
+        await asyncio.sleep(0)
+        raise RuntimeError("the capture broke")
+
+    monkeypatch.setattr(VoiceHost, "_listen", broken)
+    async with FakeEngine() as engine:
+        host, ports, capture, _ = a_client(engine, [])
+        host.runs._tasks["run-1"] = asyncio.create_task(asyncio.sleep(60))
+        with pytest.raises(RuntimeError):
+            await host._listen(ports, capture, None, 2, True, SimpleNamespace(), SimpleNamespace(words=False))
+        assert not [t for t in asyncio.all_tasks() if t.get_name() == "voice-line-ready"]
+        await host.runs.stop()
 
 
 async def test_stop_is_no_second_half_and_the_question_is_dropped():

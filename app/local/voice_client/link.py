@@ -41,6 +41,7 @@ CHECK_PATH = "/v1/wake/profile"         # small, and it checks the token
 TURN_PATH = "/v1/voice/turns"
 HEARD_PATH = "/v1/voice/turns/{id}/heard"
 DRAFT_PATH = "/v1/voice/drafts"
+TAKE_BACK_PATH = "/v1/voice/turns/{id}/take-back"
 TURN_HEADER = "X-Voice-Turn"           # the turn's id on the engine
 SESSION_HEADER = "X-Voice-Session"      # the conversation's id, before the first sentence
 PROFILE_PATH = "/v1/assistant/profile"
@@ -62,6 +63,7 @@ CHECK_AGAIN_S = 5.0             # while the engine does not answer
 KEEPALIVE_S = 20.0
 REPORT_FOR_S = 110.0            # how long a receipt is kept for an engine that does not answer (it waits two minutes)
 REPORT_AGAIN_S = 2.0
+TAKE_BACK_S = 5.0               # the engine waits until it knows who answers (turns/taken_back.py)
 LAST_LOOK_S = 12.0              # the engine reads the calendar once more before it gives a line about it
 EVENTS_SILENCE_S = 45.0         # the event stream sends a comment every 15 s; past this it is dead
 
@@ -113,6 +115,13 @@ class Shown:
     """What the answer looks like and who gives it, for the app that shows the conversation. This program does not read it."""
 
     look: dict
+
+
+@dataclass(frozen=True)
+class WorkBegun:
+    """Background work that this turn handed on, told before its first words: a reply that is interrupted never gets to Done."""
+
+    run: str
 
 
 @dataclass(frozen=True)
@@ -325,6 +334,16 @@ class EngineLink:
             return False
         return self._answered(res.status_code) or res.status_code == 404
 
+    async def take_back(self, turn_id: str) -> bool:
+        """Whether the engine took back the turn that is being answered: it did nothing yet. Anything but a clear yes is a no, also from an
+        engine that does not know the question: what was done once must not be done again."""
+        try:
+            res = await apart(self._http.post(TAKE_BACK_PATH.format(id=quote(turn_id, safe="")), headers=self._headers(),
+                                              timeout=httpx.Timeout(TAKE_BACK_S, connect=CONNECT_TIMEOUT_S)))
+            return self._answered(res.status_code) and _json(res.text).get("takenBack") is True
+        except (httpx.HTTPError, RuntimeError):
+            return False
+
     async def draft(self, text: str, session_id: str | None, utterance: str, revision: int) -> None:
         """Words that may still change, for the engine's reply model to start on. Nothing depends on it."""
         body = {"text": text, "utteranceId": utterance, "revision": revision} | ({"sessionId": session_id} if session_id else {})
@@ -378,7 +397,7 @@ class EngineLink:
 
     async def turn(self, text: str, *, turn_id: str | None = None,
                    session_id: str | None = None, heard: dict | None = None,
-                   draft: tuple[str, int] | None = None) -> AsyncIterator[Began | Shown | Sentence | Done]:
+                   draft: tuple[str, int] | None = None) -> AsyncIterator[Began | Shown | WorkBegun | Sentence | Done]:
         """The engine's reply to one heard turn. `heard` is a report that has no answer yet, `draft` the last draft of these
         words. Closing this closes the request, which is how the engine learns that the person interrupted."""
         body = {"text": text, "show": True}
@@ -412,7 +431,7 @@ class EngineLink:
             finally:
                 await events.aclose()
 
-    async def _attempt(self, body: dict) -> AsyncIterator[Began | Shown | Sentence | Done]:
+    async def _attempt(self, body: dict) -> AsyncIterator[Began | Shown | WorkBegun | Sentence | Done]:
         res = await self._open(body)
         try:
             if not self._answered(res.status_code):
@@ -464,12 +483,16 @@ class EngineLink:
         finally:
             await end_task(task)
 
-    async def _stream(self, res: httpx.Response) -> AsyncIterator[Shown | Sentence | Done]:
+    async def _stream(self, res: httpx.Response) -> AsyncIterator[Shown | WorkBegun | Sentence | Done]:
         last = -1
         async for _ref, kind, raw in _frames(res, self._waited):
-            if kind not in ("sentence", "done", "look"):
+            if kind not in ("sentence", "done", "look", "run"):
                 continue
             data = _json(raw)
+            if kind == "run":
+                if (run := _text(data, "runId")) is not None:
+                    yield WorkBegun(run)
+                continue
             if kind == "look":
                 yield Shown(data)
                 continue

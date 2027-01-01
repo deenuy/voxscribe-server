@@ -155,7 +155,7 @@ class RunningTurn:
         self.end_session = False
         self.sentences: list[Sentence] = []
         self.stands_from = 0             # a reply that broke leaves only its fail-closed line
-        self.complete = False            # nothing cut it short
+        self.complete = self.owed = False        # nothing cut it short; a line from before, which is given once, went out with it
         self.settling = False            # everything has been said; what is left is the engine's
         self.done: Done | None = None
         self.told: list[str] = []
@@ -552,8 +552,8 @@ class ClientSessions:
             async for sentence in owed_lines(
                     self._app, rs.ReminderStore.for_voice(self._app), now,
                     timedelta(seconds=window) if window else DEFAULT_MISSED_WINDOW):
+                turn.owed, turn.told = True, [*turn.told, *([sentence.told] if sentence.told else [])]
                 turn.emit(sentence)
-                turn.told += [sentence.told] if sentence.told else []
         except Exception:  # noqa: BLE001 - the reply stands without them
             log.exception("turn: owed lines not read")
 

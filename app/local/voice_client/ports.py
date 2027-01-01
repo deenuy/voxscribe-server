@@ -42,6 +42,7 @@ from app.local.voice_client.link import (
     EngineUnavailable,
     Line,
     Shown,
+    WorkBegun,
 )
 
 log = logging.getLogger("app.local.voice_client")
@@ -103,6 +104,7 @@ class EngineDelegate:
         self.control = ""                   # what this turn asks of the voice itself, if anything
         self.look: dict | None = None       # what this turn's answer looks like, for the app
         self.told: tuple[str, ...] = ()     # notifications whose lines are in this turn's answer
+        self._sent: str | None = None       # the turn that is being answered
         self.on_run: Callable[[str, str | None], None] | None = None        # background work was begun: (run, conversation)
 
     @property
@@ -156,7 +158,7 @@ class EngineDelegate:
         self._asked = self.end_session = False
         self._question_until = 0.0
         self.control, self.look, self.told = "", None, ()
-        self.turn, self.sent, self.network_ms = None, 0, None
+        self.turn, self.sent, self.network_ms, self._sent = None, 0, None, turn_id
         drafted, self._draft, self._prepared = self._draft, None, ""
         return ReplyStream(sentences=self._sentences(turn_text, turn_id, drafted, answers), source="engine")
 
@@ -176,11 +178,14 @@ class EngineDelegate:
                     if isinstance(own := event.look.get("ms"), int):
                         self.network_ms = max(0, int((time.monotonic() - asked_at) * 1000) - own)
                     continue
+                if isinstance(event, WorkBegun):
+                    self._work_begun(event.run)
+                    continue
                 if isinstance(event, Done):
                     self._session = event.session_id or self._session
                     self.end_session, self.told = event.end_session, event.told
-                    if event.run is not None and self.on_run is not None:
-                        self.on_run(event.run, self._session)
+                    if event.run is not None:
+                        self._work_begun(event.run)
                     if event.route.startswith(CONTROL_ROUTE):
                         self.control = event.route.removeprefix(CONTROL_ROUTE)
                     continue
@@ -213,6 +218,14 @@ class EngineDelegate:
         if line and line.endswith("?"):
             self._question_until = time.monotonic() + QUESTION_S
         return self._allow(line) if line else None
+
+    def _work_begun(self, run_id: str) -> None:
+        if self.on_run is not None:
+            self.on_run(run_id, self._session)
+
+    async def take_back(self) -> bool:
+        """The person goes on before the answer has a sound: whether the engine takes the turn back. It does not when something was done."""
+        return self._sent is not None and await self._link.take_back(self._sent)
 
     async def run_state(self, run_id: str) -> str | None:
         return await self._link.run_state(run_id)

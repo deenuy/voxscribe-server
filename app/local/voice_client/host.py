@@ -24,7 +24,8 @@ What differs from the host on the engine's own machine, and why:
     answer, unless the reply asks something back.
   - An answer that comes later (from the library, or other background work) is said here while the conversation
     that asked for it is open, also in the silence between two turns. The conversation stays open for it (runs.py).
-  - Somebody who goes on before the answer begins is heard: the two halves are one question (going_on.py).
+  - Somebody who goes on before the answer begins is heard (going_on.py). The two halves are one question, unless the engine
+    has done something for the first: then that answer is said, and the rest is a turn of its own.
   - The host starts off and opens the microphone when it is armed or a conversation is started by
     hand, and closes it afterwards. Armed is said once the microphone is open, never before.
 """
@@ -168,6 +169,7 @@ class ClientHost(VoiceHost):
         self._by_hand = False           # the microphone is open for one conversation only
         self._woken = False             # the conversation was opened by the wake phrase, and nothing was answered yet
         self._texts: list[str] = []
+        self._later: np.ndarray | None = None
         self._half = ""                 # words whose answer was given up, because the person went on
         self._went_on = self._answering = False
         self.runs = Runs(ports.delegate, self.say_run)
@@ -273,7 +275,7 @@ class ClientHost(VoiceHost):
     # ------------------------------------------------------------------ the engine's word
 
     async def _turn(self, p, audio_q, session_id, turn_n, use_turns, session, *args, **kw) -> bool:
-        first, self._went_on = self._half, False
+        first, self._went_on, self._later = self._half, False, None
         try:
             goes_on = await super()._turn(p, audio_q, session_id, turn_n, use_turns, session, *args, **kw)
         finally:
@@ -288,6 +290,9 @@ class ClientHost(VoiceHost):
                 if not base.is_stop_speaking(more):
                     result = await self._reply(session_id, turn_n, first if is_listening(more) else joined(first, more), audio_q=audio_q)
                     session.pre_roll = result.pre_roll
+        if (later := self._later) is not None:      # said before the answer, and no part of its question: the next turn begins with it
+            self._later = None
+            session.pre_roll = later if session.pre_roll is None or not session.pre_roll.size else np.concatenate([later, session.pre_roll])
         control, self.ports.delegate.control = self.ports.delegate.control, ""
         if control and goes_on:
             done = self.ports.talker.apply(control)
@@ -308,9 +313,10 @@ class ClientHost(VoiceHost):
             try:
                 await asyncio.wait({listening, line}, return_when=asyncio.FIRST_COMPLETED)
             finally:
-                ended = listening.result() if listening.done() and not listening.cancelled() else None
+                over = listening.done()
                 await asyncio.gather(*(end_task(t) for t in (listening, line) if not t.done()))
-            if ended is not None:
+            if over:
+                ended = listening.result()
                 if ended and session.listen_end == "idle" and not session.muted and not hearing.words and self.runs.owes():
                     session.wait_left_s = None
                     continue
@@ -336,9 +342,17 @@ class ClientHost(VoiceHost):
             more = await watch.heard(audio_q, p.recognizer, sounds=lambda: p.audio_out.is_playing, over=speak.done,
                                      stopped=lambda: session.stop_requested or session.muted)
             if more is not None:
-                p.audio_out.stop_playback()
-                self._went_on = True
-                return more
+                hold = getattr(p.audio_out, "hold", None) or (lambda _on: None)
+                hold(True)                      # the answer does not begin while they talk
+                try:
+                    if await p.delegate.take_back():
+                        p.audio_out.stop_playback()
+                        self._went_on = True
+                        return more
+                    log.info("voice host: the first half stands, its answer is said and the rest is heard after it")
+                    self._later = await watch.to_the_end(audio_q, stopped=lambda: session.stop_requested or session.muted)
+                finally:
+                    hold(False)
         return await super()._watch_barge_in(p, audio_q, speak)
 
     async def _reply(self, session_id: str, turn_n: int, text: str, **kw):

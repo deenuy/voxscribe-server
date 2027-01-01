@@ -17905,6 +17905,19 @@
         "title": "Table",
         "type": "object"
       },
+      "TakenBack": {
+        "properties": {
+          "takenBack": {
+            "title": "Takenback",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "takenBack"
+        ],
+        "title": "TakenBack",
+        "type": "object"
+      },
       "Targets": {
         "properties": {
           "fields": {
@@ -34702,6 +34715,50 @@
           }
         },
         "summary": "Voice Heard",
+        "tags": [
+          "voice"
+        ]
+      }
+    },
+    "/v1/voice/turns/{turn_id}/take-back": {
+      "post": {
+        "description": "The person went on before the answer to this turn had a sound. True when the turn only answered and did nothing: it is gone, and the\nclient asks the whole question. False when it stands: a timer was started, a yes was taken, work was begun, or it is not known.",
+        "operationId": "voice_take_back_v1_voice_turns__turn_id__take_back_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "turn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Turn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakenBack"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Voice Take Back",
         "tags": [
           "voice"
         ]

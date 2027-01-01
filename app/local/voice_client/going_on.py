@@ -2,7 +2,8 @@
 
     without_wake_rest(text)     "box what time is it in Tokyo?": the recognizer made a word of the end of "hey vox", and no rule knew the question
     GoingOn                     somebody says "I would like to know", thinks for two seconds, and goes on while the answer to the first half is
-                                being prepared. Nothing sounds yet, so nothing was watched, and the second half was thrown away
+                                being prepared. Nothing sounds yet, so nothing was watched, and the second half was thrown away.
+                                The engine says whether the first half may be taken back (turns/taken_back.py): what it did is not done twice
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ _ALSO_WORDS = re.compile(r"^\W*(?:(?:hey|hay)\W+)?(?:box|fox|walks|works|woks)\s
 
 ALONG_MS = 600                  # the answer sounds already: this much longer, and then the watch for interruptions has it
 VOICE_MS = 250                  # somebody is talking, and it was no cough
+END_MS, LONGEST_MS = 600, 10_000        # a second half that is no part of the question: the answer waits until it is said
 TAIL_MS = 480                   # kept from before the first sound of it
 KEEP_MS = 20_000
 _NOT_SAID = frozenset(("you", "thank you", "thanks", "bye", "so"))      # what the recognizer writes for a sound without words
@@ -69,6 +71,19 @@ class GoingOn:
         first = self._from or 0
         before = int(TAIL_MS / (len(self._held[0]) * self._ms)) if self._held and len(self._held[0]) else 0
         return np.concatenate(self._held[max(0, first - before):])
+
+    async def to_the_end(self, audio_q, *, stopped) -> np.ndarray:
+        """The same with what they still say, until they are quiet for a moment."""
+        waited = 0.0
+        while self._since < END_MS and waited < LONGEST_MS and not stopped():
+            try:
+                chunk = await asyncio.wait_for(audio_q.get(), timeout=BARGE_IN_POLL_S)
+            except asyncio.TimeoutError:
+                waited += BARGE_IN_POLL_S * 1000
+                continue
+            self._take(chunk)
+            waited += len(chunk) * self._ms
+        return self.sound()
 
     async def heard(self, audio_q, recognizer, *, sounds, over, stopped) -> np.ndarray | None:
         """What they said since the turn ended, when there are words in it. None: nobody went on. `sounds()`: the answer can be heard, `over()`:

@@ -188,6 +188,7 @@ class TurnRouter:
         self.rest = CalendarRest()
         self.closer = closer.SpokenCloser(app)
         self._cut = False               # the model's answer was stopped at the length of a spoken reply
+        self.only_talk: tuple[str | None, bool | None] = (None, None)      # (turn, whether it did nothing but answer): turns/taken_back.py
         self.things = ThingsDialog(app, clock=clock, gate=reminder_gate)
         self.approvals = ApprovalDialog(app, clock=clock)
         self.occasion = OccasionDialog(app)
@@ -226,7 +227,8 @@ class TurnRouter:
         if speculation is not None and getattr(speculation, "beside", beside) != beside:
             speculation.cancel()                # it was begun without what they typed a moment ago
             speculation = None
-        self.handed, self._cut = None, False
+        self.handed, self._cut, self.only_talk = None, False, (turn_id, None)
+        asked_before = any(d.has_pending(session_id) for d in self._asking)     # these words decide on something that was read back
         trace, started = traces.current(), traces.now_ms()
 
         if (wanted := self.closer.answered(session_id, text, _waited())) is not None:      # a yes or a no to what the last answer ended with
@@ -323,6 +325,7 @@ class TurnRouter:
         begins: asyncio.Future[str] | None = None       # the first clause, for whoever says the answer (voice/opening.py)
         fixed, source, deliver = (None, "llm", True) if here else await self._route(
             text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id), screen=screen)
+        self.only_talk = (turn_id, not asked_before and handled is None and (fixed is None or source in ("clock", "calculator", "weather")))
         if fixed is None:
             remembered = await recall.for_reply(self._app, text, turn_id)
             one.prompted(self._app, turn_id)
@@ -394,6 +397,7 @@ class TurnRouter:
     def _submitter(self, said: str, session_id: str, turn_id: str | None, hist: list[dict] | None,
                    about: str | None = None) -> Submit:
         async def submit(request: str) -> str | None:
+            self.only_talk = (turn_id, False)
             self.handed = handed = await background.hand_over(
                 self._app, self.lane, request, said=said, session_id=session_id, turn_id=turn_id, about=about)
             if handed.refusal is not None:
@@ -617,7 +621,8 @@ class TurnRouter:
             yield sentence
         if not deliver:
             return
-        lane = self.lane
+        lane, (turn, talk) = self.lane, self.only_talk
+        self.only_talk = (turn, talk and not lane.get_pending())        # what waits is told once, now
         asked = self.handed.task if self.handed is not None else None
         wait_s = dl.THINKER_TIMEOUT_S if screen else getattr(self._settings, "voice_lookup_wait_s", 0)
         if asked is not None and wait_s > 0:
