@@ -227,5 +227,7 @@ async def test_a_comparison_is_heard_now_and_then_and_not_in_every_reply():
     assert out[0][0] == "It builds trust like a good bridge, and that lasts."
     assert all(said == ["It builds trust, and that lasts."] for said in out[1:one.LIKENESS_EVERY])
     assert out[one.LIKENESS_EVERY + 1][0] == out[0][0] or out[one.LIKENESS_EVERY][0] == out[0][0]
+    told = [s async for s in one.without_slips(reply("You described it like a long walk."), "What did I say about work?", spoken)]
+    assert told == ["You described it like a long walk."]
     for stays in ("Love is like a habit.", "It feels like the sea.", "I like the sea.", "Would you like a tip?"):
         assert one.plainer(stays) == stays

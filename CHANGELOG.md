@@ -13,6 +13,8 @@
 - An answer that is begun during the pause is used. Before, it was always asked again, because each turn has a note of its own.
 - Words such as "I find that funny" or "good news" no longer begin a web search. In a talk about a film or a series, who plays in it, its year and how it ends are looked up. No other question gets a look-up that it did not have.
 - Lines that Vox says around an answer name the person more seldom, and none follows a view on a topic.
+- A spoken reply is written with calmer settings of the model: shorter, plainer, and a comparison only now and then. Asked for a topic, a film or a series, Vox names one.
+- During a conversation the model is not warmed up with other words in between, so what it has read of the conversation stays read.
 - With VOXSCRIBE_QUICK_WORDS on (off by default), a voice client writes the last words down during the pause and reads a shorter window of sound. No turn ends before its last words are there, so the second half of a slow question is no longer lost. A "mm-hm", "right" or "okay" while Vox speaks silences it for a moment, and it goes on from the same place; "stop" ends the reply as before.
 
 ### Bug Fixes

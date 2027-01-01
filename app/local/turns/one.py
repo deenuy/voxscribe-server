@@ -101,6 +101,7 @@ def is_slip(sentence: str) -> bool:
 _LIKENESS = re.compile(r",?\s+(?:just |much |a bit |sort of )?like (?:an?|the|two|some)\s[^,.;:!?]+(?=[,.;:!?]|$)", re.I)
 _NEEDS_IT = re.compile(r"(?:\b(?:is|are|was|were|be|been|feels?|felt|looks?|sounds?|seems?|more|something|anything|nothing|acts?|taste[sd]?|smells?)|'s|'re)$", re.I)
 LIKENESS_EVERY = 5              # replies
+_TELL_AGAIN = re.compile(r"\b(?:did|have) (?:i|you|we) (?:say|said|tell|told|call|called|compare|mention)\b|\bsum (?:up|it up)\b|\bsummar", re.I)      # what was said is told as it was said
 
 
 def plainer(sentence: str) -> str:
@@ -117,7 +118,7 @@ async def without_slips(sentences: AsyncIterator[str], asked: str = "", spoken: 
     """The reply model has no tools. A sentence of it that says something was done, or will be, is false whatever was `asked`: the honest
     line is said in its place and the reply ends there, by the rule that writing uses (ask/deeds.py). The gate still judges every sentence.
     `spoken`: the session, in which one comparison in LIKENESS_EVERY replies is enough."""
-    may = spoken is None or spoken.plain_for >= LIKENESS_EVERY
+    may = spoken is None or spoken.plain_for >= LIKENESS_EVERY or _TELL_AGAIN.search(asked) is not None
     if spoken is not None:
         spoken.plain_for += 1
     async for sentence in sentences:
