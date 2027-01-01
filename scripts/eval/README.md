@@ -29,3 +29,8 @@ Results, recordings and settings are outside this repository (`~/.voxscribe/eval
 pull request can only carry what the status printed.
 
 What no program sees is listed in each `result.json` under `not_checked_by_program`.
+
+## A real cut of the network
+
+`python3 scripts/eval/wifi_off.py chat|voice --when before|waiting|answering` says how it switches the client's Wi-Fi off for ten seconds while you ask one question, and with `--yes` it
+does so. The Wi-Fi comes back by itself, also when the script has died. Passed: one run at the engine, answered within 15 s of the cut, and nobody pressed anything. It is no run of a gate.
