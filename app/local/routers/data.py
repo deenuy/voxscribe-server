@@ -34,6 +34,7 @@ from app.local.egress import gate
 from app.local.errors import InvalidRequestError
 from app.local.kept_files import Uploads, tenant_files_dir
 from app.local.memory_store import uses as memory_uses
+from app.local.observability import langfuse
 from app.local.observability.tracer import tracer
 from app.local.occasions.look import LookAhead
 from app.local.responsibilities.dialog import WatchDialog
@@ -235,10 +236,15 @@ async def delete_all_data(
     runs_held = runner.erasing(tenant_key) if hasattr(runner, "erasing") else contextlib.nullcontext()
     # Traces and the ledger of AI usage: what waits to be written is dropped (VOX-OBS-008), and so is what a model
     # call that is still under way would write when it ends.
+    viewer, seen = langfuse.exporter(app), []
+    viewer_held = viewer.erasing(tenant_key) if viewer is not None else contextlib.nullcontext()
     traces_held, usage_held = (keeper.erasing(tenant_key) if hasattr(keeper, "erasing") else contextlib.nullcontext()
                                for keeper in (tracer(app), ledger(app)))
     # A file that is coming in is not kept, and none gets its place while the others go.
-    async with held, runs_held, traces_held, usage_held, Uploads.of(app).erasing(tenant_key):
+    async with held, runs_held, traces_held, usage_held, viewer_held, Uploads.of(app).erasing(tenant_key):
+        if viewer is not None:              # the same in Langfuse, which learns of it below
+            async with pool.connection() as conn:
+                seen = await langfuse.everything(conn)
         if pool.enforced and tenant_key:
             await pool.provisioner.drop(tenant_key)
             log.info("erase: dropped schema tenant=%s", tenant_key)
@@ -253,6 +259,10 @@ async def delete_all_data(
                 log.info("erase: removed the tenant's files")
             except Exception:
                 log.warning("erase: could not remove the tenant's files", exc_info=True)
+
+    if viewer is not None:
+        await langfuse.erased(app, seen)
+        viewer.soon()
 
     # Delete Ollama models if requested (independent of tenant data).
     if models == "true" and settings.providers == "local":

@@ -70,7 +70,7 @@ class Models:
             async with asyncio.timeout(left):
                 with doing(self._feature):
                     done = await self._local.complete(model, _messages(purpose, task, passages), max_tokens=most, timeout_s=left)
-            step = {"tokens_in": done.tokens_in, "tokens_out": done.tokens_out}
+            step = {"tokens_in": done.tokens_in, "tokens_out": done.tokens_out, "words": (_messages(purpose, task, passages), done.text)}
             return done.text
         except TimeoutError:
             step = {"status": "failed", "error_code": TIMED_OUT}
@@ -106,6 +106,7 @@ class Models:
         try:
             with doing("ask"):          # only around what does not yield
                 call = meter.Call(provider="ollama", model=model, own_machine=True, timeout_s=left, chars_in=sum(len(m["content"]) for m in messages))
+            call.asked(messages)
             with call:
                 async with httpx.AsyncClient(timeout=left, transport=self.transport, trust_env=False) as client:
                     # The whole answer has the limit, not each word: a slow model gives one now and then.

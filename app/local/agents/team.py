@@ -155,10 +155,10 @@ class Team:
     async def _record(self, step: r.Step, *, working: bool = True, **marks) -> None:
         self._seq = (await self._store.record_step(self._run.id, step, working=working, **marks)).seq
 
-    def _trace(self, name: str, kind: str, duration_ms: int, status: str, **attributes) -> None:
+    def _trace(self, name: str, kind: str, duration_ms: int, status: str, words: tuple | None = None, **attributes) -> None:
         try:
             self._tracer.span(name, kind, run_id=self._run.id, duration_ms=duration_ms, status=status,
-                              attributes=attributes)
+                              attributes=attributes, **({"words": words} if words is not None and hasattr(self._app.state, "langfuse") else {}))
         except Exception as exc:  # noqa: BLE001 - tracing never changes a run (VOX-OBS-004)
             log.warning("runs: span lost error=%s", type(exc).__name__)
 
@@ -476,7 +476,7 @@ class Team:
         started = time.monotonic()
         outcome = await toolbox.call(self._app, call["tool"], call["args"], ctx)
         ms = int((time.monotonic() - started) * 1000)
-        self._trace("tool_call", "tool_call", ms, outcome.status, tool=spec.name if spec else "unknown",
+        self._trace("tool_call", "tool_call", ms, outcome.status, words=(call["args"], outcome.result or outcome.line), tool=spec.name if spec else "unknown",
                     tool_row=call["id"], error_code=outcome.error_code or "none")
         if outcome.executed and spec is not None:
             tainted, private = _outside(spec), spec.private_result
@@ -689,7 +689,7 @@ class Team:
             tokens_out=done.tokens_out if done else None, duration_ms=ms, outcome=outcome))
         self._trace("model_call", "model_call", ms, outcome, agent=role.name, model=model,
                     instructions_version=prompts.version(role), tokens_in=done.tokens_in if done else 0,
-                    tokens_out=done.tokens_out if done else 0)
+                    tokens_out=done.tokens_out if done else 0, words=(messages, done.text if done else None))
         await self._refresh()                       # the counters the next check reads
         if failed is not None:
             raise failed

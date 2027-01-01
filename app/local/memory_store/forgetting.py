@@ -21,6 +21,8 @@ import uuid
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from app.local.observability import langfuse
+
 log = logging.getLogger("app.local.memory")
 
 OWNER = "owner"                 # the one person of this schema
@@ -164,6 +166,7 @@ async def _take(conn, ids: Sequence[str], found: tuple[Telling, ...], asked: lis
                            (kind, json.dumps(payload or {}), key, epoch))
     runs = await _rows(conn, "SELECT DISTINCT j.run_id::text FROM run_journal j JOIN memory_events e ON e.id::text = j.ref_id"
                              " WHERE j.ref_kind = 'memory_event' AND e.operation = 'read' AND e.item_ids && %s::uuid[]", (list(ids),))
+    await langfuse.let_go(conn, [*rows, *turns, *used])           # a viewer has the whole instructions of those answers, with what is forgotten in them
     if history:
         await redact(conn, [*rows, *turns])
     await conn.execute("DELETE FROM memory_lineage WHERE item_id = ANY(%s::uuid[])", (list(ids),))
@@ -178,6 +181,7 @@ async def redact(conn, turns: Sequence[str]) -> int:
     """The stored words of these turns, wherever a conversation keeps them, are gone. The rows stay, so that the history shows that
     something was removed there."""
     given = {"t": list(turns), "removed": REMOVED}
+    await langfuse.let_go(conn, turns)
     await conn.execute(
         "UPDATE transcript_segments s SET text = %(removed)s FROM turns t WHERE t.id = ANY(%(t)s) AND s.meeting_id = t.meeting_id AND s.text = t.user_text", given)
     await conn.execute(

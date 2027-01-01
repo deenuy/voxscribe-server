@@ -38,6 +38,8 @@ def jobs_of(app) -> list[Job]:
     ]
     if getattr(app.state, "memory_worker", None) is not None:
         found.append(Job("memory_jobs", lambda: app.state.memory_worker.round(), every_s=20, catch_up=SKIP, most_s=1800, look=True))
+    if getattr(app.state, "langfuse", None) is not None:
+        found.append(Job("langfuse", lambda: app.state.langfuse.round(), every_s=300, catch_up=SKIP, most_s=300, look=True))
     if getattr(app.state, "feeds", None) is not None:
         found.append(Job("feeds", lambda: app.state.feeds.round(), every_s=900, look=True))
     if getattr(app.state, "staff_chief", None) is not None:

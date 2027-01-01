@@ -27,6 +27,7 @@ from pathlib import Path
 
 from app.local import epoch, learned_from, meeting_bus, pipeline, tenancy
 from app.local.errors import ConflictError
+from app.local.observability import langfuse
 
 log = logging.getLogger("app.local.forget_conversation")
 
@@ -78,7 +79,7 @@ STAYS: dict[str, str] = {
     "routine_alarms": "when the routine is due",
     "watch_alarms": "when a watch is due",
     "phone_sends": "that something went to the phone, without its words",
-    "trace_records": "names of steps, counts and times, for 30 days. Never a word (observability/spans.py)",
+    "trace_records": "names of steps, counts and times, for 30 days. Never a word (observability/spans.py). The same trace in Langfuse, which has words, goes",
     "ai_usage": "counts of a model's work, for 90 days. Never a word",
     "wake_events": "how sure the wake phrase was. It lets go of the conversation",
     "chat_threads": "the older chat about a recording, which no conversation with Vox uses",
@@ -280,6 +281,8 @@ async def delete(app, *, thread: str | None = None, meeting: str | None = None, 
     with epoch.forgetting():                # until this is over, nobody begins an answer
         learned = await _rows_go(pool, found, thread, meeting, gone)
     await _tell(app, learned)
+    if (viewer := langfuse.exporter(app)) is not None:
+        viewer.soon()
     log.info("conversation: deleted spoken=%d questions=%d runs=%d works=%d facts=%d rows=%d", gone["meetings"], gone["ask_runs"], gone["agent_runs"], gone["works"],
              len(learned.items) if learned else 0, sum(gone.values()))
     return True
@@ -301,6 +304,7 @@ async def _rows_go(pool, found: Conversation, thread: str | None, meeting: str |
     async with pool.connection() as conn, conn.transaction():
         c = await _find(conn, thread, meeting) or found         # with the turn that was written while it was stopped
         learned = await learned_from.remove(conn, c.sessions, c.turns)
+        await langfuse.let_go(conn, [*c.turns, *c.runs, *c.works])
         await conn.execute("UPDATE ideas SET evidence = '[]' WHERE meeting_id = ANY(%(meetings)s) AND edited", c.params())
         await conn.execute("SELECT set_config('voxscribe.deleted_conversation', %s, true)", (",".join([*c.ledger, *c.runs]),))
         for table, which in GOES:

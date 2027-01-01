@@ -375,7 +375,7 @@ async def _finish(app, pool, spec: ToolSpec | None, name: str, ctx: CallContext,
              duration_ms, error_code or "none", receipt is not None)
     if ctx.run is None and (trace := traces.current()) is not None:      # a run traces its own calls
         trace.add("tool_call", duration_ms=duration_ms, status=status, tool=name if spec else "unknown",
-                  tool_row=row.id, error_code=error_code)
+                  tool_row=row.id, error_code=error_code, words=(args if args is not None else raw_args, result or line))
     if ctx.run is None and status in _DID_NOT_ANSWER:
         cards.show(cards.Trouble(reasonCode=error_code))
     return ToolOutcome(tool=name, status=status, line=line, result=result, items=items,
