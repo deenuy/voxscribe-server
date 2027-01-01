@@ -1,4 +1,5 @@
-"""Plays test speech to Vox over BlackHole and records both sides on one clock. Left: what Vox hears. Right: what Vox says."""
+"""Plays test speech to Vox over BlackHole and records both sides on one clock. Left: what Vox hears. Right: what Vox says.
+In the run in the room the loudspeaker plays it into the real microphone, and the left side has the room in it, Vox's own voice too."""
 import hashlib, os, subprocess, threading, time, wave
 from pathlib import Path
 import numpy as np, sounddevice as sd
@@ -37,9 +38,9 @@ class Rig:
     def __init__(self):
         self.lock = threading.Lock(); self.ubuf = np.zeros(SR * 60 * 75, 'float32'); self.uend = 0; self.played = []; self.t0 = {}; self.q = []; self.pos = 0; self.dac0 = None; self.bed = None; self.bedgain = 0; self.wall0 = time.time()
         self.room = (rng.standard_normal(SR * 7) * 0.0).astype("float32")
-        self.iu = sd.InputStream(device=dev("BlackHole 2ch", "input"), samplerate=SR, channels=1, latency=0.04, callback=lambda x, n, ti, st: self._in("u", None, x, ti))
+        self.iu = sd.InputStream(device=dev(os.environ.get("VOX_EVAL_MIC", "BlackHole 2ch"), "input"), samplerate=SR, channels=1, latency=0.04, callback=lambda x, n, ti, st: self._in("u", None, x, ti))
         self.tapfile = open(HERE / "tap.raw", "rb"); self.tapfile.seek(0, 2); self.part = b""; self.sync = False; self.vbuf = np.zeros(SR * 60 * 75, "float32"); self.vend = 0
-        self.o = sd.OutputStream(device=dev("BlackHole 2ch", "output"), samplerate=SR, channels=1, latency=0.04, callback=self._out)
+        self.o = sd.OutputStream(device=dev(os.environ.get("VOX_EVAL_SPEAKER", "BlackHole 2ch"), "output"), samplerate=SR, channels=1, latency=0.04, callback=self._out)
         self.iu.start(); self.o.start(); [time.sleep(0.05) for _ in range(60) if 'u' not in self.t0]; time.sleep(0.4); self._pull(); assert self.sync, 'no tap'
     def _pull(self):
         """What the tap wrote since: each block goes to its place on the time line, by the host clock."""

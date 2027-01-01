@@ -85,6 +85,12 @@ async def publish(meeting_id: str, event_type: str, data: Any) -> None:
     await bus.publish(event)
 
 
+def drop(meeting_id: str) -> None:
+    """Forget the bus of a meeting that was deleted, with what it held for a first watcher."""
+    if (bus := _buses.pop((tenancy.current_tenant(), meeting_id), None)) is not None:
+        bus._held.clear()
+
+
 def drop_tenant(tenant: str | None) -> int:
     """Forget every bus of this tenant, with the events held for a first watcher (erase). Returns how many."""
     keys = [k for k in _buses if k[0] == tenant]

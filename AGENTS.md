@@ -42,12 +42,58 @@ Product requirements are not kept in this repository. The capability catalog, th
 
 ## The 20-minute gates
 
-- **No change to the voice or the chat is done until its gate shows 3 passes in a row on the current commit.** The voice and the desktop chat each have their own gate. Merged, released or "works for me" is not done.
-- `python3 scripts/eval/status.py` says where both stand. **Every report to the owner begins with what it prints, unchanged**, also when it looks bad.
+- **No change to the voice or the chat is done until its gate shows 3 passes in a row on the current commit.** The voice and the desktop chat each have their own gate. Merged, released or "works for me" is not done. The voice also needs one pass through the loudspeaker and the real microphone after that.
+- `python3 scripts/eval/status.py` says where both stand. Every report to the owner begins with what it prints, also when it looks bad.
 - Only `scripts/eval/voice_20min/verify.py` and `scripts/eval/chat_20min/verify.py` say pass or fail. Nobody writes or edits a `result.json`, a judge's output or a log of breaks by hand, and nobody scores a run that they took part in.
-- Every run that was begun counts. Every new commit on main sets both streaks to 0.
+- Every run that was begun is listed. Every new commit on main sets both streaks to 0.
+- After each run its own report is written: `run-report.md`, in the form that stands in both test files. The two modes stay apart. The console shows the three places where the most points were lost, with the pull request that repairs each, and links the report.
+- **Freeze:** the commit that is being tested stays pinned until a mode shows 3 of 3. Until then only repairs of breaks are merged. Everything else waits on its branch.
+- No run begins that is expected to fail on a known fault alone.
 - A threshold, a rubric or a rule for breaks changes only on the owner's word, in a pull request of its own.
 - How it works: `scripts/eval/README.md`.
+
+## Console report standard
+
+Every console report follows this format. The owner's rule of 1 January 2027, no exceptions.
+
+- Titles in CAPS. Sections in this exact order. Skip a section only if it is empty. BREAKS → FIXES is in every report.
+- Bullets only. One line each, max about 15 words. No paragraphs.
+- Every line starts with a label: [DONE] [RUNNING] [BLOCKED] [FAIL] [P0] [P1] [P2] [NET] [ASK]
+- [NET] marks a network drop, apart from faults of Vox. A drop that Vox recovers from within 15 s is no break.
+- Times in ET, 24-hour: 05:11. Numbers, PR numbers and commits always included.
+- Every pull request gets a name of 3 to 5 words when it is first mentioned: "PR 204 · deletion fix".
+- Only outcomes, blockers and decisions. No internal steps, such as who works on what or where somebody stopped.
+- No narration ("I'm now checking..."), no repeats, no apologies.
+- The status block appears once, at the top. `python3 scripts/eval/status.py` in `voxscribe-server` prints its two lines.
+- Max 25 lines in total. Details go in the linked file, not the console. That file is in the docs folder of the results, never in a temporary folder.
+
+```
+== VOX REPORT · 2027-01-01 05:11 ET ==
+
+STATUS
+  Voice  streak 0/3 · runs 2/10 · last 15:30/20:00 FAIL · commit 93ca1f2
+  Chat   streak 0/3 · runs 2/10 · last 06:18/20:00 FAIL · commit 93ca1f2
+
+BREAKS → FIXES
+  Voice 00:55  title cut off        → PR 192 · long conversations · verified: yes
+  Chat  00:37  fallback reply       → PR 199 · chat privacy fix · verified: no
+
+CHANGED SINCE LAST REPORT
+  [DONE]    PR 203 · outside-call log · built, checks running
+  [P0]      Deleting voice chat leaves text in DB → PR 204 · deletion fix
+
+RUNNING
+  [RUNNING] PR 201 · combined release · checks · ETA 05:40
+
+NEXT
+  08:00  Career Scout roundup (current version)
+  08:30  Release PR 201 · then voice run 3
+
+NEEDS YOUR DECISION
+  [ASK] Release deletion fix now? Resets streak. (yes / no)
+
+DETAILS: docs/Grok/vox-20min-results/latest.md
+```
 
 ## Status words
 

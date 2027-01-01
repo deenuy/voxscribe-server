@@ -29,6 +29,7 @@ from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.local import forget_conversation
 from app.local.agents.models import ModelFailed
 from app.local.answer_blocks import Block, FollowUp, ResultCard
 from app.local.ask import cards, files, graph, opened, search, warm, yes
@@ -40,8 +41,6 @@ from app.local.ask.models import Models
 from app.local.ask.store import AskStore
 from app.local.ask.work.store import Store as Pages
 from app.local.errors import ConflictError, EngineError, InvalidRequestError, NotFoundError
-from app.local.memory_store.noticed import Noticed
-from app.local.memory_store.uses import Uses
 from app.local.routers._control import may_change
 from app.local.routers.works import PageCard
 from app.local.tools.network import product_mode
@@ -442,15 +441,12 @@ async def pin(request: Request, kind: Literal["ask", "search"], item: uuid.UUID,
 
 @router.delete("/recent/{kind}/{item}", status_code=204, dependencies=_CHANGES)
 async def remove(request: Request, kind: Literal["ask", "search"], item: uuid.UUID) -> Response:
-    """Gone for good, its answers included, and what Vox proposed from it and nobody answered. An answer that is being made is
-    stopped first. Idempotent."""
-    store = _store(request)
+    """Gone for good, its answers included, what was said aloud in it, and what Vox proposed from it and nobody answered. An answer that is
+    being made is stopped first, and so is a conversation that is going on. Idempotent. What stays is in app/local/forget_conversation.py."""
     if kind == "ask":
-        for run in await store.thread(str(item)):
-            await Answers.of(request.app).stop(run["id"])
-        await Noticed.for_app(request.app).let_go(str(item))
-        await Uses.for_app(request.app).forget_session(str(item))
-    await store.remove(kind, str(item))
+        await forget_conversation.delete(request.app, thread=str(item))
+    else:
+        await _store(request).remove(kind, str(item))
     return Response(status_code=204)
 
 

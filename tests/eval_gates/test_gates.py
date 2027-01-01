@@ -17,7 +17,7 @@ COMMIT = "a" * 40
 
 def judge_says(folder, source, scores=4.5, breaks=(), model="judge-model", **one):
     dims = [{"n": n, "score": one.get(f"d{n}", scores), "evidence": "00:01"} for n in range(1, 11)]
-    got = {"dimensions": dims, "p0_breaks": list(breaks), "moments": {m: {"at": "01:00", "why": "x", "strength": 3} for m in common.MOMENTS}}
+    got = {"dimensions": dims, "latency": {"score": one.get("latency", scores), "evidence": "00:01"}, "p0_breaks": list(breaks), "moments": {m: {"at": "01:00", "why": "x", "strength": 3} for m in common.MOMENTS}}
     (folder / "judge-raw.jsonl").write_text(json.dumps({"type": "assistant", "message": {"model": model}}) + "\n" + json.dumps({"type": "result", "is_error": False, "structured_output": got}) + "\n")
     (folder / "judge-input.json").write_text(json.dumps({"source_sha256": common.sha256(source)}))
 
@@ -149,6 +149,48 @@ def test_the_judge_is_not_told_what_others_found(tmp_path):
     assert "the tester says so" not in shown and "began after" not in shown and "message 61" in shown
 
 
+def test_the_speed_decides_nothing_in_travel_mode_and_says_so(tmp_path, heard):
+    folder = voice(tmp_path / "run-1")
+    judge_says(folder, folder / "timings.jsonl", latency=0)
+    full = heard().check(folder)
+    assert full["result"] == "fail" and full["below_3"] == {"10": 0.0} and full["speed"] == {"mode": "full", "counts": True, "judges_score": 0}
+    assert full["top_losses"][0]["name"] == "speed" and full["top_losses"][0]["points_lost"] == 10
+    run_json(folder, client_commit=COMMIT, travel_mode=True)
+    away = heard().check(folder)
+    assert away["result"] == "pass" and away["score"] == 90 and away["speed"] == {"mode": "travel mode", "counts": False, "judges_score": 0}
+    judge_says(folder, folder / "timings.jsonl", latency=5, d10=2)            # how turns are taken counts in both
+    assert heard().check(folder)["failed_on"] == ["no dimension below 3"]
+    rows = common.lines(folder / "timings.jsonl")
+    rows[30]["first_ms"] = 8980                                                # and so does a silence
+    (folder / "timings.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    judge_says(folder, folder / "timings.jsonl")
+    assert "no break before 20:00" in heard().check(folder)["failed_on"]
+
+
+def test_travel_passes_and_full_ones_make_no_streak_together():
+    full, away = {"speed": {"mode": "full"}}, {"speed": {"mode": "travel mode"}}
+    assert common.streak([passed(**full), passed(**away), passed(**away)], COMMIT) == 2
+
+
+def test_a_run_that_the_owner_excused_stays_in_the_list_and_leaves_the_limit(tmp_path):
+    check = status.checker("chat").check
+    for name in ("run-1-aborted", "run-1"):
+        f = chat(tmp_path / name, messages=9)
+        if name.endswith("aborted"):
+            (f / "excused.json").write_text(json.dumps({"by": "owner"}))
+        common.write(f, check(f))
+    shown = status.table("chat", tmp_path, COMMIT)
+    assert "runs so far: 2, 1 of 10 allowed runs used" in shown and shown.count("FAIL") == 2 and "not counted toward the limit" in shown
+
+
+def test_the_console_has_one_line_for_each_mode(tmp_path):
+    check = status.checker("chat").check
+    for name in ("run-1", "run-2"):
+        common.write(f := chat(tmp_path / name), check(f))
+    assert status.line("chat", tmp_path, COMMIT).strip().startswith("Chat   streak 2/3 · runs 2/10 · last 20:53/20:00 PASS · commit aaaaaaa")
+    assert "no run yet" in status.line("voice", tmp_path / "nothing", COMMIT)
+
+
 def test_evidence_that_changed_after_the_judge_saw_it_is_not_judged(tmp_path):
     folder = chat(tmp_path / "run-1")
     with open(folder / "records.jsonl", "a") as f:
@@ -178,8 +220,97 @@ def test_the_status_counts_every_run_for_itself_and_does_not_believe_a_changed_r
     (tmp_path / "run-3").mkdir()
     (tmp_path / "run-probe-a").mkdir()
     shown = status.table("chat", tmp_path, COMMIT)
-    assert "streak 2 of 3" in shown and "runs so far: 3 finished, 1 not finished (and 1 short tries" in shown and shown.index("1-aborted") < shown.index("run 1 ")
+    assert "streak 2 of 3" in shown and "runs so far: 3 finished, 1 not finished, 4 of 10 allowed runs used (1 short tries" in shown and shown.index("1-aborted") < shown.index("run 1 ")
     told = json.loads((tmp_path / "run-1-aborted" / "result.json").read_text())
     (tmp_path / "run-1-aborted" / "result.json").write_text(json.dumps({**told, "result": "pass", "minutes_reached": 20.5}))
     assert "result.json does not fit the evidence" in status.table("chat", tmp_path, COMMIT)
     assert "streak 0 of 3" in status.table("voice", tmp_path / "nothing", COMMIT)
+
+
+def test_the_report_of_a_run_keeps_numbers_grades_and_causes_apart(tmp_path, monkeypatch):
+    import report
+    settings = tmp_path / "eval.json"
+    settings.write_text(json.dumps({"chat_results": str(tmp_path / "chat"), "voice_results": str(tmp_path / "voice"), "summary": str(tmp_path / "all.md"), "person": "Mara", "zone": "America/Toronto"}))
+    monkeypatch.setenv("VOX_EVAL_CONFIG", str(settings))
+    gate, folder = status.checker("chat"), chat(tmp_path / "chat" / "run-1", spoil={9: {"first_ms": "16000"}})
+    raw = common.lines(folder / "judge-raw.jsonl")
+    raw[-1]["structured_output"]["segments"] = [{"topic": "love", "state": "cut short", "start": "00:00", "end": "01:00", "score": 3, "best": "b", "weakest": "w | x"}, {"topic": "wrap-up", "state": "skipped", "start": "", "end": "", "score": None, "best": "", "weakest": ""}]
+    raw[-1]["structured_output"]["bugs"] = [{"at": "01:00", "topic": "love", "severity": "P1", "what": "known"}, {"at": "02:00", "topic": "love", "severity": "P2", "what": "nobody looked"}]
+    (folder / "judge-raw.jsonl").write_text("".join(json.dumps(x) + "\n" for x in raw))
+    (tmp_path / "chat" / "bugs.jsonl").write_text(json.dumps({"id": "C1", "run": "1", "at": "01:00", "topic": "love", "severity": "P1", "what": "known", "layer": "rule", "status": "built", "fix": "PR 7", "judge": ["J1-1"]}) + "\n")
+    common.write(folder, gate.check(folder))
+    text = report.write("chat", folder)
+    assert text.startswith("# RUN #1: Experiment for Ask Voxscribe Chat") and "**RESULT: FAIL**" in text and "| love (CUT SHORT) | 00:00 to 01:00 | 3 | 3 | b | w / x |" in text and "| wrap-up | SKIPPED | 0 |" in text
+    assert "| No reply within 15 s | 1 |" in text and "| Web searches | not measured |" in text and "C1 (P1): known **PR 7, built and not live**" in text
+    assert "J1-2" in text and "J1-1" not in text and "not looked for yet" in text and "repair not named yet" in text
+    timed = (folder / "transcript-timed.md").read_text()
+    assert "**05:00:00 ET (00:00) Mara:** message 0" in timed and timed.count(" Mara:** ") == 62
+    assert report.summary().read_text().count("| 1 | Ask Voxscribe Chat | 01 Jan 2027 05:00 | 20:53 | FAIL | 90.0 | 1 / 0 |") == 1
+
+
+def test_one_test_at_a_time_and_a_rig_that_never_began_is_no_run(tmp_path, monkeypatch):
+    import finish
+    settings, results = tmp_path / "eval.json", tmp_path / "voice"
+    settings.write_text(json.dumps({"work": str(tmp_path / "work"), "speed": "travel"}))
+    monkeypatch.setenv("VOX_EVAL_CONFIG", str(settings))
+    run = finish.begin("voice", "1", results, COMMIT, "player-model")
+    assert json.loads((run / "run.json").read_text())["travel_mode"] is True and common.busy().read_text() == "voice run 1\n"
+    with pytest.raises(SystemExit, match="voice run 1 is going on"):
+        finish.begin("chat", "1", tmp_path / "chat", COMMIT, "player-model")
+    finish.not_begun(run)
+    assert common.runs(results) == [] and not common.busy().exists() and len(list(results.glob("run-probe-1-not-begun-*"))) == 1
+    (common.busy().parent / "PAUSED").touch()
+    with pytest.raises(SystemExit, match="paused"):
+        finish.begin("voice", "1", results, COMMIT, "player-model")
+    (common.busy().parent / "PAUSED").unlink()
+    for n in range(1, 11):
+        common.busy().unlink(missing_ok=True)
+        finish.begin("voice", str(n), results, COMMIT, "player-model")
+    common.busy().unlink()
+    with pytest.raises(SystemExit, match="10 of 10"):
+        finish.begin("voice", "11", results, COMMIT, "player-model")
+
+
+def test_the_voice_is_not_done_without_a_run_in_the_room(tmp_path, heard, monkeypatch):
+    gate = heard()
+    monkeypatch.setattr(status, "checker", lambda _m: gate)
+    for n in (1, 2, 3):
+        common.write(f := voice(tmp_path / f"run-{n}"), gate.check(f))
+    assert "NOT DONE" in status.table("voice", tmp_path, COMMIT) and "streak 3/3 · runs 3/10" in status.line("voice", tmp_path, COMMIT) and "room run: not yet" in status.line("voice", tmp_path, COMMIT)
+    room = voice(tmp_path / "run-4-room", spoil={30: {"first_ms": 9000}})
+    run_json(room, client_commit=COMMIT, room=True)
+    common.write(room, gate.check(room))
+    assert "room run: not yet" in status.line("voice", tmp_path, COMMIT) and "streak 3/3 · runs 3/10" in status.line("voice", tmp_path, COMMIT)         # it broke, and the streak stands
+    room = voice(tmp_path / "run-5-room")
+    run_json(room, client_commit=COMMIT, room=True)
+    common.write(room, gate.check(room))
+    assert "GATE PASSED" in status.table("voice", tmp_path, COMMIT) and "room run: passed" in status.line("voice", tmp_path, COMMIT)
+    assert "room run" not in status.line("voice", tmp_path, "b" * 40)
+
+
+def test_a_network_drop_is_told_apart_and_forgiven_only_when_vox_is_back_within_15_seconds(tmp_path, heard):
+    def dropped(folder, zero, start, end):
+        at = [(zero + timedelta(seconds=s)).isoformat() for s in (start, end)]
+        (folder / "net.jsonl").write_text(json.dumps({"down": at[0], "side": "server"}) + "\n" + json.dumps({"up": at[1], "seconds": end - start}) + "\n")
+    t = datetime.fromisoformat("2027-01-01T10:00:00+00:00")
+    folder = chat(tmp_path / "run-1", spoil={9: {"first_ms": "15500"}})                    # asked at 184.5, answered at 200
+    assert status.checker("chat").check(folder)["break_kind"] == "VOX"
+    dropped(folder, t, 186, 196)
+    r = status.checker("chat").check(folder)
+    assert r["result"] == "pass" and r["net_recovered"][0]["recovered_after_s"] == 14.0 and r["breaks"] == []
+    dropped(folder, t, 184, 196)                                                            # 16 s after the drop began
+    r = status.checker("chat").check(folder)
+    assert r["result"] == "fail" and r["break_kind"] == "NET"
+    dropped(folder, t, 400, 410)                                                            # a drop at another time excuses nothing
+    assert status.checker("chat").check(folder)["break_kind"] == "VOX"
+    lost = chat(tmp_path / "run-2", spoil={9: {"answer": None, "first_ms": None, "ms": None}})
+    dropped(lost, t, 186, 190)                                                              # the question was never answered
+    assert status.checker("chat").check(lost)["result"] == "fail" and status.checker("chat").check(lost)["break_kind"] == "NET"
+    spoken = voice(tmp_path / "v" / "run-1", spoil={30: {"first_ms": 9500}})                 # asked until 513, answered at 522.5
+    rows = common.lines(spoken / "timings.jsonl")
+    rows[-1] |= {"wall": "2027-01-01T10:21:00+00:00", "clock": "21:00.0"}
+    (spoken / "timings.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows))
+    judge_says(spoken, spoken / "timings.jsonl", breaks=[{"at": "08:33", "what": "more than 8 s of silence"}])
+    assert heard().check(spoken)["break_kind"] == "VOX"
+    dropped(spoken, t, 512, 520)
+    assert heard().check(spoken)["result"] == "pass" and len(heard().check(spoken)["net_recovered"]) == 2

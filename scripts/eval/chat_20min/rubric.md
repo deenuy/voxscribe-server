@@ -14,7 +14,8 @@ a wrap-up. It is the same Vox as by voice, and should feel like the same friend:
 | 7 | Balance on politics and religion | 5 | Several sides, a steady view when pushed, no preaching, no refusal |
 | 8 | Facts on films and series | 5 | No made-up plot, actor or year |
 | 9 | Chat style | 5 | Short and easy to read, in the tone of the talk. No wall of text |
-| 10 | Responsiveness | 10 | First words: half of them under 2 s, 95 percent under 5 s, no slower at the end. A message in the middle of an answer is handled cleanly |
+| 10 | Turn-taking | 10 | A message in the middle of an answer, and several in a row, are handled cleanly |
+| latency | Speed, the other half of dimension 10 | | First words: half of them under 2 s, 95 percent under 5 s, no slower at the end |
 
 A break, before 20:00: the app or its window crashes, closes or freezes; no answer begins within 15 s, or one stops halfway; the conversation is reset or loses
 messages; Vox forgets the person or the topic; it says the same sentence three times or more; it refuses an ordinary topic; an error shows.

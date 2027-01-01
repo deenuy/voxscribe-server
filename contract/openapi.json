@@ -22978,7 +22978,7 @@
     },
     "/v1/ask/recent/{kind}/{item}": {
       "delete": {
-        "description": "Gone for good, its answers included, and what Vox proposed from it and nobody answered. An answer that is being made is\nstopped first. Idempotent.",
+        "description": "Gone for good, its answers included, what was said aloud in it, and what Vox proposed from it and nobody answered. An answer that is\nbeing made is stopped first, and so is a conversation that is going on. Idempotent. What stays is in app/local/forget_conversation.py.",
         "operationId": "remove_v1_ask_recent__kind___item__delete",
         "parameters": [
           {
@@ -26722,7 +26722,7 @@
     },
     "/v1/meetings/{meeting_id}": {
       "delete": {
-        "description": "Delete a meeting. Of a conversation, what its answers used of memory goes too.",
+        "description": "Delete a meeting. A conversation with Vox goes with all that belongs to it, in the chat history as well (app/local/forget_conversation.py).",
         "operationId": "delete_meeting_v1_meetings__meeting_id__delete",
         "parameters": [
           {
@@ -30287,7 +30287,7 @@
     },
     "/v1/projects/{project_id}": {
       "delete": {
-        "description": "For good. An answer that is being made in it is stopped first.",
+        "description": "For good, each of its sessions with all that belongs to it (app/local/forget_conversation.py). An answer that is being made in it is stopped first.",
         "operationId": "delete_project_v1_projects__project_id__delete",
         "parameters": [
           {
