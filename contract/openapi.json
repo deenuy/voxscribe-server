@@ -15638,6 +15638,27 @@
         "title": "RunCounts",
         "type": "object"
       },
+      "RunLine": {
+        "properties": {
+          "policyVersion": {
+            "title": "Policyversion",
+            "type": "string"
+          },
+          "sentences": {
+            "items": {
+              "$ref": "#/components/schemas/ResultSentence"
+            },
+            "title": "Sentences",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sentences",
+          "policyVersion"
+        ],
+        "title": "RunLine",
+        "type": "object"
+      },
       "RunList": {
         "properties": {
           "nextCursor": {
@@ -17882,6 +17903,19 @@
           "rows"
         ],
         "title": "Table",
+        "type": "object"
+      },
+      "TakenBack": {
+        "properties": {
+          "takenBack": {
+            "title": "Takenback",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "takenBack"
+        ],
+        "title": "TakenBack",
         "type": "object"
       },
       "Targets": {
@@ -22091,7 +22125,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.38.28"
+    "version": "0.38.32"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -22904,7 +22938,7 @@
     },
     "/v1/ask/recent/{kind}/{item}": {
       "delete": {
-        "description": "Gone for good, its answers included, and what Vox proposed from it and nobody answered. An answer that is being made is\nstopped first. Idempotent.",
+        "description": "Gone for good, its answers included, what was said aloud in it, and what Vox proposed from it and nobody answered. An answer that is\nbeing made is stopped first, and so is a conversation that is going on. Idempotent. What stays is in app/local/forget_conversation.py.",
         "operationId": "remove_v1_ask_recent__kind___item__delete",
         "parameters": [
           {
@@ -26648,7 +26682,7 @@
     },
     "/v1/meetings/{meeting_id}": {
       "delete": {
-        "description": "Delete a meeting. Of a conversation, what its answers used of memory goes too.",
+        "description": "Delete a meeting. A conversation with Vox goes with all that belongs to it, in the chat history as well (app/local/forget_conversation.py).",
         "operationId": "delete_meeting_v1_meetings__meeting_id__delete",
         "parameters": [
           {
@@ -30213,7 +30247,7 @@
     },
     "/v1/projects/{project_id}": {
       "delete": {
-        "description": "For good. An answer that is being made in it is stopped first.",
+        "description": "For good, each of its sessions with all that belongs to it (app/local/forget_conversation.py). An answer that is being made in it is stopped first.",
         "operationId": "delete_project_v1_projects__project_id__delete",
         "parameters": [
           {
@@ -32002,6 +32036,59 @@
           }
         },
         "summary": "Get Journal",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/v1/runs/{run_id}/line": {
+      "post": {
+        "description": "What the voice client says about a run that its open conversation began: the answer, given once as by GET result, that a change\nwaits for a yes, or with `late` that it takes longer. No sentences when the conversation is over or the answer was given before.",
+        "operationId": "run_line_v1_runs__run_id__line_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "late",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Late",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunLine"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Line",
         "tags": [
           "runs"
         ]
@@ -34628,6 +34715,50 @@
           }
         },
         "summary": "Voice Heard",
+        "tags": [
+          "voice"
+        ]
+      }
+    },
+    "/v1/voice/turns/{turn_id}/take-back": {
+      "post": {
+        "description": "The person went on before the answer to this turn had a sound. True when the turn only answered and did nothing: it is gone, and the\nclient asks the whole question. False when it stands: a timer was started, a yes was taken, work was begun, or it is not known.",
+        "operationId": "voice_take_back_v1_voice_turns__turn_id__take_back_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "turn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Turn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakenBack"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Voice Take Back",
         "tags": [
           "voice"
         ]

@@ -114,10 +114,26 @@ def plainer(sentence: str) -> str:
     return _LIKENESS.sub(cut, sentence)
 
 
+# "Who wrote it, was it Ada Lovelace?", "that's by Ada Lovelace, right?": they give the name, and ask whether it is right.
+_NAME = r"(?-i:[A-Z][\w'-]+(?: (?:[a-z]{2,3} )?[A-Z][\w'-]+){0,3})"
+_IS_IT = re.compile(rf"\b(?:was|is|wasn't|isn't|were|weren't) (?:it|that|he|she|they)(?: not)?(?: by| called)? (?:the )?{_NAME}|\b(?:by|from|is|was|it's|called) {_NAME},? (?:right|correct|no|isn't it|wasn't it|or not)\b", re.I)
+_SAYS_NO = re.compile(r"^\W*(?:no|nope|nah|not quite|not exactly|not really|wrong|close|almost|actually|that's not|it's not|it wasn't|that was not|sorry)\b", re.I)
+UNSURE = "I'm not sure about that name, and you may well be right. I'd have to look it up."
+
+
+def against_their_name(asked: str, reply: str) -> bool:
+    """Whether the reply tells them that the name they gave is wrong. The model has looked nothing up, and it made up an author against
+    somebody who was right: not to know is better than that."""
+    return _IS_IT.search(asked) is not None and _SAYS_NO.search(reply) is not None
+
+
 async def without_slips(sentences: AsyncIterator[str], asked: str = "", spoken: Spoken | None = None) -> AsyncIterator[str]:
     """The reply model has no tools. A sentence of it that says something was done, or will be, is false whatever was `asked`: the honest
     line is said in its place and the reply ends there, by the rule that writing uses (ask/deeds.py). The gate still judges every sentence.
     `spoken`: the session, in which one comparison in LIKENESS_EVERY replies is enough."""
+    if _IS_IT.search(asked):                    # "Not quite." and then another name: the two are looked at together
+        whole = [s async for s in sentences]
+        sentences = given([UNSURE] if against_their_name(asked, " ".join(whole)) else whole)
     may = spoken is None or spoken.plain_for >= LIKENESS_EVERY or _TELL_AGAIN.search(asked) is not None
     if spoken is not None:
         spoken.plain_for += 1
@@ -238,6 +254,31 @@ async def by_words(app, text: str) -> str | None:
     return changed if changed is not None else await quiet.said(app, text)
 
 
+# "Why would I like it? You know me a little.", "What should I learn from him for the things I am building?"
+_OF_THEM = re.compile(r"\b(?:you know me|(?:some(?:one|body)|a (?:person|leader|man|woman|engineer|parent|teacher)|people) like me|for me\b|(?:would|should|could|will) i (?:like|enjoy|love|learn|be happier|regret)|my (?:own )?(?:career|work|job|life|team|company|product|project)|"
+                      r"what i(?:'m| am) (?:building|working on|looking for)|(?:things|app|product) i(?:'m| am)? (?:am )?(?:building|build|making))\b", re.I)
+TIE = ("This is about them: tie your answer to one thing that you know of them, such as what they build, their trade, their town or what they are looking for, and say that "
+       "thing by its name. Only what really stands in what you know, and nothing more of it than that one thing.")
+_WORD = re.compile(r"[a-z]{4,}")
+_EVERYDAY = frozenset("""about after again also always another around back because been before being best better both code come could does doing done down each even ever every feel feels find first from gets give goes going good
+    great hard have hear here himself into isn't just keep kind know last less life like little live long look made make makes many maybe mean more most much must need needs never nope only other over people person real really right same
+    says should some something sometimes still sure take team tell than that that's their them then there they thing things think this those time today tonight true want ways well were what when where which while will with without work
+    works world would year years yeah your you're yourself friend evening morning""".split())
+WORN_IN, WORN_OF, WORN_MOST = 3, 12, 6        # a word in so many of Vox's last so many replies is worn; so many are named
+
+
+def worn(text: str) -> str:
+    """The words that Vox keeps coming back to in this conversation, for the note of the turn: one picture from the first minute stood in
+    every third reply for ten minutes. Not a word that they used themselves just now."""
+    said = [str(m.get("content") or "").lower() for m in list(getattr(current_session(), "history", None) or ()) if m.get("role") == "assistant"][-WORN_OF:]
+    count: dict[str, int] = {}
+    for reply in said:
+        for word in set(_WORD.findall(reply)) - _EVERYDAY:
+            count[word] = count.get(word, 0) + 1
+    words = [w for w, n in sorted(count.items(), key=lambda x: (-x[1], x[0])) if n >= WORN_IN and w not in text.lower()][:WORN_MOST]
+    return f"You said these words too often in this talk, so leave them and their picture out now: {', '.join(words)}." if words else ""
+
+
 def mooded(app, settings, text: str, note: str | None):
     """(the session's settings, this turn's note, whether either changed) in the mood that holds for these words (VOX-PSN-009): the person
     changed it a moment ago, they sound upset, or the matter is serious. By rule and from what is held: no database, no model."""
@@ -248,7 +289,7 @@ def mooded(app, settings, text: str, note: str | None):
         settings = replace(settings, style=styled)
     if companion.on(app):                       # how this reply suits the moment (companion.py): the plan is kept for the sentences that come
         app.state.companion_plan = suits = about_me.plan(app, text, aloud=True)
-        more = f"{more} {suits.note()}" if more else suits.note()
+        more = " ".join(x for x in (more, suits.note(), TIE if _OF_THEM.search(text) else "", worn(text)) if x)
     return settings, (f"{note} {more}" if note else more) if more else note, styled is not None or bool(more)
 
 
@@ -444,12 +485,12 @@ _NEWS_TO_THEM = re.compile(r"\b(?:good|bad|great|big|old|sad|happy|no) news\b", 
 _WORK = re.compile(r"\b(?:movies?|films?|series|sitcoms?|(?:tv |television )shows?|episodes?|seasons? (?:\d+|one|two|three|four|five|six|finale)|trilogy|sequels?|finale|binge\w*|netflix|cinema)\b", re.I)
 _DO_YOU_KNOW = re.compile(r"[,;. ]*\b(?:do you (?:know|remember|recall)|can you tell me|you know)\b[ ?.!]*$|^(?:do you (?:know|remember)|can you tell me),? ", re.I)
 _IN_A_WORK = re.compile(r"\bin (?-i:[A-Z])[\w' ]{1,40}, (?:what|who|when|where|how|why) (?:does|do|did|is|was|are|were)\b(?! (?:you|we|i)\b)", re.I)      # "In <a series>, what does the captain teach?"
-_OF_A_WORK = re.compile(r"\b(?:who (?:directed|plays?|played|acts?|acted|stars?|starred|wrote|made|kills?|killed|dies|died|marries|married|wins|survives)|the cast\b|(?:which|what) year|when (?:did|was) .*(?:come out|released|made)"
+_OF_A_WORK = re.compile(r"\b(?:who (?:directed|plays?|played|acts?|acted|stars?|starred|wrote|made|kills?|killed|dies|died|marries|married|wins|won|survives|becomes|became|gets|got|inherits|ends up)|who \w+ .{2,40}(?:at|in) the (?:end|finale)|the cast\b|(?:which|what) year|when (?:did|was) .*(?:come out|released|made)"
                         r"|what happen(?:s|ed)|how (?:does|did) .{2,40}\bend)\b", re.I)
 WORK_BACK = 6                   # messages: so long ago a film or a series may have been named
 
 
-def _of_a_film(text: str) -> bool:
+def of_a_film(text: str) -> bool:
     """People, year, cast, plot and ending of a film or a series, asked in a talk about one. A small model makes them up, so they are looked
     up. No other question of fact gets a look-up that it did not have: "who painted ...?" is answered at once, and nothing leaves for it."""
     asked = _DO_YOU_KNOW.sub("", text)
@@ -459,16 +500,63 @@ def _of_a_film(text: str) -> bool:
     return any(_WORK.search(str(said)) for said in (text, *(m.get("content") for m in list(here)[-WORK_BACK:])))
 
 
+_THAT_WORK = re.compile(r"\b(?:that|this|the) (?:same )?(?:series|show|film|movie)\b", re.I)
+# A title is said of a film and not of a person: "I saw Ada" and "I watched Ada sleep" name none, and neither does "... and Ada cried".
+_A_TITLE = re.compile(r"\b(?:finished|(?:re)?watch(?:ed|ing)|(?:series|film|movie|show)(?: is| was)?(?: called)?|(?:end|finale|ending) of) "
+                      r"((?-i:(?:The |A )?(?!I\b)[A-Z][\w'’]*(?: (?:(?:of|the|in|to|a|on) )?(?!I\b)[A-Z0-9][\w'’]*){0,5}))"
+                      r"(?=\s*(?:[.,!?;]|$)| (?:last|yesterday|again|today|tonight|at|on|this|and (?:i|it|we)|but|because)\b)", re.I)
+
+
+def with_work(text: str, history: list[dict] | None) -> str:
+    """ "Who made that series?" with the title that they named last, and with nothing else of what they said about it. Without one the words stay as they are."""
+    if not of_a_film(text) or not _THAT_WORK.search(text):
+        return text
+    for said in (text, *reversed([str(m.get("content") or "") for m in (history or ())[-PLACE_IN:] if m.get("role") == "user"])):
+        if found := [t for t in _A_TITLE.findall(said) if not _NO_PLACE.match(t)]:
+            return _THAT_WORK.sub(found[-1], text, count=1)
+    return text
+
+
+# "Would he be a better leader today or a worse one?" asks for a view, though "today" stands in it.
+_A_VIEW = re.compile(r"\b(?:would|should|could|might) (?:he|she|it|they|we|you|i|people|that)\b|\bdo you (?:think|believe|feel)\b|\b(?:better|worse) (?:or|one|\w+ (?:today|now))\b|\bin your (?:view|opinion)\b", re.I)
+_OF_THE_DAY = re.compile(r"\b(?:news|headlines|weather|forecast|scores?|prices?|stocks?|rates?|latest|tonight'?s|results?|search|look (?:it |that )?up|google)\b", re.I)
+
+
 def is_talk(app, text: str) -> bool:
     """Whether the words are conversation, by the rule that writing uses (ask/talk.py): "I find that funny" and "what do you think of the
     current mood?" hold a word that begins a lookup, and ask for none. A question of fact is no talk, also in the middle of one."""
     if assembled.on(app) and pre_router.about_the_clock(text):
         return True                             # the clock or the reply model answers it, and what it names goes nowhere
+    if assembled.on(app) and _A_VIEW.search(text) and not _OF_THE_DAY.search(text):
+        return True
     return assembled.on(app) and not seeks.fact(text) and small.fits(_NEWS_TO_THEM.sub("a surprise", text), went_on=True)
 
 
 FROM_HERE = ("They ask for something that was said in this conversation. It stands in the turns above: find it, and name exactly that, such as the title, the "
              "comparison or the view, and who of you said it. Asked for a summary, name three things that really came up. If it is not there, say so plainly.")
+
+
+_ASKS_THEIRS = re.compile(r"\b(?:did|have) i (?:just |already )?(?:say|said|tell|told|mention|call|compare)|\bi (?:said|told you|mentioned)\b", re.I)
+_ASKS_OURS = re.compile(r"\b(?:did|have) you (?:just |already )?(?:say|said|tell|told|mention|pick|choose|want|call)|\byou (?:said|told me|mentioned|picked|chose|wanted)\b|\byour (?:view|opinion|take|pick|answer|idea)\b", re.I)
+_ASKING = frozenset("what which when where who about that this there here with from have been were your their they them then tell told said mention mentioned again remember beginning start earlier before chat conversation talk think thing things view opinion take pick answer idea wanted want".split())
+QUOTES, QUOTE_CHARS = 2, 220
+
+
+def from_here(text: str, history: list[dict] | None) -> str:
+    """The note for a question on this conversation, with the very sentences that it is about. Who said what is taken from the turns and not left
+    to the model: asked what they had said, it gave its own reply back to them."""
+    theirs, ours = _ASKS_THEIRS.search(text) is not None, _ASKS_OURS.search(text) is not None
+    if theirs == ours:                          # both, or neither: a summary, for one
+        return FROM_HERE
+    about = {w[:5] for w in re.findall(r"[a-z']{4,}", text.lower()) if w not in _ASKING}
+    role = "user" if theirs else "assistant"
+    found = [(len(about & {w[:5] for w in re.findall(r"[a-z']{4,}", said.lower())}), n, said) for n, m in enumerate(history or ())
+             if m.get("role") == role and "?" != (said := " ".join(str(m.get("content") or "").split()))[-1:]]
+    best = sorted((x for x in found if x[0]), key=lambda x: (-x[0], x[1]))[:QUOTES]
+    if not best:
+        return FROM_HERE
+    quotes = " / ".join(f'"{said[:QUOTE_CHARS]}"' for _, _, said in sorted(best, key=lambda x: x[1]))
+    return f"{FROM_HERE} What {'they' if theirs else 'you'} said on it, word for word: {quotes}. Give that back to them in short, as {'their' if theirs else 'your own'} words."
 
 
 def said_here(app, text: str, history: list[dict] | None) -> bool:
@@ -487,10 +575,17 @@ def shape(app) -> expression.ReplyShape:
     return expression.ReplyShape(budget=expression.TOPIC_WORD_BUDGET if topic else expression.SPOKEN_WORD_BUDGET)
 
 
+_LEAVE_IT = re.compile(r"^\W*(?:(?:no|nope|nah|oh no)\W+)*(?:please\W+)?(?:don't|do not|dont|never mind doing) (?:do|touch|change|send|book|bother(?: with)?) (?:that|it|this|anything|any of that)(?:\W+(?:please|now|then|vox|thanks))*\W*$", re.I)
+
+
 def outright(app, text: str) -> tuple[list[str], str, bool] | None:
     """What is said to a plain request that nothing here carries out: by code, and no model is asked, as in writing (ask/deeds.py). A model
     found a way round it every time it was told not to. The dialogs for reminders, the calendar and the rest were asked before this."""
-    if not assembled.on(app) or not deeds.plain_request(text):
+    if not assembled.on(app):
+        return None
+    if _LEAVE_IT.match(text):                   # nothing waits for an answer here, so nothing is done anyway
+        return ["Okay, I'll leave it as it is."], "delegate", False
+    if not deeds.plain_request(text):
         return None
     before = [str(m.get("content") or "") for m in list(getattr(current_session(), "history", None) or ())[-WORK_BACK:]]
     return [deeds.cannot(text, " ".join(before))], "delegate", False
@@ -498,9 +593,26 @@ def outright(app, text: str) -> tuple[list[str], str, bool] | None:
 
 def looks_up(app, text: str, route: tuple[str, str] | None) -> bool:
     """Whether a rule finds a lookup in the words, or the clock (`route`: the pre-router's verdict)."""
-    if route is not None and route[0] == "clock" or assembled.on(app) and _of_a_film(text):
+    if route is not None and route[0] == "clock" or assembled.on(app) and of_a_film(text):
         return True
-    return bool(route is not None or dl.delegation_signal(text)) and not is_talk(app, text)
+    return bool(route is not None or dl.delegation_signal(text)) and not is_talk(app, text) and not pre_router.of_a_season(text)
+
+
+_THERE = re.compile(r"(?<!is )(?<!are )(?<!was )(?<!were )(?<!will )(?<!would )(?<!if )\bthere\b(?! (?:is|are|was|were|will|be|been|'s)\b)", re.I)
+_A_PLACE = re.compile(r"\b(?:about|in|to|from|of|near|visit(?:ed|ing)?) ((?-i:[A-Z][\w'-]+(?: [A-Z][\w'-]+){0,2}))", re.I)
+_NO_PLACE = re.compile(r"(?:january|february|march|april|may|june|july|august|september|october|november|december|(?:mon|tues|wednes|thurs|fri|satur|sun)day"
+                       r"|spring|summer|autumn|fall|winter|i|english|french|german|spanish|vox)\b", re.I)
+PLACE_IN = 12                       # of the last messages
+
+
+def with_place(text: str, history: list[dict] | None) -> str:
+    """ "What is the weather like there?" with the place that they talked about last. Without one the words stay as they are."""
+    if not pre_router.WEATHER.search(text) or not _THERE.search(text):
+        return text
+    for m in reversed([m for m in (history or ())[-PLACE_IN:] if m.get("role") == "user"]):
+        if found := [p for p in _A_PLACE.findall(str(m.get("content") or "")) if not _NO_PLACE.match(p)]:
+            return _THERE.sub(f"in {found[-1]}", text, count=1)
+    return text
 
 
 def starts(app, text: str, session_id: str | None) -> bool:

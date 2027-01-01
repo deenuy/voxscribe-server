@@ -113,11 +113,14 @@ class ProjectStore:
                 await conn.commit()
         return await self.get_project(project_id)
 
+    async def may_go(self, project_id: str) -> None:
+        if await self._all("SELECT 1 FROM projects WHERE parent_id = %s", (project_id,)):
+            raise ConflictError("cannot delete project with children")
+
     async def delete_project(self, project_id: str) -> None:
         """The project, its instructions, its sessions and what it remembers, all together. Files, recordings, ideas and reminders stay."""
+        await self.may_go(project_id)
         async with self.pool.connection() as conn, conn.transaction():
-            if await (await conn.execute("SELECT 1 FROM projects WHERE parent_id = %s", (project_id,))).fetchone():
-                raise ConflictError("cannot delete project with children")
             await ProjectMemory(self.pool).empty(conn, project_id, datetime.now(UTC))
             await conn.execute("DELETE FROM projects WHERE id = %s", (project_id,))
 

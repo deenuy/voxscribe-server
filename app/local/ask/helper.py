@@ -22,7 +22,18 @@ from dataclasses import dataclass, field, replace
 from pydantic import BaseModel
 
 from app.local import about_me, assembled, companion
-from app.local.ask import aims, cards, draft, nearby, offer, person, rules, seeks, web
+from app.local.ask import (
+    aims,
+    cards,
+    draft,
+    nearby,
+    offer,
+    outward,
+    person,
+    rules,
+    seeks,
+    web,
+)
 from app.local.ask import talk as talking
 from app.local.ask.answer import actions
 from app.local.ask.models import Models
@@ -69,6 +80,7 @@ class Way:
     skill: skills.Found | None = None   # what they want done as a skill says
     places: nearby.Places | None = None     # a place near them is asked for (ask/nearby.py): the web is asked, with their town
     town: str = ""                      # the town they just said, when it was asked for
+    told: str = ""                      # a line by rule, and nothing else: a search that they asked for does not go out, and why
     about: str = ""                     # a question of theirs about themselves: which kind (about_me.py). Nothing is looked up for it
 
 
@@ -126,6 +138,25 @@ async def skill_of(app, text: str, talk: Talk, agent: Agent | None = None) -> sk
     return found
 
 
+def for_the_web(way: Way, talk: Talk, text: str, *, also: bool = False, chosen: bool = False) -> Way:
+    """A way to the web with what may go out as its request, or another way when nothing may (outward.py). `also`: a rule knows that the web answers this (TO_WEB). `chosen`: they chose the web for this question."""
+    if way.intent == aims.LOOKUP and outward.unclear(text) and not named_own(text):
+        return Way(aims.TALK, told=outward.UNCLEAR_WRITTEN)     # nothing of it could go after the look through what they keep, and no card could ask for it
+    if way.places is not None:              # the map and the web are asked with its words: only those of the question, and of a town only the town
+        if (clean := nearby.asks(outward.near(talk.open_place if way.town else text))) is None or way.town and not outward.place(way.town):
+            return Way(aims.TALK, told=outward.UNCLEAR_WRITTEN)
+        return replace(way, places=replace(way.places, what=clean.what, within=clean.within), town=outward.place(way.town) if way.town else "")
+    if way.intent != aims.RESEARCH:
+        return way
+    pressed = chosen or way.act is not None or bool(way.request)
+    if out := outward.words_for(way.request or text, pressed=pressed, goes_on=talk.last_intent == aims.RESEARCH) or (outward.plain_question(text) if also else ""):
+        return replace(way, request=out)
+    log.info("ask: nothing of it goes to the web")
+    if outward.unclear(asked := way.request or text) or pressed and not outward.worked_out(asked):      # they asked for a search, or pressed for one: never in silence, and never answered as if it was looked up
+        return Way(aims.TALK, told=outward.UNCLEAR_WRITTEN)
+    return Way(aims.LOOKUP if outward.worked_out(text) else aims.TALK)           # a remark, a feeling, a view: it is answered in conversation
+
+
 def held_to(agent: Agent, way: Way) -> tuple[Way, bool]:
     """An agent with places of its own looks there and nowhere else. (the way, whether the look is held to them)"""
     if way.intent == aims.LOOKUP and set(agent.places) == ONLY_WEB:
@@ -146,6 +177,10 @@ def only_lists(agent: Agent | None) -> bool:
 def no_place_of_its_own(agent: Agent | None) -> bool:
     """Whether a general question to this agent may go straight to the web. One that is for books or recordings looks there first."""
     return agent is None or not agent.places or web.SOURCE in agent.places or only_lists(agent)
+
+
+# Who, when or where of something: when it is no view, what they keep may know it ("When is the rent due?"), and no reply from memory stands in for that.
+_NAMES_ONE = re.compile(r"(?:and |but |so )?(?:who|when|where)\b(?!.*\b(?:you|your)\b)", re.I)
 
 
 def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found | None = None, names_own: bool, narrowed: tuple[str, ...], inside: bool, looks: bool = False) -> Way:
@@ -208,13 +243,15 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.WORK, skill=skill)
     if talk.last_intent == aims.TALK and talk.last and not names_own and _LOOK_IT_UP.match(" ".join(text.split())):
         return Way(aims.RESEARCH, ACK_WEB, request=talk.last)       # "yes, look it up", after a reply in conversation that offered to: what they asked before is looked up
-    if only_talk and talk.begun and (talk.topic or companion.is_topic(text)) and seeks.talked_over(text, names_own=names_own, on_topic=companion.is_topic(text)):
+    if only_talk and talk.begun and (talk.topic or companion.is_topic(text)) and not (_NAMES_ONE.match(text) and not outward.view(text)) and not outward.exact(text) and seeks.talked_over(text, names_own=names_own, on_topic=companion.is_topic(text)):
         return Way(aims.TALK)                   # a question on what they are talking about is part of the talk
     kind = aims.of(text, names_own=names_own, thread_has_goal=bool(talk.said))
     if kind == aims.LOOKUP and not names_own and len(text) <= talking.MOST_CHARS:
         why = seeks.source(text, after=seeks.TALKED if talk.last_intent == aims.TALK else seeks.LOOKED if talk.last_intent in (aims.LOOKUP, aims.RESEARCH) else "")
         if not why and (not looks or seeks.to_vox(text) or "?" not in text and len(text.split()) <= BRIEF):
             return Way(aims.TALK)               # nothing in it asks for a source: it is answered in conversation
+        if (why in (seeks.WORLD, seeks.THEIRS, seeks.TASK, seeks.SEARCH) or why == seeks.GOES_ON and len(text.split()) > POINTS_BACK) and not looks and outward.view(text):
+            return Way(aims.TALK)               # a view, or a word about themselves: no source knows it. Any other question is looked for in what they keep, and on the web only when it needs a source
         log.info("ask: looked up why=%s", why or "agent")
     if kind == aims.LOOKUP and talk.last_intent == aims.RESEARCH and not names_own and rules.leans(text):
         kind = aims.RESEARCH                    # "what about the other one?" goes on where the last answer came from
@@ -251,6 +288,9 @@ async def _remembered(look: Look, survey: Survey, text: str, say: Callable[[dict
 
 async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk: Talk, text: str, *, run: str, say: Callable[[dict], None], fine: Callable[[str], bool]) -> Told | None:
     """The answer of a way that is no graph, or None: the graph goes on with it."""
+    if way.told:
+        _token(say)(way.told)
+        return Told(way.told, by_code=True)
     if way.intent == aims.GOAL:
         about = await _remembered(look, survey, text, say, run)
         say({"type": "step", "name": "write", "text": "Working out what I can do for this"})
@@ -364,7 +404,7 @@ async def next_card(app, way: Way, talk: Talk, survey: Survey, models: Models, l
     """One card after an answer, when there is something to go on with."""
     if way.intent == aims.LOOKUP:
         source = survey.of_web()
-        if answered or not looked or source is None or not source.usable or rules.lists(question) or product_mode(app) != "personal" or look.inside:
+        if answered or not looked or source is None or not source.usable or rules.lists(question) or product_mode(app) != "personal" or look.inside or not outward.words_for(question, pressed=True):
             return None
         return cards.make("That is not in what you keep here. Shall I look on the web?", [("Yes, look on the web", {"kind": aims.RESEARCH, "ask": question}), ("Not now", {"kind": propose.NO})],
                           detail=f"Your question goes to {web_search.SENT_TO} as search words. Nothing of what you keep goes with it")
@@ -388,12 +428,13 @@ def of_theirs(text: str) -> bool:
 
 def goes_on_to_the_web(app, way: Way, text: str, survey: Survey, web_: Survey) -> bool:
     """Whether a question that nothing they keep answers is looked up on the web at once, without a question back (VOX-GOL-010; the owner, 2026-12-29).
-    Not when its own words tell something of theirs, and not when they ask for something to be done, got or made: a question goes to the web by itself, a request
+    Only a question that needs a source, without what they say about themselves beside it (outward.py), and not when they ask for something to be done, got or made: a question goes to the web by itself, a request
     never does (the owner, 2026-12-31). After a request that nothing kept answers, the card asks whether to look on the web (next_card).
-    Only the words of the question go, and nothing that was read or said here."""
-    return way.intent == aims.LOOKUP and product_mode(app) == "personal" and not of_theirs(text) and not seeks.request(text) and rules.lists(text) is None and web.TOOL in web_.usable()
+    Only the words of that question go, and nothing that was read or said here."""
+    return way.intent == aims.LOOKUP and product_mode(app) == "personal" and bool(out := outward.asked_for(text) or outward.question_in(text)) and not of_theirs(out) and not seeks.request(text) and rules.lists(text) is None and web.TOOL in web_.usable()
 
 
 def looks_for(way: Way, look: Look, talk: Talk, text: str) -> Look:
-    """How the graph looks, for the web."""
-    return replace(look, question=way.request or text, web=True, said=talk.said, before=talk.before, only=ONLY_WEB)
+    """How the graph looks, for the web. Only what may go out goes along (outward.py): `way.request` was made of it, or by a place near them."""
+    return replace(look, question=way.request or text, web=True, said=talk.said, before=[q for x in talk.before if (q := outward.words_for(x))], only=ONLY_WEB,
+                   soon=talk.begun and way.act is None and way.places is None and not look.only and outward.alone(text))

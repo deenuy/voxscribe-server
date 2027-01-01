@@ -32,6 +32,7 @@ from app.local.ask import (
     helper,
     nearby,
     nodes,
+    outward,
     person,
     remember,
     rules,
@@ -67,6 +68,7 @@ from app.local.places import maps, where
 from app.local.places import service as places
 from app.local.responsibilities.dialog import WatchDialog
 from app.local.tools import builtin, listing
+from app.local.voice import replying
 from app.local.voice.adapters.gate_policy import passes
 from app.local.week import chat as week_chat
 
@@ -196,6 +198,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
     agent = await Agents.for_app(app).get(whose) if whose else None
     project = await projects.find(app.state.store.pool, inside) if inside else None
     emit({"type": "started", "id": rid, "threadId": thread})
+    if question.routine is None and question.act is None:
+        replying.wrote()                # a summary of something else waits until this conversation is over
     chosen = bool(question.sources or question.files)      # where to look was said for this question
     async with traces.job(app, "ask", of=rid):
         now = datetime.now(UTC).astimezone(zone(device_zone(app.state.settings)))
@@ -275,6 +279,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 if held:
                     question = replace(question, sources=agent.places)
                     look = replace(look, only=frozenset(agent.places))
+            way = helper.for_the_web(way, talk, asks, also=any(rule(app, asks) for rule in helper.TO_WEB), chosen=set(question.sources) == helper.ONLY_WEB)
         if asks and way.places is not None:
             way.request, free_time, noted = await nearby.prepare(app, way.places, look, thread, way.town)
             for line in noted:
@@ -436,12 +441,12 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             finally:
                 nodes.end_early(desk)
         if goes_on:
-            way, to_web = helper.Way(aims.RESEARCH, way.ack or helper.ACK_WEB), True         # a greeting that was said stays: no second one
+            way, to_web = helper.Way(aims.RESEARCH, way.ack or helper.ACK_WEB, request=outward.words_for(asks)), True         # a greeting that was said stays: no second one
             await store.way(rid, way.intent, way.ack)
             emit({"type": "reset"})
             emit({"type": "ack", "text": way.ack, "intent": way.intent})
             emit({"type": "doing", "text": _DOING.get(way.intent, "Looking on the web")})
-            look, known = replace(helper.looks_for(way, look, helper.Talk(), asks), seen=()), await survey(app, helper.ONLY_WEB)       # an empty talk: what was said before does not go along
+            look, known = replace(helper.looks_for(way, look, helper.Talk(begun=talk.begun and talk.last_intent == aims.TALK), asks), seen=()), await survey(app, helper.ONLY_WEB)       # an empty talk: what was said before does not go along
             desk = Desk(models, look, known, say)
             try:
                 await graph_library.walk(build(desk, save), {"question": look.question, "history": [], "started": time.monotonic()}, max_steps=MAX_STEPS)

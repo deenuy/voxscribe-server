@@ -22,9 +22,11 @@ from functools import wraps
 _streams = 0
 _for_nobody: ContextVar[bool] = ContextVar("for_nobody", default=False)
 _heard_at: float | None = None
+_wrote_at: float | None = None
 
 QUIET_S = 60.0                  # nobody has said anything for this long
-AT_MOST_S = 900.0               # then the work is done anyway
+AT_MOST_S = 3 * 3600.0          # then the work is done anyway. It was 15 minutes: the summary of one talk then began in the middle of the next, threw the
+                                # voice's model out of memory, and a person waited nine seconds for an answer
 _POLL_S = 1.0
 _NOTICE_S = 0.1                 # what gives way at once has to notice sooner
 
@@ -35,12 +37,29 @@ def heard() -> None:
     _heard_at = time.monotonic()
 
 
-async def quiet(app, *, for_s: float = QUIET_S, at_most_s: float = AT_MOST_S) -> bool:
-    """Return once nobody has talked to the assistant for `for_s` (True), or after `at_most_s` (False)."""
-    if getattr(getattr(app.state, "settings", None), "providers", None) == "fake":
-        return True                                     # no model to share
+def wrote() -> None:
+    """A person sent a message to the assistant. Kept apart from heard(): the answer to it must not wait for itself."""
+    global _wrote_at
+    _wrote_at = time.monotonic()
+
+
+def lately(for_s: float, typed: bool = True) -> bool:
+    """Whether a reply is being made, or a person talked (or, with `typed`, wrote) within `for_s`."""
+    return _streams > 0 or any(at is not None and time.monotonic() - at < for_s for at in (_heard_at, _wrote_at if typed else None))
+
+
+def last() -> tuple[float | None, float | None]:
+    """When a person talked and when they wrote last. Another value than before: they did since."""
+    return _heard_at, _wrote_at
+
+
+async def quiet(app, *, for_s: float = QUIET_S, at_most_s: float = AT_MOST_S, typed: bool = False) -> bool:
+    """Return once nobody has talked to the assistant for `for_s` (True), or after `at_most_s` (False). `typed`, for the large model: nor
+    written to it, and no spoken conversation is open, however long the person has been silent in it."""
+    if no_model_to_share(app):
+        return True
     until = time.monotonic() + at_most_s
-    while reply_in_progress(app) or (_heard_at is not None and time.monotonic() - _heard_at < for_s):
+    while reply_in_progress(app) or lately(for_s, typed) or typed and conversing(app):
         if time.monotonic() >= until:
             return False
         await asyncio.sleep(_POLL_S)
@@ -73,6 +92,16 @@ def for_nobody() -> Iterator[None]:
         yield
     finally:
         _for_nobody.reset(token)
+
+
+def no_model_to_share(app) -> bool:
+    return getattr(getattr(app.state, "settings", None), "providers", None) == "fake"
+
+
+def conversing(app) -> bool:
+    """Whether a spoken conversation is open, a client's or the device's. Each ends by itself when no turn comes."""
+    clients, device = getattr(app.state, "client_sessions", None), getattr(app.state, "voice_host", None)
+    return bool(getattr(clients, "_open", None)) or getattr(device, "_open", None) is not None
 
 
 def reply_in_progress(app) -> bool:

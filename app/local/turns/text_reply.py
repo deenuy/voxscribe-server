@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any
@@ -98,6 +99,17 @@ class _Ahead:
             self._next.exception()          # looked at
 
 
+_ENDS_WITH_A_NAME = re.compile(r", ([^\W\d_][\w'’-]*)[.!]\s*$")
+
+
+def without_second_name(line: str, text: str) -> str:
+    """`text` after `line`, without the name that the line has just said: "One moment, Mara." and then not "Mara, the sky is ..."."""
+    named = _ENDS_WITH_A_NAME.search(line)
+    if named is None or (m := re.match(rf"\s*{re.escape(named[1])}\s*[,:!]\s*(?=\w)", text, re.IGNORECASE)) is None:
+        return text
+    return text[m.end():m.end() + 1].upper() + text[m.end() + 1:]
+
+
 class TextReply:
     """One reply. After sentences() has run: `sent` is what the client was given, `decision` and
     `category` are the verdict for the gate records, `failed` says the reply itself broke."""
@@ -154,6 +166,7 @@ class TextReply:
             async for text in sentences:
                 if self.first_sentence_ms is None:
                     self.first_sentence_ms = self._now_ms()
+                    text = without_second_name(self.text, text)
                 if len(self.sent) >= MAX_SENTENCES:
                     break
                 sentence = await self._decide(text)         # the whole of it, and also the clause that was said
