@@ -114,10 +114,26 @@ def plainer(sentence: str) -> str:
     return _LIKENESS.sub(cut, sentence)
 
 
+# "Who wrote it, was it Ada Lovelace?", "that's by Ada Lovelace, right?": they give the name, and ask whether it is right.
+_NAME = r"(?-i:[A-Z][\w'-]+(?: (?:[a-z]{2,3} )?[A-Z][\w'-]+){0,3})"
+_IS_IT = re.compile(rf"\b(?:was|is|wasn't|isn't|were|weren't) (?:it|that|he|she|they)(?: not)?(?: by| called)? (?:the )?{_NAME}|\b(?:by|from|is|was|it's|called) {_NAME},? (?:right|correct|no|isn't it|wasn't it|or not)\b", re.I)
+_SAYS_NO = re.compile(r"^\W*(?:no|nope|nah|not quite|not exactly|not really|wrong|close|almost|actually|that's not|it's not|it wasn't|that was not|sorry)\b", re.I)
+UNSURE = "I'm not sure about that name, and you may well be right. I'd have to look it up."
+
+
+def against_their_name(asked: str, reply: str) -> bool:
+    """Whether the reply tells them that the name they gave is wrong. The model has looked nothing up, and it made up an author against
+    somebody who was right: not to know is better than that."""
+    return _IS_IT.search(asked) is not None and _SAYS_NO.search(reply) is not None
+
+
 async def without_slips(sentences: AsyncIterator[str], asked: str = "", spoken: Spoken | None = None) -> AsyncIterator[str]:
     """The reply model has no tools. A sentence of it that says something was done, or will be, is false whatever was `asked`: the honest
     line is said in its place and the reply ends there, by the rule that writing uses (ask/deeds.py). The gate still judges every sentence.
     `spoken`: the session, in which one comparison in LIKENESS_EVERY replies is enough."""
+    if _IS_IT.search(asked):                    # "Not quite." and then another name: the two are looked at together
+        whole = [s async for s in sentences]
+        sentences = given([UNSURE] if against_their_name(asked, " ".join(whole)) else whole)
     may = spoken is None or spoken.plain_for >= LIKENESS_EVERY or _TELL_AGAIN.search(asked) is not None
     if spoken is not None:
         spoken.plain_for += 1

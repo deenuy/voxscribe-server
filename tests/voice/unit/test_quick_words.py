@@ -232,3 +232,13 @@ async def test_a_comparison_is_heard_now_and_then_and_not_in_every_reply():
     assert told == ["You described it like a long walk."]
     for stays in ("Love is like a habit.", "It feels like the sea.", "I like the sea.", "Would you like a tip?"):
         assert one.plainer(stays) == stays
+
+
+async def test_a_name_that_they_gave_is_not_contradicted_from_memory():
+    async def reply(*sentences):
+        for sentence in sentences:
+            yield sentence
+    for asked in ("Who wrote that book on engines, was it Ada Lovelace?", "That song is by Ada Lovelace, right?"):
+        assert [s async for s in one.without_slips(reply("Not quite.", "It's Bea Miller."), asked)] == [one.UNSURE], asked
+        assert [s async for s in one.without_slips(reply("Yes, Ada Lovelace.", "A good one."), asked)] == ["Yes, Ada Lovelace.", "A good one."]
+    assert [s async for s in one.without_slips(reply("No, trains first."), "Is it better to build roads?")] == ["No, trains first."]
