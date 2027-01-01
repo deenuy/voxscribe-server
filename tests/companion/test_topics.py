@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.local import companion, epoch
-from app.local.ask import deeds, seeks
+from app.local.ask import aims, deeds, helper, seeks
 from app.local.ask import talk as talking
 from app.local.companion import guard, planner, selfcard
 
@@ -129,7 +129,7 @@ async def test_a_request_in_the_middle_of_a_talk_gets_the_honest_sentence_and_no
     for text in ("delete my reminder for Friday", "my reminder for Friday, delete it", "my Friday reminder can go now", "can you cancel my Friday reminder"):
         writer = Writer("Done. That reminder is gone now.")
         reply, by_code, shown = await _write(writer, text, turns)
-        assert by_code and shown == [reply] and writer.asked == [] and "in Reminders" in reply and "can't" in reply, text
+        assert by_code and shown == [reply] and writer.asked == [] and "Apple Reminders" in reply and "can't" in reply, text
         again, _, _ = await _write(writer, text, [*turns, (text, reply)])
         assert again != reply and "can't" in again
 
@@ -152,8 +152,23 @@ def test_in_a_topic_a_picture_from_machines_is_none_of_its_insides():
 
 def test_the_honest_sentence_has_more_than_one_wording_and_says_where():
     first = deeds.cannot("the Friday lunch should move to one")
-    assert "in Calendar" in first and deeds.cannot("the Friday lunch should move to one", first) != first
-    assert "nobody" in deeds.cannot("let my sister know I arrived").lower() and "outside of this chat" in deeds.cannot("this folder is obsolete")
+    assert "in your calendar" in first and deeds.cannot("the Friday lunch should move to one", first) != first
+    assert "haven't told anyone" in deeds.cannot("let my sister know I arrived") and "yourself" in deeds.cannot("this folder is obsolete")
+    for asked in ("my Friday reminder can go now", "let my sister know I arrived", "this folder is obsolete"):
+        for before in ("", deeds.cannot(asked)):
+            assert deeds.claimed(deeds.cannot(asked, before), asked) == ""
+
+
+def test_what_vox_can_do_keeps_its_way_in_the_middle_of_a_talk(monkeypatch):
+    for name, value in (("product_mode", lambda app: "personal"), ("TO_WEB", [])):
+        monkeypatch.setattr(helper, name, value)
+    monkeypatch.setattr(helper.assembled, "on", lambda app: True)
+    monkeypatch.setattr(helper.about_me, "on", lambda app: True)
+    talk = helper.Talk(begun=True, last_intent=aims.TALK, last="Is karma real?", topic=True, turns=[("Is karma real?", "I lean no."), ("I watched a good film", "Which one?")])
+    for text, way in (("Remind me to call the bank tomorrow at nine", aims.ACTION), ("Schedule a meeting with Ada tomorrow at three", aims.ACTION), ("Draft a short note to the landlord", aims.DRAFT), ("Draft a summary of our chat", aims.DRAFT),
+                      ("Write a report on solar roofs", aims.WORK), ("Every Friday morning bring me three new books", aims.ROUTINE), ("Look up the opening hours of the museum", aims.RESEARCH), ("What is on my list today?", aims.LOOKUP),
+                      ("Compare rents in Lisbon and Porto", aims.LOOKUP), ("How does a heat pump work?", aims.LOOKUP), ("Is love a decision?", aims.TALK), ("Sum up our chat", aims.TALK)):
+        assert helper.decide(None, text, None, talk, names_own=False, narrowed=(), inside=False).intent == way, text
 
 
 def test_what_was_said_in_this_conversation_is_not_searched_for():

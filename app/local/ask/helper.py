@@ -175,7 +175,9 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
     if talking.in_danger(text):
         return Way(aims.TALK)
     about = about_me.kind_of(text) if not inside and about_me.on(app) else None
-    if not inside and not narrowed and about in (None, TALKED) and seeks.of_this_chat(text, talk.turns):
+    # What Vox can do keeps its own way, also in the middle of a talk: a reminder, an event, a draft, a piece of work, a routine, a search.
+    only_talk = actions.wanted(text) is None and aims.of(text, names_own=names_own, thread_has_goal=bool(talk.said)) == aims.LOOKUP
+    if not inside and not narrowed and only_talk and about in (None, TALKED) and seeks.of_this_chat(text, talk.turns):
         return Way(aims.TALK)                   # "what did I say about ...?", "sum up our chat": the conversation itself knows it, and more of it than the last three things they said
     if about is not None:
         return Way(aims.TALK, about=about)
@@ -196,7 +198,7 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.RESEARCH, ACK_WEB) if set(narrowed) == ONLY_WEB else Way(aims.LOOKUP)
     if not names_own and any(rule(app, text) for rule in TO_WEB):
         return Way(aims.RESEARCH, ACK_WEB)
-    if talk.begun and talk.topic and not names_own and not of_theirs(text) and (len(text.split()) > POINTS_BACK or not rules.leans(text)) and seeks.fact(text) and seeks.source(text) in (seeks.WORLD, "") and not seeks.request(text):
+    if only_talk and talk.begun and talk.topic and not names_own and not of_theirs(text) and (len(text.split()) > POINTS_BACK or not rules.leans(text)) and seeks.fact(text) and seeks.source(text) in (seeks.WORLD, "") and not seeks.request(text):
         return Way(aims.RESEARCH, ACK_WEB)      # a fact on it is looked up, and at once on the web: nothing they keep was asked for, and the look through it was the longest wait
     if talking.small(text) and (not names_own or talking.feels(text) or companion.is_told(text)):
         return Way(aims.TALK)                   # something is told: it is answered, and not looked up
@@ -206,7 +208,7 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.WORK, skill=skill)
     if talk.last_intent == aims.TALK and talk.last and not names_own and _LOOK_IT_UP.match(" ".join(text.split())):
         return Way(aims.RESEARCH, ACK_WEB, request=talk.last)       # "yes, look it up", after a reply in conversation that offered to: what they asked before is looked up
-    if talk.begun and (talk.topic or companion.is_topic(text)) and seeks.talked_over(text, names_own=names_own):
+    if only_talk and talk.begun and (talk.topic or companion.is_topic(text)) and seeks.talked_over(text, names_own=names_own, on_topic=companion.is_topic(text)):
         return Way(aims.TALK)                   # a question on what they are talking about is part of the talk
     kind = aims.of(text, names_own=names_own, thread_has_goal=bool(talk.said))
     if kind == aims.LOOKUP and not names_own and len(text) <= talking.MOST_CHARS:
