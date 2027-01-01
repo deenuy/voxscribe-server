@@ -162,7 +162,7 @@ async def test_one_that_is_going_on_ends_and_is_written_down_by_nobody(running, 
     assert (await http.delete(f"/v1/meetings/{first['sessionId']}")).status_code == 204
     await asyncio.wait({asked}, timeout=10)
     assert asked.done() and await _where(app, WORD) == {} and set(await _where(app, first["sessionId"])) <= {"trace_records", "deleted_conversations"}
-    model.hold = None
+    model.hold, model.reply = None, ["Morning!"]
     again = await say(http, "Good morning.", first["sessionId"])
     assert again["sessionId"] != first["sessionId"]
     await app.state.client_sessions.settle()
@@ -225,6 +225,7 @@ async def test_an_older_backup_does_not_bring_it_back(running):
     assert json.loads(listed)["meetings"] == [one["meeting"]] and WORD not in listed
     assert await fc.again(app) == 0                                  # an ordinary start
     await _do(app, "DELETE FROM deleted_conversations")              # the database of yesterday: the conversation is in it, and nothing says that it was deleted
+    await _do(app, "DELETE FROM commitments")                         # that day it stood there once, and not twice
     await _conversation(app, again=one)
     with open(app.state.data_dir / fc.FILE, "a", encoding="utf-8") as file:
         file.write('{"at": "2026-05-0')                              # a line that was cut off by a stop
