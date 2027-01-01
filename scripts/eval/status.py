@@ -44,17 +44,24 @@ def table(mode: str, folder: Path, commit: str | None) -> str:
             continue
         counted.append(r)
         why = remark or (f"break at {r['break_at']}: {r['break_reason'][:110]}" if r["break_reason"] else ", ".join(r["failed_on"]))
+        if not r["counts_toward_the_limit"]:
+            why += "   [not counted toward the limit, by the owner's word]"
         out.append(f"  run {name:<10} {r['reached']} of 20:00   {r['result'].upper():<5} score {r['score'] if r['score'] is not None else 'none':<5} commit {(r['commit'] or 'unknown')[:7]}   {why}")
     probes = len([p for p in folder.glob("run-probe*") if p.is_dir()]) if folder.is_dir() else 0
     n = c.streak(counted, commit)
-    tested = counted[-1]["commit"] if counted else None
-    return "\n".join([f"{NAMES[mode]}: streak {min(n, c.STREAK)} of {c.STREAK}{'   GATE PASSED' if n >= c.STREAK else '   gate not passed'}",
-                      f"  runs so far: {len(counted)}{f' finished, {len(out) - len(counted)} not finished' if len(out) > len(counted) else ''}{f' (and {probes} short tries that are no runs)' if probes else ''}", *out,
+    tested, used = counted[-1]["commit"] if counted else None, sum(not (f / "excused.json").exists() for f in c.runs(folder))
+    waiting = len(out) - len(counted)
+    travel = bool(counted) and counted[-1]["speed"]["mode"] == c.TRAVEL
+    passed = "gate not passed" if n < c.STREAK else "GATE PASSED IN TRAVEL MODE, the full speed gate is still to run" if travel else "GATE PASSED"
+    return "\n".join([f"{NAMES[mode]}: streak {min(n, c.STREAK)} of {c.STREAK}   {passed}",
+                      f"  runs so far: {len(counted)}{f' finished, {waiting} not finished' if waiting else ''}, {used} of {c.LIMIT} allowed runs used{f' ({probes} short tries beside them)' if probes else ''}", *out,
                       f"  commit tested last: {(tested or 'none')[:7]}   newest commit of main: {(commit or 'unknown')[:7]}{'   NOT TESTED YET' if commit and tested != commit else ''}"])
 
 
 def main(modes: list[str]) -> None:
     cfg, commit = c.config(), c.current_commit()
+    if cfg.get("speed") == "travel":
+        print(f"{c.TRAVEL}: in new runs the speed is measured and judged, and decides nothing. The rules for breaks stay.\n")
     print("\n\n".join(table(m, Path(cfg.get(f"{m}_results", "/nowhere")).expanduser(), commit) for m in modes))
 
 

@@ -17,7 +17,7 @@ COMMIT = "a" * 40
 
 def judge_says(folder, source, scores=4.5, breaks=(), model="judge-model", **one):
     dims = [{"n": n, "score": one.get(f"d{n}", scores), "evidence": "00:01"} for n in range(1, 11)]
-    got = {"dimensions": dims, "p0_breaks": list(breaks), "moments": {m: {"at": "01:00", "why": "x", "strength": 3} for m in common.MOMENTS}}
+    got = {"dimensions": dims, "latency": {"score": one.get("latency", scores), "evidence": "00:01"}, "p0_breaks": list(breaks), "moments": {m: {"at": "01:00", "why": "x", "strength": 3} for m in common.MOMENTS}}
     (folder / "judge-raw.jsonl").write_text(json.dumps({"type": "assistant", "message": {"model": model}}) + "\n" + json.dumps({"type": "result", "is_error": False, "structured_output": got}) + "\n")
     (folder / "judge-input.json").write_text(json.dumps({"source_sha256": common.sha256(source)}))
 
@@ -149,6 +149,40 @@ def test_the_judge_is_not_told_what_others_found(tmp_path):
     assert "the tester says so" not in shown and "began after" not in shown and "message 61" in shown
 
 
+def test_the_speed_decides_nothing_in_travel_mode_and_says_so(tmp_path, heard):
+    folder = voice(tmp_path / "run-1")
+    judge_says(folder, folder / "timings.jsonl", latency=0)
+    full = heard().check(folder)
+    assert full["result"] == "fail" and full["below_3"] == {"10": 0.0} and full["speed"] == {"mode": "full", "counts": True, "judges_score": 0}
+    assert full["top_losses"][0]["name"] == "turn-taking" and full["top_losses"][0]["points_lost"] == 10
+    run_json(folder, client_commit=COMMIT, travel_mode=True)
+    away = heard().check(folder)
+    assert away["result"] == "pass" and away["score"] == 90 and away["speed"] == {"mode": "travel mode", "counts": False, "judges_score": 0}
+    judge_says(folder, folder / "timings.jsonl", latency=5, d10=2)            # how turns are taken counts in both
+    assert heard().check(folder)["failed_on"] == ["no dimension below 3"]
+    rows = common.lines(folder / "timings.jsonl")
+    rows[30]["first_ms"] = 8980                                                # and so does a silence
+    (folder / "timings.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    judge_says(folder, folder / "timings.jsonl")
+    assert "no break before 20:00" in heard().check(folder)["failed_on"]
+
+
+def test_travel_passes_and_full_ones_make_no_streak_together():
+    full, away = {"speed": {"mode": "full"}}, {"speed": {"mode": "travel mode"}}
+    assert common.streak([passed(**full), passed(**away), passed(**away)], COMMIT) == 2
+
+
+def test_a_run_that_the_owner_excused_stays_in_the_list_and_leaves_the_limit(tmp_path):
+    check = status.checker("chat").check
+    for name in ("run-1-aborted", "run-1"):
+        f = chat(tmp_path / name, messages=9)
+        if name.endswith("aborted"):
+            (f / "excused.json").write_text(json.dumps({"by": "owner"}))
+        common.write(f, check(f))
+    shown = status.table("chat", tmp_path, COMMIT)
+    assert "runs so far: 2, 1 of 10 allowed runs used" in shown and shown.count("FAIL") == 2 and "not counted toward the limit" in shown
+
+
 def test_evidence_that_changed_after_the_judge_saw_it_is_not_judged(tmp_path):
     folder = chat(tmp_path / "run-1")
     with open(folder / "records.jsonl", "a") as f:
@@ -178,7 +212,7 @@ def test_the_status_counts_every_run_for_itself_and_does_not_believe_a_changed_r
     (tmp_path / "run-3").mkdir()
     (tmp_path / "run-probe-a").mkdir()
     shown = status.table("chat", tmp_path, COMMIT)
-    assert "streak 2 of 3" in shown and "runs so far: 3 finished, 1 not finished (and 1 short tries" in shown and shown.index("1-aborted") < shown.index("run 1 ")
+    assert "streak 2 of 3" in shown and "runs so far: 3 finished, 1 not finished, 4 of 10 allowed runs used (1 short tries" in shown and shown.index("1-aborted") < shown.index("run 1 ")
     told = json.loads((tmp_path / "run-1-aborted" / "result.json").read_text())
     (tmp_path / "run-1-aborted" / "result.json").write_text(json.dumps({**told, "result": "pass", "minutes_reached": 20.5}))
     assert "result.json does not fit the evidence" in status.table("chat", tmp_path, COMMIT)

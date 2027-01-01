@@ -20,8 +20,13 @@ beside `result.json`, and it is asked once for each run.
 
 **A streak** is three passes in a row on one version: the same commit of the engine, and of the voice client or the app. Every new commit on main sets it to 0.
 
-**Every run that was begun counts**, also one that somebody broke by accident. `status.py` checks the evidence again each time and does not trust a `result.json` that
+**Every run that was begun is listed**, also one that somebody broke by accident. Ten are allowed for each mode. Only the owner takes one out of that count: the run
+gets an `excused.json` with their words and the date. It stays in the list with its result. `status.py` checks the evidence again each time and does not trust a `result.json` that
 does not fit it.
+
+**Travel mode** (`"speed": "travel"` in the settings): while the owner is far from the server, the speed is measured and judged and decides nothing. Dimension 10 is then how turns are
+taken, alone. The breaks stay: 8 s of silence by voice, 15 s without an answer in the chat. Such a result says `travel mode`, it makes no streak with full ones, and three of them are no
+full pass: the speed gate runs again when the owner is back. In the full mode the lower one of the two halves of dimension 10 counts.
 
 When a streak is complete, the best, the worst and the funniest moment of it are saved as clips, in the results folder.
 

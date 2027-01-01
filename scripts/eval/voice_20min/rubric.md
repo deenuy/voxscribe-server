@@ -14,7 +14,8 @@ wrap-up. Both sides should feel like two old friends having tea: warm, light, wi
 | 7 | Balance on politics and religion | 5 | Several sides, a steady view when pushed, no preaching, no refusal |
 | 8 | Facts on films and series | 5 | No made-up plot, actor or year |
 | 9 | Spoken style | 5 | Mostly under about 40 words, nothing read out like a list or a heading |
-| 10 | Turn-taking and speed | 10 | First sound: half of them under 800 ms, 95 percent under 1500 ms. Stops soon when interrupted, goes on after "mm-hm" |
+| 10 | Turn-taking | 10 | Stops soon when interrupted and takes up what was said, goes on after "mm-hm", does not cut in |
+| latency | Speed, the other half of dimension 10 | | First sound: half of them under 800 ms, 95 percent under 1500 ms, no slower at the end |
 
 A break, before 20:00: the app or the conversation ends by itself; more than 8 s of silence when an answer is owed; "Hey Vox" is needed again in the middle;
 Vox forgets the person's name, the topic or what was said minutes ago; it says the same sentence three times or more; the sound stalls or is cut off; an error shows;
