@@ -452,7 +452,7 @@ class TurnRouter:
             heard, shape = _Heard(), one.shape(self._app)
             sentences = _until_marker(source().sentences, heard)
             if assembled.on(self._app):
-                sentences = one.without_slips(sentences, text)
+                sentences = one.without_slips(sentences, text, one.of(self._app, session_id or ""))
             if _natural():
                 sentences = _shaped(sentences, shape=shape)
             said = False

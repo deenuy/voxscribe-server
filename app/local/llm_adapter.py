@@ -38,7 +38,7 @@ _HISTORY_TURNS = 5        # keep last N user+assistant pairs in context
 # How a spoken reply is written. The voice model comes with a temperature of 1 and a penalty of 1.5 on every word that was just used: it
 # went looking for unusual words, and wrote odd and wrong sentences. Compared on 2026-12-31 on 21 lines of a made-up talk: 18 words a
 # reply against 28, 4 comparisons against 8, and what was said before was named right.
-SPOKEN = {"temperature": 0.6, "top_p": 0.9, "presence_penalty": 0.3}
+SPOKEN = {"temperature": 0.6, "top_p": 0.9, "presence_penalty": 0}
 WHOLE_CHARS = 24_000      # of a Whole conversation: about 6,000 tokens, half of what the model server keeps for one request
 WHOLE_STEP = 20           # so many messages go at a time when it is longer than that
 

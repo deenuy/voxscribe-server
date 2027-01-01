@@ -97,17 +97,39 @@ def is_slip(sentence: str) -> bool:
     return _LECTURE.search(said) is not None or _CORRECTS.search(said) is not None
 
 
-async def without_slips(sentences: AsyncIterator[str], asked: str = "") -> AsyncIterator[str]:
+# "..., like a bird finding its nest": nice once. The model reads its own replies in the conversation, and after two of them every sentence has one.
+_LIKENESS = re.compile(r",?\s+(?:just |much |a bit |sort of )?like (?:an?|the|two|some)\s[^,.;:!?]+(?=[,.;:!?]|$)", re.I)
+_NEEDS_IT = re.compile(r"(?:\b(?:is|are|was|were|be|been|feels?|felt|looks?|sounds?|seems?|more|something|anything|nothing|acts?|taste[sd]?|smells?)|'s|'re)$", re.I)
+LIKENESS_EVERY = 5              # replies
+
+
+def plainer(sentence: str) -> str:
+    """The sentence without its comparison, where it stands without it. Empty when it is nothing else: "Like a pilot in the clouds." """
+    if re.match(r"\W*like (?:an?|the|two|some)\b", sentence, re.I):
+        return ""
+    def cut(m: re.Match) -> str:
+        before = sentence[:m.start()].rstrip()
+        return m[0] if len(re.split(r"[.;:!?]\s", before)[-1].split()) < 3 or _NEEDS_IT.search(before) else ""
+    return _LIKENESS.sub(cut, sentence)
+
+
+async def without_slips(sentences: AsyncIterator[str], asked: str = "", spoken: Spoken | None = None) -> AsyncIterator[str]:
     """The reply model has no tools. A sentence of it that says something was done, or will be, is false whatever was `asked`: the honest
-    line is said in its place and the reply ends there, by the rule that writing uses (ask/deeds.py). The gate still judges every sentence."""
+    line is said in its place and the reply ends there, by the rule that writing uses (ask/deeds.py). The gate still judges every sentence.
+    `spoken`: the session, in which one comparison in LIKENESS_EVERY replies is enough."""
+    may = spoken is None or spoken.plain_for >= LIKENESS_EVERY
+    if spoken is not None:
+        spoken.plain_for += 1
     async for sentence in sentences:
         if deeds.claimed(sentence, asked):
             log.info("one: the reply model said that something was done, and nothing was")
             yield deeds.UNDONE
             return
-        if is_slip(sentence):
+        if is_slip(sentence) or not may and not (sentence := plainer(sentence)):
             log.info("one: a sentence of the reply model was left out")
             continue
+        if spoken is not None and plainer(sentence) != sentence:
+            spoken.plain_for, may = 0, False
         yield sentence
 
 
@@ -128,6 +150,7 @@ class Spoken:
     rows: dict[str, str] = field(default_factory=dict)      # turn -> its row in the conversation, for what was heard of it
     longer: dict[str, str] = field(default_factory=dict)    # turn -> what its row holds beside what was said: a whole list, for one
     last: float = field(default_factory=time.monotonic)     # when it was last spoken in
+    plain_for: int = LIKENESS_EVERY                         # replies since one held a comparison (plainer)
     by_code: set[str] = field(default_factory=set)          # turns whose looked-up answer code wrote, and no model
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 

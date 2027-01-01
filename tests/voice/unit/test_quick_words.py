@@ -215,3 +215,17 @@ def test_in_a_talk_about_a_series_its_plot_is_looked_up_and_only_there(monkeypat
         assert not one.looks_up(ONE_VOX, talk, None), talk
     monkeypatch.setattr(one, "current_session", lambda: SimpleNamespace(history=[{"role": "user", "content": "I was in the garden."}]))
     assert not one.looks_up(ONE_VOX, "Who killed the roses, do you remember?", None) and not one.looks_up(ONE_VOX, "In Lisbon, what do people eat?", None)
+
+
+async def test_a_comparison_is_heard_now_and_then_and_not_in_every_reply():
+    async def reply(*sentences):
+        for sentence in sentences:
+            yield sentence
+    spoken, out = one.Spoken(), []
+    for _ in range(one.LIKENESS_EVERY + 2):
+        out.append([s async for s in one.without_slips(reply("It builds trust like a good bridge, and that lasts.", "Like a tree in the wind."), "", spoken)])
+    assert out[0][0] == "It builds trust like a good bridge, and that lasts."
+    assert all(said == ["It builds trust, and that lasts."] for said in out[1:one.LIKENESS_EVERY])
+    assert out[one.LIKENESS_EVERY + 1][0] == out[0][0] or out[one.LIKENESS_EVERY][0] == out[0][0]
+    for stays in ("Love is like a habit.", "It feels like the sea.", "I like the sea.", "Would you like a tip?"):
+        assert one.plainer(stays) == stays
