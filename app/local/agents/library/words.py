@@ -268,6 +268,7 @@ _IT_HAS = re.compile(rf"\bwhat\s+(?:does|do|did|has|have|can)\s+{_HOUND}\s+(?:ha
 _HAS_IT = re.compile(rf"\b(?:does|do|has|did|can)\s+{_HOUND}\s+(?:have|has|got|know|hold|contain|say|find)\b", re.IGNORECASE)
 _ASK_IT = re.compile(rf"\b(?:ask|check|search|try|use|look\s+(?:in|into|through|up\s+in))\s+{_HOUND}\s+(?:for|about|on|and\s+(?:find|see|look\s+for))\s+(.+)", re.IGNORECASE)
 _IN_IT = re.compile(rf"\b(?:in|on|from|at|with|through|inside|using)\s+{_HOUND}\b", re.IGNORECASE)
+_A_TOWN = re.compile(r"\bbook\s*-?\s*town\b", re.IGNORECASE)
 
 
 def _by_name(request: str) -> str:
@@ -277,6 +278,8 @@ def _by_name(request: str) -> str:
     for form in (_IT_HAS, _ASK_IT):
         if m := form.search(request):
             return f"what do I have about {m[1].strip(' .,?!')} in my library"
+    if _A_TOWN.search(request):                 # "what's the weather in Booktown": there it may be one
+        return request
     return _IN_IT.sub("in my library", _HAS_IT.sub("do I have", request)) + (" in my library" if _HAS_IT.search(request) else "")
 
 

@@ -31,7 +31,8 @@ def test_a_question_that_names_the_library_is_one_for_it(asked):
     assert ask is not None and ask.subject == "Seneca" and rules.plan(asked).kind == rules.LIBRARY
 
 
-@pytest.mark.parametrize("said", ["How is my Bookhound project going?", "Bookhound is slow today.", "I live in Booktown.", "What do you think about Seneca?"])
+@pytest.mark.parametrize("said", ["How is my Bookhound project going?", "Bookhound is slow today.", "I live in Booktown.", "What do you think about Seneca?", "What's happening with Bookhound?",
+                                  "What's the weather in Booktown?", "Does Booktown have a beach?"])
 def test_words_about_the_program_or_a_town_are_no_question_for_the_library(said):
     assert words.read(said) is None
 
@@ -45,6 +46,11 @@ def test_a_season_is_no_town_and_no_forecast_knows_it(asked):
     meant = one.with_place(asked, TALK)
     assert "in Lisbon" in meant and weather.match(None, meant) is None and pre_router.route(meant, HERE) is None
     assert weather.match(None, asked) is None and not one.looks_up(SimpleNamespace(state=SimpleNamespace()), meant, None)
+
+
+@pytest.mark.parametrize("asked", ["Who won the hot dog contest this summer?", "What's the latest on the cold case in Oslo this winter?", "Who won the rain dance prize in May?"])
+def test_a_look_up_that_is_not_about_the_weather_stays_one(asked):
+    assert not pre_router.of_a_season(asked) and one.looks_up(SimpleNamespace(state=SimpleNamespace()), asked, pre_router.route(asked, HERE))
 
 
 def test_the_forecast_there_is_the_one_of_the_place_they_talk_about():

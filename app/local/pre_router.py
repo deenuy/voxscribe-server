@@ -93,7 +93,10 @@ def about_the_clock(text: str) -> bool:
     return any(p.search(text) for p in (_DAY_PATTERNS, _DATE_PATTERNS, _TIME_PATTERNS))
 
 
-WEATHER = re.compile(r"\b(?:weather|climate|temperatures?|rain(?:y|ing)?|snow(?:y|ing)?|cold|hot|warm|sunny|humid|windy)\b", re.IGNORECASE)
+_FEELS = r"(?:cold|hot|warm|cool|mild|sunny|humid|wet|dry|windy|rain(?:y|ing)?|snow(?:y|ing)?|freezing)"
+# A question about the weather, and not one in which a hot dog or a cold case stands.
+WEATHER = re.compile(rf"\b(?:what|how)(?:'s|’s| is| was| will| are)? (?:the )?(?:usual |average |typical |normal )?(?:weather|climate|temperatures?)\b|\b(?:weather|climate) (?:like|be|there|in)\b"
+                     rf"|\b(?:is|was|does|did|will|would|can|could) it (?:\w+ )?(?:get |be |feel )?(?:very |too |that |so )?{_FEELS}\b|\bhow {_FEELS} (?:is|was|does|will|can|would|are) (?:it|the weather)\b", re.IGNORECASE)
 _SEASON = re.compile(r"\b(?:in|during|over) (?:the |early |late |mid-?)*(?:" + "|".join(_MONTHS) + r")\b(?! \d)|\b(?:in|during|over|this|next|every) (?:the |early |late |mid-?)*(?:spring|summer|winter)(?:time)?\b(?! (?:lake|falls|city|park|hill))"
                      r"|\b(?:in|during|this|next|every) (?:the )?(?:autumn|fall)\b", re.IGNORECASE)
 
