@@ -254,6 +254,26 @@ async def by_words(app, text: str) -> str | None:
     return changed if changed is not None else await quiet.said(app, text)
 
 
+_WORD = re.compile(r"[a-z]{4,}")
+_EVERYDAY = frozenset("""about after again also always another around back because been before being best better both code come could does doing done down each even ever every feel feels find first from gets give goes going good
+    great hard have hear here himself into isn't just keep kind know last less life like little live long look made make makes many maybe mean more most much must need needs never nope only other over people person real really right same
+    says should some something sometimes still sure take team tell than that that's their them then there they thing things think this those time today tonight true want ways well were what when where which while will with without work
+    works world would year years yeah your you're yourself friend evening morning""".split())
+WORN_IN, WORN_OF, WORN_MOST = 3, 12, 6        # a word in so many of Vox's last so many replies is worn; so many are named
+
+
+def worn(text: str) -> str:
+    """The words that Vox keeps coming back to in this conversation, for the note of the turn: one picture from the first minute stood in
+    every third reply for ten minutes. Not a word that they used themselves just now."""
+    said = [str(m.get("content") or "").lower() for m in list(getattr(current_session(), "history", None) or ()) if m.get("role") == "assistant"][-WORN_OF:]
+    count: dict[str, int] = {}
+    for reply in said:
+        for word in set(_WORD.findall(reply)) - _EVERYDAY:
+            count[word] = count.get(word, 0) + 1
+    words = [w for w, n in sorted(count.items(), key=lambda x: (-x[1], x[0])) if n >= WORN_IN and w not in text.lower()][:WORN_MOST]
+    return f"You said these words too often in this talk, so leave them and their picture out now: {', '.join(words)}." if words else ""
+
+
 def mooded(app, settings, text: str, note: str | None):
     """(the session's settings, this turn's note, whether either changed) in the mood that holds for these words (VOX-PSN-009): the person
     changed it a moment ago, they sound upset, or the matter is serious. By rule and from what is held: no database, no model."""
@@ -264,7 +284,7 @@ def mooded(app, settings, text: str, note: str | None):
         settings = replace(settings, style=styled)
     if companion.on(app):                       # how this reply suits the moment (companion.py): the plan is kept for the sentences that come
         app.state.companion_plan = suits = about_me.plan(app, text, aloud=True)
-        more = f"{more} {suits.note()}" if more else suits.note()
+        more = " ".join(x for x in (more, suits.note(), worn(text)) if x)
     return settings, (f"{note} {more}" if note else more) if more else note, styled is not None or bool(more)
 
 
@@ -460,7 +480,7 @@ _NEWS_TO_THEM = re.compile(r"\b(?:good|bad|great|big|old|sad|happy|no) news\b", 
 _WORK = re.compile(r"\b(?:movies?|films?|series|sitcoms?|(?:tv |television )shows?|episodes?|seasons? (?:\d+|one|two|three|four|five|six|finale)|trilogy|sequels?|finale|binge\w*|netflix|cinema)\b", re.I)
 _DO_YOU_KNOW = re.compile(r"[,;. ]*\b(?:do you (?:know|remember|recall)|can you tell me|you know)\b[ ?.!]*$|^(?:do you (?:know|remember)|can you tell me),? ", re.I)
 _IN_A_WORK = re.compile(r"\bin (?-i:[A-Z])[\w' ]{1,40}, (?:what|who|when|where|how|why) (?:does|do|did|is|was|are|were)\b(?! (?:you|we|i)\b)", re.I)      # "In <a series>, what does the captain teach?"
-_OF_A_WORK = re.compile(r"\b(?:who (?:directed|plays?|played|acts?|acted|stars?|starred|wrote|made|kills?|killed|dies|died|marries|married|wins|survives)|the cast\b|(?:which|what) year|when (?:did|was) .*(?:come out|released|made)"
+_OF_A_WORK = re.compile(r"\b(?:who (?:directed|plays?|played|acts?|acted|stars?|starred|wrote|made|kills?|killed|dies|died|marries|married|wins|won|survives|becomes|became|gets|got|inherits|ends up)|who \w+ .{2,40}(?:at|in) the (?:end|finale)|the cast\b|(?:which|what) year|when (?:did|was) .*(?:come out|released|made)"
                         r"|what happen(?:s|ed)|how (?:does|did) .{2,40}\bend)\b", re.I)
 WORK_BACK = 6                   # messages: so long ago a film or a series may have been named
 
@@ -475,11 +495,18 @@ def _of_a_film(text: str) -> bool:
     return any(_WORK.search(str(said)) for said in (text, *(m.get("content") for m in list(here)[-WORK_BACK:])))
 
 
+# "Would he be a better leader today or a worse one?" asks for a view, though "today" stands in it.
+_A_VIEW = re.compile(r"\b(?:would|should|could|might) (?:he|she|it|they|we|you|i|people|that)\b|\bdo you (?:think|believe|feel)\b|\b(?:better|worse) (?:or|one|\w+ (?:today|now))\b|\bin your (?:view|opinion)\b", re.I)
+_OF_THE_DAY = re.compile(r"\b(?:news|headlines|weather|forecast|scores?|prices?|stocks?|rates?|latest|tonight'?s|results?|search|look (?:it |that )?up|google)\b", re.I)
+
+
 def is_talk(app, text: str) -> bool:
     """Whether the words are conversation, by the rule that writing uses (ask/talk.py): "I find that funny" and "what do you think of the
     current mood?" hold a word that begins a lookup, and ask for none. A question of fact is no talk, also in the middle of one."""
     if assembled.on(app) and pre_router.about_the_clock(text):
         return True                             # the clock or the reply model answers it, and what it names goes nowhere
+    if assembled.on(app) and _A_VIEW.search(text) and not _OF_THE_DAY.search(text):
+        return True
     return assembled.on(app) and not seeks.fact(text) and small.fits(_NEWS_TO_THEM.sub("a surprise", text), went_on=True)
 
 

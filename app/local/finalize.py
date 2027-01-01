@@ -43,7 +43,7 @@ async def finalize_meeting(app, meeting_id: str) -> None:
             from .summary_service import SummaryService
             from .voice.replying import quiet
 
-            await quiet(app)            # a person who is talking gets the models first
+            await quiet(app, typed=True)            # a person who is talking or writing gets the models first
             await EnrichmentService(store, llm, build_retriever(app)).finalize_meeting(meeting_id)
             await SummaryService(store, llm).generate_summary(meeting_id)
         else:

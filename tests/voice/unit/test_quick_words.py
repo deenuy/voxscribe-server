@@ -4,6 +4,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from voxscribe.session.ports import TurnDecision
 
 from app.local import companion, llm_adapter, pre_router, providers
@@ -242,3 +243,36 @@ async def test_a_name_that_they_gave_is_not_contradicted_from_memory():
         assert [s async for s in one.without_slips(reply("Not quite.", "It's Bea Miller."), asked)] == [one.UNSURE], asked
         assert [s async for s in one.without_slips(reply("Yes, Ada Lovelace.", "A good one."), asked)] == ["Yes, Ada Lovelace.", "A good one."]
     assert [s async for s in one.without_slips(reply("No, trains first."), "Is it better to build roads?")] == ["No, trains first."]
+
+
+@pytest.mark.parametrize("text, round_", [("But I saw it. It was the cook who won. But I saw it. It was the cook who won.", True), ("No, no, no, that is not what I meant at all.", False),
+                                          ("First you sign, then you find the bugs, and then you sign again.", False)])
+def test_a_decode_that_says_the_same_twice_over_goes_round(text, round_):
+    assert providers._goes_round(text) is round_
+
+
+def test_a_view_is_no_lookup_though_it_speaks_of_today(monkeypatch):
+    for talk in ("She had no phone. Would she be a better leader today or a worse one?", "Do you think people are kinder now?"):
+        assert not one.looks_up(ONE_VOX, talk, pre_router.route(talk, None)), talk
+    for asked in ("Would you look up the latest score?", "What's the news today?"):
+        assert one.looks_up(ONE_VOX, asked, pre_router.route(asked, None)), asked
+    monkeypatch.setattr(one, "current_session", lambda: SimpleNamespace(history=[{"role": "user", "content": "I finished the series."}]))
+    assert one.looks_up(ONE_VOX, "Who becomes the captain at the end of that series?", None)
+
+
+def test_a_picture_that_comes_back_too_often_is_named_to_the_model(monkeypatch):
+    replies = ["A lantern in the fog.", "Trust is a lantern.", "Plain words here.", "Hang up the lantern."]
+    monkeypatch.setattr(one, "current_session", lambda: SimpleNamespace(history=[{"role": "assistant", "content": r} for r in replies]))
+    assert one.worn("Tell me more.").endswith(": lantern.") and one.worn("Why the lantern?") == ""
+
+
+async def test_a_summary_waits_for_a_whole_talk_and_for_one_in_writing(monkeypatch):
+    from app.local.voice import replying
+
+    app = SimpleNamespace(state=SimpleNamespace(settings=SimpleNamespace(providers="local")))
+    monkeypatch.setattr(replying, "_heard_at", None)
+    monkeypatch.setattr(replying, "_wrote_at", None)
+    assert replying.AT_MOST_S >= 3600
+    replying.wrote()
+    assert await replying.quiet(app, at_most_s=0) is True               # the answer to what was written does not wait for itself
+    assert await replying.quiet(app, at_most_s=0, typed=True) is False
