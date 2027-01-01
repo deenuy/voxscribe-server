@@ -47,7 +47,7 @@ mv /Applications/VoxScribe.app $HOME/.voxscribe/app-backups/undone-$(date +%Y%m%
 
 ## Feature switches
 
-In the settings file, `on` or `off`, then restart. Off keeps the data: `VOXSCRIBE_CHECKINS`, `VOXSCRIBE_MOODS`, `VOXSCRIBE_FEEDS`, `VOXSCRIBE_PLACES`, `VOXSCRIBE_RESEARCH_ROUTINES` ([routines.md](routines.md)), `VOXSCRIBE_SCOUT_AGENT_ENABLED` ([career-scout.md](career-scout.md)), `VOXSCRIBE_STAFF_BOARD` ([staff-board.md](staff-board.md)), `VOXSCRIBE_SHARED_MEMORY`, `VOXSCRIBE_ONE_VOX`, `VOXSCRIBE_EGRESS_LOG` (everything that leaves the machine is written down before it goes, in `egress_log`; while the database takes no row, nothing leaves). Quiet days belong to check-ins and have no switch: press Resume, or take them back, under Personalize Vox, Check-ins. The heartbeat has none.
+In the settings file, `on` or `off`, then restart. Off keeps the data: `VOXSCRIBE_CHECKINS`, `VOXSCRIBE_MOODS`, `VOXSCRIBE_FEEDS`, `VOXSCRIBE_PLACES`, `VOXSCRIBE_RESEARCH_ROUTINES` ([routines.md](routines.md)), `VOXSCRIBE_SCOUT_AGENT_ENABLED` ([career-scout.md](career-scout.md)), `VOXSCRIBE_STAFF_BOARD` ([staff-board.md](staff-board.md)), `VOXSCRIBE_SHARED_MEMORY`, `VOXSCRIBE_ONE_VOX`, `VOXSCRIBE_EGRESS_LOG` (everything that leaves the machine is written down before it goes, in `egress_log`; while the database takes no row, nothing leaves), `VOXSCRIBE_LANGFUSE` ([traces.md](traces.md#langfuse)). Quiet days belong to check-ins and have no switch: press Resume, or take them back, under Personalize Vox, Check-ins. The heartbeat has none.
 
 ## Settings
 

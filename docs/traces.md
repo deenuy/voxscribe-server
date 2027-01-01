@@ -68,3 +68,22 @@ on the list in `spans.py` first. Do not make another kind of record.
 - Senior care and classroom keep no traces.
 - Erase and export cover them.
 - No outside viewer is set up. The app shows them under Agents > Monitoring.
+
+## Langfuse
+
+The same traces in a viewer that you run yourself. Off until `VOXSCRIBE_LANGFUSE=on` and both keys of its project are in the settings file:
+
+| Setting | What |
+|---|---|
+| `VOXSCRIBE_LANGFUSE` | `on` or `off` |
+| `VOXSCRIBE_LANGFUSE_PUBLIC_KEY`, `VOXSCRIBE_LANGFUSE_SECRET_KEY` | the two keys of the project, made in Langfuse |
+| `VOXSCRIBE_LANGFUSE_URL` | `http://127.0.0.1:3100` unless it is set |
+
+- **On this machine** (`127.0.0.1`, `localhost`) it gets the words too: what was asked and answered, the instructions and the conversation that a model was given, and the arguments
+  and the result of a tool. **Anywhere else it gets none**, only what the engine's own traces hold. The address decides it in the code, and no setting can.
+- Nothing waits for it. What cannot be sent while it is away is lost and counted.
+- A conversation that is deleted, something that is forgotten, an erase, and a trace past `VOXSCRIBE_TRACE_RETENTION_DAYS` are deleted there too. When it does not answer, that waits
+  in `langfuse_deletions` and is tried every five minutes.
+- The engine's own traces, its log and its events still hold no word.
+- Search answers of Google Maps are left out, as everywhere.
+- Its own backups and who may sign in there are Langfuse's.

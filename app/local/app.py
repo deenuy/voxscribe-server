@@ -24,6 +24,7 @@ from app.local import tenancy, tickets
 from app.local.egress import gate
 from app.local.errors import EngineError
 from app.local.identity import AccessDenied, IdentityError, caller_for
+from app.local.observability import langfuse
 from app.local.observability.tracer import tracer
 from app.local.pg_index import PostgresKnowledgeIndex
 from app.local.providers import select_providers
@@ -169,7 +170,7 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         log.warning("due-scheduler: could not start: %s", exc)
 
-    for keeper in ("tracer", "usage"):
+    for keeper in ("tracer", "usage", "langfuse"):
         if hasattr(app.state, keeper):
             getattr(app.state, keeper).start()
 
@@ -260,7 +261,7 @@ async def lifespan(app: FastAPI):
     if hasattr(app.state, "audio_engine"):
         await app.state.audio_engine.stop()
         log.info("audio-engine: stopped")
-    for keeper in ("tracer", "usage"):          # last: what stopped above may have said something
+    for keeper in ("langfuse", "tracer", "usage"):          # last: what stopped above may have said something
         if hasattr(app.state, keeper):
             await getattr(app.state, keeper).stop()
     await gate.settle()
@@ -405,6 +406,7 @@ async def create_app(
     if resolve_mode(profile, settings) not in RESTRICTED_MODES:     # the mode alone, as in _agent_runner
         from app.local.observability.tracer import Tracer
         app.state.tracer = app.state.run_tracer = Tracer(app)
+        langfuse.make(app)
         # What the models were used for, where traces are kept too. A rate that cannot be read stops the start.
         from app.local.usage.ledger import Ledger
         try:

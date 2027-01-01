@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 from app.local import kept_files
 from app.local.context import device_zone
 from app.local.egress import book as egress
-from app.local.observability import store
+from app.local.observability import langfuse, store
 from app.local.outbox import store as outbox
 from app.local.responsibilities import store as responsibilities
 from app.local.usage import store as usage_store
@@ -33,7 +33,7 @@ log = logging.getLogger(__name__)
 
 async def sweep_tenant(conn, wake_days: int, tool_call_days: int, trace_days: int = 0,
                        trace_bytes: int = 0, *, usage_days: int = 0, usage_sums_days: int = 0,
-                       zone: str = "UTC", told: bool = False, egress_days: int = 0) -> dict[str, int]:
+                       zone: str = "UTC", told: bool = False, egress_days: int = 0, langfuse_too: bool = False) -> dict[str, int]:
     """Delete rows older than the configured retention inside the connection's current schema.
 
     Returns a dict of {table: rows_deleted} for logging.
@@ -56,6 +56,8 @@ async def sweep_tenant(conn, wake_days: int, tool_call_days: int, trace_days: in
         deleted["tool_calls"] = cur.rowcount
 
     if trace_days > 0:
+        if langfuse_too:
+            await langfuse.aged(conn, days=trace_days)
         deleted["trace_records"] = await store.sweep(conn, days=trace_days, max_bytes=trace_bytes)
 
     if usage_days > 0:
@@ -125,6 +127,7 @@ async def sweep(app) -> None:
         zone=device_zone(settings),
         told=True,
         egress_days=settings.egress_retention_days,
+        langfuse_too=langfuse.configured(settings),
     )
     await kept_files.sweep(app)
     if not ok:

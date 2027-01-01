@@ -8,8 +8,8 @@ ledger and the `model_call` step of the trace, so the two cannot disagree. A rep
     agents/models.py LocalModel     the models of a run (whose trace step is the run's own, from the same counts)
     metered(providers)              every other model and the embeddings, by wrapping what select_providers() made
 
-A new provider is therefore metered by being one of the engine's providers. Nothing here holds a word of anybody: the
-texts are only counted. Nothing here raises into the call, but for one thing that is meant: a limit that the person set
+A new provider is therefore metered by being one of the engine's providers. No record here holds a word of anybody: the
+texts are counted, and go along with the trace's step only to a viewer on this machine (observability/langfuse.py). Nothing here raises into the call, but for one thing that is meant: a limit that the person set
 to "stop" refuses a model outside their own machine (LimitReached).
 """
 from __future__ import annotations
@@ -171,6 +171,8 @@ class Call:
         self._timeout_s, self._step, self._first_ms = timeout_s, step, None
         self._keeper, self._trace, self._tenant = _keeper, traces.current(), tenancy.current_tenant()
         self._at, self._began = datetime.now(UTC), time.monotonic()
+        self._asked: Any = None                 # what the model was given, and the pieces of its answer: for the trace's viewer on this machine
+        self._wrote: list[str] = []
 
     # ── what the caller says while it runs ───────────────────────────────────
 
@@ -183,6 +185,10 @@ class Call:
         if not self.own_machine and self._keeper is not None and not self._keeper.allows_from_a_thread(self._tenant, self.feature):
             raise LimitReached
 
+    def asked(self, messages: Any) -> None:
+        """What the model is given. It goes with the trace's step to a viewer on this machine (observability/langfuse.py), and into no record here."""
+        self._asked = messages
+
     def wrote(self, text: str) -> None:
         """A piece of the answer came. Its length is taken, not the piece."""
         if self._first_ms is None or self._answer is not None:
@@ -193,6 +199,8 @@ class Call:
             if self._answer is not None:
                 self._answer.piece(ms)
         self._chars_out += len(text)
+        if self._asked is not None:
+            self._wrote.append(text)
 
     def counted(self, tokens_in: Any, tokens_out: Any, cached: Any = None, *, writing_s: float | None = None,
                 loading_s: float | None = None) -> None:
@@ -273,7 +281,8 @@ class Call:
         if self._step and self._trace is not None and self.kind == CHAT:
             self._trace.model_call(model, duration_ms=ms, status=code if code == UNREACHABLE else status, error_code=code,
                                    first_token_ms=self._first_ms, tokens_in=read, tokens_out=wrote, estimated=estimated,
-                                   load_ms=None if self._server_s[1] is None else round(self._server_s[1] * 1000))
+                                   load_ms=None if self._server_s[1] is None else round(self._server_s[1] * 1000),
+                                   said=None if self._asked is None else (self._asked, "".join(self._wrote)))
         if self._keeper is None:
             return
         provider = spans.code(self.provider) or "unknown"
@@ -322,6 +331,7 @@ class _Metered:
 class MeteredLLM(_Metered):
     def stream(self, system: str, prompt: str, max_tokens: int = 2048) -> Iterator[str]:
         with self._call(CHAT, len(system) + len(prompt)) as call:
+            call.asked([{"role": "system", "content": system}, {"role": "user", "content": prompt}])
             call.permit_from_a_thread()
             for token in self._inner.stream(system, prompt, max_tokens):
                 call.wrote(token or "")

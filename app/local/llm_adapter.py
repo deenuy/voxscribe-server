@@ -202,6 +202,7 @@ async def stream_reply(
         with meter.Call(provider="ollama", model=model, own_machine=meter.on_own_machine(_host, model), feature="reply",
                         chars_in=sum(len(m["content"]) for m in messages), answer=answer or Answer(model)) as call:
             await call.permit()
+            call.asked(messages)
             outside = None if call.own_machine else "the model's provider"
             async with gate.client(gate.MODEL, to=outside, timeout=_REQUEST_TIMEOUT) if outside else httpx.AsyncClient(timeout=_REQUEST_TIMEOUT) as client:
                 async with client.stream("POST", chat_url(), json=payload) as resp:

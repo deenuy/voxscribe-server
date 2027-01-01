@@ -14,8 +14,8 @@ from app.local.egress.words import address, at_home, clean, sent
 
 log = logging.getLogger("app.local.egress")
 
-WEB_SEARCH, PAGE, BOARD, MAPS, MAP, WEATHER, FILMS, NEWS, PHONE, CONNECTOR, GOOGLE, VIDEO, KEYS, MODEL = (
-    "web_search", "page", "job_board", "google_maps", "openstreetmap", "weather", "films", "news", "phone", "connector", "google_account", "video", "sign_in_keys", "model")
+WEB_SEARCH, PAGE, BOARD, MAPS, MAP, WEATHER, FILMS, NEWS, PHONE, CONNECTOR, GOOGLE, VIDEO, KEYS, MODEL, TRACES = (
+    "web_search", "page", "job_board", "google_maps", "openstreetmap", "weather", "films", "news", "phone", "connector", "google_account", "video", "sign_in_keys", "model", "traces")
 
 NOT_RECORDED = "not_recorded"
 # What the person hears or reads then, whatever it was that had to go out. At once, and the conversation goes on.

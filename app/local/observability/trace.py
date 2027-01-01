@@ -43,8 +43,8 @@ class Trace:
         return {"trace": self._trace, **self._joins}
 
     def add(self, kind: str, *, name: str | None = None, since_ms: int | None = None, duration_ms: int = 0,
-            status: str = "ok", **attributes: Any) -> None:
-        """A step that is over; `since_ms` is the now_ms() of its start."""
+            status: str = "ok", said: tuple[Any, Any] | None = None, **attributes: Any) -> None:
+        """A step that is over; `since_ms` is the now_ms() of its start. `said`: what went in and came out, for a viewer on this machine alone."""
         now = now_ms()
         took = now - since_ms if since_ms is not None else duration_ms
         # Counted from the start of the trace, and a microsecond later than the step said before it: steps that
@@ -52,7 +52,7 @@ class Trace:
         self._said += 1
         began = self._started + timedelta(milliseconds=now - took - self._began, microseconds=self._said)
         self._emit(trace=self._trace, kind=kind, name=name, started_at=began, duration_ms=took, status=status, run_id=self._run_id,
-                   attributes={**attributes, **self._joins})
+                   attributes={**attributes, **self._joins}, **({"said": said} if said is not None else {}))
 
     def model_call(self, model: str, *, status: str = "ok", **attributes: Any) -> None:
         self.add("model_call", status=status, model=model,

@@ -342,11 +342,14 @@ class Config:
     ntfy_topic: str = dataclasses.field(default="", repr=False)
     ntfy_token: str = dataclasses.field(default="", repr=False)
 
-    # Every call to somebody else's computer is written down before it is made, with the exact text that goes (app/local/egress/,
-    # VOXSCRIBE_EGRESS_LOG). Off in code. On, a call whose row cannot be written is not made. Rows are kept this long (VOXSCRIBE_EGRESS_RETENTION_DAYS).
+    # Every call to somebody else's computer is written down before it is made (app/local/egress/, VOXSCRIBE_EGRESS_LOG). No row, no call. Kept so many days.
     egress_log: bool = False
     egress_retention_days: int = 365
-
+    # The traces go to the person's own Langfuse (docs/traces.md): with words on this very machine, without any elsewhere. VOXSCRIBE_LANGFUSE and its two keys.
+    langfuse: bool = False
+    langfuse_url: str = "http://127.0.0.1:3100"
+    langfuse_public_key: str = dataclasses.field(default="", repr=False)
+    langfuse_secret_key: str = dataclasses.field(default="", repr=False)
     # What the AI models were used for (docs/usage.md). Single calls are kept this long, then only the sums of their
     # days (VOXSCRIBE_USAGE_RETENTION_DAYS, VOXSCRIBE_USAGE_SUMS_RETENTION_DAYS). The first is at least 62: this month
     # is compared with the one before. usage_rates_file names the operator's prices for models outside this machine
@@ -653,11 +656,12 @@ class Config:
         for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause"), ("VOXSCRIBE_QUICK_WORDS", "quick_words"),
                                 ("VOXSCRIBE_QUALITY_DASHBOARD", "quality_dashboard"), ("VOXSCRIBE_WARMTH", "warmth"),
                                 ("VOXSCRIBE_AVATARS", "avatars"), ("VOXSCRIBE_ONE_VOX", "one_vox"), ("VOXSCRIBE_SHARED_MEMORY", "shared_memory"), ("VOXSCRIBE_FEEDS", "feeds"), ("VOXSCRIBE_CHECKINS", "checkins"), ("VOXSCRIBE_MOODS", "moods"), ("VOXSCRIBE_PLACES", "places"),
-                                ("VOXSCRIBE_RESEARCH_ROUTINES", "research_routines"), ("VOXSCRIBE_SCOUT_AGENT_ENABLED", "scout_agent_enabled"), ("VOXSCRIBE_STAFF_BOARD", "staff_board"), ("VOXSCRIBE_EGRESS_LOG", "egress_log")):
+                                ("VOXSCRIBE_RESEARCH_ROUTINES", "research_routines"), ("VOXSCRIBE_SCOUT_AGENT_ENABLED", "scout_agent_enabled"), ("VOXSCRIBE_STAFF_BOARD", "staff_board"), ("VOXSCRIBE_EGRESS_LOG", "egress_log"), ("VOXSCRIBE_LANGFUSE", "langfuse")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
         for env_name, field in (("VOXSCRIBE_TMDB_KEY", "tmdb_key"), ("VOXSCRIBE_NTFY_URL", "ntfy_url"), ("VOXSCRIBE_NTFY_TOPIC", "ntfy_topic"), ("VOXSCRIBE_NTFY_TOKEN", "ntfy_token"),
-                                ("VOXSCRIBE_GOOGLE_MAPS_KEY", "google_maps_key")):
+                                ("VOXSCRIBE_GOOGLE_MAPS_KEY", "google_maps_key"), ("VOXSCRIBE_LANGFUSE_URL", "langfuse_url"), ("VOXSCRIBE_LANGFUSE_PUBLIC_KEY", "langfuse_public_key"),
+                                ("VOXSCRIBE_LANGFUSE_SECRET_KEY", "langfuse_secret_key")):
             if given := env_vars.get(env_name, "").strip():
                 config_dict[field] = given
         for env_name, field, choices in (("VOXSCRIBE_TURN_HINT", "turn_hint", ("off", "watch", "on")), ("VOXSCRIBE_ANSWER_MODE", "answer_mode", ("blocks", "prose")),
