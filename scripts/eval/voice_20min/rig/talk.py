@@ -150,11 +150,15 @@ def serve(folder):
                 log({"kind": "battery", "percent": left}); tk.breaks.append((tk.clock(r.now()), "the battery was empty")); save(); subprocess.run([str(V / "restore.sh")], stdout=subprocess.DEVNULL); SOCK.unlink(missing_ok=True); os._exit(3)
     threading.Thread(target=battery, daemon=True).start()
     signal.signal(signal.SIGTERM, lambda *_: (save(), SOCK.unlink(missing_ok=True), os._exit(0))); threading.Thread(target=shots, daemon=True).start()
+    import atexit; atexit.register(save)            # also when a fault of the rig itself ends it
     SOCK.unlink(missing_ok=True); srv = socket.socket(socket.AF_UNIX); srv.bind(str(SOCK)); srv.listen(4); srv.settimeout(0.15); print("ready", flush=True)
     while True:
         try: conn, _ = srv.accept()
         except TimeoutError: tk.idle(); continue
-        conn.settimeout(None); c = json.loads(conn.makefile().readline())
+        conn.settimeout(10)
+        try: c = json.loads(conn.makefile().readline()); assert isinstance(c, dict)
+        except (ValueError, OSError, AssertionError) as x: log({"kind": "no_command", "why": type(x).__name__}); conn.close(); continue      # nobody's mistake may end a recording
+        conn.settimeout(None)
         if "end" in c: save(); conn.sendall((json.dumps({"saved": str(d)}) + "\n").encode()); conn.close(); break
         try: out = tk.do(c)
         except Exception as x: out = {"FAULT": f"{type(x).__name__}: {x}"}; log(out)

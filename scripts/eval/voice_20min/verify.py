@@ -72,7 +72,9 @@ def check(folder: Path) -> dict:
     asked = [(c.seconds(r["at"]) + float(r.get("line_s") or 0), r.get("first_ms")) for r in turns(rows)]
     first = [(c.seconds(r["at"]), r["first_ms"]) for r in turns(rows) if r.get("first_ms") is not None]
     end = max((at for at, _ in first), default=0.0)
-    return c.verdict(MODE, folder, source, reached_s=max(0.0, last_sound(audio, length) - lead), begun=begun, ended=next((r["wall"] for r in rows if r.get("kind") == "end"), None),
+    # Without a recording the run has failed (needs). How far it came is then told by its lines, and not as 00:00.
+    reached = last_sound(audio, length) - lead if length else max((at + (ms or 0) / 1000 for at, ms in asked), default=0.0)
+    return c.verdict(MODE, folder, source, reached_s=max(0.0, reached), begun=begun, ended=next((r["wall"] for r in rows if r.get("kind") == "end"), None),
                      breaks=found(rows), needs={"20:00 of sound recorded": length >= c.LONG_S},
                      measured={"audio_s": round(length, 1), "lines_said": len(turns(rows)), "first_sound_ms_p50": c.percentile([ms for _, ms in first], 50), "first_sound_ms_p95": c.percentile([ms for _, ms in first], 95),
                                "p95_first_5_min": c.percentile([ms for at, ms in first if at < 300], 95), "p95_last_5_min": c.percentile([ms for at, ms in first if at > end - 300], 95)},

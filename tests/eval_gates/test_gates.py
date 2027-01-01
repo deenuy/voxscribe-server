@@ -74,6 +74,18 @@ def test_a_short_recording_fails_also_when_quiet_makes_it_long(tmp_path, heard, 
     assert r["result"] == "fail" and "20:00 reached" in r["failed_on"] and r["minutes_reached"] < 20
 
 
+def test_a_run_whose_recording_was_lost_fails_and_still_says_how_far_it_came(tmp_path, heard):
+    r = heard(0.0).check(voice(tmp_path / "run-1"))
+    assert r["result"] == "fail" and "20:00 of sound recorded" in r["failed_on"] and r["reached"] == "19:53"
+
+
+def test_the_rig_outlives_whoever_knocks_and_says_nothing(tmp_path):
+    """The loop of rig/talk.py, without its sound: run 3 lost its recording because a look at the socket sent no line."""
+    source = (EVAL / "voice_20min" / "rig" / "talk.py").read_text()
+    assert "except (ValueError, OSError, AssertionError)" in source and "atexit.register(save)" in source
+    assert '{"status": 1}' in (EVAL / "voice_20min" / "runner.py").read_text()
+
+
 @pytest.mark.parametrize("change, what", [({"first_ms": 8980}, "no sound for 9.0 s"), ({"first_ms": None}, "no answer"), ({"NEW_SESSION": True}, "another one began")])
 def test_a_break_by_voice_is_found_without_anybody_telling(tmp_path, heard, change, what):
     r = heard().check(voice(tmp_path / "run-1", spoil={30: change}))
