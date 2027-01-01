@@ -1,5 +1,13 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.32
+
+### Improved
+- A short question of fact in the middle of a conversation is looked up with its own words, without a model choosing other ones, and answered in one or two sentences. That leaves out one step and most of the writing.
+
+### Bug Fixes
+- Fixed "What did we decide about ...?" being looked for in the calendar when it was agreed a few minutes before in the same conversation.
+
 ## What's New in VoxScribe 0.38.31
 
 ### Bug Fixes
