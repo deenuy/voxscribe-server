@@ -8,7 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-from app.local import pipeline
+from app.local import forget_conversation, pipeline
 from app.local.conversation_openings import ListedMeetings, closing_words, opening_words
 from app.local.errors import (
     ConsentRequiredError,
@@ -156,11 +156,13 @@ async def commit_edits(request: Request, meeting_id: str, idempotency_key: str |
 
 @router.delete("/{meeting_id}", status_code=204)
 async def delete_meeting(request: Request, meeting_id: str):
-    """Delete a meeting. Of a conversation, what its answers used of memory goes too."""
+    """Delete a meeting. A conversation with Vox goes with all that belongs to it, in the chat history as well (app/local/forget_conversation.py)."""
     from fastapi import Response
-    store = MeetingStore(request.app.state.store.pool)
-    await store.delete_meeting(meeting_id)
-    await Uses.for_app(request.app).forget_session(meeting_id)
+
+    if not await forget_conversation.delete(request.app, meeting=meeting_id):
+        store = MeetingStore(request.app.state.store.pool)
+        await store.delete_meeting(meeting_id)
+        await Uses.for_app(request.app).forget_session(meeting_id)
     return Response(status_code=204)
 
 
