@@ -2,6 +2,9 @@
 
 ## What's New in VoxScribe 0.38.32
 
+### Improved
+- A short question of fact in the middle of a conversation is looked up with its own words, without a model choosing other ones, and answered in one or two sentences. That leaves out one step and most of the writing.
+
 ### Bug Fixes
 - Fixed words that you say about yourself reaching the web by voice. Only a question that needs a source is sent, and nothing else of what you said. When your question cannot be told apart from the rest, nothing is sent, and if you asked for a search, Vox says so.
 - Fixed the search words of a look-up being taken from what the reply model knows of the whole talk. Only your own question is sent.
@@ -10,6 +13,7 @@
 - Fixed a remark that follows a search without a full stop or a comma being sent with it, by voice and in the chat. When it cannot be told where your question ends, nothing is sent and Vox says so.
 - Fixed a yes to "Shall I look on the web?" sending the whole message. It sends the question.
 - Fixed a search for a place near you sending the whole message to the map, such as "My knee hurts. Any pharmacy near me?". Only the question for the place goes.
+- Fixed "What did we decide about ...?" being looked for in the calendar when it was agreed a few minutes before in the same conversation.
 
 ## What's New in VoxScribe 0.38.31
 

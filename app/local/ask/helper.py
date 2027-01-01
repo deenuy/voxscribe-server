@@ -436,4 +436,5 @@ def goes_on_to_the_web(app, way: Way, text: str, survey: Survey, web_: Survey) -
 
 def looks_for(way: Way, look: Look, talk: Talk, text: str) -> Look:
     """How the graph looks, for the web. Only what may go out goes along (outward.py): `way.request` was made of it, or by a place near them."""
-    return replace(look, question=way.request or text, web=True, said=talk.said, before=[q for x in talk.before if (q := outward.words_for(x))], only=ONLY_WEB)
+    return replace(look, question=way.request or text, web=True, said=talk.said, before=[q for x in talk.before if (q := outward.words_for(x))], only=ONLY_WEB,
+                   soon=talk.begun and way.act is None and way.places is None and not look.only and outward.alone(text))

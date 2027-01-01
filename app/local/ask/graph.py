@@ -446,7 +446,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             emit({"type": "reset"})
             emit({"type": "ack", "text": way.ack, "intent": way.intent})
             emit({"type": "doing", "text": _DOING.get(way.intent, "Looking on the web")})
-            look, known = replace(helper.looks_for(way, look, helper.Talk(), asks), seen=()), await survey(app, helper.ONLY_WEB)       # an empty talk: what was said before does not go along
+            look, known = replace(helper.looks_for(way, look, helper.Talk(begun=talk.begun and talk.last_intent == aims.TALK), asks), seen=()), await survey(app, helper.ONLY_WEB)       # an empty talk: what was said before does not go along
             desk = Desk(models, look, known, say)
             try:
                 await graph_library.walk(build(desk, save), {"question": look.question, "history": [], "started": time.monotonic()}, max_steps=MAX_STEPS)
