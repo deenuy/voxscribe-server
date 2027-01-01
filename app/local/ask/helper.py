@@ -142,7 +142,11 @@ def for_the_web(way: Way, talk: Talk, text: str, *, also: bool = False, chosen: 
     """A way to the web with what may go out as its request, or another way when nothing may (outward.py). `also`: a rule knows that the web answers this (TO_WEB). `chosen`: they chose the web for this question."""
     if way.intent == aims.LOOKUP and outward.unclear(text) and not named_own(text):
         return Way(aims.TALK, told=outward.UNCLEAR_WRITTEN)     # nothing of it could go after the look through what they keep, and no card could ask for it
-    if way.intent != aims.RESEARCH or way.places is not None:
+    if way.places is not None:              # the map and the web are asked with its words: only those of the question, and of a town only the town
+        if (clean := nearby.asks(outward.near(talk.open_place if way.town else text))) is None or way.town and not outward.place(way.town):
+            return Way(aims.TALK, told=outward.UNCLEAR_WRITTEN)
+        return replace(way, places=replace(way.places, what=clean.what, within=clean.within), town=outward.place(way.town) if way.town else "")
+    if way.intent != aims.RESEARCH:
         return way
     pressed = chosen or way.act is not None or bool(way.request)
     if out := outward.words_for(way.request or text, pressed=pressed, goes_on=talk.last_intent == aims.RESEARCH) or (outward.plain_question(text) if also else ""):

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.local.ask import aims, helper, outward
+from app.local.ask import aims, helper, nearby, outward
 
 
 @pytest.mark.parametrize(("text", "goes"), [
@@ -66,6 +66,26 @@ async def test_no_card_offers_the_web_when_nothing_could_go():
     async def card(question):
         return await helper.next_card(app, helper.Way(aims.LOOKUP), helper.Talk(), survey, None, look, question=question, answered=False, looked=True)
     assert await card("my knee hurts when I run") is None and await card("What did I promise Ada?") is not None
+
+
+@pytest.mark.parametrize(("text", "goes"), [
+    ("My knee hurts. Any pharmacy near me?", "Any pharmacy in Porto"), ("any pharmacy near me my tooth hurts", "any pharmacy in Porto"), ("Find the nearest clinic I think I am pregnant", "Find clinic in Porto"), ("any good ramen place near me?", "any good ramen place in Porto"),
+    ("We had a fight. Is there a quiet cafe near here open between 4-8 PM?", "Is there a quiet cafe in Porto"), ("is there anything I can eat near me", "is there anything I can eat in Porto")])
+def test_the_map_gets_the_question_for_a_place_and_nothing_beside_it(text, goes, monkeypatch):
+    way = _way(text, monkeypatch)
+    assert nearby.request(way.places, "Porto") == goes and (way.places.window is not None) is ("4-8" in text)
+
+
+@pytest.mark.parametrize("text", ["find a doctor near me the baby is sick", "Is there a school near me for my son?"])
+def test_a_place_that_cannot_be_told_from_the_rest_is_not_looked_for(text, monkeypatch):
+    way = _way(text, monkeypatch)
+    assert way.places is None and way.told == outward.UNCLEAR_WRITTEN
+
+
+def test_the_town_that_they_answer_with_is_only_the_town(monkeypatch):
+    asked = helper.Talk(begun=True, open_place="My knee hurts. Any pharmacy near me?")
+    way = _way("Oslo I am so tired", monkeypatch, asked)
+    assert nearby.request(way.places, way.town) == "Any pharmacy in Oslo"
 
 
 def test_a_film_or_a_place_that_a_rule_sends_goes_without_a_remark():

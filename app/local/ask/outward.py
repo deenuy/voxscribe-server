@@ -3,6 +3,7 @@
     question_in(text)          the part that is a question which needs a source, and nothing that they say about themselves; "" when there is none
     aloud(text, ...)           the same for words that were spoken: a recognizer sets few marks, or wrong ones. What cannot be told apart does not go (turns/goes_out.py)
     made(request, query)       the search words that a model made in a background run: none that the request does not allow
+    near(text)                 the question for a place near them, for the map and the web
     place(words)               a place or a subject that was cut out of a sentence, without a remark that runs on behind it
     words_for(text, ...)       what goes out as the question. A search that they asked for themselves goes with its own sentence; any other only with question_in
     needs(part)                why a question needs a source, as a code for the log, or ""
@@ -20,7 +21,7 @@ from __future__ import annotations
 
 import re
 
-from app.local.ask import aims, seeks
+from app.local.ask import aims, nearby, seeks
 
 _I = re.IGNORECASE
 _PARTS = re.compile(r"(?<=[.!?;])\s+|\n+|(?:,|\s+-)\s+(?=(?:and |but |so )?(?:who|whom|whose|what|which|when|where|why|how|is|are|was|were|does|do|did|can|could|has|have)\b)", _I)
@@ -166,6 +167,12 @@ def to_its_end(part: str) -> str:
         if _orders(head) and not re.search(r"[^\W\d_]{3}", re.sub(r"\b(?:me|us|for|up|out|into|a|an|the|some|any|it|that|this|them|on|in|web|internet|online|please)\b", " ", head[verb.end():], flags=_I)) and end < len(said):
             return ""
     return head.strip(" ,;:-") if end < len(said) else part
+
+
+def near(text: str, *, spoken: bool = False) -> str:
+    """The sentence that asks for a place near them, without what stands or runs on beside it. "" when nothing of it may go: the map and the web are both asked with these words."""
+    found = [p for p in _parts(text) if nearby.asks(p) is not None and not (spoken and beside(p) and not _orders(p))]
+    return " ".join(q for p in found if (q := to_its_end(p)) and nearby.asks(q) is not None and (_orders(q) or not personal(_THAT_I_CAN.sub(" ", q))))
 
 
 def question_in(text: str) -> str:

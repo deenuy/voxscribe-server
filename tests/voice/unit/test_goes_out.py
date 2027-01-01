@@ -50,7 +50,7 @@ def test_nothing_personal_goes_out(talk, said):
     ("My tooth hurts. When does the pharmacy open?", "When does the pharmacy open?"), ("My knee hurts. What is the price of gold?", "What is the price of gold?"), ("Who won the match today?", "Who won the match today?"),
     ("What's the latest news?", "What's the latest news?"), ("Tell me the latest news about the ferry strike", "the latest news about the ferry strike"), ("Do you know who directed The Quiet Harbour?", "who directed The Quiet Harbour?"),
     ("Look up flights to Lisbon", "Look up flights to Lisbon"), ("Look up when the pharmacy opens I feel sick", "Look up when the pharmacy opens"), ("Find me a soup recipe I am so sad", "Find me a soup recipe"), ("Any news about the launch?", "Any news about the launch?"), ("I had a long day. Find me a good soup recipe.", "Find me a good soup recipe."), ("Is there a pharmacy near me?", "Is there a pharmacy near me?"),
-    ("any good soup near here", "any good soup near here"), ("Oh no, the poor keeper. Who becomes the boss at the end of The Quiet Harbour? Do you remember?", "Who becomes the boss at the end of The Quiet Harbour?")])
+    ("any good soup near here", "any good soup near here"), ("I had a long day. Any pharmacy near me?", "Any pharmacy near me?"), ("Oh no, the poor keeper. Who becomes the boss at the end of The Quiet Harbour? Do you remember?", "Who becomes the boss at the end of The Quiet Harbour?")])
 def test_a_question_that_needs_a_source_goes_alone(talk, said, goes):
     assert goes_out.words(APP, said) == goes
 

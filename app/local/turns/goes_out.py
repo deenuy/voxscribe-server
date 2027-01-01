@@ -41,10 +41,10 @@ def words(app, said: str) -> Out:
         return outward.aloud(before[-1], yes=True) if before else Out()
     if (town := nearby.town_said(said)) is not None and one.starts(app, said, getattr(current_session(), "session_id", None)):
         return Out(outward.place(town))
-    if nearby.asks(said) is not None and not outward.beside(said):
-        return Out(said)
+    if nearby.asks(said) is not None:
+        return Out(outward.near(said, spoken=True))
     said = one.with_work(said, list(getattr(current_session(), "history", None) or ()))
-    out = outward.aloud(said, known=one.of_a_film(said) or nearby.asks(said) is not None or movies.wants_web(app, said))
+    out = outward.aloud(said, known=one.of_a_film(said) or movies.wants_web(app, said))
     if not out:
         log.info("turn: nothing of it goes to the web")
     return out
