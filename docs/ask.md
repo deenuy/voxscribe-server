@@ -34,6 +34,14 @@ call that has passages begins with the same sentence and the same passages, whic
 the context of `VOXSCRIBE_LLM_NUM_CTX`, as the runs of the agents do; summaries and `/v1/chat` name none and get the server's own.
 Suggestions have 60 tokens, are not begun while somebody talks, and end when a new question comes.
 
+## A message that is sent twice
+
+The app gives each message an id (`messageId` of `POST /v1/ask`), and it is the id of its run. When the connection goes before the app heard anything, it cannot
+know whether the message arrived, so it sends the same one again. The run that exists is then told: from its first event while it is made and for two minutes
+after, later its kept answer. Nothing is looked up, searched or done a second time, also when a card's option was pressed. One that a stop of the engine cut off
+ends with `error` and the code `cut_off`: what it was doing may have been done, so only the person asks again. `messageIds` of `GET /v1/ask` says that the
+engine knows these ids. A message without one is a new question each time, as before.
+
 ## Where it looks
 
 | Source | Tool of the plan | What is read |
