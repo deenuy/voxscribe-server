@@ -48,6 +48,11 @@ def _plain(value) -> str:
     return NOT_KEPT if value is None or value == "" else str(value)
 
 
+def _known(value) -> str:
+    """Of a computer: nothing where it could not say."""
+    return "" if value is None else str(value)
+
+
 def _cell(text) -> str:
     return " ".join(str(text).replace("|", "/").split())
 
@@ -164,8 +169,8 @@ class Page:
             self._add(f"{NOT_KEPT[0].upper()}{NOT_KEPT[1:]}.", "")
             return
         self._table(("Time", "Computer", "Changed", "Link", "Signal", "Router, internet", "To the other computer", "Processor, graphics", "Memory, swap"), (
-            (self._at(h["sampled_at"]), h["machine"], ", ".join(h["changed"]) or "no", f"{'up' if h['link_up'] else 'DOWN'} {_plain(h['link_kind'])}", _plain(h["signal_dbm"]), f"{_plain(h['router_ok'])}, {_plain(h['internet_ok'])}",
-             "" if h["peer_rtt_ms"] is None else f"{h['peer_rtt_ms']} ms", f"{_plain(h['cpu_pct'])}, {_plain(h['gpu_pct'])}", f"{_plain(h['ram_mb'])}, {_plain(h['swap_mb'])}") for h in lines))
+            (self._at(h["sampled_at"]), h["machine"], ", ".join(h["changed"]) or "no", f"{'up' if h['link_up'] else 'DOWN'} {_known(h['link_kind'])}", _known(h["signal_dbm"]), f"{_known(h['router_ok'])}, {_known(h['internet_ok'])}",
+             "" if h["peer_rtt_ms"] is None else f"{h['peer_rtt_ms']} ms", f"{_known(h['cpu_pct'])}, {_known(h['gpu_pct'])}", f"{_known(h['ram_mb'])}, {_known(h['swap_mb'])}") for h in lines))
 
 
 def write(conn, kind: str, ref: str, zone: str = "") -> str | None:

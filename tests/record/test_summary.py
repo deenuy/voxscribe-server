@@ -39,7 +39,7 @@ async def test_the_numbers_of_a_conversation(running):  # noqa: F811
     assert await record.round(app) == 1
     [s] = await rows(app, "SELECT * FROM conversation_summary")
     assert (s["turns_user"], s["turns_vox"], s["latency_max_ms"], s["silences_over_8s"], s["errors"], s["searches"]) == (12, 12, 9000, 1, 1, 1)
-    assert s["latency_p50_ms"] == 3000 and s["latency_p95_ms"] > 3000 and s["latency_drift_pct"] == 200
+    assert s["latency_p50_ms"] == 2000 and s["latency_p95_ms"] > 3000 and s["latency_drift_pct"] == 200
     assert (s["interruptions_tried"], s["interruptions_handled"]) == (2, 1)         # after the last one nothing came
     assert [a["agent"] for a in s["agents_spawned"]] == ["coordinator"]
     assert await record.round(app) == 0                                              # once

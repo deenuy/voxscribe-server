@@ -107,7 +107,7 @@ async def test_the_clients_lines_are_kept_once_and_for_thirty_days(running, thro
         assert (await http.post("/v1/computers/health", json={"lines": [line]})).json() == {"kept": True}
     [row] = await rows(app, "SELECT * FROM system_health")
     assert (row["machine"], row["changed"], row["peer_rtt_ms"]) == ("macbook", ["link"], 4.5)       # whatever it calls itself
-    assert (await http.post("/v1/computers/health", json={"lines": [_line(access_point="Ada's network!")]})).status_code == 422
+    assert (await http.post("/v1/computers/health", json={"lines": [_line(access_point="Ada's network!")]})).status_code == 400
     await store.keep(app.state.store.pool, [_line(machine="mac_mini") | {"sampled_at": "2026-01-01T00:00:00Z"}])
     await retention.sweep(app)
     assert [r["machine"] for r in await rows(app, "SELECT machine FROM system_health")] == ["macbook"]

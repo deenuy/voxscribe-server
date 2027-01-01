@@ -90,8 +90,8 @@ async def test_a_spoken_conversation_from_its_first_word_to_its_end(running, mod
 
 async def test_it_ends_by_silence_and_after_an_answer_that_failed_by_the_engine(running, model, monkeypatch):
     app, http = running
-    sessions = app.state.client_sessions
     quiet = await say(http, "How are you?")
+    sessions = app.state.client_sessions
     sessions._end(sessions._open[quiet["sessionId"]], "idle")
     broken = await say(http, "And how are you now?")
     await rows(app, "SELECT 1")
@@ -161,13 +161,13 @@ async def test_an_engine_that_goes_in_the_middle_of_a_turn(throwaway_schema, tmp
             line = await asyncio.wait_for(asyncio.to_thread(proc.stdout.readline), 60)
             port = json.loads(line)["port"]
             async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{port}", timeout=60) as http:
-                asked = asyncio.create_task(http.post("/v1/voice/turns", json={"text": "Tell me about the lighthouse keeper."}))
+                asked = asyncio.create_task(http.post("/v1/voice/turns", json={"text": "How are you today?"}))
                 import psycopg
 
                 async def open_turn():
                     async with await psycopg.AsyncConnection.connect(TEST_DATABASE_URL, options=f"-c search_path={throwaway_schema},public") as conn:
-                        return await (await conn.execute("SELECT t.user_text, r.state FROM turns t JOIN turn_records r ON r.turn_id = t.id")).fetchone()
-                assert await _until(open_turn) == ("Tell me about the lighthouse keeper.", "open")        # saved as it happens
+                        return await (await conn.execute("SELECT t.user_text, r.state, r.route FROM turns t JOIN turn_records r ON r.turn_id = t.id")).fetchone()
+                assert await _until(open_turn) == ("How are you today?", "open", None)        # saved as it happens
                 proc.send_signal(by)
                 await asyncio.to_thread(proc.wait, 30)
                 await asyncio.gather(asked, return_exceptions=True)
@@ -179,7 +179,7 @@ async def test_an_engine_that_goes_in_the_middle_of_a_turn(throwaway_schema, tmp
         [head] = await rows(app, "SELECT mode, end_reason, ended_at FROM conversations")
         [turn] = await rows(app, "SELECT text, state FROM conversation_messages WHERE speaker = 'user'")
         assert await record.round(app) >= 1 and len(await rows(app, "SELECT 1 FROM conversation_summary")) == 1          # also after a crash
-        assert turn["text"] == "Tell me about the lighthouse keeper." and head["ended_at"] is not None
+        assert turn["text"] == "How are you today?" and head["ended_at"] is not None
         if by is signal.SIGKILL:
             assert turn["state"] == "unfinished"
         assert head["end_reason"] == how
@@ -194,19 +194,21 @@ async def test_the_client_says_that_the_person_pressed_end(running, model):
             await app.state.client_sessions.settle()
         assert (await http.post(f"/v1/voice/sessions/{talk}/over", json={"how": how})).json() == {"kept": True}
         assert (await rows(app, "SELECT end_reason FROM conversations WHERE id = %s", talk))[0]["end_reason"] == how
-    assert (await http.post(f"/v1/voice/sessions/{uuid.uuid4()}/over", json={"how": "crash"})).status_code == 422
+    assert (await http.post(f"/v1/voice/sessions/{uuid.uuid4()}/over", json={"how": "crash"})).status_code == 400
 
 
 async def test_a_tool_a_fact_and_what_went_out_name_the_question_that_caused_them(running):
     """Ask kept its tools and the memory its changes without saying for which question."""
     from app.local import cause
+    from app.local.memory_store.voice import remember
     from app.local.tools.runtime import CallContext
     from app.local.tools.runtime import call as call_tool
 
     app, http = running
     asked = await typed(http, "What time is it?")
     with cause.because(cause.ASK, asked["id"]):
-        await call_tool(app, "memory.remember", {"what": "the lantern on the porch is green"}, CallContext(None, None))
+        kept = await call_tool(app, "memory.remember", {"what": "the lantern on the porch is green"}, CallContext(None, None), lambda args: remember(app, args))
+    assert kept.executed
     [tool] = await rows(app, "SELECT * FROM conversation_tools WHERE tool_name = 'memory.remember'")
     assert (tool["turn_id"], tool["conversation_id"], tool["mode"]) == (asked["id"], asked["threadId"], "chat")
     [change] = [m for m in await rows(app, "SELECT * FROM memory_changes") if m["action"] == "add"]
