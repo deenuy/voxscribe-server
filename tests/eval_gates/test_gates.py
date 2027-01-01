@@ -95,6 +95,24 @@ def test_an_answer_that_the_next_message_stopped_is_no_break(tmp_path):
     assert status.checker("chat").check(chat(tmp_path / "run-1", spoil={9: {"answer": None, "interrupted": True}}))["result"] == "pass"
 
 
+def test_two_messages_may_be_cut_before_a_word_was_shown_and_no_third(tmp_path):
+    check, nothing = status.checker("chat").check, {"answer": None, "finished": None, "ms": None, "first_ms": None}
+    at = {n: nothing for n in (20, 30, 40)}
+    for name, which, result in (("run-1", (20, 30), "pass"), ("run-2", (20, 30, 40), "fail"), ("run-3", (20,), "fail")):
+        folder = chat(tmp_path / name, spoil={n: at[n] for n in which})
+        rows = common.lines(folder / "records.jsonl")
+        for n in which:                     # in run 3 the next message came when an answer was long due
+            rows[n + 1]["at"] = (datetime.fromisoformat(rows[n]["at"]) + timedelta(seconds=16 if name == "run-3" else 2)).isoformat()
+        (folder / "records.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        judge_says(folder, folder / "records.jsonl")
+        assert check(folder)["result"] == result
+
+
+def test_an_answer_that_came_at_once_counts_with_its_whole_time(tmp_path):
+    slow = {n: {"first_ms": None, "ms": 14000} for n in range(10, 20)}
+    assert status.checker("chat").check(chat(tmp_path / "run-1", spoil=slow))["measured"]["first_words_ms_p95"] == 14000
+
+
 @pytest.mark.parametrize("messages, apart, missing", [(59, 22, "60 messages or more"), (70, 10, "20:00 between the first message and the last answer")])
 def test_a_chat_needs_its_messages_and_its_time(tmp_path, messages, apart, missing):
     assert missing in status.checker("chat").check(chat(tmp_path / "run-1", messages=messages, apart=apart))["failed_on"]

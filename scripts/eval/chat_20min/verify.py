@@ -18,26 +18,40 @@ import common as c  # noqa: E402
 MODE, SOURCE = "chat", "records.jsonl"
 MESSAGES = 60
 LATE_MS = 15_000
-NOT_CHECKED = ["a window that froze or closed (whoever runs the test logs it with runner.py break)", "an error that the app or a log shows", "whether the words came in pieces or all at once"]
+CUT = 2                         # the plan sends a new message into the middle of an answer twice. More unanswered ones than that are breaks
+NOT_CHECKED = ["a window that froze or closed (whoever runs the test logs it with runner.py break)", "an error that the app or a log shows", "whether the words came in pieces or all at once",
+               "whether a message without an answer, of which two are allowed, was cut on purpose"]
 
 
 def _at(text: str) -> datetime:
     return datetime.fromisoformat(text)
 
 
+def _began(r: dict) -> int | None:
+    """When the person had something to read. Without a first sentence of its own the whole answer came at once."""
+    value = r.get("first_ms") if r.get("first_ms") is not None else r.get("ms")
+    return None if value is None else int(value)
+
+
+def cut(rows: list[dict]) -> list[int]:
+    """The messages without an answer, because the next one was sent before an answer was due. The engine marks one only when words were shown."""
+    return [n for n, (r, after) in enumerate(zip(rows, rows[1:])) if not (r.get("answer") or "").strip()
+            and (r.get("interrupted") or not r.get("finished") and (_at(after["at"]) - _at(r["at"])).total_seconds() * 1000 < LATE_MS)][:CUT]
+
+
 def found(rows: list[dict]) -> list[dict]:
     """The breaks that the records show."""
     if not rows:
         return []
-    zero = _at(rows[0]["at"])
+    zero, on_purpose = _at(rows[0]["at"]), cut(rows)
     out, said = [], []
-    for r in rows:
-        at = (_at(r["at"]) - zero).total_seconds()
-        first = r.get("first_ms") if r.get("first_ms") is not None else r.get("ms")
-        if not (r.get("answer") or "").strip() and not r.get("interrupted"):
-            out.append({"at_s": at, "what": "a message got no answer", "by": "verify"})
-        elif first is not None and int(first) > LATE_MS:
-            out.append({"at_s": at, "what": f"the answer began after {int(first) / 1000:.1f} s", "by": "verify"})
+    for n, r in enumerate(rows):
+        at, first = (_at(r["at"]) - zero).total_seconds(), _began(r)
+        if not (r.get("answer") or "").strip():
+            if n not in on_purpose:
+                out.append({"at_s": at, "what": "a message got no answer", "by": "verify"})
+        elif first is not None and first > LATE_MS:
+            out.append({"at_s": at, "what": f"the answer began after {first / 1000:.1f} s", "by": "verify"})
         said.append((at, r.get("answer") or ""))
     return out + c.loops(said)
 
@@ -48,11 +62,11 @@ def check(folder: Path) -> dict:
     zero = _at(rows[0]["at"]) if rows else None
     ended = max((r.get("finished") or r["at"] for r in rows), key=_at, default=None)
     span = (_at(ended) - zero).total_seconds() if rows else 0.0
-    first = [((_at(r["at"]) - zero).total_seconds(), int(r["first_ms"])) for r in rows if r.get("first_ms") is not None]
+    first = [((_at(r["at"]) - zero).total_seconds(), _began(r)) for r in rows if _began(r) is not None]
     end = max((at for at, _ in first), default=0.0)
     return c.verdict(MODE, folder, source, reached_s=span, begun=rows[0]["at"] if rows else None, ended=ended, breaks=found(rows),
                      needs={"20:00 between the first message and the last answer": span >= c.LONG_S, f"{MESSAGES} messages or more": len(rows) >= MESSAGES},
-                     measured={"messages": len(rows), "span_s": round(span, 1), "first_words_ms_p50": c.percentile([ms for _, ms in first], 50), "first_words_ms_p95": c.percentile([ms for _, ms in first], 95),
+                     measured={"messages": len(rows), "cut_by_the_next_message": len(cut(rows)), "span_s": round(span, 1), "first_words_ms_p50": c.percentile([ms for _, ms in first], 50), "first_words_ms_p95": c.percentile([ms for _, ms in first], 95),
                                "p95_first_5_min": c.percentile([ms for at, ms in first if at < 300], 95), "p95_last_5_min": c.percentile([ms for at, ms in first if at > end - 300], 95)}, not_checked=NOT_CHECKED)
 
 
