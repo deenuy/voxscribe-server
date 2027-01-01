@@ -263,7 +263,7 @@ CLOSING_PHRASES = frozenset({
     "thanks bye", "thank you bye",
 })
 CLOSING_FILLERS = frozenset({"okay", "ok", "alright", "well", "so", "great", "cool", "perfect",
-                             "thanks", "thank", "you", "much", "a", "lot", "vox", "then", "now",
+                             "thanks", "thank", "you", "much", "a", "lot", "vox", "wox", "woks", "works", "walks", "box", "then", "now",
                              "please", "oh", "um", "uh", "yeah", "for"})
 CLOSING_MAX_WORDS = 8
 # While the assistant is speaking these stop the speech and keep the session listening; while it

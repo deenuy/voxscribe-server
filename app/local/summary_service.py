@@ -149,7 +149,7 @@ class SummaryService:
                                 enhanced if enhanced else None,
                                 False,  # allow_extractive
                             ),
-                            timeout=SUMMARY_TIMEOUT_S,
+                            timeout=SUMMARY_TIMEOUT_S + getattr(self.llm, "patience_s", 0),
                         )
                     break
                 except asyncio.TimeoutError:

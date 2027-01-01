@@ -254,6 +254,11 @@ async def by_words(app, text: str) -> str | None:
     return changed if changed is not None else await quiet.said(app, text)
 
 
+# "Why would I like it? You know me a little.", "What should I learn from him for the things I am building?"
+_OF_THEM = re.compile(r"\b(?:you know me|(?:some(?:one|body)|a (?:person|leader|man|woman|engineer|parent|teacher)|people) like me|for me\b|(?:would|should|could|will) i (?:like|enjoy|love|learn|be happier|regret)|my (?:own )?(?:career|work|job|life|team|company|product|project)|"
+                      r"what i(?:'m| am) (?:building|working on|looking for)|(?:things|app|product) i(?:'m| am)? (?:am )?(?:building|build|making))\b", re.I)
+TIE = ("This is about them: tie your answer to one thing that you know of them, such as what they build, their trade, their town or what they are looking for, and say that "
+       "thing by its name. Only what really stands in what you know, and nothing more of it than that one thing.")
 _WORD = re.compile(r"[a-z]{4,}")
 _EVERYDAY = frozenset("""about after again also always another around back because been before being best better both code come could does doing done down each even ever every feel feels find first from gets give goes going good
     great hard have hear here himself into isn't just keep kind know last less life like little live long look made make makes many maybe mean more most much must need needs never nope only other over people person real really right same
@@ -284,7 +289,7 @@ def mooded(app, settings, text: str, note: str | None):
         settings = replace(settings, style=styled)
     if companion.on(app):                       # how this reply suits the moment (companion.py): the plan is kept for the sentences that come
         app.state.companion_plan = suits = about_me.plan(app, text, aloud=True)
-        more = " ".join(x for x in (more, suits.note(), worn(text)) if x)
+        more = " ".join(x for x in (more, suits.note(), TIE if _OF_THEM.search(text) else "", worn(text)) if x)
     return settings, (f"{note} {more}" if note else more) if more else note, styled is not None or bool(more)
 
 
@@ -514,6 +519,29 @@ FROM_HERE = ("They ask for something that was said in this conversation. It stan
              "comparison or the view, and who of you said it. Asked for a summary, name three things that really came up. If it is not there, say so plainly.")
 
 
+_ASKS_THEIRS = re.compile(r"\b(?:did|have) i (?:just |already )?(?:say|said|tell|told|mention|call|compare)|\bi (?:said|told you|mentioned)\b", re.I)
+_ASKS_OURS = re.compile(r"\b(?:did|have) you (?:just |already )?(?:say|said|tell|told|mention|pick|choose|want|call)|\byou (?:said|told me|mentioned|picked|chose|wanted)\b|\byour (?:view|opinion|take|pick|answer|idea)\b", re.I)
+_ASKING = frozenset("what which when where who about that this there here with from have been were your their they them then tell told said mention mentioned again remember beginning start earlier before chat conversation talk think thing things view opinion take pick answer idea wanted want".split())
+QUOTES, QUOTE_CHARS = 2, 220
+
+
+def from_here(text: str, history: list[dict] | None) -> str:
+    """The note for a question on this conversation, with the very sentences that it is about. Who said what is taken from the turns and not left
+    to the model: asked what they had said, it gave its own reply back to them."""
+    theirs, ours = _ASKS_THEIRS.search(text) is not None, _ASKS_OURS.search(text) is not None
+    if theirs == ours:                          # both, or neither: a summary, for one
+        return FROM_HERE
+    about = {w[:5] for w in re.findall(r"[a-z']{4,}", text.lower()) if w not in _ASKING}
+    role = "user" if theirs else "assistant"
+    found = [(len(about & {w[:5] for w in re.findall(r"[a-z']{4,}", said.lower())}), n, said) for n, m in enumerate(history or ())
+             if m.get("role") == role and "?" != (said := " ".join(str(m.get("content") or "").split()))[-1:]]
+    best = sorted((x for x in found if x[0]), key=lambda x: (-x[0], x[1]))[:QUOTES]
+    if not best:
+        return FROM_HERE
+    quotes = " / ".join(f'"{said[:QUOTE_CHARS]}"' for _, _, said in sorted(best, key=lambda x: x[1]))
+    return f"{FROM_HERE} What {'they' if theirs else 'you'} said on it, word for word: {quotes}. Give that back to them in short, as {'their' if theirs else 'your own'} words."
+
+
 def said_here(app, text: str, history: list[dict] | None) -> bool:
     """Whether they ask for something that was said in this conversation: "what did I say about marriage?", "sum up our chat". The reply
     model has all of it (history). Memory and the recordings hold other conversations."""
@@ -530,10 +558,17 @@ def shape(app) -> expression.ReplyShape:
     return expression.ReplyShape(budget=expression.TOPIC_WORD_BUDGET if topic else expression.SPOKEN_WORD_BUDGET)
 
 
+_LEAVE_IT = re.compile(r"^\W*(?:(?:no|nope|nah|oh no)\W+)*(?:please\W+)?(?:don't|do not|dont|never mind doing) (?:do|touch|change|send|book|bother(?: with)?) (?:that|it|this|anything|any of that)(?:\W+(?:please|now|then|vox|thanks))*\W*$", re.I)
+
+
 def outright(app, text: str) -> tuple[list[str], str, bool] | None:
     """What is said to a plain request that nothing here carries out: by code, and no model is asked, as in writing (ask/deeds.py). A model
     found a way round it every time it was told not to. The dialogs for reminders, the calendar and the rest were asked before this."""
-    if not assembled.on(app) or not deeds.plain_request(text):
+    if not assembled.on(app):
+        return None
+    if _LEAVE_IT.match(text):                   # nothing waits for an answer here, so nothing is done anyway
+        return ["Okay, I'll leave it as it is."], "delegate", False
+    if not deeds.plain_request(text):
         return None
     before = [str(m.get("content") or "") for m in list(getattr(current_session(), "history", None) or ())[-WORK_BACK:]]
     return [deeds.cannot(text, " ".join(before))], "delegate", False

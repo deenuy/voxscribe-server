@@ -1,5 +1,21 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.29
+
+### Improved
+- Heavy work makes way for a whole conversation, spoken or typed. A summary waited 15 minutes at most and then began in the middle of the next talk: the voice's model was thrown out of memory, and a person waited nine seconds. It now waits as long as somebody talks, and one that is under way is given up and made again later.
+- In a talk, a picture that Vox keeps coming back to is left out after the third time.
+- Asked what was said in this talk, Vox is given the very sentences, with who said them.
+- Asked about something that is about the person ("why would I like it?"), Vox ties its answer to one thing that it knows of them.
+- Where a reply can go on after a "mm-hm" (VOXSCRIBE_QUICK_WORDS), Vox is silent sooner when somebody speaks over it.
+
+### Bug Fixes
+- Fixed a name that somebody gave being contradicted from memory. Vox says that it is not sure, unless it looked it up.
+- Fixed a sentence being written down two or three times over by the short window of the recognizer.
+- Fixed the end of a series told from memory when it was asked with "who becomes ...?", and a winner told from a hint in a search result.
+- Fixed a view being looked up on the web because "today" stood in the question.
+- Fixed "no, do not do that" being answered as an order that cannot be followed, and a goodbye that did not close the talk when the name was misheard.
+
 ## What's New in VoxScribe 0.38.28
 
 ### Improved

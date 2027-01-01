@@ -202,7 +202,7 @@ async def draft_and_store(pool, llm, meeting_id: str, *, lines: list[str], label
     try:
         drafts = await asyncio.wait_for(
             draft_tasks(llm, lines=lines, labelled=labelled, project=project, fake=fake, held_on=held_on),
-            timeout=TASKS_TIMEOUT_S * len(parts(labelled or lines)) if timeout is None else timeout,
+            timeout=(TASKS_TIMEOUT_S * len(parts(labelled or lines)) if timeout is None else timeout) + getattr(llm, "patience_s", 0),
         )
         created, skipped = await TaskStore(pool).add_generated(meeting_id, drafts)
     except asyncio.CancelledError:

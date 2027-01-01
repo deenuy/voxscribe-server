@@ -43,8 +43,14 @@ def wrote() -> None:
     _wrote_at = time.monotonic()
 
 
-def _lately(for_s: float, typed: bool) -> bool:
-    return any(at is not None and time.monotonic() - at < for_s for at in (_heard_at, _wrote_at if typed else None))
+def lately(for_s: float, typed: bool = True) -> bool:
+    """Whether a reply is being made, or a person talked (or, with `typed`, wrote) within `for_s`."""
+    return _streams > 0 or any(at is not None and time.monotonic() - at < for_s for at in (_heard_at, _wrote_at if typed else None))
+
+
+def last() -> tuple[float | None, float | None]:
+    """When a person talked and when they wrote last. Another value than before: they did since."""
+    return _heard_at, _wrote_at
 
 
 async def quiet(app, *, for_s: float = QUIET_S, at_most_s: float = AT_MOST_S, typed: bool = False) -> bool:
@@ -52,7 +58,7 @@ async def quiet(app, *, for_s: float = QUIET_S, at_most_s: float = AT_MOST_S, ty
     if getattr(getattr(app.state, "settings", None), "providers", None) == "fake":
         return True                                     # no model to share
     until = time.monotonic() + at_most_s
-    while reply_in_progress(app) or _lately(for_s, typed):
+    while reply_in_progress(app) or lately(for_s, typed):
         if time.monotonic() >= until:
             return False
         await asyncio.sleep(_POLL_S)
