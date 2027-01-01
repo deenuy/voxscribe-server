@@ -24,7 +24,7 @@ async def finalize_meeting(app, meeting_id: str) -> None:
     so the transcript step is ready here, and the summary and tasks steps are queued behind it (pipeline.py)."""
     pool = app.state.store.pool
     store = MeetingStore(pool)
-    own = None
+    own = large = None
     if pipeline.running(meeting_id, "summary") is None:     # a direct call: schedule_finalize registers its own
         own = pipeline.start_run(meeting_id, "summary")
     try:
@@ -42,11 +42,13 @@ async def finalize_meeting(app, meeting_id: str) -> None:
             from .live_support import build_retriever
             from .making_way import MakesWay
             from .summary_service import SummaryService
-            from .voice.replying import quiet
+            from .voice.replying import conversing, no_model_to_share, quiet
 
             await quiet(app, typed=True)            # a person who is talking or writing gets the models first
+            if not no_model_to_share(app):
+                llm = large = MakesWay(llm, lambda: conversing(app))        # and also one who begins in the middle of it
             await EnrichmentService(store, llm, build_retriever(app)).finalize_meeting(meeting_id)
-            await SummaryService(store, MakesWay(llm)).generate_summary(meeting_id)
+            await SummaryService(store, llm).generate_summary(meeting_id)
         else:
             await store.set_summary_status(meeting_id, "unavailable")
             await pipeline.report(pool, meeting_id, "summary", pipeline.FAILED, pipeline.MODEL_UNAVAILABLE)
@@ -54,6 +56,8 @@ async def finalize_meeting(app, meeting_id: str) -> None:
     except Exception:
         log.error("Finalization failed for meeting %s", meeting_id, exc_info=True)
     finally:
+        if large is not None:
+            large.stop()                            # an erase cancels this task, but not the thread that waits with the transcript
         if own is not None:
             pipeline.end_run(meeting_id, "summary", own)
     try:

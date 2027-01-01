@@ -54,11 +54,12 @@ def last() -> tuple[float | None, float | None]:
 
 
 async def quiet(app, *, for_s: float = QUIET_S, at_most_s: float = AT_MOST_S, typed: bool = False) -> bool:
-    """Return once nobody has talked to the assistant for `for_s` (True), or after `at_most_s` (False). `typed`: nor written to it."""
-    if getattr(getattr(app.state, "settings", None), "providers", None) == "fake":
-        return True                                     # no model to share
+    """Return once nobody has talked to the assistant for `for_s` (True), or after `at_most_s` (False). `typed`, for the large model: nor
+    written to it, and no spoken conversation is open, however long the person has been silent in it."""
+    if no_model_to_share(app):
+        return True
     until = time.monotonic() + at_most_s
-    while reply_in_progress(app) or lately(for_s, typed):
+    while reply_in_progress(app) or lately(for_s, typed) or typed and conversing(app):
         if time.monotonic() >= until:
             return False
         await asyncio.sleep(_POLL_S)
@@ -91,6 +92,16 @@ def for_nobody() -> Iterator[None]:
         yield
     finally:
         _for_nobody.reset(token)
+
+
+def no_model_to_share(app) -> bool:
+    return getattr(getattr(app.state, "settings", None), "providers", None) == "fake"
+
+
+def conversing(app) -> bool:
+    """Whether a spoken conversation is open, a client's or the device's. Each ends by itself when no turn comes."""
+    clients, device = getattr(app.state, "client_sessions", None), getattr(app.state, "voice_host", None)
+    return bool(getattr(clients, "_open", None)) or getattr(device, "_open", None) is not None
 
 
 def reply_in_progress(app) -> bool:

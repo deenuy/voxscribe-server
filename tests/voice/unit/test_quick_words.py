@@ -327,3 +327,42 @@ def test_when_it_is_about_them_what_is_known_of_them_is_asked_for():
         assert one._OF_THEM.search(asked), asked
     for other in ("Why do people pray?", "Tell me a joke about managers.", "What time is it?"):
         assert not one._OF_THEM.search(other), other
+
+
+def test_heavy_work_does_not_begin_while_a_conversation_is_open_however_silent(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    import pytest
+    from voxscribe.knowledge.llm_stream import ProviderUnavailable
+
+    from app.local import making_way
+    from app.local.voice import replying
+
+    monkeypatch.setattr(replying, "_heard_at", None)
+    monkeypatch.setattr(replying, "_wrote_at", None)
+    monkeypatch.setattr(making_way, "LOOK_S", 0.01)
+    sessions = SimpleNamespace(_open={"one": object()})
+    app = SimpleNamespace(state=SimpleNamespace(client_sessions=sessions))
+    assert replying.conversing(app)
+    assert asyncio.run(replying.quiet(app, for_s=0, at_most_s=0, typed=True)) is False
+    assert asyncio.run(replying.quiet(app, for_s=0, at_most_s=0)) is True           # light work waits for the silence only, as before
+    asked, looks = [], []
+
+    class Large:
+        def stream(self, system, prompt, max_tokens=2048):
+            asked.append(len(looks))
+            yield "done"
+
+    def conversing():
+        looks.append(1)
+        if len(looks) == 3:
+            sessions._open.clear()
+        return replying.conversing(app)
+
+    assert making_way.MakesWay(Large(), conversing).complete("s", "p") == "done" and asked == [3]
+    gone = making_way.MakesWay(Large(), lambda: True)
+    gone.stop()
+    with pytest.raises(ProviderUnavailable):
+        gone.complete("s", "p")
+    assert asked == [3]

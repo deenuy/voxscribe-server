@@ -3,7 +3,7 @@
 ## What's New in VoxScribe 0.38.29
 
 ### Improved
-- Heavy work makes way for a whole conversation, spoken or typed. A summary waited 15 minutes at most and then began in the middle of the next talk: the voice's model was thrown out of memory, and a person waited nine seconds. It now waits as long as somebody talks, and one that is under way is given up and made again later.
+- Heavy work makes way for a whole conversation, spoken or typed. A summary waited 15 minutes at most and then began in the middle of the next talk: the voice's model was thrown out of memory, and a person waited nine seconds. It now waits until no conversation is open, for three hours at most, and one that is under way is given up and made again later. The same holds for the notes and the tasks.
 - In a talk, a picture that Vox keeps coming back to is left out after the third time.
 - Asked what was said in this talk, Vox is given the very sentences, with who said them.
 - Asked about something that is about the person ("why would I like it?"), Vox ties its answer to one thing that it knows of them.
