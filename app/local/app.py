@@ -258,6 +258,9 @@ async def lifespan(app: FastAPI):
     for keeper in ("tracer", "usage"):          # last: what stopped above may have said something
         if hasattr(app.state, keeper):
             await getattr(app.state, keeper).stop()
+    from app.local.egress import gate
+    if (kept := gate.book()) is not None:
+        await kept.settle()
     if hasattr(app.state, "store"):
         await app.state.beat.stopped()
         await app.state.store.close()
@@ -406,6 +409,9 @@ async def create_app(
         except rates.BadRates as exc:
             raise RuntimeError(f"VOXSCRIBE_USAGE_RATES_FILE: {exc}") from None
     meter.use(getattr(app.state, "usage", None))
+    # What leaves this machine is written down first. Not in senior care and classroom, which are allowed no network.
+    from app.local.egress import gate
+    gate.use(app if settings.egress_log and resolve_mode(profile, settings) not in RESTRICTED_MODES else None)
     # What a run's model calls may be given of the shared memory (VOX-AGT-013).
     from app.local.memory_store.service import read_for_role
     app.state.run_memory = read_for_role

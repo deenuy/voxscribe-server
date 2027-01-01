@@ -18,6 +18,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
+from app.local import cause
 from app.local.agents.models import ModelFailed
 from app.local.ask import prompts
 from app.local.ask.models import TASK, Models
@@ -333,7 +334,8 @@ async def refresh(app, *, now: datetime | None = None) -> int:
             key = (getattr(app.state.settings, "tmdb_key", "") or "").strip()
             if key:
                 try:
-                    items = await tmdb.fetch(key, prefs, today - timedelta(days=BACK_DAYS), today + timedelta(days=AHEAD_DAYS))
+                    with cause.because(cause.FEED, FEED):
+                        items = await tmdb.fetch(key, prefs, today - timedelta(days=BACK_DAYS), today + timedelta(days=AHEAD_DAYS))
                 except tmdb.Failed as exc:
                     log.warning("feeds: tmdb failed code=%s", exc.code)
                     await store.failed(FEED, exc.code)
@@ -368,7 +370,8 @@ async def _digest(app, prefs: Prefs, today: date, *, cinemas: bool, known: froze
         services = " ".join(prefs.providers[:3])
         query = (f"new movies in theaters this week {today:%B %Y} {country}" if cinemas
                  else f"new movies and series streaming this week {today:%B %Y} {country} {services}".strip())
-        found = await web_search.search(query)
+        with cause.because(cause.FEED, FEED):
+            found = await web_search.search(query)
         rows = getattr(found, "rows", ())
         if not rows:
             continue

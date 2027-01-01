@@ -114,11 +114,13 @@ async def import_calendar(request: Request, body: CalendarImportRequest) -> dict
         # Fetch events from Google Calendar API
         import httpx
 
+        from app.local.egress import gate
+
         calendar_id = body.calendarId or "primary"
         google_api_base = "https://www.googleapis.com/calendar/v3"
 
         try:
-            async with httpx.AsyncClient(timeout=10) as client:
+            async with gate.client(gate.GOOGLE, timeout=10) as client:
                 response = await client.get(
                     f"{google_api_base}/calendars/{calendar_id}/events",
                     headers={"Authorization": f"Bearer {token}"},

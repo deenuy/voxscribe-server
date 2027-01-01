@@ -7,6 +7,8 @@ from pathlib import Path
 
 import httpx
 
+from app.local.egress import gate
+
 # Module variable for testing - allows test override
 API_BASE_URL_OVERRIDE: str | None = None
 
@@ -100,7 +102,7 @@ async def fetch_url(
         raise ValueError(f"Invalid URL: {str(e)}") from e
 
     # Fetch with timeouts and size limits
-    async with httpx.AsyncClient(follow_redirects=True, timeout=timeout) as client:
+    async with gate.client(gate.PAGE, follow_redirects=True, timeout=timeout) as client:
         try:
             response = await client.get(url, follow_redirects=max_redirects)
             response.raise_for_status()

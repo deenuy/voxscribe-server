@@ -16,6 +16,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 
 from app.local import tenancy
+from app.local.egress import gate
 
 log = logging.getLogger("app.local.tools.google_maps")
 
@@ -206,7 +207,7 @@ async def ask(app, arguments: Mapping[str, object], tool: str = TOOL) -> object:
     if not await _counted(app, tool):
         raise MapsFailed(OVER)
     try:
-        async with open_hosted(ADDRESS, value, header=KEY_HEADER) as session:
+        async with open_hosted(ADDRESS, value, header=KEY_HEADER, kind=gate.MAPS) as session:
             failed, found, text = await session.call(tool, arguments)
     except Exception as exc:
         problem = getattr(getattr(exc, "process", None), "problem", None)

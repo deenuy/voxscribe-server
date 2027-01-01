@@ -24,6 +24,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+from app.local import cause
 from app.local.outbox import store as o
 from app.local.responsibilities import judge as j
 from app.local.responsibilities import lines, sources
@@ -117,7 +118,8 @@ async def _one(app, w: s.Watch, source: Source, state: s.SourceState, now: datet
 
     async def fetch(_args: dict) -> dict:
         try:
-            items.extend(await sources.fetch(source, w, state.good_at, now))
+            with cause.because(cause.WATCH, w.id):
+                items.extend(await sources.fetch(source, w, state.good_at, now))
         except SourceFailed as exc:
             wait.append(exc.wait_s)
             raise runtime.ToolFailed(exc.code) from None

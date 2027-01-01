@@ -15,6 +15,7 @@ import os
 from collections.abc import Iterable, Sequence
 
 from app.local import cards
+from app.local.egress import gate
 from app.local.tools import searxncrawl
 
 log = logging.getLogger("app.local.tools.web_search")
@@ -52,9 +53,8 @@ def address() -> str:
 
 
 async def _searxng(query: str) -> str:
-    import httpx
     try:
-        async with httpx.AsyncClient(timeout=_TIMEOUT_S, transport=TRANSPORT) as client:
+        async with gate.client(gate.WEB_SEARCH, to=SENT_TO, timeout=_TIMEOUT_S, transport=TRANSPORT) as client:
             r = await client.get(f"{address()}/search", params={"q": query, "format": "json", "language": "en"})
             r.raise_for_status()
             data = r.json()

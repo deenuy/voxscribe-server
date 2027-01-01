@@ -9,6 +9,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from app.local.egress import gate
+
 TIMEOUT_S = 8.0
 TRANSPORT: httpx.AsyncBaseTransport | None = None
 _TOPIC = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
@@ -31,7 +33,7 @@ async def send(settings, title: str, text: str, *, soft: bool = False) -> str | 
     """None when the server took it, else a code."""
     token = getattr(settings, "ntfy_token", "")
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT_S, transport=TRANSPORT, headers={"Authorization": f"Bearer {token}"} if token else {}) as client:
+        async with gate.client(gate.PHONE, to=urlsplit(settings.ntfy_url).hostname or "", secrets=(settings.ntfy_topic, token), timeout=TIMEOUT_S, transport=TRANSPORT, headers={"Authorization": f"Bearer {token}"} if token else {}) as client:
             answer = await client.post(settings.ntfy_url.rstrip("/") + "/", json={"topic": settings.ntfy_topic, "title": title, "message": text, "priority": SOFT if soft else NORMAL})
         return None if answer.status_code == 200 else f"http_{answer.status_code}"
     except httpx.HTTPError as exc:

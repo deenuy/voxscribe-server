@@ -33,6 +33,7 @@ from xml.etree import ElementTree
 
 import httpx
 
+from app.local.egress import gate
 from app.local.responsibilities import events as ev
 from app.local.responsibilities.store import Watch
 from app.local.url_fetcher import SSRFGuard
@@ -162,7 +163,7 @@ def _params(w: Watch, since: datetime | None, now: datetime) -> dict:
 async def _get(source: Source, params: dict | None) -> bytes:
     url = source.url
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT_S, transport=TRANSPORT, trust_env=False, headers={"User-Agent": AGENT}) as client:
+        async with gate.client(gate.NEWS, timeout=TIMEOUT_S, transport=TRANSPORT, trust_env=False, headers={"User-Agent": AGENT}) as client:
             for _ in range(4):
                 if not source.here and (urlsplit(url).scheme != "https" and source.id != OWN or await asyncio.to_thread(SSRFGuard.is_blocked, urlsplit(url).hostname or "")):
                     raise SourceFailed("not_allowed")       # also where it was sent on to

@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
 import signal
@@ -44,6 +45,9 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.shared.message import SessionMessage
 from mcp_types import jsonrpc_message_adapter
+
+from app.local.egress import gate
+from app.local.egress.words import address as address_of
 
 MAX_MESSAGE_BYTES = 1024 * 1024
 STOP_GRACE_S = 1.0
@@ -148,7 +152,8 @@ class ServiceLink(httpx2.AsyncBaseTransport):
                429: "too_many_calls"}
     _GOODBYE_S = 1.0
 
-    def __init__(self, credential: str | None, host: str, max_bytes: int, header: str = "authorization") -> None:
+    def __init__(self, credential: str | None, host: str, max_bytes: int, header: str = "authorization", kind: str | None = None) -> None:
+        self._kind = kind                     # None: it is on this machine, and nothing leaves
         self._credential, self._host, self._max_bytes, self._header = credential, host, max_bytes, header
         self._inner = httpx2.AsyncHTTPTransport(retries=0, trust_env=False)
         self.problem: str | None = None
@@ -167,7 +172,7 @@ class ServiceLink(httpx2.AsyncBaseTransport):
             except (TimeoutError, httpx2.HTTPError):
                 return httpx2.Response(204, request=request)
         try:
-            response = await self._inner.handle_async_request(request)
+            response = await self._out(request)
         except httpx2.ConnectError:
             raise self._stop("not_running", request) from None
         status = response.status_code
@@ -182,12 +187,36 @@ class ServiceLink(httpx2.AsyncBaseTransport):
         response.stream = _Bounded(response.stream, self, request)
         return response
 
+    async def _out(self, request: httpx2.Request) -> httpx2.Response:
+        if self._kind is None or (said := _said(await request.aread())) is None:
+            return await self._inner.handle_async_request(request)
+        try:
+            async with gate.going_out(self._kind, to=self._host, text=said, at=address_of(str(request.url)), method=request.method, secrets=(self._credential or "",)) as row:
+                response = await self._inner.handle_async_request(request)
+                row.status = response.status_code
+                return response
+        except gate.NotRecorded as exc:
+            raise self._stop(exc.code, request) from None
+
     def _stop(self, problem: str, request: httpx2.Request) -> httpx2.RequestError:
         self.problem = self.problem or problem
         return httpx2.RequestError(problem, request=request)
 
     async def aclose(self) -> None:
         await self._inner.aclose()
+
+
+_WORDLESS = frozenset({"notifications/initialized", "tools/list", "ping"})
+
+
+def _said(body: bytes) -> str | None:
+    """The message as it is sent. None for the fixed ones that follow the opening of every visit: the opening has its row, and they say nothing more."""
+    text = body.decode("utf-8", "replace")
+    try:
+        message = json.loads(text)
+    except ValueError:
+        return text
+    return None if isinstance(message, dict) and message.get("method") in _WORDLESS else text
 
 
 class _Bounded(httpx2.AsyncByteStream):
@@ -281,11 +310,12 @@ async def open_service(address: str, credential: str | None, *,
 
 
 @asynccontextmanager
-async def open_hosted(address: str, credential: str | None = None, *, max_bytes: int = MAX_MESSAGE_BYTES, header: str = "authorization") -> AsyncIterator[Session]:
+async def open_hosted(address: str, credential: str | None = None, *, max_bytes: int = MAX_MESSAGE_BYTES, header: str = "authorization",
+                      kind: str = gate.CONNECTOR) -> AsyncIterator[Session]:
     """Shake hands with a server on the internet, with a credential when it needs one. As open_service(). `header`: where the credential
     goes, for a server that wants a key in a header of its own."""
     parts = urlsplit(address)
-    link = ServiceLink(credential, parts.netloc, max_bytes, header)
+    link = ServiceLink(credential, parts.netloc, max_bytes, header, kind)
     try:
         if parts.scheme != "https" or not parts.hostname or parts.username is not None or parts.query:
             link.problem = "wrong_address"

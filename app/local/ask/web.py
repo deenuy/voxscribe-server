@@ -23,6 +23,7 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 import httpx
 
 from app.local.ask import offline
+from app.local.egress import gate
 from app.local.people import People
 from app.local.tools import searxncrawl
 from app.local.url_fetcher import SSRFGuard
@@ -173,7 +174,7 @@ async def read(url: str, seconds: float = READ_S, *, raw: bool = False) -> str:
         return ""
     try:
         async with asyncio.timeout(seconds):
-            async with httpx.AsyncClient(timeout=seconds, transport=TRANSPORT, follow_redirects=False, trust_env=False,
+            async with gate.client(gate.PAGE, timeout=seconds, transport=TRANSPORT, follow_redirects=False, trust_env=False,
                                          headers={"User-Agent": AGENT, "Accept": "text/html,text/plain;q=0.9", "Accept-Language": "en"}) as client:
                 return await _open(client, url, raw=raw)
     except (TimeoutError, httpx.HTTPError, httpx.InvalidURL, UnicodeError, LookupError, ValueError) as exc:

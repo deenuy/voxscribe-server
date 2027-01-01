@@ -3,6 +3,7 @@
 import httpx
 
 from app.local import events
+from app.local.egress import gate
 from app.local.errors import ConnectorTokenExpiredError
 
 # Module variable for test override
@@ -38,7 +39,7 @@ async def list_folder_children(folder_id: str, page_token: str | None = None) ->
     if page_token:
         params["pageToken"] = page_token
 
-    async with httpx.AsyncClient() as client:
+    async with gate.client(gate.GOOGLE) as client:
         try:
             response = await client.get(
                 f"{DRIVE_API_BASE}/files",
@@ -73,7 +74,7 @@ async def export_google_doc(file_id: str, mime_type: str = "text/plain") -> str:
     """
     token = await get_access_token()
 
-    async with httpx.AsyncClient() as client:
+    async with gate.client(gate.GOOGLE) as client:
         try:
             response = await client.get(
                 f"{DRIVE_API_BASE}/files/{file_id}/export",
@@ -108,7 +109,7 @@ async def download_file(file_id: str, max_size_mb: int = 10) -> bytes:
     """
     token = await get_access_token()
 
-    async with httpx.AsyncClient() as client:
+    async with gate.client(gate.GOOGLE) as client:
         try:
             response = await client.get(
                 f"{DRIVE_API_BASE}/files/{file_id}",

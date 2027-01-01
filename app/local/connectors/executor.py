@@ -16,7 +16,9 @@ before a model wraps it, once, at that boundary.
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Mapping
+from contextlib import nullcontext
 from typing import Any
 
 from app.local import tenancy
@@ -31,6 +33,7 @@ from app.local.connectors.supervisor import (
     ConnectorError,
     Supervisor,
 )
+from app.local.egress import gate
 from app.local.observability import trace as traces
 from app.local.tools import runtime
 from app.local.tools.network import network_decision, product_mode
@@ -44,6 +47,9 @@ FIRST_CHECK_S = 2.0
 
 _SERVED: dict[str, tuple[Connector, ConnectorTool]] = {
     t.name: (c, t) for c in CONNECTORS for t in c.tools}
+
+
+_KIND, _BEHIND = {"weather": gate.WEATHER}, {"weather": "the weather service"}
 
 
 def services(app) -> Services:
@@ -95,9 +101,15 @@ async def run(app, name: str, args: Any, ctx: CallContext) -> ToolOutcome:
 
         began, how = traces.now_ms(), "ok"
         try:
-            failed, structured, text = await servers.call(connector.name, tool, checked, tenant,
-                                                          timeout_ms / 1000)
+            # A server of our own that asks the internet does it in another process, without the database: what it is told is written down here.
+            out = gate.going_out(_KIND.get(connector.name, connector.name), to=_BEHIND.get(connector.name, connector.name),
+                                 text=json.dumps(checked, ensure_ascii=False)) if spec.network == "remote" and not connector.service else nullcontext()
+            async with out:
+                failed, structured, text = await servers.call(connector.name, tool, checked, tenant, timeout_ms / 1000)
             how = "refused" if failed else "ok"
+        except gate.NotRecorded as exc:
+            how = exc.code
+            raise failure(exc.code) from None
         except ConnectorError as exc:
             how = exc.code
             raise failure(exc.code, ToolRefused if exc.disabled else ToolFailed) from None

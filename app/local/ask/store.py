@@ -91,6 +91,8 @@ class AskStore:
         await self._do("UPDATE ask_runs SET follow_ups = %s WHERE id = %s", (Jsonb(follow_ups), run))
 
     async def drop(self, run: str) -> None:
+        """An answer of a routine that is not left in the conversation. What was asked of the web for it stays on record, as the routine's."""
+        await self._do("UPDATE egress_log e SET cause = 'routine', cause_ref = r.routine_id::text FROM ask_runs r WHERE r.id = %s AND e.cause_ref = r.id::text", (run,))
         await self._do("DELETE FROM ask_runs WHERE id = %s", (run,))
 
     async def way(self, run: str, intent: str, ack: str) -> None:

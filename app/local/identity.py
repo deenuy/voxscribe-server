@@ -25,10 +25,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-import httpx
 import jwt
 from jwt import PyJWK
 
+from app.local.egress import gate
 from app.local.errors import EngineError
 
 log = logging.getLogger(__name__)
@@ -94,7 +94,7 @@ class IdentityVerifier:
                 log.warning("Ignoring unreadable identity key cache %s", self.jwks_file)
 
     async def _http_fetch(self) -> dict:
-        async with httpx.AsyncClient(timeout=5) as client:
+        async with gate.client(gate.KEYS, timeout=5) as client:
             res = await client.get(self.jwks_url)
             res.raise_for_status()
             return res.json()

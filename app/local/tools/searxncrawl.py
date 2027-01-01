@@ -17,9 +17,14 @@ import logging
 import os
 import re
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Any
+from urllib.parse import urlsplit
 
+from app.local.egress import gate
+from app.local.egress.words import address as address_of
+from app.local.egress.words import sent
 from app.local.observability import trace as traces
 
 log = logging.getLogger("app.local.tools.searxncrawl")
@@ -52,6 +57,17 @@ def _known() -> bool | None:
     return _seen[0]
 
 
+@asynccontextmanager
+async def _goes_out(tool: str, arguments: dict) -> AsyncIterator[None]:
+    """It runs here and asks the internet for us: the search words go to the search engines, and each page is asked for at its site."""
+    async with AsyncExitStack() as out:
+        if tool == SEARCH:
+            await out.enter_async_context(gate.going_out(gate.WEB_SEARCH, to="public search engines", text=arguments["query"]))
+        for url in arguments.get("urls", ()):
+            await out.enter_async_context(gate.going_out(gate.PAGE, to=urlsplit(url).hostname or "", text=sent(url, b"", ""), at=address_of(url), method="GET"))
+        yield
+
+
 async def _call(tool: str, arguments: dict) -> str | None:
     """Its answer, or None: it is away, it changed, or it failed. The log names a kind of error and never the words."""
     global _seen
@@ -69,9 +85,13 @@ async def _call(tool: str, arguments: dict) -> str | None:
                     how = "contract"
                     log.warning("searxncrawl: its tools are missing or take something else now")
                     return None
-            failed, _structured, text = await session.call(tool, arguments)
+            async with _goes_out(tool, arguments):
+                failed, _structured, text = await session.call(tool, arguments)
             how = "failed" if failed else how
             return None if failed else text
+    except gate.NotRecorded as exc:             # nothing is wrong with it
+        how = exc.code
+        return None
     except Exception as exc:  # noqa: BLE001 - whatever it is, it does not answer
         how = getattr(getattr(exc, "process", None), "problem", None) or type(exc).__name__
         log.warning("searxncrawl: %s failed error=%s", tool, how)

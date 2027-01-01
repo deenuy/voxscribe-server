@@ -1,6 +1,6 @@
 """Retention sweep: delete old wake candidate rows and tool-call records per tenant.
 
-Trace records are always bounded, by age and by size, and so are single calls of an AI model, whose days are summed up
+What left this machine is kept for a year (app/local/egress/). Trace records are always bounded, by age and by size, and so are single calls of an AI model, whose days are summed up
 before they go (app/local/usage/store.py). What the assistant told loses its words after 30 days and its rows after 90. For the others retention is off by default
 (days = 0 means keep forever). When a positive number is
 configured, the sweep deletes rows older than that many days. A file the person added is kept until they remove it; only a file
@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 
 from app.local import kept_files
 from app.local.context import device_zone
+from app.local.egress import book as egress
 from app.local.observability import store
 from app.local.outbox import store as outbox
 from app.local.responsibilities import store as responsibilities
@@ -32,7 +33,7 @@ log = logging.getLogger(__name__)
 
 async def sweep_tenant(conn, wake_days: int, tool_call_days: int, trace_days: int = 0,
                        trace_bytes: int = 0, *, usage_days: int = 0, usage_sums_days: int = 0,
-                       zone: str = "UTC", told: bool = False) -> dict[str, int]:
+                       zone: str = "UTC", told: bool = False, egress_days: int = 0) -> dict[str, int]:
     """Delete rows older than the configured retention inside the connection's current schema.
 
     Returns a dict of {table: rows_deleted} for logging.
@@ -60,6 +61,9 @@ async def sweep_tenant(conn, wake_days: int, tool_call_days: int, trace_days: in
     if usage_days > 0:
         deleted["ai_usage"] = await usage_store.sweep(conn, days=usage_days, sums_days=usage_sums_days, fallback_zone=zone)
 
+    if egress_days > 0:
+        deleted["egress_log"] = await egress.sweep(conn, days=egress_days)
+
     if told:
         deleted["notifications"] = await outbox.sweep(conn)
         deleted["responsibilities"] = await responsibilities.sweep(conn)
@@ -72,7 +76,7 @@ async def run_sweep_once(pool: TenantPool, wake_days: int, tool_call_days: int, 
     """Run the retention sweep across every tenant schema (or the shared schema when isolation is off). `usage`: the
     limits of the ledger of AI usage, as sweep_tenant takes them. Whether everything was swept."""
     ok = True
-    if not (wake_days or tool_call_days or trace_days or usage.get("usage_days") or usage.get("told")):
+    if not (wake_days or tool_call_days or trace_days or usage.get("usage_days") or usage.get("told") or usage.get("egress_days")):
         return True
 
     from app.local import tenancy
@@ -120,6 +124,7 @@ async def sweep(app) -> None:
         usage_sums_days=settings.usage_sums_retention_days,
         zone=device_zone(settings),
         told=True,
+        egress_days=settings.egress_retention_days,
     )
     await kept_files.sweep(app)
     if not ok:
