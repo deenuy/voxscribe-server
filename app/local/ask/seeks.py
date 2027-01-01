@@ -59,7 +59,7 @@ _KEPT = re.compile(r"\b(?:my|our|the|this|that|these|those|today's|tomorrow's|to
                    r"|projects?|weather|forecast|news|headlines|roles|jobs|openings|vacancies)\b|\b(?:my|our) (?:day|week|weekend|month|morning|afternoon|evening|tomorrow)\b", _I)
 _BARE = re.compile(r"^(?:my|our) [\w'-]+\W*$", _I)       # "my day", and nothing else: they want to see it
 _NEAR = re.compile(r"\bnear (?:me|here|us|my [\w'-]+)\b|\bnearby\b|\baround here\b|\bclose by\b", _I)
-_SEARCH = re.compile(r"^(?:search|find|google|research|look (?:up|for|into))\b|\bsearch (?:for|the|my|through)\b|\blook (?:it |this |that |them )?up\b|\blook(?:ing)? (?:for|into)\b|\bsearching for\b|\bgoogle\b"
+_SEARCH = re.compile(r"^(?:search|find|google|research|look (?:up|for|into))\b|\bsearch (?:for|the|my|through)\b|\blook (?:it |this |that |them )?up\b|\blook(?:ing)? (?:for|into)\b|\bsearching for\b|\b(?:just|please|to|can you|could you) google\b|\bgoogle (?:it|that|this|them|for)\b"
                      r"|\b(?:can|could|would|will) you (?:please )?(?:find|check|search|look)\b|\bfind (?:me|out)\b|\bhelp me find\b|\bon the (?:web|internet)\b|\bonline\b", _I)
 # Something to be worked out or shown, which a conversation cannot do.
 _TASK = re.compile(r"^(?:help me\b|remind me\b|show me\b|walk me through\b|take me through\b|teach me\b|read (?:me |out )?(?:my|the|this|that)\b|open (?:my|the|this|that)\b|pull up\b|bring up\b|go (?:through|over) (?:my|the|this|that)\b"
@@ -156,9 +156,16 @@ _SAID_HERE = re.compile(r"\b(?:did|have) (?:i|we|you) (?:just |already |even )?(
                         r"|\b(?:i|we|you) (?:just )?(?:said|told|mentioned|picked|recommended|suggested|compared|joked)\b", _I)
 _ASKING = frozenset("what when where which who whom said tell told mention mentioned about remember still again that this those these with from your mine have does were they them then vox earlier before just did talk talked call called pick picked"
                     " recommend recommended suggest suggested compare compared joke joked".split())
-_FACT = re.compile(r"^(?:who(?:'s| is| was| are| were)?(?! (?:should|would|could|do you|did you|am|are you|cares|knows|(?:[\w'-]+ ){0,4}?(?:better|best|worse|worst|right|wrong|to blame|at fault|fault|responsible|cooler|smarter|funnier)))\b|whose\b|when (?:did|was|were|is|does|do)\b(?! (?:i|we|you)\b)|where (?:did|was|were|is)\b(?! (?:i|we|you)\b)"
-                   r"|(?:in )?(?:what|which) (?:year|country|city|film|movie|episode|season|actor|actress|director)\b(?! (?:(?:do|did|would|should|have|can) (?:i|we|you)|(?:is|was) (?:the )?(?:best|better|your|worth))\b)|how (?:many|old|long|tall|far|big|much)\b(?! (?:do|should|would|can) (?:i|we|you)\b)"
-                   r"|did (?!i\b|we\b|you\b|god\b)|is it true\b|what (?:does|did) (?-i:[A-Z])[\w'-]+(?: (?-i:[A-Z])[\w'-]+)* (?!think|mean|believe|feel|want|say about)[a-z]+\b|what(?:'s| is| was| were) the (?:name|title|year|date|number|capital|cast|plot)\b)|\bwhat (?:happens|happened)\b(?! (?:(?:after|when|if|once) (?:we|you|one|i|people|somebody|someone)\b|to (?:us|you|me|people|the soul|love)\b))|\bhow (?:does|did) .{2,40}\bend\W*$", _I)
+# Who did it, or who it is: a title, a name, a deed that is over, or what happens in a story. "Who apologises after a quarrel?" is asked of life, and no source knows it.
+_VIEW_OF = re.compile(r"^who(?:'s| is| are| was| were) (?:the )?(?:more|less|most) (?!popul|expens)|\b(?:should|would|could|better|best|worse|worst|right|wrong|to blame|at fault|fault|responsible|cooler|smarter|funnier|deserves?|need|enough|too)\b", _I)
+_WHO = re.compile(r"^who(?:'s| is| was| are| were) (?:the |an? )?(?:\w+ ){0,2}?(?:president|prime minister|king|queen|ceo|founder|author|writer|director|mayor|minister|captain|coach|owner|singer|actor|actress|inventor|winner|head|leader|governor|chancellor|pope|villain|killer|host|composer|painter|architect)\b"
+                  r"|^who(?:'s| is| was) (?!(?:it|he|she|they|there|this|that|more|really|to|your|my|our|afraid|happy|in|on|at|the|a|an|not)\b)[a-z][\w'-]+(?: [\w'-]+){0,2}\W*$"
+                  r"|^who (?:\w+ )?(?:[a-z]{2,}ed|won|wrote|sang|made|did|said|built|led|ran|drew|taught|became|got|took|gave|began|sold|beat|lost|left|shot|stole|found|sent|caught|brought|bought|spoke|flew|hid|chose"
+                  r"|becomes?|dies|marries|survives|betrays|kills|ends up|plays|leaves|wins|directs|writes|sings|owns|runs|hosts)\b|^who\b.*(?<=\s)(?-i:[A-Z])\w+|^whose\b.*(?<=\s)(?-i:[A-Z])\w+", _I)
+_WHEN_WAS = re.compile(r"^when (?:did|was|were) (?!(?:i|we|you)\b)|^when (?:is|does|do|are|will) (?:the (?:next|first|last|new) |.*(?<=\s)(?-i:[A-Z])\w+|.{2,40}\b(?:open|close|start|begin|end|come out|air|leave|arrive)s?\W*$)|^where (?:did|was|were) (?!(?:i|we|you)\b)|^where (?:is|are) (?!(?:the )?(?:love|home|god|heaven|happiness|fun|line|joy|hope|i|we|you)\b)", _I)
+_MEASURE = re.compile(r"\b(?:tallest|highest|largest|longest|oldest|richest|fastest|deepest|hottest|coldest|heaviest|most (?:populous|expensive|spoken|watched|sold))\b|\bbiggest (?!(?:mistake|lie|lesson|fear|problem|enemy|risk|dream|secret|joy|regret)\b)|\bthe (?:capital|population|distance|height|length|size) of\b|\bcapital of\b", _I)
+_FACT = re.compile(r"^(?:in )?(?:what|which) (?:year|country|city|film|movie|episode|season|actor|actress|director)\b(?! (?:(?:do|did|would|should|have|can) (?:i|we|you)|(?:is|was) (?:the )?(?:best|better|your|worth))\b)|^how (?:many|old|long|tall|far|big|much)\b(?! (?:do|should|would|can) (?:i|we|you)\b)"
+                   r"|^did (?!i\b|we\b|you\b|god\b)|^is it true\b|^what (?:does|did) (?-i:[A-Z])[\w'-]+(?: (?-i:[A-Z])[\w'-]+)* (?!think|mean|believe|feel|want|say about)[a-z]+\b|^what(?:'s| is| was| were) the (?:name|title|year|date|number|capital|cast|plot)\b|\bwhat (?:happens|happened)\b(?! (?:(?:after|when|if|once) (?:we|you|one|i|people|somebody|someone)\b|to (?:us|you|me|people|the soul|love)\b))|\bhow (?:does|did) .{2,40}\bend\W*$", _I)
 _HOW_IT_WORKS = re.compile(r"\bhow (?:do|does|did) .{2,60}\bwork\b", _I)
 _OF_NOW = re.compile(r"\b(?:today|tonight|tomorrow|yesterday|latest|newest|recent(?:ly)?|currently|this (?:week|weekend|month|year)|(?:last|next) (?:week|month|night|year)|news|headlines|weather|forecast|scores?|prices?|costs?"
                      r"|how much (?:is|are|does|do)|polls?|showtimes?|release dates?|(?:is|are|was) (?:it |they |that )?(?:out|released|streaming) (?:yet|now|on|in)|in (?:theatres?|theaters?|cinemas?))\b", _I)
@@ -258,11 +265,16 @@ def of_this_chat(text: str, turns: list[tuple[str, str]]) -> bool:
 
 def fact(text: str) -> bool:
     """Whether it asks who did it, when, how many or what happened: that is looked up, also in the middle of a talk (the owner wants no fact from memory). Who should have
-    done it, or who was better, is an opinion."""
-    asked = _LEAD.sub("", _plain(text))
-    if _YOU.search(asked):
-        return False            # "who is your favourite actor?" is asked of Vox
-    return any(_FACT.search(part) for part in dict.fromkeys((asked, re.split(r"(?<=[,.;!])\s+", asked)[-1])))
+    done it, or who was better, is an opinion. Each sentence by itself: "Oh, poor Ada. Who inherits the lighthouse, Bram or the cook?"."""
+    parts = [x for p in re.split(r"(?<=[.!?;])\s+", _plain(text)) for x in (p, re.split(r"(?<=[,])\s+", p)[-1])]
+    asked = (_POLITE.sub("", _CAN_YOU.sub("", _LEAD.sub("", p))) for p in dict.fromkeys(parts))
+    # What is asked of Vox itself is none, and neither is a view.
+    return any(_MEASURE.search(p) and (_WH.match(p) or "?" in p) or (_WHO.search(p) or _WHEN_WAS.search(p) or _FACT.search(p)) and not _VIEW_OF.search(p) for p in asked if not _YOU.search(p))
+
+
+def how(text: str) -> bool:
+    """Whether it asks how something is done or how it works."""
+    return _HOW_TO.search(text) is not None or _HOW_IT_WORKS.search(text) is not None
 
 
 def talked_over(text: str, *, names_own: bool = False, on_topic: bool = True) -> bool:
