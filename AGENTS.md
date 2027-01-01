@@ -56,13 +56,15 @@ Product requirements are not kept in this repository. The capability catalog, th
 
 Every console report follows this format. The owner's rule of 1 January 2027, no exceptions.
 
-- Titles in CAPS. Sections in this exact order. Skip a section only if it is empty.
+- Titles in CAPS. Sections in this exact order. Skip a section only if it is empty. BREAKS → FIXES is in every report.
 - Bullets only. One line each, max about 15 words. No paragraphs.
 - Every line starts with a label: [DONE] [RUNNING] [BLOCKED] [FAIL] [P0] [P1] [P2] [ASK]
 - Times in ET, 24-hour: 05:11. Numbers, PR numbers and commits always included.
+- Every pull request gets a name of 3 to 5 words when it is first mentioned: "PR 204 · deletion fix".
+- Only outcomes, blockers and decisions. No internal steps, such as who works on what or where somebody stopped.
 - No narration ("I'm now checking..."), no repeats, no apologies.
 - The status block appears once, at the top. `python3 scripts/eval/status.py` in `voxscribe-server` prints its two lines.
-- Max 25 lines in total. Details go in the linked file, not the console.
+- Max 25 lines in total. Details go in the linked file, not the console. That file is in the docs folder of the results, never in a temporary folder.
 
 ```
 == VOX REPORT · 2027-01-01 05:11 ET ==
@@ -71,16 +73,16 @@ STATUS
   Voice  streak 0/3 · runs 2/10 · last 15:30/20:00 FAIL · commit 93ca1f2
   Chat   streak 0/3 · runs 2/10 · last 06:18/20:00 FAIL · commit 93ca1f2
 
-CHANGED SINCE LAST REPORT
-  [DONE]    PR 203 egress log built · checks running
-  [P0]      Deleting voice chat leaves text in DB · fix PR pending
-
 BREAKS → FIXES
-  Voice 00:55  title cut off        → PR 192 · verified: yes
-  Chat  00:37  fallback reply       → PR 199 · verified: no
+  Voice 00:55  title cut off        → PR 192 · long conversations · verified: yes
+  Chat  00:37  fallback reply       → PR 199 · chat privacy fix · verified: no
+
+CHANGED SINCE LAST REPORT
+  [DONE]    PR 203 · outside-call log · built, checks running
+  [P0]      Deleting voice chat leaves text in DB → PR 204 · deletion fix
 
 RUNNING
-  [RUNNING] PR 200, 201, 202 checks · ETA 05:40
+  [RUNNING] PR 201 · combined release · checks · ETA 05:40
 
 NEXT
   08:00  Career Scout roundup (current version)
