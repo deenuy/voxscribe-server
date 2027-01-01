@@ -5,26 +5,38 @@ then judged "What is the capital" while "of" was still being written, took it fo
 lost. WordsFirst stands in front of the turn detector. When the rules end a turn whose last words are not there yet, it waits for them:
 
     the words come and read complete      the turn ends now
-    the words come and are unfinished     it is held open up to HOLD_MS, as for any unfinished sentence
+    the words come and are unfinished     it is held open until UNFINISHED_MS of silence
     no words come within LATE_MS          the turn ends, as without it
+
+Words that cannot be an end ("I would like to know", voice/unfinished.py) hold a turn open for that long whatever the rules say. In the same
+silence nothing can be added to them: the recognizer sometimes writes another word or two for the quiet, and then they read as finished.
 
 The person waits no longer for it: the answer needs those words anyway. It reads no sound and logs no word.
 """
 from __future__ import annotations
 
 import logging
+import re
 from dataclasses import replace
 
 from voxscribe.session.ports import TurnDecision
 from voxscribe.silence_policy import assess_completeness
 
-from app.local.voice.unfinished import as_judged
+from app.local.voice.unfinished import as_judged, is_unfinished
 
 log = logging.getLogger("app.local.voice.words_first")
 
 WORDS_MS = 400          # words that come this long after the last sound are those of the whole sentence, and not of a decode before it
 LATE_MS = 1500
-HOLD_MS = 1600          # as in end_of_turn.py
+MAYBE_MS = 1600         # longer than the rules, for words that only the kernel takes for unfinished. As in end_of_turn.py
+HOLD_MS = 2100          # the same for words that cannot be an end: somebody who says "I would like to know" looks for the rest for two seconds
+UNFINISHED_MS = 900 + HOLD_MS       # all of the silence then, whenever the rules would have ended the turn
+
+
+def _begins(text: str, with_these: str) -> bool:
+    """Whether `text` is `with_these` and something after it."""
+    longer, words = re.findall(r"[a-z0-9']+", text.lower()), re.findall(r"[a-z0-9']+", with_these.lower())
+    return len(longer) > len(words) and longer[:len(words)] == words
 
 
 class WordsFirst:
@@ -41,6 +53,7 @@ class WordsFirst:
     def _forget(self) -> None:
         self._held: tuple[TurnDecision, int] | None = None      # the end of the turn that waits, and since when
         self._written = False                                   # the last words are there
+        self._open_words = ""                                   # what was written in this silence, when it cannot be an end
 
     def reset(self) -> None:
         self._inner.reset()
@@ -48,8 +61,12 @@ class WordsFirst:
         self._text = ""
 
     def update_text(self, text: str) -> None:
+        quiet = self._held is not None or self._inner.silence_ms() >= WORDS_MS
+        if quiet and self._open_words and _begins(text, self._open_words):
+            return                                              # nobody spoke since: these words are the quiet's
         self._text = as_judged(text)
-        self._written = self._written or self._held is not None or self._inner.silence_ms() >= WORDS_MS
+        self._written = self._written or quiet
+        self._open_words = text if quiet and is_unfinished(text) else ""
         self._inner.update_text(text)
 
     def process(self, pcm_float32_mono) -> list[TurnDecision]:
@@ -62,16 +79,20 @@ class WordsFirst:
         if self._inner.speaking:
             self._forget()
             return decisions
+        unfinished = is_unfinished(self._text)
         if self._held is None:
             closing = next((d for d in decisions if d.closes_turn), None)
-            if closing is None or self._written:
+            if closing is None or self._written and not (unfinished and closing.silence_ms < UNFINISHED_MS):
                 return decisions
             self._held = (closing, self._inner.stream_ms)
-            log.info("words first: the end of the turn waits for its last words silence_ms=%d", closing.silence_ms)
+            log.info("words first: the end of the turn waits for %s silence_ms=%d", "the rest" if unfinished else "its last words", closing.silence_ms)
             return [d for d in decisions if d is not closing]
         closing, since = self._held
         waited = self._inner.stream_ms - since
-        done = waited >= HOLD_MS or assess_completeness(self._text).complete if self._written else waited >= LATE_MS
+        if unfinished:
+            done = closing.silence_ms + waited >= UNFINISHED_MS
+        else:
+            done = waited >= MAYBE_MS or assess_completeness(self._text).complete if self._written else waited >= LATE_MS
         if not done:
             return []
         self._forget()

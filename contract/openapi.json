@@ -15638,6 +15638,27 @@
         "title": "RunCounts",
         "type": "object"
       },
+      "RunLine": {
+        "properties": {
+          "policyVersion": {
+            "title": "Policyversion",
+            "type": "string"
+          },
+          "sentences": {
+            "items": {
+              "$ref": "#/components/schemas/ResultSentence"
+            },
+            "title": "Sentences",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sentences",
+          "policyVersion"
+        ],
+        "title": "RunLine",
+        "type": "object"
+      },
       "RunList": {
         "properties": {
           "nextCursor": {
@@ -22091,7 +22112,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.38.29"
+    "version": "0.15.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -32002,6 +32023,59 @@
           }
         },
         "summary": "Get Journal",
+        "tags": [
+          "runs"
+        ]
+      }
+    },
+    "/v1/runs/{run_id}/line": {
+      "post": {
+        "description": "What the voice client says about a run that its open conversation began: the answer, given once as by GET result, that a change\nwaits for a yes, or with `late` that it takes longer. No sentences when the conversation is over or the answer was given before.",
+        "operationId": "run_line_v1_runs__run_id__line_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "late",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Late",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunLine"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Line",
         "tags": [
           "runs"
         ]

@@ -48,6 +48,8 @@ EVENTS_PATH = "/v1/events"
 DUE_LINE_PATH = "/v1/reminders/{id}/line"
 RECEIPT_PATH = "/v1/notifications/{id}/receipts"
 NOTICE_LINE_PATH = "/v1/notifications/{id}/line"
+RUN_PATH = "/v1/runs/{id}"
+RUN_LINE_PATH = "/v1/runs/{id}/line"
 
 CONNECT_TIMEOUT_S = 3.0
 CHECK_TIMEOUT_S = 3.0
@@ -119,6 +121,7 @@ class Done:
     end_session: bool = False
     route: str = ""
     told: tuple[str, ...] = ()              # notifications whose lines are in this reply
+    run: str | None = None                  # background work that this turn began: its answer comes later
 
 
 class Line(str):
@@ -269,9 +272,21 @@ class EngineLink:
         """The same for a notification: the engine looks at the calendar once more first."""
         return await self._line(NOTICE_LINE_PATH, notification_id, LAST_LOOK_S)
 
-    async def _line(self, path: str, item_id: str, timeout_s: float = CHECK_TIMEOUT_S) -> Line | None:
+    async def run_line(self, run_id: str, *, late: bool = False) -> Line | None:
+        """The same for background work that this conversation began: its answer, given once, or with `late` that it takes longer."""
+        return await self._line(RUN_LINE_PATH, run_id, params={"late": "true"} if late else None)
+
+    async def run_state(self, run_id: str) -> str | None:
+        """What background work is doing, in the engine's word for it. None when the engine does not say."""
         try:
-            res = await apart(self._http.post(path.format(id=quote(item_id, safe="")), headers=self._headers(),
+            res = await apart(self._http.get(RUN_PATH.format(id=quote(run_id, safe="")), headers=self._headers()))
+            return _text(_json(res.text), "state") if self._answered(res.status_code) else None
+        except (httpx.HTTPError, RuntimeError):
+            return None
+
+    async def _line(self, path: str, item_id: str, timeout_s: float = CHECK_TIMEOUT_S, params: dict | None = None) -> Line | None:
+        try:
+            res = await apart(self._http.post(path.format(id=quote(item_id, safe="")), headers=self._headers(), params=params,
                                               timeout=httpx.Timeout(timeout_s, connect=CONNECT_TIMEOUT_S)))
             if not self._answered(res.status_code):
                 return None
@@ -511,7 +526,7 @@ def _sentence(data: dict) -> Sentence:
 def _done(data: dict) -> Done:
     route, told = data.get("route"), data.get("told")
     return Done(_text(data, "sessionId"), data.get("endSession") is True, route if isinstance(route, str) else "",
-                tuple(t for t in told if isinstance(t, str)) if isinstance(told, list) else ())
+                tuple(t for t in told if isinstance(t, str)) if isinstance(told, list) else (), _text(data, "runId"))
 
 
 def _text(data: dict, name: str) -> str | None:

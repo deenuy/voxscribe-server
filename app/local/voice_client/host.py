@@ -22,6 +22,9 @@ What differs from the host on the engine's own machine, and why:
     wake phrase. Only when the person turned that on: the engine says so with the line. It is a
     conversation like any other for the app, so it is seen while it is open, and it ends after the
     answer, unless the reply asks something back.
+  - An answer that comes later (from the library, or other background work) is said here while the conversation
+    that asked for it is open, also in the silence between two turns. The conversation stays open for it (runs.py).
+  - Somebody who goes on before the answer begins is heard: the two halves are one question (going_on.py).
   - The host starts off and opens the microphone when it is armed or a conversation is started by
     hand, and closes it afterwards. Armed is said once the microphone is open, never before.
 """
@@ -36,6 +39,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 
 from app.local.voice import host as base
+from app.local.voice.barge_in import is_listening
 from app.local.voice.controls import ControlIntent
 from app.local.voice.expression import PLAIN
 from app.local.voice.host import (
@@ -54,7 +58,10 @@ from app.local.voice.host import (
     VoicePorts,
     WakeState,
 )
+from app.local.voice_client.going_on import GoingOn, joined, without_wake_rest
 from app.local.voice_client.levels import Levels
+from app.local.voice_client.link import end_task
+from app.local.voice_client.runs import Runs
 
 log = logging.getLogger("app.local.voice_client")
 
@@ -73,6 +80,13 @@ class Notice(Initiated):
     """A line about something in the calendar: said only when `why_not` has no reason against it."""
 
     why_not: Callable[[], str | None] = lambda: None
+
+
+@dataclass(frozen=True)
+class RunLine(Initiated):
+    """The answer of background work, or with `late` that it takes longer: said only in the conversation that asked."""
+
+    late: bool = False
 
 
 def without_phrase_tail(audio: np.ndarray, room: float = 0.0) -> np.ndarray:
@@ -152,6 +166,12 @@ class ClientHost(VoiceHost):
         self._armed_at_start = False
         self._unasked = False           # the conversation was opened by Vox, to hear an answer
         self._by_hand = False           # the microphone is open for one conversation only
+        self._woken = False             # the conversation was opened by the wake phrase, and nothing was answered yet
+        self._texts: list[str] = []
+        self._half = ""                 # words whose answer was given up, because the person went on
+        self._went_on = self._answering = False
+        self.runs = Runs(ports.delegate, self.say_run)
+        ports.delegate.on_run = self.runs.begun
 
     # ------------------------------------------------------------------ the microphone
 
@@ -192,6 +212,7 @@ class ClientHost(VoiceHost):
     async def run_session(self, audio_q, **kw) -> None:
         levels = Levels(self.ports, self._publish, muted=lambda: self.muted)
         levels.start()
+        self._woken, self._half = kw.get("detector", base.TRIGGER_DETECTOR) != base.TRIGGER_DETECTOR, ""
         try:
             await super().run_session(audio_q, **kw)
         finally:
@@ -251,11 +272,21 @@ class ClientHost(VoiceHost):
 
     # ------------------------------------------------------------------ the engine's word
 
-    async def _turn(self, *args, **kw) -> bool:
+    async def _turn(self, p, audio_q, session_id, turn_n, use_turns, session, *args, **kw) -> bool:
+        first, self._went_on = self._half, False
         try:
-            goes_on = await super()._turn(*args, **kw)
+            goes_on = await super()._turn(p, audio_q, session_id, turn_n, use_turns, session, *args, **kw)
         finally:
             self.ports.delegate.turn_over()         # nothing that was begun early outlives its turn
+        if self._went_on:                           # nothing of the answer was heard, so nothing was interrupted
+            session.barge_in, session.played_text, session.echo_text, session.echo_question = False, "", "", ""
+        elif first and self._half == first:         # a second half that is no turn of its own: one word, or a noise
+            self._half = ""
+            if goes_on and session.ignored and not session.stop_requested:
+                session.ignored, more = False, " ".join(self._texts).strip()
+                log.info("voice host: the first half is answered, words after it=%d", len(more.split()))
+                result = await self._reply(session_id, turn_n, first if is_listening(more) else joined(first, more), audio_q=audio_q)
+                session.pre_roll = result.pre_roll
         control, self.ports.delegate.control = self.ports.delegate.control, ""
         if control and goes_on:
             done = self.ports.talker.apply(control)
@@ -264,8 +295,63 @@ class ClientHost(VoiceHost):
             return False                # answered, and nothing was asked back. A noise is no answer: the eight seconds go on
         return goes_on and not self.ports.delegate.end_session
 
-    async def _reply(self, *args, **kw):
-        result = await super()._reply(*args, **kw)
+    async def _finalize(self, p, ring, recognize, stream, session_id, turn_n, texts):
+        self._texts = texts                         # what is written of this turn, also when it is taken for a noise
+        return await super()._finalize(p, ring, recognize, stream, session_id, turn_n, texts)
+
+    async def _listen(self, p: VoicePorts, audio_q, ring, turn_n: int, use_turns: bool, session=None, hearing=None, early=None) -> bool:
+        """As in every conversation. While an answer is owed the wait does not end it, and the answer is said in the silence."""
+        while self.runs.waiting and session is not None and hearing is not None:
+            listening = asyncio.create_task(super()._listen(p, audio_q, ring, turn_n, use_turns, session, hearing, early), name="voice-listen")
+            line = asyncio.create_task(self._line_to_say(p, hearing), name="voice-line-ready")
+            try:
+                await asyncio.wait({listening, line}, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                ended = listening.result() if listening.done() and not listening.cancelled() else None
+                await asyncio.gather(*(end_task(t) for t in (listening, line) if not t.done()))
+            if ended is not None:
+                if ended and session.listen_end == "idle" and not hearing.words and self.runs.owes():
+                    session.wait_left_s = None
+                    continue
+                return ended
+            pre = await self._speak_queued(p, audio_q, session)
+            session.wait_left_s = session.speech_onset_mono = session.reply_ended_mono = None       # a fresh wait, as after any reply
+            if pre is not None:
+                audio_q = base.PreRollQueue(pre, audio_q)
+            else:
+                base._drain(audio_q)
+        return await super()._listen(p, audio_q, ring, turn_n, use_turns, session, hearing, early)
+
+    async def _line_to_say(self, p: VoicePorts, hearing) -> None:
+        """Returns when a line waits and nobody has said anything in this turn."""
+        while (not any(isinstance(u, RunLine) for u, _ in self._initiated) or hearing.words
+               or getattr(p.speech, "speaking", False) or getattr(p.speech, "silence_ms", lambda: 0)()):
+            await asyncio.sleep(base.INITIATED_POLL_S)
+
+    async def _watch_barge_in(self, p: VoicePorts, audio_q, speak: asyncio.Task):
+        session, room = self._open, self._room.sample()
+        if session is not None and self._answering:
+            watch = GoingOn(base.SAMPLE_RATE, max(RMS_FLOOR, ACK_OVER_ROOM * base._rms(room)) if room is not None else RMS_FLOOR)
+            more = await watch.heard(audio_q, p.recognizer, sounds=lambda: p.audio_out.is_playing, over=speak.done,
+                                     stopped=lambda: session.stop_requested or session.muted)
+            if more is not None:
+                p.audio_out.stop_playback()
+                self._went_on = True
+                return more
+        return await super()._watch_barge_in(p, audio_q, speak)
+
+    async def _reply(self, session_id: str, turn_n: int, text: str, **kw):
+        woken, self._woken = self._woken, False
+        text = without_wake_rest(text) if woken else text
+        if self._half:
+            text, self._half = joined(self._half, text), ""
+        self._answering = True
+        try:
+            result = await super()._reply(session_id, turn_n, text, **kw)
+        finally:
+            self._answering = False
+        if self._went_on and result.interruption is not None:
+            self._half = text
         told, self.ports.delegate.told = self.ports.delegate.told, ()
         for notification in told:           # what came due before is said after a reply: heard with it, or not
             cut = result.interruption is not None
@@ -312,6 +398,12 @@ class ClientHost(VoiceHost):
             await self._hear_answer()
         return result.reason if not result.spoken and result.owed else None
 
+    async def say_run(self, run_id: str, late: bool) -> bool:
+        """Say the engine's line for background work of the open conversation, when the turn is over and nobody talks. False: it was not said."""
+        if self._open is None:
+            return False
+        return (await self.speak_initiated(RunLine(run_id, None, "", late=late))).spoken
+
     async def _closing_cue(self, p: VoicePorts) -> None:
         if not self._unasked:           # nobody answered, and nobody asked for this conversation: it ends in silence
             await super()._closing_cue(p)
@@ -328,6 +420,10 @@ class ClientHost(VoiceHost):
             if (reason := u.why_not()) is not None:
                 return InitiatedResult(False, True, reason, whole=False), None
             line = await p.delegate.notice_line(u.item_id)
+        elif isinstance(u, RunLine):
+            if self._open is None:
+                return InitiatedResult(False, False, "conversation_over", whole=False), None
+            line = await p.delegate.run_line(u.item_id, late=u.late)
         else:
             line = await p.delegate.due_line(u.item_id)
         if line is None:

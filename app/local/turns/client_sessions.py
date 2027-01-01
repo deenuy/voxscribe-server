@@ -100,6 +100,7 @@ CLIENT_DELAY_S = 2.0
 # the session this much longer, for a turn that was already being spoken then.
 IDLE_GRACE_S = 30.0
 SCREEN_ANSWER_S = 120.0          # how long a preview on a screen waits for its yes. By voice it is the read-back window
+RUN_ANSWER_S = 110.0             # the client waits a minute for background work of this conversation (voice_client/runs.py), and then says so
 MAX_UNREPORTED = 64              # replies kept for the client to say what was heard of them
 MAX_OPEN_SESSIONS = 8            # per tenant; past it the one unused longest is closed
 
@@ -694,8 +695,8 @@ class ClientSessions:
         """End the session when no turn comes. The client's own wait is the profile's idle limit
         from the end of the reply; past it, it needs the wake phrase again."""
         limit = s.quiet_at - s.used_at + self.config.conv_idle_s + IDLE_GRACE_S
-        if s.preview is not None:
-            limit = max(limit, SCREEN_ANSWER_S + CLIENT_DELAY_S)
+        handed = getattr(s.delegate, "handed", None)
+        limit = max(limit, SCREEN_ANSWER_S + CLIENT_DELAY_S if s.preview is not None else 0.0, RUN_ANSWER_S if handed is not None and handed.run_id else 0.0)
         s.idle = asyncio.get_running_loop().call_later(
             limit, self._end, s, "idle", context=contextvars.Context())
 
@@ -770,8 +771,7 @@ class ClientSessions:
         if self._warm_task is not None:
             self._warm_task.cancel()
         self._drafts.drop_all()
-        running = [s.turn.task for s in self._open.values()
-                   if s.turn is not None and not s.turn.task.done()]
+        running = [s.turn.task for s in self._open.values() if s.turn is not None and not s.turn.task.done()]
         for s in self._open.values():
             if s.idle is not None:
                 s.idle.cancel()
