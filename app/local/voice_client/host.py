@@ -278,15 +278,16 @@ class ClientHost(VoiceHost):
             goes_on = await super()._turn(p, audio_q, session_id, turn_n, use_turns, session, *args, **kw)
         finally:
             self.ports.delegate.turn_over()         # nothing that was begun early outlives its turn
-        if self._went_on:                           # nothing of the answer was heard, so nothing was interrupted
-            session.barge_in, session.played_text, session.echo_text, session.echo_question = False, "", "", ""
+        if self._went_on:                           # nothing of the answer was heard, so what comes now is no echo of it. "Stop" still stops it
+            session.played_text, session.echo_text, session.echo_question = "", "", ""
         elif first and self._half == first:         # a second half that is no turn of its own: one word, or a noise
             self._half = ""
             if goes_on and session.ignored and not session.stop_requested:
                 session.ignored, more = False, " ".join(self._texts).strip()
                 log.info("voice host: the first half is answered, words after it=%d", len(more.split()))
-                result = await self._reply(session_id, turn_n, first if is_listening(more) else joined(first, more), audio_q=audio_q)
-                session.pre_roll = result.pre_roll
+                if not base.is_stop_speaking(more):
+                    result = await self._reply(session_id, turn_n, first if is_listening(more) else joined(first, more), audio_q=audio_q)
+                    session.pre_roll = result.pre_roll
         control, self.ports.delegate.control = self.ports.delegate.control, ""
         if control and goes_on:
             done = self.ports.talker.apply(control)
@@ -310,7 +311,7 @@ class ClientHost(VoiceHost):
                 ended = listening.result() if listening.done() and not listening.cancelled() else None
                 await asyncio.gather(*(end_task(t) for t in (listening, line) if not t.done()))
             if ended is not None:
-                if ended and session.listen_end == "idle" and not hearing.words and self.runs.owes():
+                if ended and session.listen_end == "idle" and not session.muted and not hearing.words and self.runs.owes():
                     session.wait_left_s = None
                     continue
                 return ended
@@ -344,7 +345,7 @@ class ClientHost(VoiceHost):
         woken, self._woken = self._woken, False
         text = without_wake_rest(text) if woken else text
         if self._half:
-            text, self._half = joined(self._half, text), ""
+            text, self._half = text if base.is_stop_speaking(text) else joined(self._half, text), ""
         self._answering = True
         try:
             result = await super()._reply(session_id, turn_n, text, **kw)

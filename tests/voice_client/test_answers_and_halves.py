@@ -116,6 +116,19 @@ async def test_a_run_that_was_cancelled_or_told_already_is_not_said(state):
     assert ports.talker.synthesized == ["Let me look."] and link.fetched == []
 
 
+async def test_a_muted_conversation_is_not_kept_open_for_an_answer(monkeypatch):
+    from app.local.voice import host as base
+
+    monkeypatch.setattr(base, "MUTE_HOLD_S", 0.1)
+    async with FakeEngine(with_run("Let me look.")) as engine:
+        host, _ports, capture, link = a_client(engine, ["what do my books say about rest"], idle_s=1e6)
+        talking = asyncio.create_task(talk(host, capture))
+        await asyncio.sleep(0.2)
+        assert host.set_muted(True)
+        await asyncio.wait_for(talking, 5)
+    assert link.fetched == []
+
+
 async def test_nothing_is_said_into_a_conversation_that_is_over():
     async with FakeEngine(with_run("Let me look.")) as engine:
         host, ports, capture, link = a_client(engine, ["what do my books say about rest"])
@@ -218,6 +231,12 @@ async def test_when_the_second_half_has_no_words_after_all_the_first_is_answered
     async with FakeEngine([0.5, *says("Too early.")], says("Far away.", end=True)) as engine:
         ports = await halves(engine, ["how far away is the moon", ""], ["and", "the"])
     assert [a["text"] for a in engine.asked] == ["how far away is the moon"] * 2 and ports.talker.synthesized == ["Far away."]
+
+
+async def test_stop_is_no_second_half_and_the_question_is_dropped():
+    async with FakeEngine([0.5, *says("Too early.")], says("No.", end=True)) as engine:
+        ports = await halves(engine, ["how far away is the moon", "stop"], ["stop"])
+    assert [a["text"] for a in engine.asked] == ["how far away is the moon"] and ports.talker.synthesized == []
 
 
 @pytest.mark.parametrize("heard, meant", [
