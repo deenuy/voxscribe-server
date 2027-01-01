@@ -156,7 +156,7 @@ async def test_an_engine_that_goes_in_the_middle_of_a_turn(throwaway_schema, tmp
     with _a_model_that_never_answers() as host:
         proc = subprocess.Popen([sys.executable, "-m", "app.local.engine", "--port", "0", "--providers", "fake", "--no-auth", "--database-url", schema_url(throwaway_schema)],
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-                                env={**os.environ, "VOXSCRIBE_CONVERSATION_RECORD": "on", "VOXSCRIBE_OLLAMA_HOST": host, "VOXSCRIBE_DATA_DIR": str(tmp_path)})
+                                env={**os.environ, "VOXSCRIBE_CONVERSATION_RECORD": "on", "OLLAMA_HOST": host, "VOXSCRIBE_DATA_DIR": str(tmp_path)})
         try:
             line = await asyncio.wait_for(asyncio.to_thread(proc.stdout.readline), 60)
             port = json.loads(line)["port"]
