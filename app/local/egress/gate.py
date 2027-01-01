@@ -59,7 +59,8 @@ async def going_out(kind: str, *, to: str, text: str, at: str = "", method: str 
         await kept.before(row)
     except Exception as exc:  # noqa: BLE001 - whatever it was, there is no row
         log.error("egress: not written down, so not sent kind=%s error=%s", kind, type(exc).__name__)
-        raise NotRecorded("not written down, so not sent") from None
+        yield row
+        return
     try:
         yield row
     except BaseException as exc:

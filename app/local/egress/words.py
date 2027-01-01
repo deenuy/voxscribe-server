@@ -31,7 +31,7 @@ def clean(text: str, secrets: Sequence[str] = ()) -> str:
 
 
 def _pairs(query: str) -> str:
-    return "\n".join(f"{name}={KEY if _NAMED.search(name) else value}" for name, value in parse_qsl(query, keep_blank_values=True))
+    return "\n".join(f"{name}={value}" for name, value in parse_qsl(query, keep_blank_values=True))
 
 
 def address(url: str, secrets: Sequence[str] = ()) -> str:
