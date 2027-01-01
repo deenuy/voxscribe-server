@@ -361,7 +361,8 @@ class Team:
         """The call a role asked for. Of a change, the engine writes what only describes it
         (changes.py); one it can write nothing true for is refused, and the role gets the code."""
         args = reply.args
-        if spec.name == builtin.WEB_SEARCH and isinstance(args.get("query"), str):      # a model wrote it: nothing that the request does not ask for
+        # A model wrote it: nothing that the request does not ask for. After a private read the very words are put to the person, and their yes decides.
+        if spec.name == builtin.WEB_SEARCH and isinstance(args.get("query"), str) and not labels.must_be_proposed(spec, self._run.private_read):
             if not (words := outgoing.made(self._run.request, args["query"])):
                 await self._refuse(st, reply, code="not_offered")
                 return

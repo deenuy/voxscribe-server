@@ -1,6 +1,8 @@
 """What of the words that were spoken goes to the web (privacy rule 11, VOX-GOL-010). Every search that the voice begins asks here.
 
     words(app, said)        what goes out, or "": then nothing is looked up, and the words are answered in conversation
+    marked(app, said, made) the same when the reply model asks for it and words it
+    changed(app, said)      the same for "actually, ...", while a look-up runs
     after(last, said)       the same for "and tomorrow?", which goes on with a question that went out before
     wish(answer)            the answer to a question that was put during a look-up, when it may be used in the search
     held(request)           the last look, where work is handed over: what did not come from here is asked about now
@@ -19,7 +21,7 @@ from app.local.feeds import movies
 from app.local.turns import one
 from app.local.voice.host import current_session
 
-__all__ = ["UNCLEAR", "Out", "after", "held", "orders", "wish", "words"]
+__all__ = ["UNCLEAR", "Out", "after", "changed", "held", "marked", "orders", "wish", "words"]
 
 log = logging.getLogger("app.local.turns.goes_out")
 
@@ -47,6 +49,18 @@ def words(app, said: str) -> Out:
     if not out:
         log.info("turn: nothing of it goes to the web")
     return out
+
+
+def changed(app, said: str) -> Out:
+    """The words that change a look-up which runs ("actually, ...")."""
+    return words(app, said) or outward.changes(said)
+
+
+def marked(app, said: str, made: str, *, knows: bool) -> Out:
+    """A look-up that the reply model asks for. It `knows` what was said before, or who the person is: then its words may hold that, and the
+    person's own question goes. When it was given nothing but the question, its wording of it may go."""
+    out = words(app, said)
+    return Out(made) if out and not knows and not outward.beside(made) else out
 
 
 def after(last: str | None, said: str) -> Out:

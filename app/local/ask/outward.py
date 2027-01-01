@@ -150,7 +150,10 @@ class Out(str):
 
 
 _LEAD = re.compile(r"^(?:(?:(?:do|can|could|would|will) you (?:please )?(?:know|tell me|remember|say)|(?:please )?tell me|i(?:'m| am) curious|any idea|do we know|have you heard)[\s,:]+)+", _I)
-_SHOW = re.compile(r"^(?:tell|show|give|read|get) (?:me |us )?(?:about |the |some |any )*(?=(?:latest|newest|current|news|headlines|scores?|results?|weather|forecast|prices?|standings|polls)\b)", _I)
+_SHOW = re.compile(r"^(?:(?:tell|show|give|read|get) (?:me |us )?(?:about |the |some |any )*|any |no )(?=(?:latest|newest|current|news|updates?|headlines|scores?|results?|weather|forecast|prices?|standings|polls)\b)", _I)
+_NO = re.compile(r"^(?:no|nope|not that|wait|rather)\W+", _I)         # "No, search for office chairs"
+# "Actually, make it office chairs": a search that runs is changed.
+_CHANGES = re.compile(r"^(?:make (?:it|that)|try|use|only|just|rather|for|in|with|not)\b", _I)
 # "Something that I can cook", "a recipe I could make": no word about themselves.
 _THAT_I_CAN = re.compile(r"\b(?:that|which|something|anything|somewhere|anywhere|places?|one) (?:i|we) (?:can|could|should)\b(?!')", _I)
 _TELLS = re.compile(r"\b(?:i|i'm|i've|i'd|i'll|im|we|we're|we've|we'll|myself|ourselves)\b", _I)
@@ -169,6 +172,11 @@ def beside(part: str) -> bool:
     return _THEMSELVES.search(said) is not None or _FEELS.search(said) is not None or _CLOSE.search(said) is not None or _AND_THEN.search(said) is not None or len(part.split()) > _LONGEST
 
 
+def _orders(part: str) -> bool:
+    bare = _NO.sub("", part)
+    return _ORDERS.search(bare) is not None or aims.researches(bare)
+
+
 def _spoken(text: str) -> list[tuple[str, bool]]:
     """(a part, whether it asks or orders from its first word). "My tooth hurts when does the pharmacy open" begins with neither: it cannot be told apart."""
     found = []
@@ -176,7 +184,7 @@ def _spoken(text: str) -> list[tuple[str, bool]]:
         if not (bare := _LEAD.sub("", f"{part.rstrip(' ?!.')} ").strip()):
             continue                                # "Do you remember?" alone asks for nothing
         bare += part[len(part.rstrip(" ?!.")):]
-        found.append((bare, bool(_OPENS.match(bare) or _EXPLAINS.match(bare) or _SHOW.match(part) or _ORDERS.search(bare) or aims.researches(bare))))
+        found.append((bare, bool(_OPENS.match(bare) or _EXPLAINS.match(bare) or _SHOW.match(part) or _orders(bare))))
     return found
 
 
@@ -190,7 +198,7 @@ def aloud(text: str, *, yes: bool = False, known: bool = False, goes_on: bool = 
     for part, asks in parts:
         if not asks or _TELLS.search(_THAT_I_CAN.sub(" ", _AS_ANYBODY.sub(" ", part))):
             continue
-        if _ORDERS.search(part) or aims.researches(part):
+        if _orders(part):
             if not (_FEELS.search(part) or _CLOSE.search(part) or _AND_THEN.search(part) or len(part.split()) > _LONGEST):       # "find my flight": a search that they ask for is a yes, also with "my"
                 out.append(part)
         elif not beside(part) and (known or needs(part) or _NOW.search(part) or yes and not (_POINTS.search(part) and len(part.split()) <= 6)):      # "is that normal?": what "that" is stays here
@@ -214,7 +222,12 @@ def made(request: str, query: str) -> str:
 
 def orders(text: str) -> bool:
     """Whether somebody asks for a search, whatever else is said."""
-    return any(_ORDERS.search(part) or aims.researches(part) for part, _ in _spoken(text))
+    return any(_orders(part) for part, _ in _spoken(text))
+
+
+def changes(text: str) -> Out:
+    """The words that change a search which runs: a question or an order as ever, or "make it office chairs" when nothing else is in it."""
+    return aloud(text) or Out(text.strip() if _CHANGES.match(text.strip()) and not beside(text) else "")
 
 
 def place(words: str) -> str:

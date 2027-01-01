@@ -341,7 +341,7 @@ class TurnRouter:
                     opening=begins if helper else None)
 
             first = ask(helper=True)
-            own, source = self._talk(text, first, lambda: ask(helper=False), submit, session_id), first.source
+            own, source = self._talk(text, first, lambda: ask(helper=False), submit, session_id, knows=bool(hist or remembered or system_prefix) or assembled.on(self._app)), first.source
         else:
             _stop(speculation)
             own = _each(fixed) if isinstance(fixed, list) else fixed
@@ -442,7 +442,7 @@ class TurnRouter:
 
     async def _talk(self, text: str, first: reply_chain.ReplySource,
                     again: Callable[[], reply_chain.ReplySource],
-                    submit: Submit, session_id: str | None = None) -> AsyncIterator[str]:
+                    submit: Submit, session_id: str | None = None, *, knows: bool = True) -> AsyncIterator[str]:
         """The reply model's answer. When nothing of it can be said, it is asked once more, without
         being told of the helper: a small model sometimes puts a plain fact, or its answer, in the
         marker, and a person who asked for the capital of France is not told "I didn't catch
@@ -460,7 +460,7 @@ class TurnRouter:
                 said = True
                 yield sentence
             last = self.lane.latest_delivered(session_id)       # what the model wrote is no one's words: it knows the whole talk
-            if heard.request and dl.needs_lookup(text, heard.request) and not one.is_talk(self._app, text) and (out := goes_out.words(self._app, text) or goes_out.after(last and last.request, text)):
+            if heard.request and dl.needs_lookup(text, heard.request) and not one.is_talk(self._app, text) and (out := goes_out.marked(self._app, text, heard.request, knows=knows) or goes_out.after(last and last.request, text)):
                 yield await submit(out) or self._begun(session_id)
                 return
             if said:
@@ -522,7 +522,7 @@ class TurnRouter:
             return [dl.CANCELLED_PHRASE], "cancel", False
         if (kind is IntentKind.CHANGE and not is_clock and local is None and graph is None
                 and await self._cancel(open_task)):
-            refusal = await submit(goes_out.words(self._app, intent.request) if background.for_the_web(self._app, intent.request, ctx.session_id) else intent.request)
+            refusal = await submit(goes_out.changed(self._app, intent.request) if background.for_the_web(self._app, intent.request, ctx.session_id) else intent.request)
             return [refusal or dl.CHANGED_PHRASE], "delegate", True
         if kind is IntentKind.RESULTS:
             if lane.get_pending():

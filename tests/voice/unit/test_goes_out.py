@@ -49,7 +49,7 @@ def test_nothing_personal_goes_out(talk, said):
 @pytest.mark.parametrize(("said", "goes"), [
     ("My tooth hurts. When does the pharmacy open?", "When does the pharmacy open?"), ("My knee hurts. What is the price of gold?", "What is the price of gold?"), ("Who won the match today?", "Who won the match today?"),
     ("What's the latest news?", "What's the latest news?"), ("Tell me the latest news about the ferry strike", "the latest news about the ferry strike"), ("Do you know who directed The Quiet Harbour?", "who directed The Quiet Harbour?"),
-    ("Look up flights to Lisbon", "Look up flights to Lisbon"), ("I had a long day. Find me a good soup recipe.", "Find me a good soup recipe."), ("Is there a pharmacy near me?", "Is there a pharmacy near me?"),
+    ("Look up flights to Lisbon", "Look up flights to Lisbon"), ("Any news about the launch?", "Any news about the launch?"), ("I had a long day. Find me a good soup recipe.", "Find me a good soup recipe."), ("Is there a pharmacy near me?", "Is there a pharmacy near me?"),
     ("any good soup near here", "any good soup near here"), ("Oh no, the poor keeper. Who becomes the boss at the end of The Quiet Harbour? Do you remember?", "Who becomes the boss at the end of The Quiet Harbour?")])
 def test_a_question_that_needs_a_source_goes_alone(talk, said, goes):
     assert goes_out.words(APP, said) == goes
@@ -70,6 +70,17 @@ def test_a_work_that_they_named_goes_by_its_title_and_not_by_what_they_said_abou
     for said in ("I saw Ada yesterday.", "I watched Ada sleep.", "I watched The Paper Boat and Ada cried."):        # a person is no title, and where one may follow nothing is taken
         talk(said)
         assert "Ada" not in goes_out.words(APP, "Who made that series?")
+
+
+def test_the_reply_models_words_go_only_when_it_was_given_nothing_but_the_question(talk):
+    assert goes_out.marked(APP, "Who took the cup home?", "who won the cup this year", knows=False) == "who won the cup this year"
+    assert goes_out.marked(APP, "Who took the cup home?", "who won the cup that Ada with the bad knee wanted", knows=True) == "Who took the cup home?"
+    assert goes_out.marked(APP, "My knee hurts who took the cup home", "who won the cup", knows=False) == ""
+
+
+@pytest.mark.parametrize(("said", "goes"), [("make it office chairs", "make it office chairs"), ("No, search for office chairs", "No, search for office chairs"), ("the dog ran away", ""), ("make it stop I feel sick", "")])
+def test_a_look_up_that_runs_is_changed_by_an_order_and_not_by_a_remark(talk, said, goes):
+    assert goes_out.changed(APP, said) == goes and (not goes or goes_out.held(goes_out.changed(APP, said)) == goes)
 
 
 def test_a_question_goes_on_with_what_went_out_before_and_an_answer_is_used_only_when_it_is_a_wish():
