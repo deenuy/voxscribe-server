@@ -112,6 +112,19 @@ async def test_plain_talk_is_taken_back_while_it_is_answered_and_after(running, 
     assert await take_back(http, str(uuid.uuid4())) is False
 
 
+@pytest.mark.parametrize("text, taken", [("I would like to know", True), (TIMER, False)])
+async def test_the_question_may_be_there_before_the_turn(running, model, text, taken):
+    """They come on two connections, and the first turn of a conversation has to open it first."""
+    app, http = running
+    model.reply, model.hold = ["Lisbon is nice.", "It has hills."], asyncio.Event()
+    turn = str(uuid.uuid4())
+    asked = asyncio.create_task(take_back(http, turn))
+    await asyncio.sleep(0.1)
+    assert not asked.done()
+    await say(http, text, turnId=turn)
+    assert await asked is taken and len(await timers(app)) == (0 if taken else 1)
+
+
 async def say_all(http, model, text: str) -> dict:
     model.hold.set()
     return await say(http, text)

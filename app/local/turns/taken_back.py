@@ -20,7 +20,7 @@ from app.local.voice.adapters.scope import scoped_pool
 
 log = logging.getLogger("app.local.turns.taken_back")
 
-WAIT_S = 2.5                    # until it is known who answers. A tool that is at work for longer has done something
+WAIT_S = 2.5                    # until the turn is here and it is known who answers. A tool that is at work for longer has done something
 LOOK_S = 0.02
 
 
@@ -30,13 +30,21 @@ def _of(delegate, turn_id: str) -> bool | None:
     return only if turn == turn_id else None
 
 
-async def take_back(app, turn_id: str, tenant: str | None) -> bool:
+def _session(app, turn_id: str, tenant: str | None):
+    """The conversation whose last turn this is."""
     sessions = getattr(app.state, "client_sessions", None)
-    s = next((s for s in sessions._open.values() if s.turn is not None and s.turn.turn_id == turn_id and s.context.tenant == tenant), None) if sessions else None
-    if s is None:
-        return False
-    turn, loop = s.turn, asyncio.get_running_loop()
+    return next((s for s in sessions._open.values() if s.turn is not None and s.turn.turn_id == turn_id and s.context.tenant == tenant), None) if sessions else None
+
+
+async def take_back(app, turn_id: str, tenant: str | None) -> bool:
+    loop = asyncio.get_running_loop()
     until = loop.time() + WAIT_S
+    # The question can be here before the turn is: they come on two connections, and a first turn has its conversation opened before it.
+    while (s := _session(app, turn_id, tenant)) is None:
+        if loop.time() >= until:
+            return False
+        await asyncio.sleep(LOOK_S)
+    sessions, turn = app.state.client_sessions, s.turn
     while _of(s.delegate, turn_id) is None and not turn.source and not turn.task.done() and loop.time() < until:
         await asyncio.sleep(LOOK_S)
     if _of(s.delegate, turn_id) is not True or s.turn is not turn or turn.end_session:
