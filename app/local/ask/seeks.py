@@ -159,6 +159,7 @@ _ASKING = frozenset("what when where which who whom said tell told mention menti
 _FACT = re.compile(r"^(?:who(?:'s| is| was| are| were)?(?! (?:should|would|could|do you|did you|am|are you|cares|knows|(?:[\w'-]+ ){0,4}?(?:better|best|worse|worst|right|wrong|to blame|at fault|fault|responsible|cooler|smarter|funnier)))\b|whose\b|when (?:did|was|were|is|does|do)\b(?! (?:i|we|you)\b)|where (?:did|was|were|is)\b(?! (?:i|we|you)\b)"
                    r"|(?:in )?(?:what|which) (?:year|country|city|film|movie|episode|season|actor|actress|director)\b(?! (?:(?:do|did|would|should|have|can) (?:i|we|you)|(?:is|was) (?:the )?(?:best|better|your|worth))\b)|how (?:many|old|long|tall|far|big|much)\b(?! (?:do|should|would|can) (?:i|we|you)\b)"
                    r"|did (?!i\b|we\b|you\b|god\b)|is it true\b|what (?:does|did) (?-i:[A-Z])[\w'-]+(?: (?-i:[A-Z])[\w'-]+)* (?!think|mean|believe|feel|want|say about)[a-z]+\b|what(?:'s| is| was| were) the (?:name|title|year|date|number|capital|cast|plot)\b)|\bwhat (?:happens|happened)\b(?! (?:(?:after|when|if|once) (?:we|you|one|i|people|somebody|someone)\b|to (?:us|you|me|people|the soul|love)\b))|\bhow (?:does|did) .{2,40}\bend\W*$", _I)
+_HOW_IT_WORKS = re.compile(r"\bhow (?:do|does|did) .{2,60}\bwork\b", _I)
 _OF_NOW = re.compile(r"\b(?:today|tonight|tomorrow|yesterday|latest|newest|recent(?:ly)?|currently|this (?:week|weekend|month|year)|(?:last|next) (?:week|month|night|year)|news|headlines|weather|forecast|scores?|prices?|costs?"
                      r"|how much (?:is|are|does|do)|polls?|showtimes?|release dates?|(?:is|are|was) (?:it |they |that )?(?:out|released|streaming) (?:yet|now|on|in)|in (?:theatres?|theaters?|cinemas?))\b", _I)
 _YOU = re.compile(r"\b(?:you|your|yours|yourself|you're|you've|you'd|you'll|vox)\b", _I)
@@ -264,11 +265,14 @@ def fact(text: str) -> bool:
     return any(_FACT.search(part) for part in dict.fromkeys((asked, re.split(r"(?<=[,.;!])\s+", asked)[-1])))
 
 
-def talked_over(text: str, *, names_own: bool = False) -> bool:
-    """Whether this is answered in the talk that is under way. Not a fact, not what is theirs, not a search that is asked for, nothing to be done, and nothing of now."""
+def talked_over(text: str, *, names_own: bool = False, on_topic: bool = True) -> bool:
+    """Whether this is answered in the talk that is under way. `on_topic`: its own words name a topic. Not a fact, not what is theirs, not a search that is asked for, nothing to be done, and nothing of now."""
     said = _plain(text)
     body = _CAN_YOU.sub("", _LEAD.sub("", said))
     if fact(said) or names_own or named_own(said) or _KEPT.search(said) or _SEARCH.search(body) or _NEAR.search(said) or _OF_NOW.search(said) or deed(said) or rules.lists(said) is not None or rules.find(said) is not None or rules.one_time(said):
+        return False
+    # How something works or is done, and a thing to be worked out that is not on the topic ("compare rents in two cities"), are looked up as before.
+    if _HOW_TO.search(said) or _HOW_IT_WORKS.search(said) or _TASK.match(body) and not on_topic:
         return False
     return not _DO.match(body) or _TELL.match(body) is not None
 

@@ -246,6 +246,11 @@ async def write(models: Models, text: str, before: str, known: str, say: Callabl
     if models.offline:
         return "I hear you.", True
     asked = deeds.request_in(text)
+    if turns is not None and deeds.plain_request(text):
+        log.info("companion: fixed line why=request")           # nothing here can do it, so nobody has to find words for it
+        line = deeds.cannot(text, " ".join(you for _, you in turns[-6:]))
+        say(line)
+        return line, True
     if plan is None or turns is None:
         held, back, beside, talked = None, False, list(filter(None, (f"Earlier in this conversation:\n{before}" if before else "", f"What you know about them:\n{known}" if known else ""))), {}
     else:
@@ -274,11 +279,6 @@ async def write(models: Models, text: str, before: str, known: str, say: Callabl
             log.warning("ask: a reply was not finished error=%s", exc.code)
             out = out[:max((m.end() for m in re.finditer(r"[.!?](?=\s)", out)), default=0)]
         out = out.strip()
-        if held is not None and deeds.plain_request(text) and not deeds.honest(out, asked):
-            log.info("companion: fixed line why=request")       # asked for something: one try, and then the honest sentence by code
-            line = deeds.cannot(text, " ".join(m["content"] for m in held.messages[-8:]))
-            say(line)
-            return line, True
         deed, shown, gated = deeds.claimed(out, asked or text), True, False
         if deed:                 # the writer has no tools: nothing was done, whatever it says (deeds.py)
             why, told = f"deed_{deed}", deeds.TOLD
