@@ -1288,6 +1288,18 @@
             "title": "Files",
             "type": "array"
           },
+          "messageId": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Messageid"
+          },
           "picked": {
             "anyOf": [
               {
@@ -1702,6 +1714,11 @@
       },
       "AskStart": {
         "properties": {
+          "messageIds": {
+            "default": true,
+            "title": "Messageids",
+            "type": "boolean"
+          },
           "questions": {
             "items": {
               "type": "string"
