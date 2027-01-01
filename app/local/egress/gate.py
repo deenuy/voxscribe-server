@@ -100,5 +100,5 @@ def client(kind: str, *, transport: httpx.AsyncBaseTransport | None = None, to: 
     """An httpx client for a way out. `to`: who gets it in the end, when what is asked is beside the engine and passes it on; then a request to
     this machine counts as well. `secrets`: what has to stay out of the book wherever it stands. A header is never written down."""
     if _book is None:
-        return httpx.AsyncClient(transport=transport, **options)
+        return httpx.AsyncClient(**({} if transport is None else {"transport": transport}), **options)
     return httpx.AsyncClient(transport=_Recorded(kind, transport or httpx.AsyncHTTPTransport(), to, secrets), **options)

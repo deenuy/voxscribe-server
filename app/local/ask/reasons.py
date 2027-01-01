@@ -36,7 +36,6 @@ _SAY = {
     "unreachable": "{name} does not answer now, so it was not looked at.",
     "bad_answer": "{name} gave an answer that the engine does not know, so it was not used.",
     "time_not_read": "I could not tell which days you mean, so I did not look in {name}. Try words like today, tomorrow or next week.",
-    gate.NOT_RECORDED: gate.LINE,
     "not_in_ask": "Ask cannot look in {name} yet. You can ask the assistant instead.",
 }
 _NOT_SET_UP_LINE = "The {name} connector is not configured. You can set it up in Tools."
@@ -68,7 +67,9 @@ def plain(code: str | None) -> str | None:
 
 
 def about(tool: str, name: str, code: str | None, state: str | None = None) -> Notice:
-    if code in _NOT_SET_UP:
+    if code == gate.NOT_RECORDED:           # nothing is wrong with the source
+        text = gate.LINE
+    elif code in _NOT_SET_UP:
         text = _NOT_SET_UP_LINE
     else:
         text = _SAY.get(code or "") or _STATE.get(state or "") or _FAILED
