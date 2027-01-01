@@ -80,6 +80,7 @@ class Way:
     skill: skills.Found | None = None   # what they want done as a skill says
     places: nearby.Places | None = None     # a place near them is asked for (ask/nearby.py): the web is asked, with their town
     town: str = ""                      # the town they just said, when it was asked for
+    told: str = ""                      # a line by rule, and nothing else: a search that they asked for does not go out, and why
     about: str = ""                     # a question of theirs about themselves: which kind (about_me.py). Nothing is looked up for it
 
 
@@ -139,12 +140,20 @@ async def skill_of(app, text: str, talk: Talk, agent: Agent | None = None) -> sk
 
 def for_the_web(way: Way, talk: Talk, text: str, *, also: bool = False, chosen: bool = False) -> Way:
     """A way to the web with what may go out as its request, or another way when nothing may (outward.py). `also`: a rule knows that the web answers this (TO_WEB). `chosen`: they chose the web for this question."""
-    if way.intent != aims.RESEARCH or way.places is not None:
+    if way.intent == aims.LOOKUP and outward.unclear(text) and not named_own(text):
+        return Way(aims.TALK, told=outward.UNCLEAR_WRITTEN)     # nothing of it could go after the look through what they keep, and no card could ask for it
+    if way.places is not None:              # the map and the web are asked with its words: only those of the question, and of a town only the town
+        if (clean := nearby.asks(outward.near(talk.open_place if way.town else text))) is None or way.town and not outward.place(way.town):
+            return Way(aims.TALK, told=outward.UNCLEAR_WRITTEN)
+        return replace(way, places=replace(way.places, what=clean.what, within=clean.within), town=outward.place(way.town) if way.town else "")
+    if way.intent != aims.RESEARCH:
         return way
     pressed = chosen or way.act is not None or bool(way.request)
     if out := outward.words_for(way.request or text, pressed=pressed, goes_on=talk.last_intent == aims.RESEARCH) or (outward.plain_question(text) if also else ""):
         return replace(way, request=out)
     log.info("ask: nothing of it goes to the web")
+    if outward.unclear(asked := way.request or text) or pressed and not outward.worked_out(asked):      # they asked for a search, or pressed for one: never in silence, and never answered as if it was looked up
+        return Way(aims.TALK, told=outward.UNCLEAR_WRITTEN)
     return Way(aims.LOOKUP if outward.worked_out(text) else aims.TALK)           # a remark, a feeling, a view: it is answered in conversation
 
 
@@ -279,6 +288,9 @@ async def _remembered(look: Look, survey: Survey, text: str, say: Callable[[dict
 
 async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk: Talk, text: str, *, run: str, say: Callable[[dict], None], fine: Callable[[str], bool]) -> Told | None:
     """The answer of a way that is no graph, or None: the graph goes on with it."""
+    if way.told:
+        _token(say)(way.told)
+        return Told(way.told, by_code=True)
     if way.intent == aims.GOAL:
         about = await _remembered(look, survey, text, say, run)
         say({"type": "step", "name": "write", "text": "Working out what I can do for this"})
@@ -392,7 +404,7 @@ async def next_card(app, way: Way, talk: Talk, survey: Survey, models: Models, l
     """One card after an answer, when there is something to go on with."""
     if way.intent == aims.LOOKUP:
         source = survey.of_web()
-        if answered or not looked or source is None or not source.usable or rules.lists(question) or product_mode(app) != "personal" or look.inside:
+        if answered or not looked or source is None or not source.usable or rules.lists(question) or product_mode(app) != "personal" or look.inside or not outward.words_for(question, pressed=True):
             return None
         return cards.make("That is not in what you keep here. Shall I look on the web?", [("Yes, look on the web", {"kind": aims.RESEARCH, "ask": question}), ("Not now", {"kind": propose.NO})],
                           detail=f"Your question goes to {web_search.SENT_TO} as search words. Nothing of what you keep goes with it")

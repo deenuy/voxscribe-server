@@ -24,7 +24,8 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 
 from app.local import companion
-from app.local.ask import general, talk
+from app.local.ask import general, outward, talk
+from app.local.ask.outward import Out
 from app.local.personal_style import store as style
 from app.local.personal_style import warmth
 from app.local.tools import audit
@@ -70,7 +71,7 @@ class SpokenCloser:
         kind, more = st.classify_reply(text)
         if more or kind not in (st.ReplyKind.YES, st.ReplyKind.NO):
             return None
-        return f"search the web for {question.rstrip('?!. ')}" if kind is st.ReplyKind.YES else ""
+        return Out(f"search the web for {question.rstrip('?!. ')}") if kind is st.ReplyKind.YES else ""
 
     async def line(self, session_id: str, turn_id: str | None, asked: str, source: str, said: str) -> str | None:
         """What to say after the answer `said`, or None."""
@@ -85,8 +86,9 @@ class SpokenCloser:
         if not (general.fits(asked) if of_the_model else await self._all_worked(turn_id)):
             return None
         n = self._count[session_id] = self._count.get(session_id, -1) + 1
-        if of_the_model and n - self._offered.get(session_id, -BETWEEN_OFFERS) >= BETWEEN_OFFERS and await self._can_search():
-            self._offered[session_id], self._open[session_id] = n, asked
+        # A yes is for the question, and what was said beside it does not go. With nothing that may go, nothing is offered.
+        if of_the_model and n - self._offered.get(session_id, -BETWEEN_OFFERS) >= BETWEEN_OFFERS and (goes := outward.aloud(asked, yes=True)) and await self._can_search():
+            self._offered[session_id], self._open[session_id] = n, goes
             return warmth.spoken("web", n)
         return warmth.spoken("close", n, self._call(session_id, name))
 

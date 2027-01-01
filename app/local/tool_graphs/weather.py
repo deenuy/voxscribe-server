@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import re
 
-from app.local import cards
+from app.local import cards, outgoing
 from app.local.chief_of_staff.store import ChiefStore
 from app.local.connectors import executor as connectors
 from app.local.memory_store.store import MemoryStore
@@ -83,7 +83,8 @@ def match(_app, text: str) -> dict | None:
     else:
         place = m.group("place") if (m := _PLACE.search(without)) else ""
     named = _named(place)
-    return {"when": _when(days), "wet": _UMBRELLA.search(said) is not None, **({"place": named} if named else {})}
+    sure = outgoing.place(named) if named else ""           # "... in Lisbon I feel so tired": only Lisbon goes to the forecast
+    return {"when": _when(days), "wet": _UMBRELLA.search(said) is not None, **({"place": sure} if sure else {"unclear": True} if named else {})}
 
 
 def _when(days: list[str]) -> str:
@@ -128,6 +129,8 @@ home_of = _home         # for whoever else needs the place: one way of knowing i
 
 
 async def understand(talk: Talk) -> str:
+    if talk.args.pop("unclear", False) and not talk.asked:
+        return ASK                              # where the place ends cannot be told: rather a question than a guess
     if talk.asked and not talk.args.get("place"):
         talk.args["place"] = _place_alone(talk.words)
     place = talk.args.get("place") or await _home(talk.app) or (AT_HOME if await saved.home(talk.app) is not None else None)

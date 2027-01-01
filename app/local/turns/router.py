@@ -85,7 +85,7 @@ from app.local.tools.builtin import APPLE_EVENTS, MEMORY_RECALL, WEB_SEARCH
 from app.local.tools.network import product_mode
 from app.local.tools.runtime import CallContext
 from app.local.turns import about as page_of
-from app.local.turns import background, bridge, closer, live, local_tools, map_page, one
+from app.local.turns import background, bridge, closer, goes_out, live, local_tools, map_page, one
 from app.local.voice import delegate_lane as dl
 from app.local.voice import expression, opening, remind_me, spare
 from app.local.voice import reminder_store as rs
@@ -122,8 +122,7 @@ def session_persona():
 def session_register() -> str:
     """The session's register; plain outside a session."""
     session = current_session()
-    return getattr(session, "expressiveness", expression.PLAIN) if session is not None \
-        else expression.PLAIN
+    return getattr(session, "expressiveness", expression.PLAIN) if session is not None else expression.PLAIN
 
 
 def _natural() -> bool:
@@ -158,11 +157,8 @@ def _waited() -> timedelta | None:
     """The silence the host measured between the end of the last reply and the start of this
     turn's speech; None when it does not know."""
     session = current_session()
-    ended = getattr(session, "reply_ended_mono", None)
-    onset = getattr(session, "speech_onset_mono", None)
-    if ended is None or onset is None:
-        return None
-    return timedelta(seconds=max(0.0, onset - ended))
+    ended, onset = getattr(session, "reply_ended_mono", None), getattr(session, "speech_onset_mono", None)
+    return None if ended is None or onset is None else timedelta(seconds=max(0.0, onset - ended))
 
 
 class TurnRouter:
@@ -345,7 +341,7 @@ class TurnRouter:
                     opening=begins if helper else None)
 
             first = ask(helper=True)
-            own, source = self._talk(text, first, lambda: ask(helper=False), submit, session_id), first.source
+            own, source = self._talk(text, first, lambda: ask(helper=False), submit, session_id, knows=bool(hist or remembered or system_prefix) or assembled.on(self._app)), first.source
         else:
             _stop(speculation)
             own = _each(fixed) if isinstance(fixed, list) else fixed
@@ -446,7 +442,7 @@ class TurnRouter:
 
     async def _talk(self, text: str, first: reply_chain.ReplySource,
                     again: Callable[[], reply_chain.ReplySource],
-                    submit: Submit, session_id: str | None = None) -> AsyncIterator[str]:
+                    submit: Submit, session_id: str | None = None, *, knows: bool = True) -> AsyncIterator[str]:
         """The reply model's answer. When nothing of it can be said, it is asked once more, without
         being told of the helper: a small model sometimes puts a plain fact, or its answer, in the
         marker, and a person who asked for the capital of France is not told "I didn't catch
@@ -463,8 +459,9 @@ class TurnRouter:
             async for sentence in sentences:
                 said = True
                 yield sentence
-            if heard.request and dl.needs_lookup(text, heard.request) and not one.is_talk(self._app, text):
-                yield await submit(heard.request) or self._begun(session_id)
+            last = self.lane.latest_delivered(session_id)       # what the model wrote is no one's words: it knows the whole talk
+            if heard.request and dl.needs_lookup(text, heard.request) and not one.is_talk(self._app, text) and (out := goes_out.marked(self._app, text, heard.request, knows=knows) or goes_out.after(last and last.request, text)):
+                yield await submit(out) or self._begun(session_id)
                 return
             if said:
                 self._cut = "length" in (shape.removed or ())
@@ -525,7 +522,7 @@ class TurnRouter:
             return [dl.CANCELLED_PHRASE], "cancel", False
         if (kind is IntentKind.CHANGE and not is_clock and local is None and graph is None
                 and await self._cancel(open_task)):
-            refusal = await submit(intent.request)
+            refusal = await submit(goes_out.changed(self._app, intent.request) if background.for_the_web(self._app, intent.request, ctx.session_id) else intent.request)
             return [refusal or dl.CHANGED_PHRASE], "delegate", True
         if kind is IntentKind.RESULTS:
             if lane.get_pending():
@@ -565,11 +562,14 @@ class TurnRouter:
             if tool.route == CALENDAR and tool.tool == APPLE_EVENTS:
                 said = self.rest.told(ctx.session_id, said, screen=screen)
             return said, tool.route, not self.rest.has_pending(ctx.session_id)     # nothing is told after an offer
-        if (one.looks_up(self._app, text, route) or about_films or one.starts(self._app, text, ctx.session_id)
-                or runs.asks_for_run(text) and await runs.runs_here(self._app)):
-            explicit = kind is IntentKind.CHANGE and intent.explicit
-            refusal = await submit(intent.request if explicit else text)
-            return [refusal] if refusal else await self._while(text, ctx.session_id), "delegate", True
+        own = runs.asks_for_run(text) and await runs.runs_here(self._app)
+        if own or about_films or one.looks_up(self._app, text, route) or one.starts(self._app, text, ctx.session_id):
+            request = intent.request if kind is IntentKind.CHANGE and intent.explicit else text
+            if out := request if own or not background.for_the_web(self._app, request, ctx.session_id) else goes_out.words(self._app, request):
+                refusal = await submit(out)
+                return [refusal] if refusal else await self._while(text, ctx.session_id), "delegate", True
+            if goes_out.orders(request):
+                return [goes_out.UNCLEAR], "delegate", False
         return one.outright(self._app, text) or (None, "llm", True)
 
     async def _while(self, text: str, session_id: str | None) -> list[str]:
@@ -592,8 +592,8 @@ class TurnRouter:
             return None
         await bridge.keep(self._app, slot, answer, ctx.turn_id)
         task = self.lane.get(task_id)
-        if answer and slot.again and task is not None and task.status in dl.ACTIVE_STATUSES and self.lane.cancel(task_id):
-            return [await submit(f"{task.request} ({answer})") or bridge.noted(answer, again=True)]
+        if (wish := goes_out.wish(answer)) and slot.again and task is not None and task.status in dl.ACTIVE_STATUSES and self.lane.cancel(task_id):
+            return [await submit(goes_out.Out(f"{task.request} ({wish})")) or bridge.noted(answer, again=True)]
         return [bridge.noted(answer)]
 
     async def _first_then(self, found: Found, asked: str, ctx: CallContext) -> AsyncIterator[str]:

@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
-from app.local import answer_blocks, assembled, epoch, tenancy
+from app.local import answer_blocks, assembled, epoch, outgoing, tenancy
 from app.local.places import kept, maps, travel
 from app.local.places.saved import HOME, SavedPlace, SavedPlaces, meant
 from app.local.places.service import on
@@ -452,6 +452,12 @@ async def _told(app, text: str, session: str | None, aloud: bool) -> maps.Answer
         return _plain(words)
     if held.asked == "no_other":
         return ask_back("place", "I found only that one. Tell me another place, and I'll look it up.")
+    for end in ("to", "start"):                 # "... to the old harbour my knee hurts": only the place goes to the map, and when it cannot be told where it ends, they are asked
+        if (words := getattr(trip, end)) and (sure := outgoing.place(words)) != words.strip():
+            trip = replace(trip, **{end: sure, "which": trip.which and bool(sure)})
+            if not sure and not (end == "to" and held.to is not None):
+                return ask_back("place", WHERE_TO)
+    held = replace(held, trip=trip)
     if trip.which:
         return ask_back("which", f"I don't know which place you mean by {re.sub(r'^my ', 'your ', trip.to, flags=re.I)}. Say its name, or add it in settings.")
     if not trip.to and held.to is None:
