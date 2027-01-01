@@ -16,7 +16,7 @@ import logging
 import re
 
 from app.local.ask import nearby, outward
-from app.local.ask.outward import Out, orders
+from app.local.ask.outward import UNCLEAR, Out, orders
 from app.local.feeds import movies
 from app.local.turns import one
 from app.local.voice.host import current_session
@@ -25,7 +25,6 @@ __all__ = ["UNCLEAR", "Out", "after", "changed", "held", "marked", "orders", "wi
 
 log = logging.getLogger("app.local.turns.goes_out")
 
-UNCLEAR = "I didn't look that up, because I couldn't tell your question from the rest. Say just the question, and I'll search for it."
 # "Look it up", "yes, search the web for that": the question is the one before.
 _POINTS_BACK = re.compile(r"^\W*(?:(?:yes|yeah|ok|okay|sure|please|vox|hey|then|just)\W+)*(?:(?:can|could|would|will) you )?(?:please )?(?:look (?:it|that|this) up|(?:search|check|google) (?:for )?(?:it|that|this)|(?:search|check|look) (?:on |in )?the (?:web|internet) for (?:it|that|this)|look (?:for )?(?:it|that|this))"
                           r"(?: up)?(?: (?:on|in) the (?:web|internet)| online)?(?: for me)?(?:\W+(?:please|vox|thanks))*\W*$", re.IGNORECASE)

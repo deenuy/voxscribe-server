@@ -7,6 +7,8 @@
 - Fixed the search words of a look-up being taken from what the reply model knows of the whole talk. Only your own question is sent.
 - Fixed "want me to check that on the web?" sending the whole sentence after a yes. It sends the question, and it is not offered when there is none.
 - Fixed the forecast and the map being given the rest of a sentence as part of the place.
+- Fixed a remark that follows a search without a full stop or a comma being sent with it, by voice and in the chat. When it cannot be told where your question ends, nothing is sent and Vox says so.
+- Fixed a yes to "Shall I look on the web?" sending the whole message. It sends the question.
 
 ## What's New in VoxScribe 0.38.31
 

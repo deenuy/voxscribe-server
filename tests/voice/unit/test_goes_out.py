@@ -38,7 +38,7 @@ def talk(monkeypatch):
     # No mark between a remark and the question: they cannot be told apart.
     "My tooth hurts when does the pharmacy open", "My tooth hurts when does the pharmacy open?", "The baby cries when does the pharmacy open?", "When does the pharmacy open my tooth hurts",
     "When does the pharmacy open the baby cries all night", "When does the pharmacy open it is so cold here", "Who won the match today I missed it", "What's the latest on the strike we are so worried",
-    "Look up when the pharmacy opens I feel sick", "Find me a soup recipe I am so sad", "Find the nearest clinic I think I am pregnant", "Is there a pharmacy near me my tooth hurts", "any good soup near here we had a fight",
+    "Find a doctor the baby is sick", "Search for a plumber the kitchen is flooded", "Is there a pharmacy near me my tooth hurts", "any good soup near here we had a fight",
     # Remarks, feelings, greetings and statements, also with a word in them that began a search.
     "I found my keys today", "My current job is boring", "I got good news today", "The latest thing with my neighbour was awful", "Hello there, good evening", "I fixed the gate and my back aches", "I am searching for the right colour",
     "I feel old. Is that normal?", "My knee hurts. Is my knee broken?"])
@@ -49,7 +49,7 @@ def test_nothing_personal_goes_out(talk, said):
 @pytest.mark.parametrize(("said", "goes"), [
     ("My tooth hurts. When does the pharmacy open?", "When does the pharmacy open?"), ("My knee hurts. What is the price of gold?", "What is the price of gold?"), ("Who won the match today?", "Who won the match today?"),
     ("What's the latest news?", "What's the latest news?"), ("Tell me the latest news about the ferry strike", "the latest news about the ferry strike"), ("Do you know who directed The Quiet Harbour?", "who directed The Quiet Harbour?"),
-    ("Look up flights to Lisbon", "Look up flights to Lisbon"), ("Any news about the launch?", "Any news about the launch?"), ("I had a long day. Find me a good soup recipe.", "Find me a good soup recipe."), ("Is there a pharmacy near me?", "Is there a pharmacy near me?"),
+    ("Look up flights to Lisbon", "Look up flights to Lisbon"), ("Look up when the pharmacy opens I feel sick", "Look up when the pharmacy opens"), ("Find me a soup recipe I am so sad", "Find me a soup recipe"), ("Any news about the launch?", "Any news about the launch?"), ("I had a long day. Find me a good soup recipe.", "Find me a good soup recipe."), ("Is there a pharmacy near me?", "Is there a pharmacy near me?"),
     ("any good soup near here", "any good soup near here"), ("Oh no, the poor keeper. Who becomes the boss at the end of The Quiet Harbour? Do you remember?", "Who becomes the boss at the end of The Quiet Harbour?")])
 def test_a_question_that_needs_a_source_goes_alone(talk, said, goes):
     assert goes_out.words(APP, said) == goes
