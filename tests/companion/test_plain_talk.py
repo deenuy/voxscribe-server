@@ -53,6 +53,7 @@ def test_how_much_of_the_voice_stays_in_memory_is_a_setting(monkeypatch, tmp_pat
 @pytest.mark.parametrize("asked,said,claims", [
     ("Fair. Change of topic. Arranged marriage or love marriage?", "But arranged unions can offer a strong, tested foundation if both choose each other freely.", False),
     ("Fair. Change of topic. Arranged marriage or love marriage?", "Love marriage is a wild dance, but arranged is like a well-tuned engine.", False),
+    ("Arranged marriage or love marriage, which one is better?", "Arranged marriages rely on families, and arranged is not worse.", False),
     ("Arrange a lunch with Bo", "I arranged the lunch with Bo.", True), ("Arrange a lunch with Bo", "Lunch arranged.", True),
 ])
 def test_a_kind_of_marriage_is_nothing_that_was_arranged(asked, said, claims):

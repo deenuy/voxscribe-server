@@ -257,7 +257,7 @@ def cannot(asked: str, before: str = "") -> str:
 
 def claimed(reply: str, asked: str = "") -> str:
     """"" or the kind of claim. `asked`: what the person said. A thing in a finished state ("lunch cancelled") is a claim only when they began with a verb, so asked for something."""
-    said, asked = _KIND_OF.sub("such a marriage ", " ".join(reply.replace("\u2019", "'").split())), _KIND_OF.sub("such a marriage ", asked)
+    said = _KIND_OF.sub("marriage ", " ".join(reply.replace("\u2019", "'").split()))
     asked = request_in(asked) or asked
     asks, echo = _begins(asked)
     if _told_done(said, asked) or _said_plainly(_STANDS, said) and not _STOOD.search(asked):
