@@ -55,6 +55,7 @@ class Look:
     before: list[str] = field(default_factory=list)     # their earlier requests to the web in this conversation
     names: tuple[str, ...] = ()             # of the person: never part of a search
     web: bool = False                       # this question is for the web and for nothing they keep
+    soon: bool = False                      # a fact that came up in a conversation: one search with their own words, and a sentence or two
     routine: Any = None                     # the routine it is for (app/local/ask/routines/store.py)
     seen: frozenset[str] = frozenset()      # pages that were shown before (web.key_of)
     within: bool = False                    # look at what belongs to the project, and at nothing else

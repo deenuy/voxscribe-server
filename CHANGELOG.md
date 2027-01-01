@@ -1,5 +1,20 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.32
+
+### Improved
+- A short question of fact in the middle of a conversation is looked up with its own words, without a model choosing other ones, and answered in one or two sentences. That leaves out one step and most of the writing.
+
+### Bug Fixes
+- Fixed "What did we decide about ...?" being looked for in the calendar when it was agreed a few minutes before in the same conversation.
+
+## What's New in VoxScribe 0.38.31
+
+### Bug Fixes
+- Fixed a remark that somebody made about themselves being looked up on the web. "I baked a pie and I can't settle" or "my knee hurts" became search words. By itself the web is now asked only for a question that needs a source, and only that question goes out: nothing that somebody says about themselves, how they feel, and no greeting, also when a question stands beside it. In doubt nothing goes. A search that is asked for is a yes, as before, and goes without the reason that was told with it.
+- Fixed a question of fact after a remark not being known as one ("The poor keeper. Who inherits the lighthouse, Ada or Bram?"), so that it was answered from memory.
+- Fixed a question of taste or of life being searched for. "Who apologises after a quarrel?", "Recommend one cheerful song for the kitchen" and "Why do people keep diaries?" are answered in conversation. When, who and where of a thing that only they can know, such as the rent, is looked for in what they keep and not on the web.
+
 ## What's New in VoxScribe 0.38.30
 
 ### Improved
