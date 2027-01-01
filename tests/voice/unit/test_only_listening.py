@@ -68,3 +68,12 @@ def test_a_new_question_that_ends_like_the_reply_is_no_echo_of_it():
     ("*clears throat* Okay.", "Okay."), ("*Soft chuckle* Fair.", "Fair."), ("Two * three is six.", "Two * three is six.")])
 def test_a_title_between_stars_is_said_and_a_stage_direction_is_not(wrote, said):
     assert expression._tidy(wrote) == said
+
+
+def test_where_a_reply_can_be_held_it_is_silent_sooner():
+    for holds, chunks in ((True, 3), (False, 5)):
+        detector = BargeInDetector(holds=holds)
+        for _ in range(14):
+            detector.feed(QUIET, playing=True)
+        fed = next(n for n in range(1, 12) if BARGE_IN in detector.feed(LOUD, playing=True))
+        assert fed <= chunks + 1 and (not holds or fed < 5)

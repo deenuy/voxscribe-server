@@ -14,7 +14,7 @@ from app.local.agents.rules import only_the_web
 from app.local.tools import builtin
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.runtime import CallContext
-from app.local.turns import one
+from app.local.turns import goes_out, one
 from app.local.voice.delegate_lane import DelegateLane, DelegateTask
 
 _WEB = builtin.TOOLS["web"].id
@@ -33,6 +33,11 @@ class Handover:
     run_id: str | None = None
 
 
+def for_the_web(app, request: str, session_id: str | None) -> bool:
+    """Whether a request leaves for the web, and is not work on what the person keeps."""
+    return only_the_web(request) and not runs.asks_for_run(request) or one.starts(app, request, session_id)
+
+
 async def hand_over(app, lane: DelegateLane, request: str, *, said: str, session_id: str | None,
                     turn_id: str | None, about: str | None = None) -> Handover:
     """`request` is what to do; `said`, the person's own words of this turn. `about`: the tool whose page they were typed on."""
@@ -41,6 +46,9 @@ async def hand_over(app, lane: DelegateLane, request: str, *, said: str, session
     taken = None if web else await runs.hand_over(app, request, said=said, session_id=session_id, turn_id=turn_id, about=about)
     if taken is not None:
         return Handover(refusal=taken.line, run_id=taken.run_id)
+    # Only words that the rules let go leave (turns/goes_out.py), whoever hands them over.
+    if about is None and not (request := goes_out.held(request)):
+        return Handover(refusal=goes_out.UNCLEAR)
     # The lane's one tool is web search: it is refused here, before the lane, so the person hears
     # why at once and no task is started (PL41).
     refused = await tool_runtime.preflight(

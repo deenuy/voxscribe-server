@@ -500,7 +500,8 @@ def results_writer(app, request: str, *, source: str, history: list[dict] | None
     today = _local_now(device_zone(settings))
     # Said again just before the answer is written, or a small model takes a past date for the next one.
     late = (f"{RULE} Today is {today:%A, %d %B %Y}: whatever is dated before today is over, so it is not next or upcoming."
-            f" If the results do not answer the question, reply with {NO_ANSWER} and nothing else.")
+            f" Who did it, who won and how something ends you say only when a result says it in so many words, never from a hint or from memory."
+            f" If the results do not answer the question, or disagree, reply with {NO_ANSWER} and nothing else.")
 
     async def write(found: str) -> list[str]:
         results = {"role": "user", "content": wrap_untrusted(found, source=source)}

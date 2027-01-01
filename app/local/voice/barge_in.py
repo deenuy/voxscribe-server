@@ -55,6 +55,7 @@ SAMPLE_RATE = 16_000
 BARGE_IN_FRAME_MS = 40              # detector frame; capture chunks are re-framed to this
 BARGE_IN_ENERGY_THRESHOLD = 0.03    # RMS above this = speech
 BARGE_IN_MIN_FRAMES = 4             # consecutive frames required (4 * 40 ms = 160 ms)
+HOLD_MIN_FRAMES = 2                 # the same where the reply can be held: 80 ms
 BARGE_IN_DEBOUNCE_MS = 500          # cooldown after a barge-in fires
 BACKCHANNEL_MAX_ENERGY = 0.015      # "mm-hmm" stays below this (don't treat as barge-in)
 BACKCHANNEL_MAX_DURATION_MS = 600   # a voiced burst shorter than this that did not interrupt
@@ -134,7 +135,9 @@ class BargeInDetector:
     replay and on the device. Feed every capture chunk with whether the speaker is playing.
     """
 
-    def __init__(self, sample_rate: int = SAMPLE_RATE) -> None:
+    def __init__(self, sample_rate: int = SAMPLE_RATE, *, holds: bool = False) -> None:
+        # Where a reply can be held and go on (only_listening), a false alarm costs a moment, so it is silent sooner.
+        self._least = HOLD_MIN_FRAMES if holds else BARGE_IN_MIN_FRAMES
         self._frame = sample_rate * BARGE_IN_FRAME_MS // 1000
         self._ms_per_sample = 1000 / sample_rate
         self.barge_ins = 0
@@ -195,7 +198,7 @@ class BargeInDetector:
         else:
             events.extend(self._end_burst())
         self._loud = self._loud + 1 if rms > threshold else 0
-        if self._loud >= BARGE_IN_MIN_FRAMES and not self._fired:
+        if self._loud >= self._least and not self._fired:
             self._fired = True
             if self._t_ms >= self._hold_until_ms:
                 self._hold_until_ms = self._t_ms + BARGE_IN_DEBOUNCE_MS

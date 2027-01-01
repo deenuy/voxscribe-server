@@ -1,5 +1,53 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.32
+
+### Bug Fixes
+- Fixed words that you say about yourself reaching the web by voice. Only a question that needs a source is sent, and nothing else of what you said. When your question cannot be told apart from the rest, nothing is sent, and if you asked for a search, Vox says so.
+- Fixed the search words of a look-up being taken from what the reply model knows of the whole talk. Only your own question is sent.
+- Fixed "want me to check that on the web?" sending the whole sentence after a yes. It sends the question, and it is not offered when there is none.
+- Fixed the forecast and the map being given the rest of a sentence as part of the place.
+- Fixed a remark that follows a search without a full stop or a comma being sent with it, by voice and in the chat. When it cannot be told where your question ends, nothing is sent and Vox says so.
+- Fixed a yes to "Shall I look on the web?" sending the whole message. It sends the question.
+- Fixed a search for a place near you sending the whole message to the map, such as "My knee hurts. Any pharmacy near me?". Only the question for the place goes.
+
+## What's New in VoxScribe 0.38.31
+
+### Bug Fixes
+- Fixed a remark that somebody made about themselves being looked up on the web. "I baked a pie and I can't settle" or "my knee hurts" became search words. By itself the web is now asked only for a question that needs a source, and only that question goes out: nothing that somebody says about themselves, how they feel, and no greeting, also when a question stands beside it. In doubt nothing goes. A search that is asked for is a yes, as before, and goes without the reason that was told with it.
+- Fixed a question of fact after a remark not being known as one ("The poor keeper. Who inherits the lighthouse, Ada or Bram?"), so that it was answered from memory.
+- Fixed a question of taste or of life being searched for. "Who apologises after a quarrel?", "Recommend one cheerful song for the kitchen" and "Why do people keep diaries?" are answered in conversation. When, who and where of a thing that only they can know, such as the rent, is looked for in what they keep and not on the web.
+
+## What's New in VoxScribe 0.38.30
+
+### Improved
+- A conversation stays open while Vox still owes an answer, for a minute at most. When it takes longer or does not work, Vox says so.
+- Vox waits up to three seconds after words that cannot be the end of a sentence, such as "I would like to know".
+- A question that names Bookhound is looked up there, and is not answered from memory.
+
+### Bug Fixes
+- Fixed answers from your books, and of other background work, never being spoken. They were ready after a few seconds and stayed in the app, because only the computer that runs the engine could say them. The Mac you talk to says them now.
+- Fixed the second half of a slow sentence being lost when it came while the answer was being prepared. The two halves are one question. What was already done for the first half, such as a timer that was started, is not done a second time: Vox says it, and takes the rest as the next thing you say.
+- Fixed a wrong time when the end of "Hey Vox" was heard as the first word of the question, and a wrong weekday when a date was heard as two sentences.
+- Fixed "the weather there in spring" being answered with today's weather in a town called Springs. "There" is the place you talk about, and a season is no town.
+- Fixed your name being said twice at the beginning of an answer.
+
+## What's New in VoxScribe 0.38.29
+
+### Improved
+- Heavy work makes way for a whole conversation, spoken or typed. A summary waited 15 minutes at most and then began in the middle of the next talk: the voice's model was thrown out of memory, and a person waited nine seconds. It now waits until no conversation is open, for three hours at most, and one that is under way is given up and made again later. The same holds for the notes and the tasks.
+- In a talk, a picture that Vox keeps coming back to is left out after the third time.
+- Asked what was said in this talk, Vox is given the very sentences, with who said them.
+- Asked about something that is about the person ("why would I like it?"), Vox ties its answer to one thing that it knows of them.
+- Where a reply can go on after a "mm-hm" (VOXSCRIBE_QUICK_WORDS), Vox is silent sooner when somebody speaks over it.
+
+### Bug Fixes
+- Fixed a name that somebody gave being contradicted from memory. Vox says that it is not sure, unless it looked it up.
+- Fixed a sentence being written down two or three times over by the short window of the recognizer.
+- Fixed the end of a series told from memory when it was asked with "who becomes ...?", and a winner told from a hint in a search result.
+- Fixed a view being looked up on the web because "today" stood in the question.
+- Fixed "no, do not do that" being answered as an order that cannot be followed, and a goodbye that did not close the talk when the name was misheard.
+
 ## What's New in VoxScribe 0.38.28
 
 ### Improved

@@ -64,7 +64,7 @@ class Worker:
 
     async def round(self) -> int:
         """What is due, for each person. How many pieces were done."""
-        if not await replying.quiet(self._app, for_s=QUIET_S, at_most_s=1):
+        if not await replying.quiet(self._app, for_s=QUIET_S, at_most_s=1, typed=True):
             return 0
         pool, done = self._app.state.store.pool, 0
         for tenant in await pool.provisioner.known_tenants() if pool.enforced else [None]:

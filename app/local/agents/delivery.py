@@ -8,6 +8,7 @@
                                        delivery
     speak(app, run, tenant)            say it on the engine's own device, when the conversation that
                                        started the run is still open there
+    take(app, run)                     the same words for a voice client, which says them (turns/run_lines.py)
 
 A result is given once. The store decides who was first in one transaction. While the device has a
 result to say, a client that asks is told it is not the first, so it does not say it too; if the
@@ -49,6 +50,7 @@ MORE_IN_APP = "The rest is in the app."
 READY_LINE = "What you asked for is done. The details are in the app."
 STALE_LINE = "I have an older result for {topic}. It's in the app."
 LEAD = "You asked: {request}."
+LATE_LINE = "That's taking longer than I thought. The answer will be in the app."
 CHANGE_WAITS = "I have a change ready for you. Ask me what's waiting, and I'll read it to you."
 NO_MODEL_LINE = "I couldn't finish that. The model I need for it is not installed."
 MAX_TOPIC_CHARS = 80
@@ -235,17 +237,9 @@ async def speak(app, run: r.Run, tenant: str | None) -> bool:
     if run.id in _desk(app).answered or not _open_here(app, run) or _quiet_hours(app, now):
         return False
     store = AgentStore.for_app(app)
-    receipts = await store.write_receipts(run.id)
-    sentences, ids = await gated(app, _text(run), receipts, key=f"run:{run.id}")
+    line, sentences, ids = await _worded(app, store, run, now)
     if not ids:
         return False
-    line = _spoken([s.text for s in sentences])
-    if run.state == r.FINISHED:
-        intro, _ = await gated(app, lead(run), (), key=f"run:{run.id}")
-        if intro and all(s.decision == "pass" for s in intro):
-            line = f"{lead(run)} {line}"
-        if run.finished_at and (now - run.finished_at).total_seconds() > STALE_RESULT_S:
-            line = STALE_LINE.format(topic=request_topic(run.request)[:MAX_TOPIC_CHARS])
     desk = _desk(app)
     async with desk.deciding:
         latest = await store.run(run.id)
@@ -264,3 +258,34 @@ async def speak(app, run: r.Run, tenant: str | None) -> bool:
         if asked and not spoken:
             events.publish("run.result", {"runId": run.id})
     return spoken
+
+
+async def _worded(app, store: AgentStore, run: r.Run, now: datetime) -> tuple[str, list[Sentence], list[str]]:
+    """(the line to say, the decided sentences that it is made of, their gate records). Without records there is nothing to say."""
+    sentences, ids = await gated(app, _text(run), await store.write_receipts(run.id), key=f"run:{run.id}")
+    line = _spoken([s.text for s in sentences])
+    if run.state == r.FINISHED:
+        intro, _ = await gated(app, lead(run), (), key=f"run:{run.id}")
+        if intro and all(s.decision == "pass" for s in intro):
+            line = f"{lead(run)} {line}"
+        if run.finished_at and (now - run.finished_at).total_seconds() > STALE_RESULT_S:
+            line = STALE_LINE.format(topic=request_topic(run.request)[:MAX_TOPIC_CHARS])
+    return line, sentences, ids
+
+
+def may_say(app, run: r.Run) -> bool:
+    """Whether a client may say something about it now: no turn is about to tell it, and it is not the time to be quiet."""
+    return run.id not in _desk(app).answered and not _quiet_hours(app, _now(app))
+
+
+async def take(app, run: r.Run) -> list[Sentence]:
+    """The words of a run that ended, for the voice client that says them now. They are given once: the store decides who was first, as for a
+    screen that shows the result. Nothing when somebody else had them, or when the gate could not decide."""
+    store = AgentStore.for_app(app)
+    line, sentences, ids = await _worded(app, store, run, _now(app))
+    desk = _desk(app)
+    async with desk.deciding:
+        if run.id in desk.saying or not await _given(app, store, run, sentences, ids):
+            return []
+    said, _ = await gated(app, line, await store.write_receipts(run.id), key=f"run:{run.id}")
+    return said
