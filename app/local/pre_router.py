@@ -85,9 +85,22 @@ _WEEKDAY_OF = re.compile(rf"what day(?: of the week)? (?:is|was|will|does|did) (
                          r"(?:,? (?P<year>\d{4}))?(?: (?:be|fall|land)(?: on)?)?$", re.IGNORECASE)
 
 
+_SPLIT_YEAR = re.compile(rf"\b((?:{'|'.join(_MONTHS)}) (?:the )?\d{{1,2}}(?:st|nd|rd|th)?|\d{{1,2}}(?:st|nd|rd|th)?(?: of)? (?:{'|'.join(_MONTHS)}))\s*[.?!]+\s*((?:1[5-9]|20|21)\d\d)\b", re.IGNORECASE)
+
+
 def about_the_clock(text: str) -> bool:
     """Whether the words speak of the time, the date or the day. Nothing of such a question is looked up, whatever else it names."""
     return any(p.search(text) for p in (_DAY_PATTERNS, _DATE_PATTERNS, _TIME_PATTERNS))
+
+
+WEATHER = re.compile(r"\b(?:weather|climate|temperatures?|rain(?:y|ing)?|snow(?:y|ing)?|cold|hot|warm|sunny|humid|windy)\b", re.IGNORECASE)
+_SEASON = re.compile(r"\b(?:in|during|over) (?:the |early |late |mid-?)*(?:" + "|".join(_MONTHS) + r")\b(?! \d)|\b(?:in|during|over|this|next|every) (?:the |early |late |mid-?)*(?:spring|summer|winter)(?:time)?\b(?! (?:lake|falls|city|park|hill))"
+                     r"|\b(?:in|during|this|next|every) (?:the )?(?:autumn|fall)\b", re.IGNORECASE)
+
+
+def of_a_season(text: str) -> bool:
+    """A question on the weather of a season or a month: no forecast knows it, and "spring" is no town."""
+    return WEATHER.search(text) is not None and _SEASON.search(text) is not None and re.search(r"\b(?:today|tomorrow|tonight|now|news|latest|(?:this|next) (?:week|weekend))\b", text, re.IGNORECASE) is None
 
 
 def _weekday_of(text: str, now: datetime) -> str | None:
@@ -136,13 +149,13 @@ def route(user_text: str, cfg) -> tuple[str, str] | None:
     ("search", query) — should be routed to web_search tool.
     None — continue to LLM unchanged.
     """
-    text = user_text.strip().rstrip(".?!")
+    text = _SPLIT_YEAR.sub(r"\1, \2", user_text).strip().rstrip(".?!")      # "March 14th? 2027.": the recognizer heard two sentences
 
     if about_the_clock(text) and not re.search(r'\band\b', text, re.IGNORECASE):
         return _clock(text, cfg)
 
     # Search path: queries about current facts, weather, news
-    if _SEARCH_PATTERNS.search(text):
+    if _SEARCH_PATTERNS.search(text) and not of_a_season(text):
         return ("search", text)
 
     return None

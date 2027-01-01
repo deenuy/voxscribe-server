@@ -243,7 +243,7 @@ class TurnRouter:
             if trace is not None:
                 trace.routed(CALENDAR, since_ms=started)
             return ReplyStream(sentences=_each(rest), source=CALENDAR, cue=_cue(text), fallback=reply_chain.FALLBACK_PHRASE)
-        text = self.rest.whole(session_id, text)
+        text = one.with_place(self.rest.whole(session_id, text), hist)
         if (told := await self.routine.answered(text)) is not None:        # yes, "read them" or "later" to "want to look?" (ask/routines/prompt.py)
             getattr(speculation, "cancel", lambda: None)()
             if trace is not None:
