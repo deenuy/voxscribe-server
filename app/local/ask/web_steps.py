@@ -12,6 +12,7 @@ from app.local.ask.lines import _lines
 from app.local.ask.models import TASK, Models
 from app.local.ask.state import State
 from app.local.ask.tools.base import Call, passage
+from app.local.egress import gate
 
 log = logging.getLogger("app.local.ask.web_steps")
 
@@ -73,12 +74,20 @@ async def plan(d, s: State, empty: dict) -> State:
             "judged": list(range(len(parts)))}
 
 
+def not_recorded(d) -> str:
+    """The answer when something was not asked because nobody could write it down, or "". The answer says it, so the notice beside it does not."""
+    if gate.NOT_RECORDED not in d.look.failed.values():
+        return ""
+    d.notices = {key: n for key, n in d.notices.items() if n.code != gate.NOT_RECORDED}
+    return gate.LINE
+
+
 def nothing(d, s: State) -> str | None:
     """The answer when no page was found, or None: there is something to write from."""
     if any(e["kind"] == web.KIND for e in s["evidence"]):
         return None
     if web.SOURCE in d.look.failed:              # that is no "nothing new": nobody looked
-        return NOT_LOOKED
+        return not_recorded(d) or NOT_LOOKED
     return NOTHING_NEW if d.look.routine is not None else NOTHING
 
 

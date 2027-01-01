@@ -94,7 +94,7 @@ async def execute(args: dict):
 
     text = await search(args["query"])        # the module's name, so a test can replace it
     if text.startswith("[web_search: unavailable"):
-        raise ToolFailed("unavailable")
+        raise ToolFailed(gate.NOT_RECORDED if gate.NotRecorded.__name__ in text else "unavailable")
     return ToolResult(fields={"text": text[:_RESULT_MAX_CHARS], "result_count": _count_results(text)},
                       items=getattr(text, "rows", ()))
 

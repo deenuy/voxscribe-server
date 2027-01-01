@@ -50,6 +50,7 @@ from app.local.ask.reasons import Notice
 from app.local.ask.state import PartSeen, Plan, State
 from app.local.ask.survey import OWN, Survey, elsewhere
 from app.local.ask.tools.base import MOST_PASSAGES, Call, Look
+from app.local.egress import gate
 from app.local.observability import trace as traces
 
 log = logging.getLogger("app.local.ask.nodes")
@@ -427,7 +428,7 @@ async def act(d: Desk, s: State) -> State:
     d.emit({"type": "sources", "sources": sources_of(evidence)})
     after = {"evidence": evidence, "notes": notes, "dry": sorted(set(dry)), "rounds": s["rounds"] + 1, "tried": s.get("tried", []) + done}
     if not evidence and d.look.failed and not _looked(d, after):
-        after["fixed"] = ""             # all that the plan asked for could not be used: that is the answer, and nothing stands in for it
+        after["fixed"] = web_steps.not_recorded(d)             # all that the plan asked for could not be used: that is the answer, and nothing stands in for it
     if s["rule"]:                       # the passages of a book have no answer in them: those a writer reads
         after |= {"rule": bool(evidence) and all("answer" in e for e in evidence), "judged": list(range(len(s["parts"])))}
     return after
@@ -675,7 +676,7 @@ async def verify(d: Desk, s: State) -> State:
     """Three checks, cheapest first: citations exist, sentences are cited, cited passages support the claim."""
     if s.get("kept"):                   # the second draft was not finished: the first one and its checks stand
         return {"checked": d.clock(), "revisions": s["revisions"] + 1}
-    if s.get("fixed") is not None or s["answer"] in (NOT_FOUND, NOTHING, web_steps.NOTHING, web_steps.NOTHING_NEW, web_steps.NOT_LOOKED, ""):
+    if s.get("fixed") is not None or s["answer"] in (NOT_FOUND, NOTHING, web_steps.NOTHING, web_steps.NOTHING_NEW, web_steps.NOT_LOOKED, gate.LINE, ""):
         return {"checks": {"answered": False, "claims": 0, "unsupported": []}, "checked": d.clock()}
     if s["rule"]:                       # code wrote each line from the entry it cites, and counted them
         n = len(split_claims(s["answer"]))

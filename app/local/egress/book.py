@@ -21,6 +21,7 @@ from app.local.egress.words import MOST_CHARS
 log = logging.getLogger("app.local.egress")
 
 WRITE_S = 2.0                   # how long a call waits for its row
+NOT_AGAIN_S = 3.0               # after one that could not be written the next ones are refused at once: a search has more than one way out, and nobody waits for each
 ANSWERED, FAILED, STOPPED = "answered", "failed", "stopped"
 REMOVED = "[removed]"
 
@@ -47,6 +48,7 @@ class Book:
     def __init__(self, app) -> None:
         self._app = app
         self._writing: set[asyncio.Task] = set()
+        self._shut_until = 0.0
 
     async def _do(self, sql: str, params: tuple) -> int:
         with _scope():
@@ -56,6 +58,16 @@ class Book:
                 return done.rowcount
 
     async def before(self, row: Row) -> None:
+        if time.monotonic() < self._shut_until:
+            raise ConnectionError("the book could not be written a moment ago")
+        try:
+            await self._written(row)
+        except Exception:
+            self._shut_until = time.monotonic() + NOT_AGAIN_S
+            raise
+        row.began = time.monotonic()
+
+    async def _written(self, row: Row) -> None:
         because = cause.current()
         async with asyncio.timeout(WRITE_S):
             await self._do(
@@ -64,7 +76,6 @@ class Book:
                 (row.id, tenancy.current_tenant(), row.kind, row.to[:300], row.method or None, row.address or None, row.sent[:MOST_CHARS], len(row.sent),
                  hashlib.sha256(row.sent.encode("utf-8", "surrogatepass")).hexdigest(), because.kind or None, because.ref, because.session, because.turn,
                  tenancy.current() == tenancy.TRIAL))
-        row.began = time.monotonic()
 
     def after(self, row: Row) -> None:
         ms = min(int((time.monotonic() - row.began) * 1000), 2**31 - 1)

@@ -39,6 +39,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.local import cards, tenancy
+from app.local.egress import gate
 from app.local.observability import trace as traces
 from app.local.tools import audit
 from app.local.tools.network import network_decision, product_mode
@@ -312,7 +313,7 @@ async def call(app, name: str, raw_args: Any, ctx: CallContext,
         raise
     except ToolFailed as exc:
         # An executor that lost touch part way says so (audit.TIMED_OUT): it may have happened.
-        line = exc.line or (spec.templates["refused"] if exc.status == audit.REFUSED
+        line = exc.line or (gate.LINE if exc.code == gate.NOT_RECORDED else spec.templates["refused"] if exc.status == audit.REFUSED
                             else spec.render("timeout" if exc.status == audit.TIMED_OUT else "failure", args))
         return await done(exc.status, line, args=args, error_code=exc.code)
     except Exception as exc:  # noqa: BLE001 - an executor's failure is an outcome, not a crash
