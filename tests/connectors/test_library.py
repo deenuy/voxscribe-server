@@ -266,6 +266,23 @@ async def test_what_is_sent_to_the_service(rig):
     assert not any(http == "GET" for http, _, _ in service.requests)
 
 
+async def test_the_service_is_told_which_turn_asks_and_nothing_else_changes(rig):
+    """Two identifiers in the protocol's own place beside the arguments. The tools are compared with the approved ones as before, and what the
+    tool is given is the same to the letter."""
+    from app.local import cause
+
+    app, service = rig()
+    assert (await ask(app)).executed
+    with cause.because(cause.ASK, "0f8b6a52-0000-4000-8000-000000000001"):
+        assert (await ask(app)).executed
+    kept = [{k: v for k, v in (b or {}).items() if k in ("turn_id", "trace_id")} for b in service.beside]
+    assert kept == [{}, {"turn_id": "0f8b6a52-0000-4000-8000-000000000001", "trace_id": "0f8b6a52000040008000000000000001"}]
+    assert QUESTION not in str(service.beside) and service.asked[0] == service.asked[1]
+    changed, other = rig("changed")
+    with cause.because(cause.ASK, "0f8b6a52-0000-4000-8000-000000000001"):
+        assert (await ask(changed, builtin.BOOKS_FIND, query="fog")).error_code == "tool_changed" and other.calls() == []
+
+
 async def test_with_no_credential_nothing_is_sent(rig):
     app, service = rig(token=None)
     done = await ask(app)

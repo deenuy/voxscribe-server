@@ -116,6 +116,23 @@ def waited_for() -> set[str]:
         return set(_silent)
 
 
+_longest_load_s = 0.0
+
+
+def in_line() -> int:
+    """How many calls wait for their first word at this moment."""
+    with _counting:
+        return sum(_silent.values())
+
+
+def longest_load_ms() -> int:
+    """The longest that the model server took to load a model since this was asked before (health/)."""
+    global _longest_load_s
+    with _counting:
+        longest, _longest_load_s = _longest_load_s, 0.0
+    return round(longest * 1000)
+
+
 def on_own_machine(address: str, model: str) -> bool:
     """Whether a model server is the owner's own: this machine, or one in their own network. A model that the local
     server passes on to a hosted one is not, whatever the address."""
@@ -197,7 +214,11 @@ class Call:
     def counted(self, tokens_in: Any, tokens_out: Any, cached: Any = None, *, writing_s: float | None = None,
                 loading_s: float | None = None) -> None:
         """What the model server says it read and wrote, and how long it wrote and loaded the model, where it says so."""
+        global _longest_load_s
         self._server_s = (writing_s, loading_s)
+        if loading_s is not None:
+            with _counting:
+                _longest_load_s = max(_longest_load_s, loading_s)
         self._counts = tuple(n if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else None
                              for n in (tokens_in, tokens_out, cached))
 

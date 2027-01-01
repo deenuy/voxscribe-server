@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from app.local import cards, tenancy
+from app.local import cards, cause, tenancy
 from app.local.egress import gate
 from app.local.observability import trace as traces
 from app.local.tools import audit
@@ -353,7 +353,7 @@ async def _finish(app, pool, spec: ToolSpec | None, name: str, ctx: CallContext,
     if result is not None:
         count = next((result[k] for k in ("result_count", "count") if k in result), None)
     row = audit.AuditRow(
-        id=ctx.call_id or audit.new_id(), meeting_id=ctx.session_id, turn_id=ctx.turn_id, task_id=ctx.task_id,
+        id=ctx.call_id or audit.new_id(), meeting_id=ctx.session_id, turn_id=ctx.turn_id or (cause.turn_of() if ctx.session_id is None else None), task_id=ctx.task_id,
         tool=name, tool_version=spec.version if spec else None,
         side_effect=spec.side_effect if spec else None, connector=connector, status=status,
         args=kept, args_hash=digest, confirm_turn_id=ctx.confirm_turn_id, result_count=count,

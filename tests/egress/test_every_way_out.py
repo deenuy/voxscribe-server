@@ -51,6 +51,7 @@ HERE = {
     "local/tts_engine.py": (1, "turns sound into a file"),
     "local/voice/audition.py": (1, "plays a sound"),
     "local/voice/adapters/audio_portaudio.py": (1, "plays a sound"),
+    "local/health/look.py": (3, "whether the router and the internet answer: a connection is opened and closed, and told nothing. Programs of macOS say how busy the computer is"),
     # the recognizer. Its model is fetched once, when it is installed: the name of the model, and no word of anybody
     "local/providers.py": (1, "the recognizer"),
     "local/voice/fidelity.py": (1, "the recognizer"),

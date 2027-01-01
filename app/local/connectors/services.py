@@ -23,6 +23,7 @@ from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.local import cause
 from app.local.connectors.catalog import TOOL_CHANGED, Connector, ConnectorTool, problem
 from app.local.connectors.supervisor import (
     DEGRADED,
@@ -65,6 +66,12 @@ class _Known:
         self.waits = {k: w for k, w in self.waits.items() if w[1] > now}
         keys = (None, tool) if tool is not None else tuple(self.waits)
         return next((self.waits[k][0] for k in keys if k in self.waits), None)
+
+
+def _ids() -> dict[str, str]:
+    """Which turn asks, for the service's own log: two identifiers and no word. It is a service on this machine, or nobody is asked (open_service)."""
+    turn = cause.turn_of()
+    return {"turn_id": turn, "trace_id": turn.replace("-", "")} if turn else {}
 
 
 class Services:
@@ -161,7 +168,7 @@ class Services:
                                  if known.disabled.get(t.name) == TOOL_CHANGED}
                 disabled = known.disabled.get(tool.name) if tool else None
                 if tool is not None and disabled is None:
-                    answer = await session.call(tool.remote, args)
+                    answer = await session.call(tool.remote, args, meta=_ids())
         except asyncio.CancelledError:
             if time.monotonic() - began >= 0.9 * timeout_s:
                 self._fail(name, known, TIMEOUT)

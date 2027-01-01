@@ -47,6 +47,11 @@ class WhisperRecognizer:
         except Exception as exc:  # noqa: BLE001
             log.warning("asr: the recognizer could not be kept warm: %s", type(exc).__name__)
 
+    @property
+    def sure(self) -> float | None:
+        """How sure it was of the last stretch of words of a turn, from 0 to 1."""
+        return getattr(self._asr, "sure", None)
+
     def transcribe(self, pcm_float32_mono: np.ndarray) -> TranscriptionResult:
         words = tuple(self._confirm(pcm_float32_mono))
         return TranscriptionResult(text=" ".join(w.word.strip() for w in words), words=words)

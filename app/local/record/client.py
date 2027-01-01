@@ -30,6 +30,7 @@ class ClientInfo(BaseModel):
     computer: Kind | None = None
     models: ClientModels | None = None
     testRun: Word | None = None             # the run of a test that this belongs to
+    travelMode: bool | None = None          # of such a run: speed is measured and decides nothing
 
     def told(self) -> dict:
         return self.model_dump(exclude_none=True)

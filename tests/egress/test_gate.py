@@ -14,7 +14,7 @@ from app.local.ask import web
 from app.local.ask.routines import boards
 from app.local.ask.store import AskStore
 from app.local.config import Config
-from app.local.egress import gate, words
+from app.local.egress import gate, rules, words
 from app.local.feeds import tmdb
 from app.local.memory_store import forgetting
 from app.local.observability import trace
@@ -205,6 +205,16 @@ async def _sent_by(known: dict) -> None:
         await _ask("https://tides.test/?q=spoken")
     with cause.because(cause.ASK, known["ask"]):
         await _ask("https://tides.test/?q=typed")
+
+
+async def test_the_rule_that_let_it_go_is_on_the_row(app, rows):
+    with cause.because(cause.ASK, "q"):
+        rules.note(rules.ASKED)
+        async with gate.going_out(gate.WEB_SEARCH, to="search", text="lantern market"):
+            pass
+    async with gate.going_out(gate.PHONE, to="phone", text="ring"):
+        pass
+    assert [r["allowed_by_rule"] for r in await rows()] == ["asked_for_a_search", "notices_to_the_phone_on"]
 
 
 async def test_a_conversation_takes_along_what_it_sent(app, rows, conversation):

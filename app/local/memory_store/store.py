@@ -21,7 +21,7 @@ from dataclasses import fields
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from app.local import epoch, events, tenancy
+from app.local import cause, epoch, events, tenancy
 from app.local.agents.roles import COORDINATOR, load_roles
 from app.local.gate_records import input_digest
 from app.local.memory_store import forgetting
@@ -775,9 +775,9 @@ class MemoryStore:
         digest = input_digest(content.id, content.content) if content is not None else None
         await conn.execute(
             "INSERT INTO memory_events (id, tenant, actor, operation, item_ids, grant_id, content_hash,"
-            " source_kind, at) VALUES (%s, %s, %s, %s, %s::uuid[], %s, %s, %s, %s)",
+            " source_kind, at, turn_id) VALUES (%s, %s, %s, %s, %s::uuid[], %s, %s, %s, %s, %s)",
             (event_id, tenancy.current_tenant(), actor, operation, item_ids, grant_id, digest,
-             source_kind, now))
+             source_kind, now, cause.turn_of()))
         return event_id
 
 

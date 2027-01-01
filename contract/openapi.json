@@ -3751,6 +3751,17 @@
             ],
             "title": "Testrun"
           },
+          "travelMode": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Travelmode"
+          },
           "version": {
             "anyOf": [
               {
@@ -6851,6 +6862,277 @@
         "title": "HandoffIdeaRequest",
         "type": "object"
       },
+      "HealthLine": {
+        "description": "One look at the computer. Digests and numbers: a name of a network, an address or a name of a device has no place here.",
+        "properties": {
+          "access_point": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "pattern": "^[a-z0-9 -]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Point"
+          },
+          "address_hash": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "pattern": "^[a-z0-9 -]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Hash"
+          },
+          "audio_device": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "pattern": "^[a-z0-9 -]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Device"
+          },
+          "changed": {
+            "items": {
+              "enum": [
+                "link",
+                "kind",
+                "address",
+                "router",
+                "internet",
+                "channel",
+                "access_point",
+                "audio_device"
+              ],
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Changed",
+            "type": "array"
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Channel"
+          },
+          "conversation_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversation Id"
+          },
+          "cpu_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cpu Pct"
+          },
+          "gpu_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu Pct"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "internet_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Internet Ok"
+          },
+          "link_kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "wifi",
+                  "cable",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Kind"
+          },
+          "link_up": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Link Up"
+          },
+          "mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "voice",
+                  "chat"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mode"
+          },
+          "peer_rtt_ms": {
+            "anyOf": [
+              {
+                "maximum": 600000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peer Rtt Ms"
+          },
+          "ram_mb": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ram Mb"
+          },
+          "reason": {
+            "enum": [
+              "sample",
+              "change"
+            ],
+            "title": "Reason",
+            "type": "string"
+          },
+          "router_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Router Ok"
+          },
+          "sampled_at": {
+            "format": "date-time",
+            "title": "Sampled At",
+            "type": "string"
+          },
+          "signal_dbm": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": -200.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signal Dbm"
+          },
+          "swap_mb": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Swap Mb"
+          }
+        },
+        "required": [
+          "id",
+          "sampled_at",
+          "reason"
+        ],
+        "title": "HealthLine",
+        "type": "object"
+      },
+      "HealthLines": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/HealthLine"
+            },
+            "maxItems": 500,
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "HealthLines",
+        "type": "object"
+      },
       "HealthResponse": {
         "properties": {
           "capabilities": {
@@ -7560,6 +7842,19 @@
           "at"
         ],
         "title": "JournalEntry",
+        "type": "object"
+      },
+      "Kept": {
+        "properties": {
+          "kept": {
+            "title": "Kept",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kept"
+        ],
+        "title": "Kept",
         "type": "object"
       },
       "KeptFile": {
@@ -11338,6 +11633,23 @@
           "page"
         ],
         "title": "OutlineItem",
+        "type": "object"
+      },
+      "Over": {
+        "properties": {
+          "how": {
+            "enum": [
+              "user_closed",
+              "timeout"
+            ],
+            "title": "How",
+            "type": "string"
+          }
+        },
+        "required": [
+          "how"
+        ],
+        "title": "Over",
         "type": "object"
       },
       "OverrideIn": {
@@ -22305,7 +22617,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.15.0"
+    "version": "0.38.32"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -24838,6 +25150,48 @@
         "summary": "Change Commitment",
         "tags": [
           "commitments"
+        ]
+      }
+    },
+    "/v1/computers/health": {
+      "post": {
+        "description": "Lines that the client's computer wrote down first. The same line sent twice is there once.",
+        "operationId": "computer_health_v1_computers_health_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HealthLines"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kept"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Computer Health",
+        "tags": [
+          "voice"
         ]
       }
     },
@@ -34794,6 +35148,60 @@
           }
         },
         "summary": "Voice Draft Withdrawn",
+        "tags": [
+          "voice"
+        ]
+      }
+    },
+    "/v1/voice/sessions/{session_id}/over": {
+      "post": {
+        "description": "The record of the conversation gets its end. The engine alone would only see that nothing more comes, and call it a timeout.",
+        "operationId": "conversation_over_v1_voice_sessions__session_id__over_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Over"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Kept"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Conversation Over",
         "tags": [
           "voice"
         ]

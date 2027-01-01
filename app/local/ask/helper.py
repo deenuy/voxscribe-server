@@ -47,6 +47,7 @@ from app.local.ask.survey import Survey, named_own
 from app.local.ask.tools.base import Look
 from app.local.ask.work import kinds, lane
 from app.local.companion.profile import TALKED
+from app.local.egress import rules as by_rule
 from app.local.memory_store import forgetting, uses
 from app.local.notes import lately as notes
 from app.local.tools import web_search
@@ -145,11 +146,13 @@ def for_the_web(way: Way, talk: Talk, text: str, *, also: bool = False, chosen: 
     if way.places is not None:              # the map and the web are asked with its words: only those of the question, and of a town only the town
         if (clean := nearby.asks(outward.near(talk.open_place if way.town else text))) is None or way.town and not outward.place(way.town):
             return Way(aims.TALK, told=outward.UNCLEAR_WRITTEN)
+        by_rule.note(by_rule.NEAR)
         return replace(way, places=replace(way.places, what=clean.what, within=clean.within), town=outward.place(way.town) if way.town else "")
     if way.intent != aims.RESEARCH:
         return way
     pressed = chosen or way.act is not None or bool(way.request)
     if out := outward.words_for(way.request or text, pressed=pressed, goes_on=talk.last_intent == aims.RESEARCH) or (outward.plain_question(text) if also else ""):
+        by_rule.note(by_rule.CHOSEN if chosen else by_rule.YES if pressed else by_rule.ASKED if outward.asked_for(text) else by_rule.NEEDS_A_SOURCE if outward.question_in(text) else by_rule.GOES_ON)
         return replace(way, request=out)
     log.info("ask: nothing of it goes to the web")
     if outward.unclear(asked := way.request or text) or pressed and not outward.worked_out(asked):      # they asked for a search, or pressed for one: never in silence, and never answered as if it was looked up

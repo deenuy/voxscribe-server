@@ -208,8 +208,7 @@ class PostgresSessionStore:
             tts_first_audio_ms=outcome.first_audio_ms, playback_end_ms=outcome.playback_end_ms,
             played_text=unsaid(interruption.played_text) if interruption else None,
             full_text=unsaid(interruption.full_text) if interruption else None)
-        if outcome.first_sentence_ms is not None:
-            recorder(self._app).first(turn.turn_id, outcome.first_sentence_ms - turn_end_ms)
+        recorder(self._app).first(turn.turn_id, outcome.first_sentence_ms - turn_end_ms if outcome.first_sentence_ms is not None else None, token_ms=getattr(traces.current(), "first_token_ms", None))
         if (trace := traces.current()) is not None:
             for kind, at in (("first_sentence", outcome.first_sentence_ms), ("first_audio", outcome.first_audio_ms)):
                 if at is not None:

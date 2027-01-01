@@ -1,7 +1,7 @@
 """Retention sweep: delete old wake candidate rows and tool-call records per tenant.
 
 What left this machine is kept for a year (app/local/egress/). Trace records are always bounded, by age and by size, and so are single calls of an AI model, whose days are summed up
-before they go (app/local/usage/store.py). What the assistant told loses its words after 30 days and its rows after 90. For the others retention is off by default
+before they go (app/local/usage/store.py). How the computers did is kept for 30 days (app/local/health/). What the assistant told loses its words after 30 days and its rows after 90. For the others retention is off by default
 (days = 0 means keep forever). When a positive number is
 configured, the sweep deletes rows older than that many days. A file the person added is kept until they remove it; only a file
 without a source, left by a stop, is taken away (app/local/kept_files.py). The sweep runs once a day
@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING
 from app.local import kept_files
 from app.local.context import device_zone
 from app.local.egress import book as egress
+from app.local.health import store as health
 from app.local.observability import store
 from app.local.outbox import store as outbox
 from app.local.responsibilities import store as responsibilities
@@ -127,5 +128,6 @@ async def sweep(app) -> None:
         egress_days=settings.egress_retention_days,
     )
     await kept_files.sweep(app)
+    await health.sweep(app.state.store.pool)
     if not ok:
         raise SweepFailed

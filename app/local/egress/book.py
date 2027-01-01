@@ -16,6 +16,7 @@ import uuid
 from dataclasses import dataclass, field
 
 from app.local import cause, tenancy
+from app.local.egress import rules
 from app.local.egress.words import MOST_CHARS
 
 log = logging.getLogger("app.local.egress")
@@ -71,11 +72,11 @@ class Book:
         because = cause.current()
         async with asyncio.timeout(WRITE_S):
             await self._do(
-                "INSERT INTO egress_log (id, tenant, kind, destination, method, address, sent, chars, digest, cause, cause_ref, session_id, turn_id, test)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                "INSERT INTO egress_log (id, tenant, kind, destination, method, address, sent, chars, digest, cause, cause_ref, session_id, turn_id, test, allowed_by_rule)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 (row.id, tenancy.current_tenant(), row.kind, row.to[:300], row.method or None, row.address or None, row.sent[:MOST_CHARS], len(row.sent),
                  hashlib.sha256(row.sent.encode("utf-8", "surrogatepass")).hexdigest(), because.kind or None, because.ref, because.session, because.turn,
-                 tenancy.current() == tenancy.TRIAL))
+                 tenancy.current() == tenancy.TRIAL, rules.of(row.kind)))
 
     def after(self, row: Row) -> None:
         ms = min(int((time.monotonic() - row.began) * 1000), 2**31 - 1)

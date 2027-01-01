@@ -33,6 +33,12 @@ def current() -> Cause:
     return _current.get() or NOTHING
 
 
+def turn_of() -> str | None:
+    """The spoken turn or the question behind what runs now, as memory and the tools name a turn."""
+    now = current()
+    return now.turn or (now.ref if now.kind == ASK else None)
+
+
 def of_turn(turn: str, session: str) -> None:
     _current.set(Cause(TURN, turn, session, turn))
 

@@ -11,17 +11,21 @@ import logging
 from collections import deque
 from collections.abc import Awaitable, Callable
 from contextlib import nullcontext
+from pathlib import Path
 
 from psycopg.types.json import Jsonb
 
 from app.local import tenancy
-from app.local.record import setup
+from app.local.health import store as health
+from app.local.health.watch import MAC_MINI, Watch
+from app.local.record import setup, summary
+from app.local.usage import meter
 
 log = logging.getLogger("app.local.record")
 
 VOICE, CHAT = "voice", "chat"
 OPEN, COMPLETE, INTERRUPTED, FAILED, STOPPED, UNFINISHED = "open", "complete", "interrupted", "failed", "stopped", "unfinished"
-CLOSED, TIMEOUT, CRASH, ENGINE_ERROR, ENGINE_STOPPED, REPLACED, UNKNOWN = "closed", "timeout", "crash", "engine_error", "engine_stopped", "replaced", "unknown"
+CLOSED, TIMEOUT, CRASH, ENGINE_ERROR, ENGINE_STOPPED, REPLACED, UNKNOWN = "user_closed", "timeout", "crash", "engine_error", "engine_stopped", "replaced", "unknown"
 _STATE = {"complete": COMPLETE, "interrupted": INTERRUPTED, "cancelled": INTERRUPTED, "failed": FAILED}
 # Why a voice session ended (turns/client_sessions.py, voice/host.py), in the words of the record.
 _HOW = {"closing phrase or turn cap": CLOSED, "the trial is over": CLOSED, "idle": TIMEOUT, "too many open": REPLACED}
@@ -48,6 +52,11 @@ def recorder(app) -> Recorder | NoRecorder:
     return getattr(getattr(app, "state", None), "record", None) or _NONE
 
 
+def kept(app) -> bool:
+    """Whether a record is kept here."""
+    return recorder(app) is not _NONE
+
+
 def _ms(value) -> int | None:
     return None if value is None else max(0, min(int(value), _MAX_MS))
 
@@ -61,6 +70,8 @@ class Recorder:
         self._task: asyncio.Task | None = None
         self._beside: set[asyncio.Task] = set()
         self.dropped = 0
+        self._watch: asyncio.Task | None = None
+        self._spoken: str | None = None                 # the spoken conversation that began last, until it ended
 
     # ── the queue ────────────────────────────────────────────────────────────
 
@@ -93,7 +104,26 @@ class Recorder:
         await asyncio.gather(*self._beside, return_exceptions=True)
         await self._idle.wait()
 
+    # ── the computer meanwhile ───────────────────────────────────────────────
+
+    def watch(self) -> None:
+        """How this computer and its network do, also while nobody talks (health/)."""
+        def beside() -> dict:
+            return {"conversation_id": self._spoken, "mode": VOICE} if self._spoken else {}
+
+        def measured() -> dict:
+            return {"ollama_queue": meter.in_line(), "model_load_ms": meter.longest_load_ms()}
+
+        async def take(lines: list[dict]) -> bool:
+            await health.keep(self._app.state.store.pool, lines)
+            return True
+
+        self._watch = asyncio.create_task(Watch(MAC_MINI, Path(self._app.state.data_dir), take, beside=beside, measured=measured).run(), name="health")
+
     async def stop(self) -> None:
+        if self._watch is not None:
+            self._watch.cancel()
+            await asyncio.gather(self._watch, return_exceptions=True)
         try:
             async with asyncio.timeout(STOP_S):
                 await self.settle()
@@ -113,11 +143,13 @@ class Recorder:
 
     def began(self, kind: str, ref: str, *, persona: str | None = None, prompts: str | None = None) -> None:
         """It begins, or a typed one goes on. `persona`, `prompts`: the version of who answers and of the instructions."""
+        if kind == VOICE:
+            self._spoken = ref
         known = {**setup.of(self._app, persona, prompts), "kind": kind, "ref": ref, "tenant": tenancy.current_tenant(), "test": tenancy.current() == tenancy.TRIAL, "models": Jsonb(self._models.now())}
         self._put(lambda: self._do(
-            "INSERT INTO conversation_records AS c (kind, ref, tenant, engine_version, engine_commit, models, persona, prompt_version, settings_hash, test) VALUES (%(kind)s, %(ref)s, %(tenant)s,"
-            " %(engine_version)s, %(engine_commit)s, %(models)s, %(persona)s, %(prompt_version)s, %(settings_hash)s, %(test)s)"
-            " ON CONFLICT (kind, ref) DO UPDATE SET last_at = clock_timestamp(), ended_at = NULL, ended_how = NULL", known))
+            "INSERT INTO conversation_records AS c (kind, ref, tenant, engine_version, engine_commit, models, persona_version, prompt_version, config_hash, test) VALUES (%(kind)s, %(ref)s, %(tenant)s,"
+            " %(engine_version)s, %(engine_commit)s, %(models)s, %(persona_version)s, %(prompt_version)s, %(config_hash)s, %(test)s)"
+            " ON CONFLICT (kind, ref) DO UPDATE SET last_at = clock_timestamp(), ended_at = NULL, end_reason = NULL", known))
         if self._models.stale:
             task = asyncio.get_running_loop().create_task(self._look(kind, ref), name="record-models")
             self._beside.add(task)
@@ -133,15 +165,26 @@ class Recorder:
         """What the program of the person tells of itself, and how sure it was of these words."""
         client = {k: v for k, v in (client or {}).items() if v}
         if client:
-            models, run = client.pop("models", {}), client.pop("testRun", None)
-            self._put(lambda: self._do("UPDATE conversation_records SET client = %(client)s, models = models || %(models)s, test_run = coalesce(%(run)s, test_run) WHERE kind = %(kind)s AND ref = %(ref)s",
-                                       {"client": Jsonb(client), "models": Jsonb({job: {"name": name} for job, name in models.items() if name}), "run": run, "kind": kind, "ref": ref}))
+            models, run, travel = client.pop("models", {}), client.pop("testRun", None), client.pop("travelMode", None)
+            self._put(lambda: self._do("UPDATE conversation_records SET client = %(client)s, models = models || %(models)s, test_run_id = coalesce(%(run)s, test_run_id), travel_mode = coalesce(%(travel)s, travel_mode) WHERE kind = %(kind)s AND ref = %(ref)s",
+                                       {"client": Jsonb(client), "models": Jsonb({job: {"name": name} for job, name in models.items() if name}), "run": run, "travel": travel, "kind": kind, "ref": ref}))
         if sure is not None and turn is not None:
-            self._put(lambda: self._do("UPDATE turn_records SET sure = %(sure)s WHERE turn_id = %(turn)s", {"sure": min(1.0, max(0.0, sure)), "turn": turn}))
+            self._put(lambda: self._do("UPDATE turn_records SET asr_confidence = %(sure)s WHERE turn_id = %(turn)s", {"sure": min(1.0, max(0.0, sure)), "turn": turn}))
 
     def ended(self, kind: str, ref: str, how: str) -> None:
+        """It is over, and its numbers are written. Said twice, the first counts."""
+        if ref == self._spoken:
+            self._spoken = None
         how = _HOW.get(how, how if how in (CLOSED, TIMEOUT, REPLACED) else UNKNOWN)
-        self._put(lambda: self._do(f"UPDATE conversation_records c SET ended_at = clock_timestamp(), ended_how = {_OR_ERROR} WHERE kind = %(kind)s AND ref = %(ref)s AND ended_at IS NULL", {"how": how, "kind": kind, "ref": ref}))
+        self._put(lambda: self._do(f"UPDATE conversation_records c SET ended_at = clock_timestamp(), end_reason = {_OR_ERROR} WHERE kind = %(kind)s AND ref = %(ref)s AND ended_at IS NULL", {"how": how, "kind": kind, "ref": ref}))
+        self._put(lambda: summary.numbers(self._app.state.store.pool, kind, ref))
+
+    def closed_by_person(self, ref: str, how: str) -> None:
+        """The client says how a spoken conversation ended there: End was pressed, or the room was quiet. It knows better than the time that ran out here."""
+        if how in (CLOSED, TIMEOUT):
+            self._put(lambda: self._do("UPDATE conversation_records SET ended_at = coalesce(ended_at, clock_timestamp()), end_reason = %(how)s WHERE kind = 'voice' AND ref = %(ref)s"
+                                       " AND (ended_at IS NULL OR end_reason = 'timeout')", {"how": how, "ref": ref}))
+            self._put(lambda: summary.numbers(self._app.state.store.pool, VOICE, ref))
 
     def dropped_silently(self, kind: str, ref: str) -> None:
         """Nobody had said anything in it, and it was never kept."""
@@ -156,7 +199,7 @@ class Recorder:
                                    {"turn": turn, "kind": kind, "ref": ref, "trace": turn.replace("-", "")}))
 
     def routed(self, turn: str, route: str | None, why: str | None = None) -> None:
-        self._put(lambda: self._do("UPDATE turn_records SET route = coalesce(%(route)s, route), route_why = coalesce(%(why)s, route_why) WHERE turn_id = %(turn)s", {"route": route, "why": why, "turn": turn}))
+        self._put(lambda: self._do("UPDATE turn_records SET route = coalesce(%(route)s, route), route_reason = coalesce(%(why)s, route_reason) WHERE turn_id = %(turn)s", {"route": route, "why": why, "turn": turn}))
 
     def over(self, turn: str, ended: str, *, error: str | None = None, left_out: int | None = None) -> None:
         """`ended`: as the gate's outcome says it (complete, interrupted, cancelled, failed), or a state."""
@@ -166,9 +209,11 @@ class Recorder:
                                    " UPDATE conversation_records c SET last_at = clock_timestamp() FROM t WHERE c.kind = t.kind AND c.ref = t.ref",
                                    {"state": state, "error": error[:80] if error else None, "left_out": left_out, "turn": turn}))
 
-    def first(self, turn: str, ms: int | None) -> None:
-        if ms is not None:
-            self._put(lambda: self._do("UPDATE turn_records SET first_ms = %(ms)s WHERE turn_id = %(turn)s", {"ms": _ms(ms), "turn": turn}))
+    def first(self, turn: str, ms: int | None, *, token_ms: int | None = None) -> None:
+        """How long it took from the request to the first sentence, and to the model's first word."""
+        if ms is not None or token_ms is not None:
+            self._put(lambda: self._do("UPDATE turn_records SET first_ms = coalesce(%(ms)s, first_ms), token_ms = coalesce(%(token)s, token_ms) WHERE turn_id = %(turn)s",
+                                       {"ms": _ms(ms), "token": _ms(token_ms), "turn": turn}))
 
     def heard(self, turn: str, report) -> None:
         """The client's own times of a reply (turns/heard.py Report)."""
@@ -191,6 +236,8 @@ async def start(app) -> None:
 
     if app.state.settings.conversation_record and product_mode(app) not in RESTRICTED_MODES:
         app.state.record = Recorder(app)
+        if app.state.settings.providers != "fake":
+            app.state.record.watch()
         try:
             await recover(app)
         except Exception as exc:  # noqa: BLE001 - the engine starts all the same
@@ -233,7 +280,7 @@ async def recover(app) -> int:
         async with app.state.store.pool.connection() as conn, conn.transaction():
             await conn.execute("UPDATE turn_records SET state = 'unfinished', ended_at = clock_timestamp() WHERE state = 'open'")
             return (await conn.execute(
-                "UPDATE conversation_records c SET ended_at = last_at, ended_how = CASE WHEN c.kind = 'voice' AND EXISTS (SELECT 1 FROM meetings m WHERE m.id = c.ref AND m.ended_at IS NOT NULL)"
+                "UPDATE conversation_records c SET ended_at = last_at, end_reason = CASE WHEN c.kind = 'voice' AND EXISTS (SELECT 1 FROM meetings m WHERE m.id = c.ref AND m.ended_at IS NOT NULL)"
                 " AND NOT EXISTS (SELECT 1 FROM turn_records t WHERE t.kind = c.kind AND t.ref = c.ref AND t.state = 'unfinished') THEN 'unknown' ELSE %s END"
                 " WHERE ended_at IS NULL AND (c.kind = 'voice' OR (SELECT t.state FROM turn_records t WHERE t.kind = c.kind AND t.ref = c.ref ORDER BY t.at DESC LIMIT 1) = 'unfinished')", (how,))).rowcount
     closed = await _everyone(app, one)
@@ -250,8 +297,16 @@ async def close_quiet(app) -> int:
     async def one() -> int:
         async with app.state.store.pool.connection() as conn:
             done = await conn.execute(
-                f"UPDATE conversation_records c SET ended_at = last_at, ended_how = {_OR_ERROR} WHERE kind = 'chat' AND ended_at IS NULL AND last_at < now() - make_interval(mins => %(quiet)s)"
+                f"UPDATE conversation_records c SET ended_at = last_at, end_reason = {_OR_ERROR} WHERE kind = 'chat' AND ended_at IS NULL AND last_at < now() - make_interval(mins => %(quiet)s)"
                 " AND NOT EXISTS (SELECT 1 FROM turn_records t WHERE t.kind = c.kind AND t.ref = c.ref AND t.state = 'open')", {"how": TIMEOUT, "quiet": QUIET_MIN})
             await conn.commit()
             return done.rowcount
     return await _everyone(app, one)
+
+
+async def round(app, quiet: Callable[[], bool] = lambda: True) -> int:
+    """Every few minutes: typed conversations that are over are closed, every one that ended has its numbers, and one of them gets its words, unless
+    somebody talks (`quiet`). How many things were done."""
+    if isinstance(recorder(app), NoRecorder):
+        return 0
+    return await close_quiet(app) + await _everyone(app, lambda: summary.catch_up(app, quiet))

@@ -196,7 +196,18 @@ def voice_settings(env=os.environ):
     return settings, replace(config, max_turns=0) if profile.mode == "personal" else config
 
 
+def sound_device() -> str | None:
+    """The microphone that macOS has chosen, as the sound library saw it last. Its name stays in this process: a digest of it is kept."""
+    try:
+        import sounddevice
+
+        return sounddevice.query_devices(kind="input")["name"]
+    except Exception:  # noqa: BLE001 - no sound library, or no microphone
+        return None
+
+
 async def serve(address, pipe: AppPipe, *, commands_fd: int = 0) -> None:
+    from app.local.health.watch import MACBOOK, Watch
     from app.local.voice.capture_watchdog import CaptureWatchdog
     from app.local.voice_client.around import this_machine
     from app.local.voice_client.client import VoiceClient
@@ -230,7 +241,15 @@ async def serve(address, pipe: AppPipe, *, commands_fd: int = 0) -> None:
             if line.strip():
                 await pipe.answer(client, line)
 
-    work = [asyncio.create_task(client.start(), name="client-start"),
+    def meanwhile() -> dict:
+        """The conversation that is open, for the lines about this computer."""
+        ports = client.host.ports if client.host is not None else None
+        talk = getattr(ports.delegate, "conversation", None) if ports is not None else None
+        return {"audio_name": sound_device()} | ({"conversation_id": talk, "mode": "voice"} if talk else {})
+
+    health = Watch(MACBOOK, Path.home() / ".voxscribe", link.health, beside=meanwhile, peer=link.peer)
+    work = [asyncio.create_task(health.run(), name="client-health"),
+            asyncio.create_task(client.start(), name="client-start"),
             asyncio.create_task(obey(), name="client-commands")]
     await ended.wait()
     log.info("client: stopping")

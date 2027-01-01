@@ -266,9 +266,10 @@ class Session:
         return {t.name: t.model_dump(by_alias=True, exclude_none=True, mode="json")
                 for t in listed.tools}
 
-    async def call(self, tool: str, arguments: Mapping[str, Any]) -> tuple[bool, Any, str]:
-        """(failed, structured content or None, text content)."""
-        result = await self._client.call_tool(tool, dict(arguments))
+    async def call(self, tool: str, arguments: Mapping[str, Any], *, meta: Mapping[str, str] | None = None) -> tuple[bool, Any, str]:
+        """(failed, structured content or None, text content). `meta` goes beside the arguments, in the protocol's own place for it (_meta):
+        a server that does not know it leaves it, and what a tool takes is not changed."""
+        result = await self._client.call_tool(tool, dict(arguments), **({"meta": dict(meta)} if meta else {}))
         text = "\n".join(t for part in result.content
                          if isinstance(t := getattr(part, "text", None), str))
         return bool(result.is_error), result.structured_content, text

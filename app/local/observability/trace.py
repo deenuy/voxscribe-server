@@ -65,6 +65,12 @@ class TurnTrace(Trace):
         self._policy = {"mode": getattr(policy, "mode", None), "policy_version": getattr(policy, "policy_version", None)}
         self._over = False
         self.route = "scripted"             # until something else takes the turn
+        self.first_token_ms: int | None = None      # from its beginning to the first word of a model, if one answered
+
+    def model_call(self, model: str, *, status: str = "ok", **attributes: Any) -> None:
+        super().model_call(model, status=status, **attributes)
+        if (after := attributes.get("first_token_ms")) is not None and self.first_token_ms is None:
+            self.first_token_ms = max(0, now_ms() - self._began - (attributes.get("duration_ms") or 0) + after)
 
     def routed(self, route: str, *, since_ms: int | None = None) -> None:
         self.route = route

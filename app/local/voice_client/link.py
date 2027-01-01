@@ -22,6 +22,7 @@ VOX-JDG). `report()` says afterwards whether the line was played to its end.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ipaddress
 import json
 import logging
@@ -51,6 +52,8 @@ RECEIPT_PATH = "/v1/notifications/{id}/receipts"
 NOTICE_LINE_PATH = "/v1/notifications/{id}/line"
 RUN_PATH = "/v1/runs/{id}"
 RUN_LINE_PATH = "/v1/runs/{id}/line"
+OVER_PATH = "/v1/voice/sessions/{id}/over"
+HEALTH_PATH = "/v1/computers/health"
 
 CONNECT_TIMEOUT_S = 3.0
 CHECK_TIMEOUT_S = 3.0
@@ -216,6 +219,12 @@ class EngineLink:
             limits=httpx.Limits(keepalive_expiry=KEEPALIVE_S),
             # No proxy from the environment and no redirect: the token goes to this address only.
             trust_env=False, follow_redirects=False)
+
+    @property
+    def peer(self) -> tuple[str, int]:
+        """The engine's computer, to measure the way there."""
+        url = urlsplit(self._address.base_url)
+        return url.hostname or "", url.port or (443 if url.scheme == "https" else 80)
 
     def on_change(self, listener: Callable[[str], None]) -> None:
         self._listeners.append(listener)
@@ -397,9 +406,9 @@ class EngineLink:
 
     async def turn(self, text: str, *, turn_id: str | None = None,
                    session_id: str | None = None, heard: dict | None = None,
-                   draft: tuple[str, int] | None = None) -> AsyncIterator[Began | Shown | WorkBegun | Sentence | Done]:
+                   draft: tuple[str, int] | None = None, beside: dict | None = None) -> AsyncIterator[Began | Shown | WorkBegun | Sentence | Done]:
         """The engine's reply to one heard turn. `heard` is a report that has no answer yet, `draft` the last draft of these
-        words. Closing this closes the request, which is how the engine learns that the person interrupted."""
+        words, `beside` what goes into the record (how sure the words are, what this client is). Closing this closes the request, which is how the engine learns that the person interrupted."""
         body = {"text": text, "show": True}
         if turn_id:
             body["turnId"] = turn_id
@@ -407,6 +416,8 @@ class EngineLink:
             body["sessionId"] = session_id
         if heard:
             body["heard"] = heard
+        if beside:
+            body |= beside
         if draft:
             body["draft"] = {"utteranceId": draft[0], "revision": draft[1]}
         began, again, broke = False, turn_id is not None, False
@@ -430,6 +441,19 @@ class EngineLink:
                 raise EngineUnavailable(f"broken_{type(exc).__name__}") from None
             finally:
                 await events.aclose()
+
+    async def over(self, session_id: str, how: str) -> None:
+        """How the conversation ended here. Tried once: an engine that does not hear it says that nothing more came."""
+        with contextlib.suppress(httpx.HTTPError, RuntimeError):
+            await apart(self._http.post(OVER_PATH.format(id=quote(session_id, safe="")), headers=self._headers(), json={"how": how}))
+
+    async def health(self, lines: list[dict]) -> bool:
+        """How this computer did (health/watch.py). True when the engine took the lines."""
+        try:
+            res = await apart(self._http.post(HEALTH_PATH, headers=self._headers(), json={"lines": lines}))
+        except (httpx.HTTPError, RuntimeError):
+            return False
+        return res.is_success
 
     async def _attempt(self, body: dict) -> AsyncIterator[Began | Shown | WorkBegun | Sentence | Done]:
         res = await self._open(body)

@@ -129,6 +129,7 @@ class LibraryService:
         self.errors: dict[str, str] = {}                     # tool -> the error it answers with
         self.always = False                                  # a search returns something for any word, as the real one does
         self.asked: list[tuple[str, dict]] = []              # tool, arguments
+        self.beside: list[dict | None] = []                  # what came beside the arguments of each tool call (_meta)
 
     @property
     def url(self) -> str:
@@ -204,6 +205,7 @@ class LibraryService:
         else:
             if self.behaviour == "slow":
                 await asyncio.sleep(30)
+            self.beside.append(params.get("_meta"))
             result = self._call(params["name"], params["arguments"])
         await reply(200, {"jsonrpc": "2.0", "id": message["id"], "result": result})
 

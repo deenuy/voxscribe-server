@@ -17,6 +17,7 @@ import re
 
 from app.local.ask import nearby, outward
 from app.local.ask.outward import UNCLEAR, Out, orders
+from app.local.egress import rules
 from app.local.feeds import movies
 from app.local.turns import one
 from app.local.voice.host import current_session
@@ -37,15 +38,20 @@ def _said_before() -> list[str]:
 
 def words(app, said: str) -> Out:
     if _POINTS_BACK.match(said):                # a yes, for the question that it is about and for nothing else
+        rules.note(rules.YES)
         before = _said_before()
         return outward.aloud(before[-1], yes=True) if before else Out()
     if (town := nearby.town_said(said)) is not None and one.starts(app, said, getattr(current_session(), "session_id", None)):
+        rules.note(rules.NEAR)
         return Out(outward.place(town))
     if nearby.asks(said) is not None:
+        rules.note(rules.NEAR)
         return Out(outward.near(said, spoken=True))
     said = one.with_work(said, list(getattr(current_session(), "history", None) or ()))
     out = outward.aloud(said, known=one.of_a_film(said) or movies.wants_web(app, said))
-    if not out:
+    if out:
+        rules.note(rules.ASKED if orders(said) else rules.NEEDS_A_SOURCE)
+    else:
         log.info("turn: nothing of it goes to the web")
     return out
 
@@ -65,6 +71,8 @@ def marked(app, said: str, made: str, *, knows: bool) -> Out:
 def after(last: str | None, said: str) -> Out:
     """`last`: what went out for the question before."""
     more = outward.aloud(said, goes_on=True) if last else ""
+    if more:
+        rules.note(rules.GOES_ON)
     return Out(f"{last.rstrip(' .?!')}, {more}") if more else Out()
 
 

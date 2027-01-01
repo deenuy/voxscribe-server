@@ -13,8 +13,10 @@ from app.local.context import device_zone, zone
 from app.local.heartbeat.beat import Beat
 from app.local.heartbeat.periodic import SKIP, Job, Periodic
 from app.local.memory_store import upkeep
+from app.local.voice import replying
 
 log = logging.getLogger("app.local.heartbeat")
+QUIET_S = 120.0                 # the words of a summary wait until nobody has talked or written for so long
 
 
 class LearningFailed(Exception):
@@ -39,7 +41,7 @@ def jobs_of(app) -> list[Job]:
     if getattr(app.state, "memory_worker", None) is not None:
         found.append(Job("memory_jobs", lambda: app.state.memory_worker.round(), every_s=20, catch_up=SKIP, most_s=1800, look=True))
     if getattr(app.state, "record", None) is not None:
-        found.append(Job("conversations", lambda: record.close_quiet(app), every_s=300, catch_up=SKIP, most_s=120, look=True))
+        found.append(Job("conversations", lambda: record.round(app, lambda: not (replying.conversing(app) or replying.lately(QUIET_S))), every_s=300, catch_up=SKIP, most_s=900, look=True))
     if getattr(app.state, "feeds", None) is not None:
         found.append(Job("feeds", lambda: app.state.feeds.round(), every_s=900, look=True))
     if getattr(app.state, "staff_chief", None) is not None:

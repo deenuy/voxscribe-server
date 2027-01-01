@@ -48,6 +48,8 @@ class FakeEngine:
         self.receipts: list[tuple[str, dict]] = []      # (notification, what the client reported)
         self.receipt_status = 200
         self.heard: list[dict] = []         # what the client said was heard of a reply
+        self.over: list[tuple[str, str]] = []       # (conversation, how it ended there)
+        self.health: list[dict] = []        # lines about the client's computer
         self.drafts: list[str] = []         # words that came before their turn was over
         self.numbered: list[tuple[str, int]] = []       # their utterance and revision
         self.withdrawn: list[str] = []      # "<utterance>?revision=<n>" of those that were taken back
@@ -116,6 +118,12 @@ class FakeEngine:
                 elif method == "DELETE" and path.startswith("/v1/voice/drafts/"):
                     self.withdrawn.append(path.removeprefix("/v1/voice/drafts/"))
                     self._reply(writer, 200, {"stopped": True})
+                elif path.startswith("/v1/voice/sessions/"):
+                    self.over.append((path.split("/")[4], json.loads(body)["how"]))
+                    self._reply(writer, 200, {"kept": True})
+                elif path == "/v1/computers/health":
+                    self.health += json.loads(body)["lines"]
+                    self._reply(writer, 200, {"kept": True})
                 elif path.startswith("/v1/voice/"):
                     given = json.loads(body)
                     if path.endswith("/heard"):

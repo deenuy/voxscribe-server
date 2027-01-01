@@ -35,6 +35,7 @@ from app.local.turns.drafts import MOST
 from app.local.voice.clause_splitter import split_into_clauses
 from app.local.voice.controls import ControlState
 from app.local.voice.host import StreamClock, VoicePorts, current_session, spec_text_changed
+from app.local.voice_client import told
 from app.local.voice_client.link import (
     Began,
     Done,
@@ -96,6 +97,9 @@ class EngineDelegate:
         self._prepared = ""                 # the words that were sent early
         self._draft: tuple[str, int] | None = None      # the last draft of what is being said: (utterance, revision)
         self._early: set[asyncio.Task] = set()
+        self.client: dict | None = None     # what this client tells of itself, once for each conversation (told.py)
+        self.sure: Callable[[], float | None] = lambda: None        # how sure the recognizer was of the words it wrote down last
+        self._last_word: set[asyncio.Task] = set()      # how a conversation ended, on its way
         self._sayable: set[str] = set()     # the clauses of what may be said in this turn
         self._session: str | None = None    # the engine's id for the conversation, once it said
         self._asked = False                 # its last sentence was a question
@@ -165,7 +169,7 @@ class EngineDelegate:
     async def _sentences(self, text: str, turn_id: str | None, drafted: tuple[str, int] | None,
                          answers: bool) -> AsyncIterator[str]:
         count, asked_at = 0, time.monotonic()
-        events = self._link.turn(text, turn_id=turn_id, session_id=self._session, heard=self.unreported, draft=drafted)
+        events = self._link.turn(text, turn_id=turn_id, session_id=self._session, heard=self.unreported, draft=drafted, beside=self._beside())
         try:
             async for event in events:
                 if isinstance(event, Began):
@@ -206,6 +210,10 @@ class EngineDelegate:
             yield self._allow(here or UNAVAILABLE_LINE)
         finally:
             await events.aclose()
+
+    def _beside(self) -> dict:
+        told = {"sure": self.sure(), "client": self.client if self._session is None else None}
+        return {name: value for name, value in told.items() if value is not None}
 
     async def due_line(self, reminder_id: str) -> Line | None:
         """The engine's line for a reminder or timer that is due, to be said whole and now."""
@@ -256,6 +264,11 @@ class EngineDelegate:
         return self._asked or time.monotonic() < self._question_until
 
     async def session_closed(self, session_id: str) -> None:
+        if self._session is not None and not self.end_session:      # the engine does not know: it only sees that nothing more comes
+            by_hand = getattr(current_session(), "stop_requested", False)
+            task = asyncio.create_task(self._link.over(self._session, "user_closed" if by_hand else "timeout"), name="voice-over")
+            self._last_word.add(task)
+            task.add_done_callback(self._last_word.discard)
         self._session = None
         self._asked = self.end_session = False
         self.turn_over()
@@ -454,7 +467,7 @@ def build_ports(settings, link: EngineLink, alone=None) -> VoicePorts:
 
     from app.local.audio_engine import AudioEngine
     from app.local.providers import LocalASRProvider
-    from app.local.voice import turn_hint
+    from app.local.voice import turn_hint, voice_provider
     from app.local.voice.adapters import audio_portaudio
     from app.local.voice.adapters.asr_whisper import WhisperRecognizer
     from app.local.voice.adapters.speech_heuristic import HeuristicSpeech
@@ -485,6 +498,8 @@ def build_ports(settings, link: EngineLink, alone=None) -> VoicePorts:
         echo_cancellation=settings.aec_enabled,
         noise_suppression=settings.noise_suppress_enabled, echo_guard=settings.voice_echo_guard)
     delegate = EngineDelegate(link, alone, head_start=settings.head_start)
+    delegate.sure = lambda: recognizer.sure
+    delegate.client = told.of(os.environ, hears=f"faster-whisper:{settings.asr_model}", speaks=f"Caramel {Path(voice_provider.weights_dir(settings)).name}", wakes=wake.model_name)
     return VoicePorts(
         audio_in=audio_portaudio.PortAudioIn(audio, owned=True),
         audio_out=audio_portaudio.PortAudioOut(audio, holds=settings.quick_words), wake=wake, recognizer=recognizer,

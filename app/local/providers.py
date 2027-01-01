@@ -1,6 +1,7 @@
 """Provider selection and initialization."""
 
 import logging
+import math
 import threading
 from typing import Literal
 
@@ -188,6 +189,10 @@ class LocalASRProvider:
         """
         return self._load_provider().measure_no_speech(fn)
 
+    @property
+    def sure(self) -> float | None:
+        return getattr(self._provider, "sure", None)
+
     async def health(self) -> bool:
         return True
 
@@ -197,6 +202,7 @@ class _NoSpeechProbe(threading.local):
 
     active = False
     value: float | None = None
+    weight = weighed = 0.0          # of the decodes: their length, and how likely each word was, by length
 
 
 class _NoSpeechWhisperProvider(WhisperASRProvider):
@@ -209,6 +215,7 @@ class _NoSpeechWhisperProvider(WhisperASRProvider):
     def __init__(self, *, short_window: bool = False, **kw) -> None:
         super().__init__(**kw)
         self._probe = _NoSpeechProbe()
+        self.sure: float | None = None      # how likely the model held each word that it wrote down last, on average, from 0 to 1
         self._short_window = short_window
 
     def _load(self):
@@ -219,10 +226,12 @@ class _NoSpeechWhisperProvider(WhisperASRProvider):
 
     def measure_no_speech(self, fn):
         probe = self._probe
-        probe.active, probe.value = True, None
+        probe.active, probe.value, probe.weight, probe.weighed = True, None, 0.0, 0.0
         try:
             return fn(), probe.value
         finally:
+            if probe.weight:
+                self.sure = round(math.exp(min(0.0, probe.weighed / probe.weight)), 3)
             probe.active, probe.value = False, None
 
 
@@ -288,6 +297,8 @@ class _ProbedModel:
             p = getattr(seg, "no_speech_prob", None)
             if p is not None and (probe.value is None or p < probe.value):
                 probe.value = float(p)
+            if (likely := getattr(seg, "avg_logprob", None)) is not None and (length := max(0.0, seg.end - seg.start)):
+                probe.weight, probe.weighed = probe.weight + length, probe.weighed + length * float(likely)
             yield seg
 
 
