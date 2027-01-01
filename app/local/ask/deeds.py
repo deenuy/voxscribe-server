@@ -45,6 +45,8 @@ TOLD_NOBODY = ("I can't reach anybody from our chat, so I haven't told anyone. T
 _I = re.IGNORECASE
 # A finished form that only describes the thing after it: "Arranged marriage makes more sense", "saved money is ...". Not "cancelled for Monday".
 _DESCRIBES = re.compile(r"^[\s.!?,]*[a-z]+(?:ed|en|st|ld|ne|id) (?!(?:now|already|for|and|as|by|in|on|at|to|from|so|just|then|it|that|this|the|your|my)\b)[a-z]+ (?:is|are|was|were|isn't|aren't|can|could|may|might|will|would|has|have|had|makes?|works?|feels?|builds?|gives?|takes?|needs?|starts?|begins?|brings?|lasts?|wins?|sounds?|means?)\b", re.IGNORECASE)
+# A kind of marriage, and nothing that Vox arranged: "but arranged unions can last", "arranged is like a contract".
+_KIND_OF = re.compile(r"\barranged (?:(?:marriages?|unions?|match(?:es)?|couples?|weddings?)\b|(?=(?:is|are|feels?|works?|makes?|sounds?|can|could|gives?|has|was|were)\b))", re.IGNORECASE)
 # What is done to a thing or for somebody: base form, with its other forms made by rule.
 _BASES = ("delete remove cancel send add mark book move reschedule schedule change update rename archive save share forward order pay invite post create clear erase wipe log record file submit "
           "confirm approve decline sign block unblock mute unmute snooze dismiss assign copy duplicate merge lock unlock print publish purchase buy refund transfer reserve place text email mail "
@@ -255,7 +257,7 @@ def cannot(asked: str, before: str = "") -> str:
 
 def claimed(reply: str, asked: str = "") -> str:
     """"" or the kind of claim. `asked`: what the person said. A thing in a finished state ("lunch cancelled") is a claim only when they began with a verb, so asked for something."""
-    said = " ".join(reply.replace("\u2019", "'").split())
+    said, asked = _KIND_OF.sub("such a marriage ", " ".join(reply.replace("\u2019", "'").split())), _KIND_OF.sub("such a marriage ", asked)
     asked = request_in(asked) or asked
     asks, echo = _begins(asked)
     if _told_done(said, asked) or _said_plainly(_STANDS, said) and not _STOOD.search(asked):

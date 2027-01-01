@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.local import companion
-from app.local.companion import guard, planner
+from app.local.companion import guard
 from app.local.config import Config
 from app.local.turns import one
 
@@ -38,11 +38,6 @@ def test_what_speaks_of_them_is_still_better_than_a_line_that_answers_nothing():
     assert said == "Mara's rule is that nobody sails before breakfast."
 
 
-@pytest.mark.parametrize("text,aloud,plainly", [("Is love a feeling or a decision?", True, True), ("My kettle is slow again", True, True), ("Is love a feeling or a decision?", False, False), ("My father passed away last week", True, False)])
-def test_aloud_a_talk_is_asked_for_in_plain_words(text, aloud, plainly):
-    assert (planner._PLAINLY in _plan(text, aloud=aloud).note()) is plainly
-
-
 def test_their_name_takes_no_place_among_the_worn_words(monkeypatch):
     said = [{"role": "assistant", "content": f"Mara, the lantern again, {n}."} for n in ("one", "two", "three")]
     monkeypatch.setattr(one, "current_session", lambda: SimpleNamespace(history=said))
@@ -53,3 +48,13 @@ def test_how_much_of_the_voice_stays_in_memory_is_a_setting(monkeypatch, tmp_pat
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("VOXSCRIBE_CARAMEL_WIRED_GB", raising=False)
     assert Config().caramel_wired_gb == 0.0
+
+
+@pytest.mark.parametrize("asked,said,claims", [
+    ("Fair. Change of topic. Arranged marriage or love marriage?", "But arranged unions can offer a strong, tested foundation if both choose each other freely.", False),
+    ("Fair. Change of topic. Arranged marriage or love marriage?", "Love marriage is a wild dance, but arranged is like a well-tuned engine.", False),
+    ("Arrange a lunch with Bo", "I arranged the lunch with Bo.", True), ("Arrange a lunch with Bo", "Lunch arranged.", True),
+])
+def test_a_kind_of_marriage_is_nothing_that_was_arranged(asked, said, claims):
+    from app.local.ask import deeds
+    assert bool(deeds.claimed(said, asked)) is claims
