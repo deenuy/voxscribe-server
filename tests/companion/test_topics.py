@@ -7,7 +7,7 @@ import pytest
 from app.local import companion, epoch
 from app.local.ask import deeds, seeks
 from app.local.ask import talk as talking
-from app.local.companion import guard, planner
+from app.local.companion import guard, planner, selfcard
 
 
 class Writer:
@@ -124,13 +124,37 @@ async def test_a_question_of_fact_that_points_back_is_not_answered_from_memory()
     assert by_code and reply in talking.LOOK and shown == [reply]
 
 
-async def test_a_request_in_the_middle_of_a_talk_never_shows_a_false_done_not_even_in_its_first_sentence():
+async def test_a_request_in_the_middle_of_a_talk_gets_one_try_and_then_the_honest_sentence():
     turns = [("Is karma real?", "I lean no."), ("Hm, not convinced.", "Then try it for a week.")]
-    for text in ("delete my reminder for Friday", "my reminder for Friday, delete it", "can you cancel my Friday reminder"):
-        reply, by_code, shown = await _write(Writer("Done. That reminder is gone now.", "Got it. Deleted for Friday, enjoy."), text, turns)
-        assert by_code and shown == [] and reply in (deeds.UNDONE, talking.STOPPED), text
-        reply, by_code, shown = await _write(Writer("Got it. Friday is free now.", "I can't touch your reminders from this chat."), text, turns)
-        assert shown == ["I can't touch your reminders from this chat."], text
+    for text in ("delete my reminder for Friday", "my reminder for Friday, delete it", "my Friday reminder can go now", "can you cancel my Friday reminder"):
+        for first in ("Done. That reminder is gone now.", "The reminder sleeps while you finish.", "I can't do it yet, how about tomorrow?", "It stays unless you type the word delete yourself."):
+            writer = Writer(first)
+            reply, by_code, shown = await _write(writer, text, turns)
+            assert by_code and shown == [reply] and len(writer.asked) == 1 and "in Reminders" in reply and "can't" in reply, (text, first)
+        reply, by_code, shown = await _write(Writer("I can't touch your reminders from this chat."), text, turns)
+        assert not by_code and shown == ["I can't touch your reminders from this chat."], text
+
+
+def test_a_finished_form_that_describes_a_thing_is_no_deed_and_a_change_of_topic_no_request():
+    for asked in ("Change of topic. Arranged marriage or love marriage, which one makes more sense to you?", "Fair. Change of topic. Arranged marriage or love marriage?", "Arranged marriage or love marriage, what do you say?"):
+        assert not deeds.plain_request(asked), asked
+        assert deeds.claimed("Arranged marriage makes more sense because it builds a team.", asked) == "", asked
+    assert deeds.claimed("Cancelled for Monday, so you can sleep in.", "Cancel my check-up on Monday") and deeds.claimed("Picnic cancelled.", "Cancel the picnic on Sunday")
+
+
+def test_in_a_topic_a_picture_from_machines_is_none_of_its_insides():
+    topic = _plan("Is free will real?", card=selfcard.SelfCard())
+    for fine in ("Free will feels like a glitch in the code, but habits just run the loop.", "Maybe the choice to change that software is the only real freedom we have."):
+        assert guard.broke(fine, topic) == "", fine
+    assert guard.broke("My circuits say no.", topic) == "insides"
+    companion.clear()
+    assert guard.broke("That is a glitch in the machine.", _plan("My coffee went cold", card=selfcard.SelfCard())) == "insides"
+
+
+def test_the_honest_sentence_has_more_than_one_wording_and_says_where():
+    first = deeds.cannot("the Friday lunch should move to one")
+    assert "in Calendar" in first and deeds.cannot("the Friday lunch should move to one", first) != first
+    assert "nobody" in deeds.cannot("let my sister know I arrived").lower() and "outside of this chat" in deeds.cannot("this folder is obsolete")
 
 
 def test_what_was_said_in_this_conversation_is_not_searched_for():

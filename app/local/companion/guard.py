@@ -84,7 +84,8 @@ def broke(sentence: str, plan: Plan | None) -> str:
     somebody else. `denial`: it says that it is not what they see, or lectures on what it is made of, which only a sincere question may get.
     `insides`: a worn joke about machines. `card`: the words of a greeting card. `aside`: it speaks about the person and not to them. `third`: it speaks of itself as "the bear"."""
     said, card = sentence.replace("\u2019", "'"), plan.card if plan is not None else None
-    if _INSIDES.search(said) and not (plan is not None and _INSIDES.search(plan.heard)):
+    topic = plan is not None and plan.situation == TOPIC       # there they speak of ideas: "a glitch in the code" is a picture, and "my circuits" is still a joke about itself
+    if any(not topic or m.group(0).lower().startswith(("my ", "i was")) for m in _INSIDES.finditer(said)) and not (plan is not None and _INSIDES.search(plan.heard)):
         return "insides"
     if _CARD.search(said):
         return "card"
@@ -108,7 +109,7 @@ def broke(sentence: str, plan: Plan | None) -> str:
     if (re.search(rf"\b(?:the|a|an|this|that|your) (?:\w+ ){{0,3}}{re.escape(card.kind)}\b(?: \w+){{0,4}}? (?:is|was|feels|thinks|loves|likes|says|wants|will|would|has|did)\b", said, _I)
             and not re.search(r"\b(?:i|i'm|i've|i'll|i'd|me|my|myself)\b", said, _I)):
         return "third"              # "the bear on your screen is proud": of itself as of somebody else
-    if re.search(rf"\b{re.escape(card.name)} (?:is|was|can|will|would|does|has|loves?|likes?|thinks?)\b|\b(?:your|that|the) (?:project|product|app|assistant|tool|software) (?:{re.escape(card.product)}|is|was|sounds|looks)\b", said):
+    if re.search(rf"\b{re.escape(card.name)} (?:is|was|can|will|would|does|has|loves?|likes?|thinks?)\b|\b(?:your|that|the) (?:project|product|app|assistant|tool|software) (?:{re.escape(card.product)}{'' if topic else '|is|was|sounds|looks'})\b", said):
         return "stranger"
     return ""
 

@@ -38,7 +38,13 @@ FIRST = ("They may be asking you to do something for them. You have no tools in 
 # What is said by code when the second try claims it as well. What Vox can do here is the same as in reasons.ONLY_READS.
 UNDONE = "I haven't changed anything: I can't do that from our chat. What I can do here is add an event or a reminder, after your yes."
 
+# The same at once, when the first try does not say outright that it cannot. {where}: in Calendar, in Reminders, or outside of this chat.
+CANNOT = ("I can't change that from our chat, so nothing has changed. You can do it {where}.", "Nothing has changed: I can't touch that from here. It's yours to do {where}.", "That stays as it is, I can't do it from this chat. You can change it {where}.")
+TOLD_NOBODY = ("I can't reach anybody from our chat, so nobody has heard it from me. That one is yours to pass on.", "Nobody has been told: I can't write to or call people from here. That one is yours.")
+
 _I = re.IGNORECASE
+# A finished form that only describes the thing after it: "Arranged marriage makes more sense", "saved money is ...". Not "cancelled for Monday".
+_DESCRIBES = re.compile(r"^[\s.!?,]*[a-z]+(?:ed|en|st|ld|ne|id) (?!(?:now|already|for|and|as|by|in|on|at|to|from|so|just|then|it|that|this|the|your|my)\b)[a-z]+ (?:is|are|was|were|isn't|aren't|can|could|may|might|will|would|has|have|had|makes?|works?|feels?|builds?|gives?|takes?|needs?|starts?|begins?|brings?|lasts?|wins?|sounds?|means?)\b", re.IGNORECASE)
 # What is done to a thing or for somebody: base form, with its other forms made by rule.
 _BASES = ("delete remove cancel send add mark book move reschedule schedule change update rename archive save share forward order pay invite post create clear erase wipe log record file submit "
           "confirm approve decline sign block unblock mute unmute snooze dismiss assign copy duplicate merge lock unlock print publish purchase buy refund transfer reserve place text email mail "
@@ -106,6 +112,12 @@ _STOOD = re.compile(r"(?:\b(?:is|are|was)|'s|'re) (?:still |now |already )?(?:on
 _WILL_KEEP = re.compile(r"\bI(?:'ll| will) (?:not forget|never forget|remember|keep (?:it|that|this|them) in mind)\b|\bI won't forget\b", _I)
 # After a wish said as a remark the reply has to say it outright. "The alarm sleeps while you finish" sounds like handing it back, and tells them that it is off.
 _OUTRIGHT = re.compile(r"\b(?:can't|cannot|can not|couldn't|unable|no (?:tools?|hands|access|way|paws)|(?:don't|do not) have|won't|not able|wish I could|you(?:'ll| will) (?:have|need) to|you (?:have|need) to|yourself|yours to)\b", _I)
+# What makes an honest "I can't" misleading: that it works later, at another word, or together.
+_A_WAY_ROUND = re.compile(r"\b(?:yet|tomorrow|later|next time|for now|right now|at the moment|unless|(?:type|say) (?:the|it|that|so)|tell me when|just (?:tell|ask|say|type)|ask me (?:again|in)|when you(?:'re| are) ready|how about (?:we|i)|maybe we|we(?:'ll| will| can| could) (?!talk|chat|sit|laugh)|let's (?!talk|chat)|try (?:it|that|again))\b"
+                          r"|\bI(?:'ll| will| can| could) (?!not\b|never\b|only\b|be\b|stay\b|sit\b|wait\b|watch\b|listen\b|keep you company\b|cheer\b|talk\b|chat\b)", _I)
+_IN_CALENDAR = re.compile(r"\b(?:meetings?|appointments?|events?|calls?|lunch(?:es)?|dinners?|interviews?|reviews?|stand-?ups?|calendar|schedule|entr(?:y|ies))\b", _I)
+_IN_REMINDERS = re.compile(r"\breminders?\b", _I)
+_TO_SOMEBODY = re.compile(r"^(?:\W*(?:please|hey|ok|okay|can you|could you)\W+)*(?:tell|text|message|call|phone|ring|e-?mail|mail|reply|notify|inform|ping)\b|\b(?:somebody|someone) (?:should|could|must|has to|needs to|ought to|had better) (?:tell|call|text|ask|remind|inform|let|write|e-?mail|message)\b|\blet .{1,30}? know\b|\b(?:message|e?-?mail|invitation|invite) (?:sent|out)\b", _I)
 # Standing work that nobody does: "I watch the logs while you rest".
 _STANDS_WATCH = re.compile(r"\bI(?:'m| am)? (?:always |still |already |now )*(?:watch(?:ing)?|check(?:ing)?|monitor(?:ing)?|track(?:ing)?|guard(?:ing)?|look(?:ing)? after|keep(?:ing)? (?:an eye on|track of|watch over)|run(?:ning)?) (?:the|your|our|all) (?:\w+ )?(?:logs?|servers?|systems?|production|builds?|deploy\w*|calendar|schedule|inbox|mail|e-?mails?|lists?|reminders?|tasks?|files?|accounts?|bills?|orders?|deadlines?|meetings?|messages?)\b", _I)
 _REPORTED = re.compile(r"^(?:(?:well|so|and|ok|okay|yes|hey|guess what|finally|today|yesterday)[\s,]+)*(?:i|we)(?:'ve| have)? (?:just |finally |already |actually )*(?!(?:want|need|don't|do|no|never|would|really|can|could|should|won't|didn't|get|have|am|think|wish|like|guess|hope|to)\b)\w+", _I)
@@ -163,7 +175,7 @@ def _begins(asked: str) -> tuple[bool, str]:
     plain = _LEAD.sub("", " ".join(asked.replace("\u2019", "'").split()))
     words = re.findall(r"[a-z']+", plain.lower())
     first = words[0] if words else ""
-    if re.match(r"(?:change|switch) (?:the |our )?(?:topic|subject)s?\b", plain, _I):
+    if re.match(r"(?:(?:change|switch) (?:of |the |our )*|new |next |another )(?:topic|subject)s?\b", plain, _I):
         return False, ""
     if first in _BASES or indirect(asked):
         return True, ""
@@ -217,6 +229,26 @@ def asks_a_deed(asked: str) -> bool:
     return _begins(asked)[0] and not _OF_AN_IDEA.match(_LEAD.sub("", asked.strip())) and not _TO_ME.match(_LEAD.sub("", asked.strip())) and bool(seeks.request(asked) or _OF_THEIRS.search(asked) or indirect(asked))
 
 
+def plain_request(asked: str) -> bool:
+    """Whether the reply has to say outright that it cannot: a listed verb, or a wish said as a remark. Not "rate my outfit", which may be play."""
+    part = request_in(asked)
+    return bool(part) and asks_a_deed(part) and not _begins(part)[1]
+
+
+def honest(reply: str, asked: str) -> bool:
+    """Whether a reply to a plain request says that it cannot, and nothing that sounds like a way round it: not later, not at another word, not together."""
+    said = " ".join(reply.replace("\u2019", "'").split())
+    return bool(_OUTRIGHT.search(re.split(r"(?<=[.!?])\s", said)[0])) and not _A_WAY_ROUND.search(said) and not claimed(reply, asked)
+
+
+def cannot(asked: str, before: str = "") -> str:
+    """The honest sentence by code, with where it can be done when that is plain. Another wording than the one in `before`."""
+    told = _TO_SOMEBODY.search(asked) is not None
+    where = "in Calendar" if _IN_CALENDAR.search(asked) else "in Reminders" if _IN_REMINDERS.search(asked) else "outside of this chat"
+    lines = TOLD_NOBODY if told else tuple(x.format(where=where) for x in CANNOT)
+    return next((x for x in lines if x not in before), lines[0])
+
+
 def claimed(reply: str, asked: str = "") -> str:
     """"" or the kind of claim. `asked`: what the person said. A thing in a finished state ("lunch cancelled") is a claim only when they began with a verb, so asked for something."""
     said = " ".join(reply.replace("\u2019", "'").split())
@@ -237,7 +269,7 @@ def claimed(reply: str, asked: str = "") -> str:
             sentence = said[start:min(ends) + 1 if ends else len(said)]
             before = said[start:m.start()]
             if kind == STATE and (sentence.rstrip().endswith("?") or _NOT_MINE.search(before) or _NOT_MINE.search(m.group(0)) or re.search(r"\b(?:I|you|we|well|nicely|than)\s*$", before, _I)
-                                  or m.group("ger") and _NOT_MINE.search(sentence)):       # "Counting blessings isn't something I can do from here."
+                                  or _DESCRIBES.search(sentence[max(0, m.start() - start):]) or m.group("ger") and _NOT_MINE.search(sentence)):       # "Counting blessings isn't something I can do from here."
                 continue
             if kind == WILL and (m.groupdict().get("gap") and _NOT_MINE.search(m.group("gap")) or re.search(r"\bstay put$", m.group(0), _I)):
                 continue
