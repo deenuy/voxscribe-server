@@ -5,11 +5,12 @@
 ### Improved
 - Vox is no longer silent when the computer that speaks is short of memory. A short line that lies ready as sound is said after 2.5 seconds without an answer, and another one after 7 seconds. The voice also makes itself ready as soon as you begin to talk.
 - Added the setting `VOXSCRIBE_CARAMEL_WIRED_GB`: so much of the voice's model stays in memory for good. It is off (0) by default.
-- Vox talks more plainly by voice, with fewer comparisons, and says so when it says a sentence again.
+- When Vox says a sentence again in a long talk, it says so.
 - A 20-minute test is not begun on a computer that is short of memory, unless `--memory-short` is given. The run then says so.
 
 ### Bug Fixes
 - Fixed a spoken answer being replaced by "Fair. I walked into that one." when it only spoke of you by your name.
+- Fixed "arranged marriage" being taken for something that Vox had arranged, so that an answer broke off with "I haven't changed anything".
 - Fixed your name taking a place among the words that Vox avoids because it used them too often.
 
 ## What's New in VoxScribe 0.38.32
