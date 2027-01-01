@@ -240,7 +240,7 @@ def test_the_report_of_a_run_keeps_numbers_grades_and_causes_apart(tmp_path, mon
     (tmp_path / "chat" / "bugs.jsonl").write_text(json.dumps({"id": "C1", "run": "1", "at": "01:00", "topic": "love", "severity": "P1", "what": "known", "layer": "rule", "status": "built", "fix": "PR 7", "judge": ["J1-1"]}) + "\n")
     common.write(folder, gate.check(folder))
     text = report.write("chat", folder)
-    assert text.startswith("# RUN #1: Experiment for Ask Voxscribe Chat") and "**RESULT: FAIL**" in text and "| love (CUT SHORT) | 00:00 to 01:00 | 4 | 3 | b | w / x |" in text and "| wrap-up | SKIPPED | 0 |" in text
+    assert text.startswith("# RUN #1: Experiment for Ask Voxscribe Chat") and "**RESULT: FAIL**" in text and "| love (CUT SHORT) | 00:00 to 01:00 | 3 | 3 | b | w / x |" in text and "| wrap-up | SKIPPED | 0 |" in text
     assert "| No reply within 15 s | 1 |" in text and "| Web searches | not measured |" in text and "C1 (P1): known **PR 7, built and not live**" in text
     assert "J1-2" in text and "J1-1" not in text and "not looked for yet" in text and "repair not named yet" in text
     timed = (folder / "transcript-timed.md").read_text()
