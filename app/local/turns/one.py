@@ -578,7 +578,24 @@ def looks_up(app, text: str, route: tuple[str, str] | None) -> bool:
     """Whether a rule finds a lookup in the words, or the clock (`route`: the pre-router's verdict)."""
     if route is not None and route[0] == "clock" or assembled.on(app) and _of_a_film(text):
         return True
-    return bool(route is not None or dl.delegation_signal(text)) and not is_talk(app, text)
+    return bool(route is not None or dl.delegation_signal(text)) and not is_talk(app, text) and not pre_router.of_a_season(text)
+
+
+_THERE = re.compile(r"(?<!is )(?<!are )(?<!was )(?<!were )(?<!will )(?<!would )(?<!if )\bthere\b(?! (?:is|are|was|were|will|be|been|'s)\b)", re.I)
+_A_PLACE = re.compile(r"\b(?:about|in|to|from|of|near|visit(?:ed|ing)?) ((?-i:[A-Z][\w'-]+(?: [A-Z][\w'-]+){0,2}))", re.I)
+_NO_PLACE = re.compile(r"(?:january|february|march|april|may|june|july|august|september|october|november|december|(?:mon|tues|wednes|thurs|fri|satur|sun)day"
+                       r"|spring|summer|autumn|fall|winter|i|english|french|german|spanish|vox)\b", re.I)
+PLACE_IN = 12                       # of the last messages
+
+
+def with_place(text: str, history: list[dict] | None) -> str:
+    """ "What is the weather like there?" with the place that they talked about last. Without one the words stay as they are."""
+    if not pre_router.WEATHER.search(text) or not _THERE.search(text):
+        return text
+    for m in reversed([m for m in (history or ())[-PLACE_IN:] if m.get("role") == "user"]):
+        if found := [p for p in _A_PLACE.findall(str(m.get("content") or "")) if not _NO_PLACE.match(p)]:
+            return _THERE.sub(f"in {found[-1]}", text, count=1)
+    return text
 
 
 def starts(app, text: str, session_id: str | None) -> bool:

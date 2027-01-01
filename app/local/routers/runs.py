@@ -19,6 +19,8 @@ from app.local.agents.store import AgentStore
 from app.local.cards import AnyCard
 from app.local.errors import ConflictError, EngineError, InvalidRequestError, NotFoundError
 from app.local.routers._control import cursor_for, may_change, personal_only, read_cursor
+from app.local.turns import run_lines
+from app.local.voice.adapters.gate_policy import session_policy
 
 router = APIRouter(prefix="/v1/runs", tags=["runs"], dependencies=[Depends(personal_only)])
 
@@ -97,6 +99,11 @@ class RunResult(BaseModel):
     cards: list[AnyCard]        # the same answer for a screen (app/local/cards.py). Empty when it has none, or no longer
 
 
+class RunLine(BaseModel):
+    sentences: list[ResultSentence]     # to be said as they are. Empty: there is nothing to say now
+    policyVersion: str
+
+
 def _view(run: records.Run) -> Run:
     return Run(id=run.id, state=run.state, originKind=run.origin_kind, request=run.request,
                currentAgent=run.current_agent, createdAt=run.created_at, startedAt=run.started_at,
@@ -163,6 +170,16 @@ async def get_result(request: Request, run_id: str) -> RunResult:
     given = await delivery.result(request.app, run)
     return RunResult(policyVersion=given.policy_version, alreadyDelivered=not given.first, cards=list(given.cards), sentences=[
         ResultSentence(text=x.text, decision=x.decision, category=x.category) for x in given.sentences])
+
+
+@router.post("/{run_id}/line", response_model=RunLine)
+async def run_line(request: Request, run_id: str, late: bool = False) -> RunLine:
+    """What the voice client says about a run that its open conversation began: the answer, given once as by GET result, that a change
+    waits for a yes, or with `late` that it takes longer. No sentences when the conversation is over or the answer was given before."""
+    run = _found(await AgentStore.for_app(request.app).run(run_id))
+    said = await run_lines.line(request.app, run, late=late)
+    return RunLine(policyVersion=session_policy(request.app).stamp.policy_version, sentences=[
+        ResultSentence(text=x.text, decision=x.decision, category=x.category) for x in said])
 
 
 @router.post("/{run_id}/cancel", response_model=Run, dependencies=[Depends(may_change)])

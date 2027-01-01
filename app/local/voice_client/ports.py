@@ -19,7 +19,7 @@ import asyncio
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -35,7 +35,15 @@ from app.local.turns.drafts import MOST
 from app.local.voice.clause_splitter import split_into_clauses
 from app.local.voice.controls import ControlState
 from app.local.voice.host import StreamClock, VoicePorts, current_session, spec_text_changed
-from app.local.voice_client.link import Began, Done, EngineLink, EngineUnavailable, Line, Shown
+from app.local.voice_client.link import (
+    Began,
+    Done,
+    EngineLink,
+    EngineUnavailable,
+    Line,
+    Shown,
+    WorkBegun,
+)
 
 log = logging.getLogger("app.local.voice_client")
 
@@ -96,6 +104,13 @@ class EngineDelegate:
         self.control = ""                   # what this turn asks of the voice itself, if anything
         self.look: dict | None = None       # what this turn's answer looks like, for the app
         self.told: tuple[str, ...] = ()     # notifications whose lines are in this turn's answer
+        self._sent: str | None = None       # the turn that is being answered
+        self.on_run: Callable[[str, str | None], None] | None = None        # background work was begun: (run, conversation)
+
+    @property
+    def conversation(self) -> str | None:
+        """The engine's id for the open conversation."""
+        return self._session
 
     async def warm(self) -> None:
         """Nothing to load here. The connection is opened, so a turn does not wait for it."""
@@ -143,7 +158,7 @@ class EngineDelegate:
         self._asked = self.end_session = False
         self._question_until = 0.0
         self.control, self.look, self.told = "", None, ()
-        self.turn, self.sent, self.network_ms = None, 0, None
+        self.turn, self.sent, self.network_ms, self._sent = None, 0, None, turn_id
         drafted, self._draft, self._prepared = self._draft, None, ""
         return ReplyStream(sentences=self._sentences(turn_text, turn_id, drafted, answers), source="engine")
 
@@ -163,9 +178,14 @@ class EngineDelegate:
                     if isinstance(own := event.look.get("ms"), int):
                         self.network_ms = max(0, int((time.monotonic() - asked_at) * 1000) - own)
                     continue
+                if isinstance(event, WorkBegun):
+                    self._work_begun(event.run)
+                    continue
                 if isinstance(event, Done):
                     self._session = event.session_id or self._session
                     self.end_session, self.told = event.end_session, event.told
+                    if event.run is not None:
+                        self._work_begun(event.run)
                     if event.route.startswith(CONTROL_ROUTE):
                         self.control = event.route.removeprefix(CONTROL_ROUTE)
                     continue
@@ -197,6 +217,25 @@ class EngineDelegate:
         line = await self._link.notice_line(notification_id)
         if line and line.endswith("?"):
             self._question_until = time.monotonic() + QUESTION_S
+        return self._allow(line) if line else None
+
+    def _work_begun(self, run_id: str) -> None:
+        if self.on_run is not None:
+            self.on_run(run_id, self._session)
+
+    async def take_back(self) -> bool:
+        """The person goes on before the answer has a sound: whether the engine takes the turn back. It does not when something was done."""
+        return self._sent is not None and await self._link.take_back(self._sent)
+
+    async def run_state(self, run_id: str) -> str | None:
+        return await self._link.run_state(run_id)
+
+    async def run_line(self, run_id: str, *, late: bool = False) -> Line | None:
+        """The engine's line for background work of this conversation. An engine that cannot be reached when the time is over has none,
+        and then the person hears that."""
+        line = await self._link.run_line(run_id, late=late)
+        if line is None and late and not await self._link.check():
+            line = Line(UNAVAILABLE_LINE)
         return self._allow(line) if line else None
 
     @property

@@ -41,6 +41,7 @@ CHECK_PATH = "/v1/wake/profile"         # small, and it checks the token
 TURN_PATH = "/v1/voice/turns"
 HEARD_PATH = "/v1/voice/turns/{id}/heard"
 DRAFT_PATH = "/v1/voice/drafts"
+TAKE_BACK_PATH = "/v1/voice/turns/{id}/take-back"
 TURN_HEADER = "X-Voice-Turn"           # the turn's id on the engine
 SESSION_HEADER = "X-Voice-Session"      # the conversation's id, before the first sentence
 PROFILE_PATH = "/v1/assistant/profile"
@@ -48,6 +49,8 @@ EVENTS_PATH = "/v1/events"
 DUE_LINE_PATH = "/v1/reminders/{id}/line"
 RECEIPT_PATH = "/v1/notifications/{id}/receipts"
 NOTICE_LINE_PATH = "/v1/notifications/{id}/line"
+RUN_PATH = "/v1/runs/{id}"
+RUN_LINE_PATH = "/v1/runs/{id}/line"
 
 CONNECT_TIMEOUT_S = 3.0
 CHECK_TIMEOUT_S = 3.0
@@ -60,6 +63,7 @@ CHECK_AGAIN_S = 5.0             # while the engine does not answer
 KEEPALIVE_S = 20.0
 REPORT_FOR_S = 110.0            # how long a receipt is kept for an engine that does not answer (it waits two minutes)
 REPORT_AGAIN_S = 2.0
+TAKE_BACK_S = 5.0               # the engine waits until it knows who answers (turns/taken_back.py)
 LAST_LOOK_S = 12.0              # the engine reads the calendar once more before it gives a line about it
 EVENTS_SILENCE_S = 45.0         # the event stream sends a comment every 15 s; past this it is dead
 
@@ -114,11 +118,19 @@ class Shown:
 
 
 @dataclass(frozen=True)
+class WorkBegun:
+    """Background work that this turn handed on, told before its first words: a reply that is interrupted never gets to Done."""
+
+    run: str
+
+
+@dataclass(frozen=True)
 class Done:
     session_id: str | None = None
     end_session: bool = False
     route: str = ""
     told: tuple[str, ...] = ()              # notifications whose lines are in this reply
+    run: str | None = None                  # background work that this turn began: its answer comes later
 
 
 class Line(str):
@@ -269,9 +281,21 @@ class EngineLink:
         """The same for a notification: the engine looks at the calendar once more first."""
         return await self._line(NOTICE_LINE_PATH, notification_id, LAST_LOOK_S)
 
-    async def _line(self, path: str, item_id: str, timeout_s: float = CHECK_TIMEOUT_S) -> Line | None:
+    async def run_line(self, run_id: str, *, late: bool = False) -> Line | None:
+        """The same for background work that this conversation began: its answer, given once, or with `late` that it takes longer."""
+        return await self._line(RUN_LINE_PATH, run_id, params={"late": "true"} if late else None)
+
+    async def run_state(self, run_id: str) -> str | None:
+        """What background work is doing, in the engine's word for it. None when the engine does not say."""
         try:
-            res = await apart(self._http.post(path.format(id=quote(item_id, safe="")), headers=self._headers(),
+            res = await apart(self._http.get(RUN_PATH.format(id=quote(run_id, safe="")), headers=self._headers()))
+            return _text(_json(res.text), "state") if self._answered(res.status_code) else None
+        except (httpx.HTTPError, RuntimeError):
+            return None
+
+    async def _line(self, path: str, item_id: str, timeout_s: float = CHECK_TIMEOUT_S, params: dict | None = None) -> Line | None:
+        try:
+            res = await apart(self._http.post(path.format(id=quote(item_id, safe="")), headers=self._headers(), params=params,
                                               timeout=httpx.Timeout(timeout_s, connect=CONNECT_TIMEOUT_S)))
             if not self._answered(res.status_code):
                 return None
@@ -309,6 +333,16 @@ class EngineLink:
         except (httpx.HTTPError, RuntimeError):
             return False
         return self._answered(res.status_code) or res.status_code == 404
+
+    async def take_back(self, turn_id: str) -> bool:
+        """Whether the engine took back the turn that is being answered: it did nothing yet. Anything but a clear yes is a no, also from an
+        engine that does not know the question: what was done once must not be done again."""
+        try:
+            res = await apart(self._http.post(TAKE_BACK_PATH.format(id=quote(turn_id, safe="")), headers=self._headers(),
+                                              timeout=httpx.Timeout(TAKE_BACK_S, connect=CONNECT_TIMEOUT_S)))
+            return self._answered(res.status_code) and _json(res.text).get("takenBack") is True
+        except (httpx.HTTPError, RuntimeError):
+            return False
 
     async def draft(self, text: str, session_id: str | None, utterance: str, revision: int) -> None:
         """Words that may still change, for the engine's reply model to start on. Nothing depends on it."""
@@ -363,7 +397,7 @@ class EngineLink:
 
     async def turn(self, text: str, *, turn_id: str | None = None,
                    session_id: str | None = None, heard: dict | None = None,
-                   draft: tuple[str, int] | None = None) -> AsyncIterator[Began | Shown | Sentence | Done]:
+                   draft: tuple[str, int] | None = None) -> AsyncIterator[Began | Shown | WorkBegun | Sentence | Done]:
         """The engine's reply to one heard turn. `heard` is a report that has no answer yet, `draft` the last draft of these
         words. Closing this closes the request, which is how the engine learns that the person interrupted."""
         body = {"text": text, "show": True}
@@ -397,7 +431,7 @@ class EngineLink:
             finally:
                 await events.aclose()
 
-    async def _attempt(self, body: dict) -> AsyncIterator[Began | Shown | Sentence | Done]:
+    async def _attempt(self, body: dict) -> AsyncIterator[Began | Shown | WorkBegun | Sentence | Done]:
         res = await self._open(body)
         try:
             if not self._answered(res.status_code):
@@ -449,12 +483,16 @@ class EngineLink:
         finally:
             await end_task(task)
 
-    async def _stream(self, res: httpx.Response) -> AsyncIterator[Shown | Sentence | Done]:
+    async def _stream(self, res: httpx.Response) -> AsyncIterator[Shown | WorkBegun | Sentence | Done]:
         last = -1
         async for _ref, kind, raw in _frames(res, self._waited):
-            if kind not in ("sentence", "done", "look"):
+            if kind not in ("sentence", "done", "look", "run"):
                 continue
             data = _json(raw)
+            if kind == "run":
+                if (run := _text(data, "runId")) is not None:
+                    yield WorkBegun(run)
+                continue
             if kind == "look":
                 yield Shown(data)
                 continue
@@ -511,7 +549,7 @@ def _sentence(data: dict) -> Sentence:
 def _done(data: dict) -> Done:
     route, told = data.get("route"), data.get("told")
     return Done(_text(data, "sessionId"), data.get("endSession") is True, route if isinstance(route, str) else "",
-                tuple(t for t in told if isinstance(t, str)) if isinstance(told, list) else ())
+                tuple(t for t in told if isinstance(t, str)) if isinstance(told, list) else (), _text(data, "runId"))
 
 
 def _text(data: dict, name: str) -> str | None:

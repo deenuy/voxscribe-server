@@ -261,6 +261,28 @@ def _fits(forms, said: str) -> re.Match[str] | None:
     return next((m for form in forms if (m := form.fullmatch(said))), None)
 
 
+# "What does Bookhound have about Seneca?" The recognizer writes it in several ways. "Booktown" is one of them, and a town in no such sentence.
+_HOUND = r"(?:the\s+|my\s+)?book\s*-?\s*(?:hounds?|town|bound|hand|hount)"
+_ITS_NAME = re.compile(rf"\b{_HOUND}\b", re.IGNORECASE)
+_IT_HAS = re.compile(rf"\bwhat\s+(?:does|do|did|has|have|can)\s+{_HOUND}\s+(?:have|has|got|hold|contain|know|say|tell(?:\s+(?:me|us))?|find|offer|show(?:\s+(?:me|us))?)\s+(?:{_ON}|of)\s+(.+)", re.IGNORECASE)
+_HAS_IT = re.compile(rf"\b(?:does|do|has|did|can)\s+{_HOUND}\s+(?:have|has|got|know|hold|contain|say|find)\b", re.IGNORECASE)
+_ASK_IT = re.compile(rf"\b(?:ask|check|search|try|use|look\s+(?:in|into|through|up\s+in))\s+{_HOUND}\s+(?:for|about|on|and\s+(?:find|see|look\s+for))\s+(.+)", re.IGNORECASE)
+_IN_IT = re.compile(rf"\b(?:in|on|from|at|with|through|inside|using)\s+{_HOUND}\b", re.IGNORECASE)
+_A_TOWN = re.compile(r"\bbook\s*-?\s*town\b", re.IGNORECASE)
+
+
+def _by_name(request: str) -> str:
+    """The same question of "my library", so that the grammar below knows it. Words about the program itself stay as they are."""
+    if _ITS_NAME.search(request) is None:
+        return request
+    for form in (_IT_HAS, _ASK_IT):
+        if m := form.search(request):
+            return f"what do I have about {m[1].strip(' .,?!')} in my library"
+    if _A_TOWN.search(request):                 # "what's the weather in Booktown": there it may be one
+        return request
+    return _IN_IT.sub("in my library", _HAS_IT.sub("do I have", request)) + (" in my library" if _HAS_IT.search(request) else "")
+
+
 # ── the whole ────────────────────────────────────────────────────────────────
 
 
@@ -281,6 +303,7 @@ def read(request: str, recent: Any = None, *, here: bool = False) -> Ask | None:
     """`recent`: what the last answer of this conversation was about (recent.py), when it was a moment ago."""
     if len(request) > MAX_ASKED:
         return None
+    request = re.sub(r"[?.!]+(?= in my library$)", "", _by_name(request))
     if here:
         request = _DO_YOU.sub("do I have", _THE_LIBRARY.sub("my books", request))
     said, mine = _bare(request)

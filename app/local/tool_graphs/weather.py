@@ -21,6 +21,7 @@ from app.local.memory_store.store import MemoryStore
 from app.local.people import People
 from app.local.places import saved
 from app.local.places import weather as google
+from app.local.pre_router import of_a_season
 from app.local.tool_graphs.shape import ASK, CHECK, DO, END, SAY, UNDERSTAND, Graph, Talk
 from app.local.tools import builtin
 from app.local.tools.runtime import ToolOutcome
@@ -67,7 +68,7 @@ def _named(text: str) -> str | None:
 def match(_app, text: str) -> dict | None:
     """{"when", and "place" when one was named}; None when it is no question about weather to come."""
     said = " ".join(text.replace("’", "'").split()).rstrip(" ?.!")
-    if _PAST.search(said):
+    if _PAST.search(said) or of_a_season(said):
         return None
     short = None if _ASKED.match(said) else _SHORT.match(re.sub(_LEAD, "", said, flags=re.IGNORECASE))
     if short is None and not _ASKED.match(said):

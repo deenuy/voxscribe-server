@@ -1,5 +1,19 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.30
+
+### Improved
+- A conversation stays open while Vox still owes an answer, for a minute at most. When it takes longer or does not work, Vox says so.
+- Vox waits up to three seconds after words that cannot be the end of a sentence, such as "I would like to know".
+- A question that names Bookhound is looked up there, and is not answered from memory.
+
+### Bug Fixes
+- Fixed answers from your books, and of other background work, never being spoken. They were ready after a few seconds and stayed in the app, because only the computer that runs the engine could say them. The Mac you talk to says them now.
+- Fixed the second half of a slow sentence being lost when it came while the answer was being prepared. The two halves are one question. What was already done for the first half, such as a timer that was started, is not done a second time: Vox says it, and takes the rest as the next thing you say.
+- Fixed a wrong time when the end of "Hey Vox" was heard as the first word of the question, and a wrong weekday when a date was heard as two sentences.
+- Fixed "the weather there in spring" being answered with today's weather in a town called Springs. "There" is the place you talk about, and a season is no town.
+- Fixed your name being said twice at the beginning of an answer.
+
 ## What's New in VoxScribe 0.38.29
 
 ### Improved

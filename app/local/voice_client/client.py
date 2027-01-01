@@ -211,6 +211,8 @@ class VoiceClient:
                 self._in_background(self._say_due, data.get("reminderId"))
             elif kind == "notification.line":
                 self._in_background(self._say_notice, data.get("notificationId"))
+            elif kind in ("run.result", "run.state"):
+                self.host.runs.happened(data.get("runId"))
 
     def _in_background(self, say, ref) -> None:
         if isinstance(ref, str) and ref:
@@ -252,6 +254,7 @@ class VoiceClient:
             await self._dictation.end(CANCELLED)
         if self.host is not None:
             await self.host.end_session(wait_s=0.5)
+            await self.host.runs.stop()
             await self.host.stop()
             if self._watchdog is not None:
                 await self._watchdog.stop()
