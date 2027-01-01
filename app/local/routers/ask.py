@@ -330,10 +330,7 @@ async def ask(request: Request, body: AskRequest) -> StreamingResponse:
             code = exc.code if isinstance(exc, ModelFailed) else "project_archived" if isinstance(exc, ConflictError) else "internal_error"
             log.error("ask: failed run=%s error=%s code=%s", live.id, type(exc).__name__, code)
             live.emit({"type": "error", "code": code, "text": _WRONG.get(code, _WRONG_LINE)})
-    answers = Answers.of(app)
-    for going in answers.of_threads([question.thread]) if question.thread else ():
-        await answers.stop(going)           # they wrote again before it was finished: the new message is answered, and what was shown stays in the conversation
-    return _events(answers.begin(question.id, work))
+    return _events(Answers.of(app).begin(question.id, work))
 
 
 _WRONG_LINE = "The answer could not be made. The question is kept, so you can ask it again."

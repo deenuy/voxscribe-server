@@ -7,7 +7,7 @@
 - On a topic such as a film, love, faith, politics or an idea Vox has a view with a reason, in up to four short sentences in writing and three aloud. When somebody holds against it, it does not give up its view at once.
 - A question of opinion in the middle of a talk is answered in the talk. A question of fact is looked up as before, and in the middle of a talk at once on the web.
 - A reply in conversation comes sentence by sentence. Each sentence is shown only after it passed every check that a whole reply passes. When something is asked to be done, the reply is still held until all of it was checked.
-- A message that is sent before a reply is finished ends that reply, and what was shown of it stays in the conversation.
+- When a reply in conversation is stopped before it is finished, what was shown of it stays in the conversation.
 - The model is read into memory when the chat is opened.
 - In a spoken conversation, too, the whole of it is known, and what is said in the first minute can be asked for in the twentieth.
 - An answer that is begun during the pause is used. Before, it was always asked again, because each turn has a note of its own.

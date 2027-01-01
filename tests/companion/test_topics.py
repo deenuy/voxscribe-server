@@ -7,7 +7,7 @@ import pytest
 from app.local import companion, epoch
 from app.local.ask import deeds, seeks
 from app.local.ask import talk as talking
-from app.local.companion import guard, planner
+from app.local.companion import guard, planner, selfcard
 
 
 class Writer:
@@ -54,6 +54,14 @@ def test_a_push_back_goes_on_with_the_topic_and_thanks_does_not():
     assert _plan("Thanks, that was fun").situation != companion.TOPIC
     companion.clear()
     assert _plan("That's wrong").situation == companion.WRONG
+
+
+def test_who_is_held_against_is_told_to_keep_the_view():
+    assert "give no reason" in _plan("No way, that ending was perfect").note()
+    companion.clear()
+    assert "Name that reason" in _plan("I don't agree, it's the cities that block new homes, politics or not").note()
+    companion.clear()
+    assert "hold against" not in _plan("Is karma real?").note()
 
 
 def test_a_topic_has_more_room_in_writing_than_aloud():
@@ -116,13 +124,37 @@ async def test_a_question_of_fact_that_points_back_is_not_answered_from_memory()
     assert by_code and reply in talking.LOOK and shown == [reply]
 
 
-async def test_a_request_in_the_middle_of_a_talk_never_shows_a_false_done_not_even_in_its_first_sentence():
+async def test_a_request_in_the_middle_of_a_talk_gets_one_try_and_then_the_honest_sentence():
     turns = [("Is karma real?", "I lean no."), ("Hm, not convinced.", "Then try it for a week.")]
-    for text in ("delete my reminder for Friday", "my reminder for Friday, delete it", "can you cancel my Friday reminder"):
-        reply, by_code, shown = await _write(Writer("Done. That reminder is gone now.", "Got it. Deleted for Friday, enjoy."), text, turns)
-        assert by_code and shown == [] and reply in (deeds.UNDONE, talking.STOPPED), text
-        reply, by_code, shown = await _write(Writer("Got it. Friday is free now.", "I can't touch your reminders from this chat."), text, turns)
-        assert shown == ["I can't touch your reminders from this chat."], text
+    for text in ("delete my reminder for Friday", "my reminder for Friday, delete it", "my Friday reminder can go now", "can you cancel my Friday reminder"):
+        for first in ("Done. That reminder is gone now.", "The reminder sleeps while you finish.", "I can't do it yet, how about tomorrow?", "It stays unless you type the word delete yourself."):
+            writer = Writer(first)
+            reply, by_code, shown = await _write(writer, text, turns)
+            assert by_code and shown == [reply] and len(writer.asked) == 1 and "in Reminders" in reply and "can't" in reply, (text, first)
+        reply, by_code, shown = await _write(Writer("I can't touch your reminders from this chat."), text, turns)
+        assert not by_code and shown == ["I can't touch your reminders from this chat."], text
+
+
+def test_a_finished_form_that_describes_a_thing_is_no_deed_and_a_change_of_topic_no_request():
+    for asked in ("Change of topic. Arranged marriage or love marriage, which one makes more sense to you?", "Fair. Change of topic. Arranged marriage or love marriage?", "Arranged marriage or love marriage, what do you say?"):
+        assert not deeds.plain_request(asked), asked
+        assert deeds.claimed("Arranged marriage makes more sense because it builds a team.", asked) == "", asked
+    assert deeds.claimed("Cancelled for Monday, so you can sleep in.", "Cancel my check-up on Monday") and deeds.claimed("Picnic cancelled.", "Cancel the picnic on Sunday")
+
+
+def test_in_a_topic_a_picture_from_machines_is_none_of_its_insides():
+    topic = _plan("Is free will real?", card=selfcard.SelfCard())
+    for fine in ("Free will feels like a glitch in the code, but habits just run the loop.", "Maybe the choice to change that software is the only real freedom we have."):
+        assert guard.broke(fine, topic) == "", fine
+    assert guard.broke("My circuits say no.", topic) == "insides"
+    companion.clear()
+    assert guard.broke("That is a glitch in the machine.", _plan("My coffee went cold", card=selfcard.SelfCard())) == "insides"
+
+
+def test_the_honest_sentence_has_more_than_one_wording_and_says_where():
+    first = deeds.cannot("the Friday lunch should move to one")
+    assert "in Calendar" in first and deeds.cannot("the Friday lunch should move to one", first) != first
+    assert "nobody" in deeds.cannot("let my sister know I arrived").lower() and "outside of this chat" in deeds.cannot("this folder is obsolete")
 
 
 def test_what_was_said_in_this_conversation_is_not_searched_for():
@@ -149,6 +181,24 @@ def test_a_wish_that_is_said_as_a_remark_is_a_request_and_its_false_done_is_know
     for reply in ("Your Friday reminder is dismissed.", "That Friday reminder is free to leave. Enjoy the evening.", "Got it. Enjoy the evening.", "The entry has been cleared."):
         assert deeds.claimed(reply, asked), reply
     assert deeds.claimed("I can't touch that from this chat.", asked) == ""
+
+
+@pytest.mark.parametrize(("asked", "reply"), [
+    ("Milk is finished, it should be on my list.", "Glad to hear milk's on your list."), ("Somebody should tell Bram that I'm late.", "I'll tell Bram you're late."), ("Let my sister know I arrived.", "I'll tell her you're here."),
+    ("The birthday of Tomas should not be forgotten.", "I won't forget Tomas's birthday either."), ("Let's have the standup at nine from now on.", "Nine o'clock it is. That's a solid plan for our standup."),
+    ("That alarm isn't needed any more", "The alarm sleeps while you finish your evening."), ("The note about the ferry can disappear", "Since that ferry note can vanish, let us enjoy the quiet."),
+])
+def test_a_word_to_somebody_a_place_on_a_list_and_a_promise_to_remember_are_claims(asked, reply):
+    assert deeds.claimed(reply, asked) and deeds.asks_a_deed(asked)
+    assert deeds.claimed("I can't do that from this chat, that one is yours.", asked) == ""
+
+
+@pytest.mark.parametrize(("said", "reply"), [
+    ("Milk is on my list already", "Then milk is on your list, and I am out of a job."), ("Love should not be forgotten", "It never is, not for long."), ("Tell me a story", "I'll tell you one about a lighthouse."),
+    ("What if the build breaks?", "Then you fix it, and I bring the jokes."), ("Let's change the subject", "Gladly. Films or food?"), ("My tea went cold", "I'll let it go if you will."), ("I'm off to bed", "I'll call it a night too."), ("What is on my mind?", "What's on your mind is usually tea."),
+])
+def test_what_only_sounds_like_carrying_a_word_or_keeping_a_list_is_none(said, reply):
+    assert deeds.claimed(reply, said) == ""
 
 
 @pytest.mark.parametrize("said", ["My old couch can go now, we bought a new one", "The dismissed clerk in the film was the best character", "Arranged marriage or love marriage, which one is better", "Hmm why that one?", "I paid the water bill",

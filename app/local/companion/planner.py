@@ -69,6 +69,8 @@ _IDEAS = re.compile(r"\b(?:god|gods|goddess|faith|belief\w*|believers?|atheis\w+
                     r"|(?:arranged|love|happy|long) marriages?|marriages?|marry(?:ing)?|get(?:ting)? married|soul ?mates?|romance|romantic|dating|in love|(?:true|real|first|about|is) love|love (?:is|at first|stories|story)|couples?|in-laws)\b", _I)
 _VIEW = re.compile(r"\b(?:what(?:'?s| is) your (?:take|view|opinion|stance|pick)|your (?:take|view|opinion|stance|pick) (?:on|for|about)|(?:what|how) (?:do|would|did) you (?:really |honestly |actually )?(?:think|feel) (?:about|of)|do you (?:really |actually )?(?:believe|think|agree)\b|what (?:should|can) (?:i|we) (?:watch|binge|read)|convince me|change my mind|let(?:'?s| us) (?:talk|chat) about|(?:can|shall) we (?:talk|chat) about"
                    r"|i (?:want|wanna|would like|'d like) to (?:talk|chat) about|why do (?:people|we|humans|they|men|women|indians|canadians|leaders|engineers)|(?:is|are|was|were) (?:\w+ ){1,5}(?:better|worse|overrated|underrated|real|worth it)|which (?:one )?is (?:better|worse))\b", _I)
+_AGAINST = re.compile(r"\b(?:i (?:totally |really |still |do ?n[o']?t |don'?t |do not )*disagree|i (?:really |still )?(?:do ?n[o']?t|don'?t|do not) (?:agree|think so|buy (?:it|that))|not convinced|that(?:'?s| is) (?:just )?(?:wrong|nonsense|too (?:easy|simple|idealistic))|no way|you(?:'?re| are) wrong)\b", _I)
+_REASON = re.compile(r"\b(?:because|since|due to|look at|the (?:reason|problem|point) is|it(?:'?s| is) the|for example|in (?:my|our) (?:case|country|family|team)|if (?:you|we|they)|\d+)\b", _I)       # a push back that brings something new
 # They ask for Vox's own view, or for one thing to be named: the answer is that, and no question.
 _YOUR_VIEW = re.compile(r"\b(?:what do you (?:really |honestly |actually )?(?:believe|think)|do you (?:really |actually )?(?:believe|think|agree)|what(?:'?s| is| was) your (?:\w+ )?(?:take|view|opinion|stance|answer|favou?rite)|your (?:honest |own )?(?:take|view|opinion))\b", _I)
 _PICK = re.compile(r"\b(?:your (?:\w+ )?pick|which (?:one|\w+) (?:would|do|should|is|makes|has)|what (?:should|would|can) (?:i|we|you) (?:watch|read|binge|see|pick|choose|eat|drink)|(?:recommend|suggest|name|pick|choose|give me) (?:me )?(?:an?|one|some\w*)\b|\w+ or \w+, (?:and why|which)|one (?:movie|film|series|show|book)|tea or coffee|love or money)\b", _I)
@@ -157,8 +159,11 @@ class Plan:
 
     def note(self, *, told: bool = False) -> str:
         """What the writer of the reply is told of it. `told`: how to talk about a topic stands in its instructions already, so it is only named."""
-        out = [f"It is {self.part} now: speak of no other time of the day."] if self.part else []
+        out = [f"It is {self.part} now. Do not mention it, and speak of no other time of the day."] if self.part else []
         out.append("They talk about a topic: as you were told above." if told and self.situation == TOPIC else _WHAT[self.situation])
+        if self.situation == TOPIC and _AGAINST.search(self.heard):
+            out.append("They hold against what you said, with a reason. Name that reason and say how far it moves you, and what you still see another way. When they are right about a fact, say so plainly." if _REASON.search(self.heard) or len(self.heard.split()) > 14 else
+                       "They hold against what you said and give no reason. Do not agree with them and do not say that they are right: keep your view, kindly and with a smile, and say in a few words why you still hold it. Only when they are right about a fact, say so plainly.")
         if self.situation == TOPIC and _PICK.search(self.heard):
             out.append("They ask for a pick: name one, with its title, and one reason. Do not hand the choice back.")
         elif self.situation == TOPIC and _YOUR_VIEW.search(self.heard):

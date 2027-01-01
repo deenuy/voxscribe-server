@@ -35,7 +35,6 @@ STOPPED = "I had a reply and thought better of it. Tell me again, in other words
 _STOPPED = "Your last try could not be shown. Say it more simply. Promise nothing, and do not say that you will watch, keep or do anything for them."
 # A question of fact that points back to what was said, such as "who directed it?".
 LOOK = ("I'd have to look that up, and I won't guess. Say the name with it, and I will.", "No guessing from me on that one. Ask me with the name in it, and I'll look it up.", "That I'd want to check first. Put the name in the question, and I'll look.")
-OPTIONS = {"presence_penalty": 0.0}     # the model's own setting is 1.5, which keeps it from saying a word again, also a name that they just said
 DANGER = ("I'm really glad you told me. I'm an AI and can't be with you, and this matters too much for me alone. If you are in danger now, please call your local emergency number. "
           "Or call or text a crisis line, and stay near somebody you trust. Is there a person you can reach right now?")
 
@@ -181,7 +180,7 @@ async def _spoken(models: Models, text: str, task: str, held: Held, known: str, 
 
         async def checked(kept=kept, once_more=once_more, written=written) -> AsyncIterator[str]:
             nonlocal why, told, left_out
-            async with aclosing(models.stream("talk", f"{prompts.get('talk')}{TASK}{task}{once_more}", timeout_s=SECONDS, temperature=WARM, most=REPLY_TOKENS, turns=held.messages, options=OPTIONS)) as words:
+            async with aclosing(models.stream("talk", f"{prompts.get('talk')}{TASK}{task}{once_more}", timeout_s=SECONDS, temperature=WARM, most=REPLY_TOKENS, turns=held.messages)) as words:
                 try:
                     async for sentence in _sentences(_noted(words, written)):
                         if len(kept) >= most_of(plan):
@@ -260,7 +259,7 @@ async def write(models: Models, text: str, before: str, known: str, say: Callabl
         held = _so_far(key, turns, getattr(models, "settled", ""))
         moment, _, elsewhere = getattr(models, "passing", "").partition("\n")
         beside = [*([moment] if moment else []), *_beside(held, elsewhere=elsewhere, known=f"What you know about them:\n{known}" if known else "")]
-        talked = {"turns": held.messages, "most": REPLY_TOKENS, "options": OPTIONS}
+        talked = {"turns": held.messages, "most": REPLY_TOKENS}
     note = [f"This turn: {_BACK if back else plan.note(told=True)}"] if plan is not None else []
     if held is not None and not asked:
         return await _spoken(models, text, "\n\n".join((*beside, *note, f"They say:\n{text}")), held, known, say, fine, plan)
@@ -275,6 +274,11 @@ async def write(models: Models, text: str, before: str, known: str, say: Callabl
             log.warning("ask: a reply was not finished error=%s", exc.code)
             out = out[:max((m.end() for m in re.finditer(r"[.!?](?=\s)", out)), default=0)]
         out = out.strip()
+        if held is not None and deeds.plain_request(text) and not deeds.honest(out, asked):
+            log.info("companion: fixed line why=request")       # asked for something: one try, and then the honest sentence by code
+            line = deeds.cannot(text, " ".join(m["content"] for m in held.messages[-8:]))
+            say(line)
+            return line, True
         deed, shown, gated = deeds.claimed(out, asked or text), True, False
         if deed:                 # the writer has no tools: nothing was done, whatever it says (deeds.py)
             why, told = f"deed_{deed}", deeds.TOLD
