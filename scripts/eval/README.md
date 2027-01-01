@@ -2,7 +2,8 @@
 
 One for the voice, one for the desktop chat. They share no run, no result and no streak.
 
-    python3 scripts/eval/status.py            where both stand. Every report begins with this
+    python3 scripts/eval/status.py            where both stand, one line each. Every report begins with this
+    python3 scripts/eval/status.py --full     every run, with its reason
     python3 scripts/eval/voice_20min/runner.py --help
     python3 scripts/eval/chat_20min/runner.py --help
 

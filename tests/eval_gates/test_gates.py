@@ -183,6 +183,14 @@ def test_a_run_that_the_owner_excused_stays_in_the_list_and_leaves_the_limit(tmp
     assert "runs so far: 2, 1 of 10 allowed runs used" in shown and shown.count("FAIL") == 2 and "not counted toward the limit" in shown
 
 
+def test_the_console_has_one_line_for_each_mode(tmp_path):
+    check = status.checker("chat").check
+    for name in ("run-1", "run-2"):
+        common.write(f := chat(tmp_path / name), check(f))
+    assert status.line("chat", tmp_path, COMMIT).strip().startswith("Chat   streak 2/3 · runs 2/10 · last 20:53/20:00 PASS · commit aaaaaaa")
+    assert "no run yet" in status.line("voice", tmp_path / "nothing", COMMIT)
+
+
 def test_evidence_that_changed_after_the_judge_saw_it_is_not_judged(tmp_path):
     folder = chat(tmp_path / "run-1")
     with open(folder / "records.jsonl", "a") as f:

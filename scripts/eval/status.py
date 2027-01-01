@@ -1,6 +1,7 @@
 """Where the two 20-minute gates stand, each for itself. Every report begins with what this prints.
 
-    python3 scripts/eval/status.py [voice|chat]
+    python3 scripts/eval/status.py [voice|chat]            one line for each, as the console report wants it
+    python3 scripts/eval/status.py --full [voice|chat]     every run with its minutes, result, commit and reason
 
 Each run is checked again from its evidence. A result.json that says something else than the evidence is shown as such and counts as a fail.
 """
@@ -58,12 +59,27 @@ def table(mode: str, folder: Path, commit: str | None) -> str:
                       f"  commit tested last: {(tested or 'none')[:7]}   newest commit of main: {(commit or 'unknown')[:7]}{'   NOT TESTED YET' if commit and tested != commit else ''}"])
 
 
-def main(modes: list[str]) -> None:
+def line(mode: str, folder: Path, commit: str | None) -> str:
+    check = checker(mode).check
+    found = c.runs(folder)
+    done = [r for r in (state(f, check)[0] for f in found) if r is not None]
+    used, last = sum(not (f / "excused.json").exists() for f in found), done[-1] if done else None
+    n, travel = min(c.streak(done, commit), c.STREAK), c.config().get("speed") == "travel"
+    told = f"last {last['reached']}/20:00 {last['result'].upper()} · commit {(last['commit'] or 'unknown')[:7]}" if last else "no run yet"
+    return f"  {mode.capitalize():<6} streak {n}/{c.STREAK} · runs {used}/{c.LIMIT} · {told}{' · travel mode' if travel else ''}{' · one is going on' if len(done) < len(found) else ''}"
+
+
+def main(modes: list[str], full: bool = False) -> None:
     cfg, commit = c.config(), c.current_commit()
+    if not full:
+        print("STATUS
+" + "
+".join(line(m, Path(cfg.get(f"{m}_results", "/nowhere")).expanduser(), commit) for m in modes))
+        return
     if cfg.get("speed") == "travel":
         print(f"{c.TRAVEL}: in new runs the speed is measured and judged, and decides nothing. The rules for breaks stay.\n")
     print("\n\n".join(table(m, Path(cfg.get(f"{m}_results", "/nowhere")).expanduser(), commit) for m in modes))
 
 
 if __name__ == "__main__":
-    main([m for m in sys.argv[1:] if m in NAMES] or list(NAMES))
+    main([m for m in sys.argv[1:] if m in NAMES] or list(NAMES), "--full" in sys.argv)
