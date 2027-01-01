@@ -74,6 +74,18 @@ def test_a_short_recording_fails_also_when_quiet_makes_it_long(tmp_path, heard, 
     assert r["result"] == "fail" and "20:00 reached" in r["failed_on"] and r["minutes_reached"] < 20
 
 
+def test_a_run_whose_recording_was_lost_fails_and_still_says_how_far_it_came(tmp_path, heard):
+    r = heard(0.0).check(voice(tmp_path / "run-1"))
+    assert r["result"] == "fail" and "20:00 of sound recorded" in r["failed_on"] and r["reached"] == "19:53"
+
+
+def test_the_rig_outlives_whoever_knocks_and_says_nothing(tmp_path):
+    """The loop of rig/talk.py, without its sound: run 3 lost its recording because a look at the socket sent no line."""
+    source = (EVAL / "voice_20min" / "rig" / "talk.py").read_text()
+    assert "except (ValueError, OSError, AssertionError)" in source and "atexit.register(save)" in source
+    assert '{"status": 1}' in (EVAL / "voice_20min" / "runner.py").read_text()
+
+
 @pytest.mark.parametrize("change, what", [({"first_ms": 8980}, "no sound for 9.0 s"), ({"first_ms": None}, "no answer"), ({"NEW_SESSION": True}, "another one began")])
 def test_a_break_by_voice_is_found_without_anybody_telling(tmp_path, heard, change, what):
     r = heard().check(voice(tmp_path / "run-1", spoil={30: change}))
@@ -314,3 +326,57 @@ def test_a_network_drop_is_told_apart_and_forgiven_only_when_vox_is_back_within_
     assert heard().check(spoken)["break_kind"] == "VOX"
     dropped(spoken, t, 512, 520)
     assert heard().check(spoken)["result"] == "pass" and len(heard().check(spoken)["net_recovered"]) == 2
+
+
+def _timed(folder, own, **spoil):
+    """A run by voice whose turns have ids, and the time that each answer itself took."""
+    voice(folder, spoil={n: {"turn": f"00000000-0000-0000-0000-{n:012d}", **(spoil if n == 30 else {})} for n in range(1, 71)})
+    if own is not None:
+        (folder / "waits.json").write_text(json.dumps({f"00000000-0000-0000-0000-{n:012d}": ms for n, ms in own.items()}))
+    return folder
+
+
+@pytest.mark.parametrize("own, result, reason", [({30: 15_400}, "fail", "the answer itself began after 15.4 s"), ({30: 14_800}, "pass", None), ({30: 300}, "pass", None), (None, "pass", None)])
+def test_a_line_that_covers_the_silence_excuses_no_slow_answer(tmp_path, heard, own, result, reason):
+    r = heard().check(_timed(tmp_path / "run-1", own, first_ms=2600))
+    assert (r["result"], r["break_reason"]) == (result, reason) and r["break_at"] == ("08:33" if reason else None)
+
+
+def test_silence_is_still_a_break_whatever_the_record_says(tmp_path, heard):
+    r = heard().check(_timed(tmp_path / "run-1", {30: 900}, first_ms=8980))
+    assert r["result"] == "fail" and r["break_reason"] == "no sound for 9.0 s" and len(r["breaks"]) == 1
+
+
+def test_the_speed_is_that_of_the_answers_and_both_numbers_are_told(tmp_path, heard):
+    gate = heard()
+    folder = _timed(tmp_path / "run-1", {n: 9000 for n in range(1, 71)})
+    m = gate.check(folder)["measured"]
+    assert (m["first_sound_ms_p95"], m["answer_ms_p95"], m["p95_last_5_min"], m["answers_by_their_own_time"]) == (700, 9000, 9000, 70)
+    assert "VOX after 700 ms (only a line of waiting: the answer itself after 9000 ms)" in gate.evidence(folder)
+    without = gate.check(_timed(tmp_path / "run-2", None))["measured"]
+    assert "answer_ms_p95" not in without and without["p95_last_5_min"] == 700
+
+
+def test_the_report_tells_both_times_or_that_one_is_not_known(tmp_path, heard, monkeypatch):
+    import report
+
+    gate = heard()
+    for name, own, told in (("run-1", {n: 9000 for n in range(1, 71)}, "p50 9000 ms, p95 9000 ms, most 9000 ms (70 of 70 by their own time)"), ("run-2", None, "only the first sound is known")):
+        folder = _timed(tmp_path / name, own)
+        rows = dict((r[0], r[1]) for r in report.stats(gate, folder, gate.check(folder), {}, "Mara"))
+        assert rows["Until the first sound"].startswith("p50 700 ms") and told in rows["Until the answer begins"] and rows["Silences over 8 s"] == 0
+
+
+def test_how_long_the_answers_took_is_asked_once_and_reading_only(tmp_path, monkeypatch):
+    turn, asked = "00000000-0000-0000-0000-000000000030", []
+
+    def run(command, **kw):
+        asked.append(kw["input"])
+        return type("Done", (), {"stdout": f"SET\n{turn}|9100\n"})()
+
+    monkeypatch.setattr(common, "config", lambda: {"host": "user@server", "psql": "psql"})
+    monkeypatch.setattr(common.subprocess, "run", run)
+    assert common.ask_waits(tmp_path, [turn, turn]) and common.ask_waits(tmp_path, [turn]) and len(asked) == 1
+    assert json.loads((tmp_path / "waits.json").read_text()) == {turn: 9100} and asked[0].startswith("SET default_transaction_read_only = on;")
+    with pytest.raises(ValueError):
+        common.ask_waits(tmp_path / "other", ["'; DROP TABLE x; --"])

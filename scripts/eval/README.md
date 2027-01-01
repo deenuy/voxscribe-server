@@ -28,6 +28,10 @@ does not fit it.
 **Network drops are marked [NET]** and kept apart from faults of Vox. `net.py` looks at the network every second of a run. When Vox's answer begins within 15 s of a drop, it is no break.
 When it does not, the run has failed, and the report says that it was the network. Without a line in `net.jsonl` nothing is called a drop.
 
+**A line that covers the silence excuses no slow answer.** When the voice is late, the client says "One moment." by itself. So the gate looks at two times: the first sound, which may not come later
+than 8 s, and the first sound of the answer itself, which may not come later than 15 s. The second one is the client's own report to the engine, and `finish` keeps it for each turn in
+`waits.json`. The speed is measured on it. Without that file the first sound counts for both, and the report says so.
+
 **The voice needs one run more.** After 3 of 3 with the virtual microphone, `runner.py start <n> --room` plays the person's lines aloud from the Mac's loudspeaker into its real
 microphone, while Vox answers through the same loudspeaker. Same rules, same judge, same commit. Until it passes, the voice is not done, and the status says so. It counts neither into the streak nor into the ten.
 
