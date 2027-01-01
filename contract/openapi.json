@@ -30247,7 +30247,7 @@
     },
     "/v1/projects/{project_id}": {
       "delete": {
-        "description": "For good. An answer that is being made in it is stopped first.",
+        "description": "For good, each of its sessions with all that belongs to it (app/local/forget_conversation.py). An answer that is being made in it is stopped first.",
         "operationId": "delete_project_v1_projects__project_id__delete",
         "parameters": [
           {
