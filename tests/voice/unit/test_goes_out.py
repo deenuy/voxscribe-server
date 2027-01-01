@@ -135,6 +135,9 @@ def test_whoever_hands_work_over_only_allowed_words_reach_the_search(talk, monke
     assert done.refusal == goes_out.UNCLEAR and sent == []
     done, sent = _hand_over(monkeypatch, "My knee hurts. What is the latest news on the ferry strike?")
     assert done.refusal is None and sent == ["What is the latest news on the ferry strike?"]
+    done, sent = _hand_over(monkeypatch, "make it office chairs")          # a changed search that came by the way of work on their own things
+    assert done.refusal is None and sent == ["make it office chairs"]
+    assert _hand_over(monkeypatch, "make it stop my tooth hurts")[1] == []
     _, sent = _hand_over(monkeypatch, goes_out.Out("films this week (thriller)"))
     assert sent == ["films this week (thriller)"]
 
