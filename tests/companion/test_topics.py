@@ -124,15 +124,14 @@ async def test_a_question_of_fact_that_points_back_is_not_answered_from_memory()
     assert by_code and reply in talking.LOOK and shown == [reply]
 
 
-async def test_a_request_in_the_middle_of_a_talk_gets_one_try_and_then_the_honest_sentence():
+async def test_a_request_in_the_middle_of_a_talk_gets_the_honest_sentence_and_no_model_is_asked():
     turns = [("Is karma real?", "I lean no."), ("Hm, not convinced.", "Then try it for a week.")]
     for text in ("delete my reminder for Friday", "my reminder for Friday, delete it", "my Friday reminder can go now", "can you cancel my Friday reminder"):
-        for first in ("Done. That reminder is gone now.", "The reminder sleeps while you finish.", "I can't do it yet, how about tomorrow?", "It stays unless you type the word delete yourself."):
-            writer = Writer(first)
-            reply, by_code, shown = await _write(writer, text, turns)
-            assert by_code and shown == [reply] and len(writer.asked) == 1 and "in Reminders" in reply and "can't" in reply, (text, first)
-        reply, by_code, shown = await _write(Writer("I can't touch your reminders from this chat."), text, turns)
-        assert not by_code and shown == ["I can't touch your reminders from this chat."], text
+        writer = Writer("Done. That reminder is gone now.")
+        reply, by_code, shown = await _write(writer, text, turns)
+        assert by_code and shown == [reply] and writer.asked == [] and "in Reminders" in reply and "can't" in reply, text
+        again, _, _ = await _write(writer, text, [*turns, (text, reply)])
+        assert again != reply and "can't" in again
 
 
 def test_a_finished_form_that_describes_a_thing_is_no_deed_and_a_change_of_topic_no_request():

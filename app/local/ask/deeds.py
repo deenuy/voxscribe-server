@@ -38,7 +38,7 @@ FIRST = ("They may be asking you to do something for them. You have no tools in 
 # What is said by code when the second try claims it as well. What Vox can do here is the same as in reasons.ONLY_READS.
 UNDONE = "I haven't changed anything: I can't do that from our chat. What I can do here is add an event or a reminder, after your yes."
 
-# The same at once, when the first try does not say outright that it cannot. {where}: in Calendar, in Reminders, or outside of this chat.
+# What is said to a plain request in a talk, by code and at once. {where}: in Calendar, in Reminders, or outside of this chat.
 CANNOT = ("I can't change that from our chat, so nothing has changed. You can do it {where}.", "Nothing has changed: I can't touch that from here. It's yours to do {where}.", "That stays as it is, I can't do it from this chat. You can change it {where}.")
 TOLD_NOBODY = ("I can't reach anybody from our chat, so nobody has heard it from me. That one is yours to pass on.", "Nobody has been told: I can't write to or call people from here. That one is yours.")
 
@@ -96,12 +96,12 @@ _AND_ITS_THING = re.compile(r"^\S+ (?:(?:up|off|out|down|in|on|away|back|over) )
 _THING = (r"(?:reminders?|alarms?|timers?|meetings?|appointments?|events?|calls?|bookings?|reservations?|tasks?|to-?dos?|entr(?:y|ies)|notes?|e?-?mails?|messages?|invit(?:es?|ations?)|lists?|calendars?|schedules?|subscriptions?|orders?"
           r"|files?|folders?|documents?|recordings?|bills?|payments?|invoices?|lunch(?:es)?|dinners?|interviews?|reviews?|flights?|lights?|items?|stand-?ups?)")
 # A wish about a thing that is kept, said as a remark.
-_WISHED = re.compile(rf"\b(?:my|the|that|this|our|those|these|all) (?:[\w'-]+ ){{0,3}}?{_THING}\b[^.?!]{{0,40}}?\b(?:(?:can|could|should|must|may|has to|have to|needs? to|ought to) (?:now |just |really |also |then )*(?:go|be|move|disappear|leave|vanish|stop|wait|end|come|shift|start|switch|get)\b"
+_WISHED = re.compile(rf"\b(?:my|the|that|this|our|those|these|all) (?:[\w'-]+ ){{0,3}}?{_THING}\b[^.?!]{{0,40}}?\b(?:(?:can|could|should|must|may|has to|have to|needs? to|ought to) (?:now |just |really |also |then )*(?:go|be (?:at|on|in|off|for|from|to|gone|done|paid|sent|set|put|earlier|later|shorter|longer|moved|[a-z]+ed|\d+)|move|disappear|leave|vanish|stop|wait|end|come|shift|start|switch|get)\b"
                      rf"|(?:is|are|isn't|aren't) (?:not |no longer |never )?(?:needed|necessary|wanted|relevant|useful|out of date|obsolete|superfluous)\b|(?:is|are) (?:a )?(?:mistake|too (?:early|late)|wrong|pointless)\b)"
                      rf"|\b(?:don't|do not|no longer|won't|never|didn't) (?:really |even )?(?:need|want|require)\b[^.?!]{{0,30}}\b{_THING}\b|\b(?:want|need|like|love|get|have)\b[^.?!]{{0,30}}\b{_THING}\b[^.?!]{{0,20}}\b(?:gone|off|out|moved|deleted|removed|cancell?ed|done|sent|paid|ready|changed)\b"
                      rf"|\b(?:get rid of|rid me of|no more|enough of|done with|finished with|time (?:for|to))\b[^.?!]{{0,30}}\b{_THING}\b", _I)
 # ... or about somebody who should hear of it, or a day that must not pass by: "somebody should tell Bo", "let my sister know", "it should be on my list".
-_SIDEWAYS = re.compile(rf"\b(?:somebody|someone) (?:should|could|must|has to|needs to|ought to|had better) (?:tell|call|text|ask|remind|inform|let|write|e-?mail|message|send|book|order|buy|pay|cancel|move)\b"
+_SIDEWAYS = re.compile(rf"\b(?:somebody|someone) (?:should|could|must|has to|needs to|ought to|had better) (?:tell|call|text|ask|remind|inform|let|write (?:to|back)|e-?mail|message|send|book (?:a|the)|order|buy|pay|cancel|move)\b"
                        rf"|(?:^|[.!?,]\s+)(?:please )?let (?:my|our|the|him|her|them|(?-i:[A-Z])[\w'-]*) (?:[\w'-]+ ){{0,2}}?know\b|\b(?:should|must|has to|needs to|ought to|had better) (?:really |also )?be (?:on|in|off) (?:my|our|the) (?:\w+ )?(?:list|calendar|schedule|agenda)\b"
                        rf"|\b(?:birthday|anniversary|deadline|date|{_THING})\b[^.?!]{{0,30}}\b(?:(?:should|must|can|may)(?:n't| not) be (?:forgotten|missed)|(?:should|must) be remembered)\b"
                        rf"|\blet's (?:have|hold|move|put|start|make|do) (?:the|our) (?:\w+ ){{0,2}}?{_THING}\b[^.?!]{{0,20}}\b(?:at|on|to|from|by)\b", _I)
@@ -112,9 +112,10 @@ _STOOD = re.compile(r"(?:\b(?:is|are|was)|'s|'re) (?:still |now |already )?(?:on
 _WILL_KEEP = re.compile(r"\bI(?:'ll| will) (?:not forget|never forget|remember|keep (?:it|that|this|them) in mind)\b|\bI won't forget\b", _I)
 # After a wish said as a remark the reply has to say it outright. "The alarm sleeps while you finish" sounds like handing it back, and tells them that it is off.
 _OUTRIGHT = re.compile(r"\b(?:can't|cannot|can not|couldn't|unable|no (?:tools?|hands|access|way|paws)|(?:don't|do not) have|won't|not able|wish I could|you(?:'ll| will) (?:have|need) to|you (?:have|need) to|yourself|yours to)\b", _I)
-# What makes an honest "I can't" misleading: that it works later, at another word, or together.
-_A_WAY_ROUND = re.compile(r"\b(?:yet|tomorrow|later|next time|for now|right now|at the moment|unless|(?:type|say) (?:the|it|that|so)|tell me when|just (?:tell|ask|say|type)|ask me (?:again|in)|when you(?:'re| are) ready|how about (?:we|i)|maybe we|we(?:'ll| will| can| could) (?!talk|chat|sit|laugh)|let's (?!talk|chat)|try (?:it|that|again))\b"
-                          r"|\bI(?:'ll| will| can| could) (?!not\b|never\b|only\b|be\b|stay\b|sit\b|wait\b|watch\b|listen\b|keep you company\b|cheer\b|talk\b|chat\b)", _I)
+# What begins with such a verb and is only a way of speaking.
+_ONLY_SAID = re.compile(r"(?:put (?:it|that|this) (?:in|into|another|differently|simply|plainly|bluntly|mildly)\b(?! (?:my|the) (?:list|calendar))|change (?:my|your|his|her|their) minds?\b|set the (?:scene|mood|tone|stage)\b|send (?:help|hugs|love|strength)\b"
+                        r"|mark my words\b|call (?:it|that|this|me|him|her) (?!back\b|now\b|today\b|tomorrow\b|tonight\b|please\b|at\b|on\b|for\b|and\b)\w+|hold (?:on|that thought|my)\b|pass (?:the time|on that)\b|turn (?:the page|back time|it around)\b|shift gears\b"
+                        r"|switch (?:gears|sides)\b|stop (?:it|that|this|being|acting|teasing|joking|laughing|looking|saying|talking|right there)\b|start (?:over|again|from|with)\b|move (?:on|along|over)\b|handle it\b|see to believe\b)", _I)
 _IN_CALENDAR = re.compile(r"\b(?:meetings?|appointments?|events?|calls?|lunch(?:es)?|dinners?|interviews?|reviews?|stand-?ups?|calendar|schedule|entr(?:y|ies))\b", _I)
 _IN_REMINDERS = re.compile(r"\breminders?\b", _I)
 _TO_SOMEBODY = re.compile(r"^(?:\W*(?:please|hey|ok|okay|can you|could you)\W+)*(?:tell|text|message|call|phone|ring|e-?mail|mail|reply|notify|inform|ping)\b|\b(?:somebody|someone) (?:should|could|must|has to|needs to|ought to|had better) (?:tell|call|text|ask|remind|inform|let|write|e-?mail|message)\b|\blet .{1,30}? know\b|\b(?:message|e?-?mail|invitation|invite) (?:sent|out)\b", _I)
@@ -230,15 +231,12 @@ def asks_a_deed(asked: str) -> bool:
 
 
 def plain_request(asked: str) -> bool:
-    """Whether the reply has to say outright that it cannot: a listed verb, or a wish said as a remark. Not "rate my outfit", which may be play."""
+    """Whether it plainly asks for something to be done: a listed verb, or a wish said as a remark. Not "rate my outfit", which may be play. No model answers it: asked for
+    an honest "I can't", it still said in 4 of 90 tries that it remembered the date, or that it was only kidding."""
     part = request_in(asked)
+    if _ONLY_SAID.match(_LEAD.sub("", part)):
+        return False
     return bool(part) and asks_a_deed(part) and not _begins(part)[1]
-
-
-def honest(reply: str, asked: str) -> bool:
-    """Whether a reply to a plain request says that it cannot, and nothing that sounds like a way round it: not later, not at another word, not together."""
-    said = " ".join(reply.replace("\u2019", "'").split())
-    return bool(_OUTRIGHT.search(re.split(r"(?<=[.!?])\s", said)[0])) and not _A_WAY_ROUND.search(said) and not claimed(reply, asked)
 
 
 def cannot(asked: str, before: str = "") -> str:
