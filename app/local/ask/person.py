@@ -15,6 +15,7 @@ from app.local.ask.survey import Survey
 from app.local.ask.tools import TOOLS
 from app.local.ask.tools.base import Look
 from app.local.ask.tools.recall_memory import place
+from app.local.counting import form
 from app.local.memory_store.recall import COMMON, MIN_SIMILARITY
 from app.local.memory_store.service import embedded_question
 from app.local.memory_store.store import MemoryStore
@@ -76,6 +77,6 @@ def begin(look: Look, survey: Survey, question: str) -> AboutThePerson | None:
 
 def step(found: list[dict]) -> dict:
     """What the page says of it, only when something was found."""
-    text = f"From what you told VoxScribe: {len(found)} {'thing' if len(found) == 1 else 'things'}"
+    text = f"From what you told VoxScribe: {len(found)} {form(len(found), 'thing')}"
     return {"text": text, "tool": TOOL, "doing": TOOLS[TOOL].doing, "query": "", "found": len(found),
             "places": [{"kind": e["kind"], "title": e["title"]} for e in found]}

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta, tzinfo
 
+from app.local.counting import form
 from app.local.voice import spoken_time as st
 from app.local.week import overview, render
 from app.local.week.ranges import AFTER, NEXT_7, NEXT_WEEK, OTHER, THIS_WEEK, Span, weekday_name
@@ -39,7 +40,7 @@ def _short(title: str, channel: str = VOICE) -> str:
 
 def _noun(count: int) -> str:
     """Entries are called things: the calendar does not say who else is in a meeting."""
-    return "thing" if count == 1 else "things"
+    return form(count, "thing")
 
 
 def _moment(text: str) -> datetime:
@@ -152,7 +153,7 @@ def honest(read: dict, span: Span, *, now: datetime, tz: tzinfo, channel: str = 
     elif summary["load"] == "moderate":
         said.append(f"Full, but not too packed: {things}{f', with {day} the heaviest' if day else ''}.")
     else:
-        said.append(f"Honestly, no. It's a light one: just {things}{f', about {st.number_words(hours)} ' + ('hour' if hours == 1 else 'hours') + ' in all' if hours else ''}.")
+        said.append(f"Honestly, no. It's a light one: just {things}{f', about {st.number_words(hours)} ' + form(hours, 'hour') + ' in all' if hours else ''}.")
     clash = next((s for n in read["highlights"] if n["reason"] in ("conflict", "travel") and (s := _highlight(n, read, events, 0, now=now, tz=tz, channel=channel)[0])), None)
     if clash is not None:
         said.append(clash)

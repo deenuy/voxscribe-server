@@ -33,6 +33,8 @@ CHANGED = "notification.changed"
 QUIET = "quiet_hours"                   # the reason of a banner that makes no sound
 RECEIPT_WAIT = timedelta(minutes=2)     # a line that was given and not reported on: nobody knows any more
 LISTED_FOR = timedelta(days=7)
+NOT_SHOWN = ("not_allowed", "not_signed", "not_shown")     # why a Mac showed no banner: nobody has seen it
+AGAIN_FOR, AGAIN_AT_ONCE, MOST_BANNERS = timedelta(days=1), 3, 3
 TEXT_DAYS, ROW_DAYS = 30, 90
 
 _COLUMNS = "id::text, key, kind, ref, text, state, about_at, until_at, next_at, lease_until, attempts, told_at, seen_at, created_at"
@@ -178,6 +180,19 @@ class Outbox:
         if asked:
             self._tell(notice)
         return asked
+
+    async def banners_again(self, now: datetime, *, quiet: bool = False) -> None:
+        """The app was started, and its Mac may show banners now that it refused before: the signature was put right, or the person
+        allowed them. What it refused since yesterday and nobody has opened is asked for once more, the newest few, three times at most."""
+        async with self._transaction() as conn:
+            refused = await self._notices(
+                conn, f"SELECT {_COLUMNS} FROM notifications n WHERE state = 'open' AND until_at > %s AND created_at > %s"
+                      " AND (SELECT t.state = 'failed' AND t.reason = ANY(%s) FROM notification_tries t WHERE t.notification_id = n.id AND t.channel = 'banner'"
+                      " ORDER BY t.began_at DESC LIMIT 1)"
+                      " AND (SELECT count(*) FROM notification_tries t WHERE t.notification_id = n.id AND t.channel = 'banner') < %s"
+                      " ORDER BY created_at DESC LIMIT %s", (now, now - AGAIN_FOR, list(NOT_SHOWN), MOST_BANNERS, AGAIN_AT_ONCE))
+        for notice in refused:
+            await self.begin(notice.id, BANNER, now, reason=QUIET if quiet else None)
 
     async def for_phone(self, now: datetime, *, most_tries: int, limit: int = 5) -> list[Notice]:
         """What was put on the screen, was told nowhere and did not go to the phone yet."""

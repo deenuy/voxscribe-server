@@ -10,6 +10,7 @@ from datetime import timedelta
 
 from app.local.agents import records as r
 from app.local.agents.store import AgentStore
+from app.local.counting import form
 from app.local.outbox import store as o
 from app.local.responsibilities import lines
 from app.local.responsibilities import questions as q
@@ -74,7 +75,7 @@ class Report:
             said.append(f"I have looked {_times(looks.done)}, the last time {lines.ago(self._now - looks.last_at)}.")
         if signs:
             n = len(independent(signs))
-            said.append(f"{lines.capital(st.number_words(n))} source{'s' if n > 1 else ''} reported it so far, and it is not confirmed.")
+            said.append(f"{lines.capital(st.number_words(n))} {form(n, 'source')} reported it so far, and it is not confirmed.")
         elif looks.last_at is not None:
             said.append("A report from before you asked says that it may have happened. Nothing new since." if before else "No sign yet.")
         if w.state == s.PAUSED:
@@ -128,7 +129,7 @@ class Report:
         parts = [f"{st.number_words(n)} {REASONS.get(code, ('was no sign', 'were no sign'))[n > 1]}" for code, n in why.most_common()]
         total = sum(why.values())
         listed = parts[0] if len(parts) == 1 else f"{', '.join(parts[:-1])} and {parts[-1]}"
-        return [f"{lines.capital(st.number_words(total))} text{'s' if total > 1 else ''}: {listed}.", "The Agents screen lists them."]
+        return [f"{lines.capital(st.number_words(total))} {form(total, 'text')}: {listed}.", "The Agents screen lists them."]
 
     async def why(self) -> list[str]:
         async with self._store.transaction() as conn:

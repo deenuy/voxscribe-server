@@ -60,7 +60,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from app.local import cards
+from app.local import cards, counting
 from app.local.tools import audit, builtin
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.registry import canonical_mode
@@ -187,7 +187,7 @@ def _capital(s: str) -> str:
 
 
 def _count(n: int, noun: str) -> str:
-    return f"{st.number_words(n)} {noun}{'' if n == 1 else 's'}"
+    return f"{st.number_words(n)} {counting.form(n, noun)}"
 
 
 def _iso_utc(when: datetime) -> str:

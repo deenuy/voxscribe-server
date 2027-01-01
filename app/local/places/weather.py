@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from datetime import timedelta
 
 from app.local import assembled
+from app.local.counting import form
 from app.local.places import kept
 from app.local.places.saved import home
 from app.local.places.service import on
@@ -60,7 +61,7 @@ async def report(app, place: str | None, when: str, ctx: CallContext) -> ToolOut
                     said = [f"Tomorrow in {name}: {line}"]
                 else:
                     warm, sky = _degrees(now["temperature"]), _sky(now)
-                    said, shown = [f"It's {warm} degree{'' if abs(warm) == 1 else 's'} in {name} now, {sky}.", f"Today: {line}"], shown | {"now": warm, "sky": sky}
+                    said, shown = [f"It's {warm} {form(warm, 'degree')} in {name} now, {sky}.", f"Today: {line}"], shown | {"now": warm, "sky": sky}
             except google_maps.MapsFailed as exc:
                 raise ToolFailed(exc.code) from None
             except (KeyError, TypeError, ValueError):

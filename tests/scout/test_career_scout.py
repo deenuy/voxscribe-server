@@ -203,6 +203,12 @@ async def test_a_time_in_the_shadow_is_told_to_nobody(scouting):
     assert not await s.Store.for_app(app).seen(r.id) and not await fetch(app, "SELECT 1 FROM ask_runs WHERE routine_id IS NOT NULL") and not await fetch(app, "SELECT 1 FROM notifications")
 
 
+@pytest.mark.parametrize(("shown", "said"), [(1, "Career Scout found one new role."), (3, "Career Scout found three new roles.")])
+async def test_the_notification_counts_one_as_one(scouting, shown, said):
+    _, _, r, _ = scouting
+    assert research.notice_of(r, shown) == said
+
+
 def test_what_a_site_prints_beside_the_offer_is_evidence_too():
     beside = facts.beside("Founding Engineer\nVisa Sponsorship\nAvailable\nAbout the job\nRobots that sort parcels.")
     fields = {"visa": beside["visa"][1], "builds": "robots that sort parcels"}

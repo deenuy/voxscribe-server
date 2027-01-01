@@ -133,6 +133,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from enum import Enum
 
+from app.local.counting import form
 from app.local.voice.delegate_lane import is_affirmative
 
 # ------------------------------------------------------------------ bounds and defaults
@@ -1539,10 +1540,7 @@ def say_duration(d: timedelta) -> str:
     parts = []
     if h:
         parts.append("an hour" if h == 1 else f"{number_words(h)} hours")
-    if m:
-        parts.append(f"{number_words(m)} minute" + ("s" if m != 1 else ""))
-    if s:
-        parts.append(f"{number_words(s)} second" + ("s" if s != 1 else ""))
+    parts += [f"{number_words(n)} {form(n, unit)}" for n, unit in ((m, "minute"), (s, "second")) if n]
     if len(parts) == 1:
         return parts[0]
     return ", ".join(parts[:-1]) + " and " + parts[-1]

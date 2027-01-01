@@ -17,7 +17,7 @@ import re
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
-from app.local import events, tenancy
+from app.local import counting, events, tenancy
 from app.local.ask import offline, scout
 from app.local.ask.routines import research, service, spoken, words
 from app.local.ask.routines import store as s
@@ -38,7 +38,7 @@ _SKIP = re.compile(r"\b(?:skip|pass on|drop|not interested|not for me)\b", re.I)
 _SAVE = re.compile(r"\b(?:save|keep|bookmark|shortlist)\b", re.I)
 _UNDO = re.compile(r"\b(?:undo|unsave|unskip|take that back)\b", re.I)
 _THAT = re.compile(r"\b(?:that|it|this|that one|this one)\b", re.I)
-_WHICH = {**{w: n for n, w in enumerate(spoken.ORDINALS)}, **{w: n - 1 for n, w in enumerate(spoken.NUMBERS) if n}, "1": 0, "2": 1, "3": 2, "4": 3, "5": 4}
+_WHICH = {**{w: n for n, w in enumerate(spoken.ORDINALS)}, **{w: n - 1 for n, w in enumerate(counting.NUMBERS) if n}, "1": 0, "2": 1, "3": 2, "4": 3, "5": 4}
 _ROUTINE = re.compile(r"\broutines?\b", re.I)
 _ITS_WORK = re.compile(r"\b(?:search|roundup|round up|digest)\b", re.I)
 _LIST = re.compile(r"\b(?:what|which) routines\b|\b(?:list|tell me|what are|show me) my routines\b|\bdo i have (?:any )?routines\b", re.I)
@@ -194,7 +194,7 @@ class PromptDialog:
             if not routines:
                 return ["You have no routines yet. You can set one up in the chat."]
             told = [f"{_called(r)}, {words.When(r.days, r.at_minute)}{'' if r.state == s.ACTIVE else ', paused'}." for r in routines[:4]]
-            return [f"You have {spoken.count(len(routines))} routine{'' if len(routines) == 1 else 's'}.", *told]
+            return [f"You have {spoken.count(len(routines))} {counting.form(len(routines), 'routine')}.", *told]
         r = _meant(routines, text, loose=asks in ("ran", "results"))
         if r is None:
             if not _ROUTINE.search(text):

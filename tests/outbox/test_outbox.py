@@ -117,6 +117,25 @@ async def test_what_the_receipts_mean(outbox, clock, heard):
     assert states == ["open", "told"]
 
 
+async def test_what_the_mac_refused_to_show_is_wanted_once_more_when_the_app_starts(outbox, clock, client):
+    refused, seen, shown, old = [await put(outbox, clock, key=k) for k in "abcd"]
+    for notice in (refused, seen, shown, old):
+        await outbox.ask_banner(notice, clock())
+    for notice in (refused, seen, old):
+        await outbox.receipt(notice.id, o.BANNER, o.FAILED, clock(), reason="not_allowed")
+    await outbox.receipt(shown.id, o.BANNER, o.SHOWN, clock())
+    await outbox.receipt(seen.id, o.LIST, o.SEEN, clock())                  # read in the app meanwhile
+    async with outbox._transaction() as conn:
+        await conn.execute("UPDATE notifications SET created_at = created_at - interval '2 days' WHERE id = %s", (old.id,))
+    assert (await client.get("/v1/notifications/banners")).json()["items"] == []
+    for _ in range(5):                                                      # an app that starts often asks three times in all
+        assert (await client.post("/v1/notifications/banners/again")).status_code == 204
+        for item in (wanted := (await client.get("/v1/notifications/banners")).json()["items"]):
+            assert item["id"] == refused.id
+            await outbox.receipt(item["id"], o.BANNER, o.FAILED, clock(), reason="not_signed")
+    assert wanted == [] and len(await outbox.tries(refused.id)) == 3
+
+
 async def test_past_its_time_it_is_listed_as_missed_and_not_told(outbox, clock):
     notice = await put(outbox, clock)
     await outbox.ask_banner(notice, clock())

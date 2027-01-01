@@ -10,6 +10,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from app.local.agents.library.titles import Book, plain, same_work
+from app.local.counting import form
 
 MAX_CHARS = 4_000               # as any answer of a run (replies.MAX_ANSWER_CHARS)
 MAX_SUBJECT = 80
@@ -59,7 +60,7 @@ def counted(books: Sequence[Book], *, or_more: bool = False) -> str:
     if len(books) == 1 and not or_more:
         return f"{'an' if kind == 'article' else 'a'} {kind}"
     n = f"at least {len(books)}" if or_more else str(len(books))
-    return f"{n} {kind}{'' if len(books) == 1 else 's'}"
+    return f"{n} {form(len(books), kind)}"
 
 
 # ── one book ─────────────────────────────────────────────────────────────────
@@ -148,7 +149,7 @@ def chapters(document: Book, *, cut: bool) -> str:
     rows = chapters_of(document)
     if not rows:
         return f"Your library has {document['title']}, but no list of its chapters."
-    said = [f"Your library lists {'at least ' if cut else ''}{len(rows)} {'chapter' if len(rows) == 1 else 'chapters'} for {document['title']}."]
+    said = [f"Your library lists {'at least ' if cut else ''}{len(rows)} {form(len(rows), 'chapter')} for {document['title']}."]
     for i in range(0, len(rows), IN_ONE_SENTENCE):
         begin = "It begins with" if i == 0 and len(rows) > IN_ONE_SENTENCE else "It has" if i == 0 else "Then"
         line = f"{begin} {listed([chapter(r) for r in rows[i:i + IN_ONE_SENTENCE]])}."
@@ -236,7 +237,7 @@ def place(rows: Sequence[dict]) -> str:
         found.setdefault(row["title"], [])
         if row["page"] not in found[row["title"]]:
             found[row["title"]].append(row["page"])
-    parts = [f"{title}, {'page' if len(n) == 1 else 'pages'} {listed([str(p) for p in sorted(n)])}" for title, n in found.items()]
+    parts = [f"{title}, {form(len(n), 'page')} {listed([str(p) for p in sorted(n)])}" for title, n in found.items()]
     return ", and ".join(parts) if len(parts) < 3 else f"{'; '.join(parts[:-1])}; and {parts[-1]}"
 
 

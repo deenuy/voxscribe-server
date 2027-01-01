@@ -23,6 +23,8 @@ from typing import Any, Protocol
 
 import httpx
 
+from app.local.counting import form
+
 TIMEOUT_S = 4.0
 MAX_BODY = 256 * 1024
 PERIODS = {"today": 1, "tomorrow": 2, "week": 7}      # days to ask for
@@ -160,7 +162,7 @@ def _summary(place: Place, found: Forecast, period: str) -> str:
     """The answer, made only from the place's name and the provider's numbers. Celsius."""
     if period == "tomorrow":
         return _day_line(f"Tomorrow in {place.name}", found.days[1])
-    degrees = "degree" if abs(found.now) == 1 else "degrees"
+    degrees = form(abs(found.now), "degree")
     lead = f"It's {found.now} {degrees} in {place.name} now, {found.sky}."
     if period == "today":
         return f"{lead} {_day_line('Today', found.days[0])}"

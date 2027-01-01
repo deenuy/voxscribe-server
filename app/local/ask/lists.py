@@ -9,13 +9,9 @@ from typing import NamedTuple
 
 from app.local.ask import own
 from app.local.ask.tools.base import passage
+from app.local.counting import counted
 
 MOST_CHARS = 3_200
-_NUMBERS = "no one two three four five six seven eight nine ten".split()
-
-
-def counted(n: int, one: str, many: str) -> str:
-    return f"{_NUMBERS[n] if n < len(_NUMBERS) else n} {one if n == 1 else many}"
 
 
 def when(at: datetime | date, tz: tzinfo) -> str:

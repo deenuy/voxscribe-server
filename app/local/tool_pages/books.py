@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from app.local.connectors import executor
+from app.local.counting import form
 from app.local.tool_pages.contracts import (
     Connection,
     Example,
@@ -45,7 +46,7 @@ async def _health(app, row: Row) -> Health:
 
 def _found(out: ToolOutcome) -> str:
     n = out.result["result_count"]
-    return f"{n} {'book' if n == 1 else 'books'} found"
+    return f"{n} {form(n, 'book')} found"
 
 
 async def _search(app) -> list[Verified]:

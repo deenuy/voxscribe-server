@@ -1,5 +1,11 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.34
+
+### Bug Fixes
+- Fixed "found one new roles". One thing is now counted as one everywhere, by one helper: in notifications, in results, in the brief, about the week, and aloud.
+- Fixed a notification being lost when the Mac refuses to show it. When the app is started again, what was refused since the day before and was not opened is offered once more, three times at most.
+
 ## What's New in VoxScribe 0.38.33
 
 ### Improved
