@@ -8,7 +8,7 @@ import asyncio
 import re
 from urllib.parse import parse_qs, urlparse
 
-import httpx
+from app.local.egress import gate
 
 _ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 
@@ -42,7 +42,7 @@ def video_id(url: str) -> str:
 async def video_title(vid: str) -> str | None:
     """The video's title (for the scribe's name), or None when it cannot be fetched."""
     try:
-        async with httpx.AsyncClient(timeout=8) as client:
+        async with gate.client(gate.VIDEO, timeout=8) as client:
             res = await client.get("https://www.youtube.com/oembed", params={"url": f"https://www.youtube.com/watch?v={vid}", "format": "json"})
             res.raise_for_status()
             title = res.json().get("title")
@@ -68,7 +68,8 @@ def _fetch_captions(vid: str) -> list[dict]:
 async def fetch_captions(vid: str, fetch=_fetch_captions) -> list[dict]:
     """The video's captions as [{text, start, duration}] (seconds). Raises YouTubeError with something a person can read."""
     try:
-        snippets = await asyncio.to_thread(fetch, vid)
+        async with gate.going_out(gate.VIDEO, to="www.youtube.com", text=vid):        # a library of its own asks for the captions
+            snippets = await asyncio.to_thread(fetch, vid)
     except YouTubeError:
         raise
     except Exception as exc:  # noqa: BLE001

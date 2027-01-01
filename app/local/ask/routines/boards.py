@@ -21,6 +21,7 @@ import httpx
 
 from app.local.ask import web
 from app.local.ask.routines import yc
+from app.local.egress import gate
 from app.local.version import engine_version
 
 log = logging.getLogger("app.local.ask.routines.boards")
@@ -177,7 +178,7 @@ class Reader:
         self.opened += 1
         try:
             async with asyncio.timeout(READ_S):
-                async with httpx.AsyncClient(timeout=READ_S, transport=TRANSPORT, follow_redirects=False, trust_env=False,
+                async with gate.client(gate.BOARD, timeout=READ_S, transport=TRANSPORT, follow_redirects=False, trust_env=False,
                                              headers={"User-Agent": f"VoxScribe/{engine_version()}", "Accept": "text/html" if words else "application/json"}) as client:
                     async with client.stream("GET", url) as reply:
                         if reply.status_code == 404:

@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.local import events
 from app.local.config import same_model
+from app.local.egress import gate
 from app.local.errors import ConflictError, InvalidRequestError, NotFoundError
 from app.local.model_service import (
     assign_role,
@@ -216,11 +217,9 @@ async def _simulate_download(model_id: str) -> None:
 
 async def _download_ollama_model(model_id: str, ollama_host: str) -> None:
     """Download a model from Ollama via POST /api/pull."""
-    import httpx
-
     _downloading[model_id] = True
     try:
-        async with httpx.AsyncClient(timeout=None) as client:
+        async with gate.client(gate.MODEL, to="registry.ollama.ai", timeout=None) as client:        # the model server fetches it from there
             # Stream the pull response
             async with client.stream(
                 "POST",

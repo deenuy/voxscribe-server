@@ -30,6 +30,7 @@ from app.local.ask import library as ask_library
 from app.local.ask import live as ask_live
 from app.local.ask.routines import service as routines
 from app.local.ask.work.lane import Lane
+from app.local.egress import gate
 from app.local.errors import InvalidRequestError
 from app.local.kept_files import Uploads, tenant_files_dir
 from app.local.memory_store import uses as memory_uses
@@ -165,6 +166,7 @@ async def _forget_in_memory(app, tenant_key: str | None) -> None:
     memory_uses.forget(tenant_key)
     WatchDialog.of(app).forget()
     cancelled = await finalize.cancel_for_tenant(tenant_key)
+    await gate.settle()             # how the calls that were stopped just now ended
     events.drop_stream(tenant_key)
     buses = meeting_bus.drop_tenant(tenant_key)
     profile_store = getattr(app.state, "profile_store", None)

@@ -186,6 +186,9 @@ async def redact(conn, turns: Sequence[str]) -> int:
     await conn.execute(
         "UPDATE replies p SET text = %(removed)s, played_text = CASE WHEN p.played_text IS NULL THEN NULL ELSE %(removed)s END,"
         " full_text = CASE WHEN p.full_text IS NULL THEN NULL ELSE %(removed)s END FROM turns t WHERE t.id = ANY(%(t)s) AND p.meeting_id = t.meeting_id AND p.turn_n = t.turn_n", given)
+    await conn.execute(             # what of it went to somebody else's computer is out of the book too. That something went stays there
+        "UPDATE egress_log SET sent = %(removed)s, address = CASE WHEN address IS NULL THEN NULL ELSE %(removed)s END, digest = ''"
+        " WHERE cause_ref = ANY(%(t)s) OR turn_id = ANY(%(t)s)", given)
     spoken = await _rows(conn, "UPDATE turns SET user_text = %(removed)s, left_out = true WHERE id = ANY(%(t)s) RETURNING id", given)
     asked = await _rows(
         conn, "UPDATE ask_runs SET question = %(removed)s, answer = CASE WHEN answer IS NULL THEN NULL ELSE %(removed)s END, sources = '[]', steps = '[]', blocks = '[]',"

@@ -19,6 +19,7 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from app.local import cause
 from app.local.observability import spans
 from app.local.observability.tracer import NoTracer, tracer
 
@@ -93,6 +94,7 @@ def current() -> Trace | None:
 
 def begin(app, *, turn_id: str, session_id: str, text: str, policy, since_ms: int) -> None:
     """A turn was heard: `since_ms` is when its words were taken up. Its trace is current from here on."""
+    cause.of_turn(turn_id, session_id)
     sink, turn = tracer(app), None
     if not isinstance(sink, NoTracer) and spans.is_id(turn_id):
         turn = TurnTrace(sink.emit, turn_id, session_id, policy)
@@ -109,13 +111,14 @@ def unanswered(app, *, turn_id: str, session_id: str, route: str) -> None:
 
 
 @contextlib.contextmanager
-def running(app, run_id: str):
-    """While a run's step is taken, what it calls adds to the run's trace. The run's own steps are the lane's."""
+def running(app, run_id: str, *, session: str | None = None, turn: str | None = None):
+    """While a run's step is taken, what it calls adds to the run's trace. The run's own steps are the lane's. `session`, `turn`: what began it."""
     sink = tracer(app)
     known = not isinstance(sink, NoTracer) and spans.is_id(run_id)
     token = _current.set(Trace(sink.emit, run_id, run_id=run_id, run=run_id) if known else None)
     try:
-        yield
+        with cause.because(cause.RUN, run_id, session=session, turn=turn):
+            yield
     finally:
         _current.reset(token)
 
@@ -128,7 +131,8 @@ async def job(app, name: str, *, of: str | None = None):
     trace = None if isinstance(sink, NoTracer) else Trace(sink.emit, of)
     token, began, started = _current.set(trace), now_ms(), datetime.now(UTC)
     try:
-        yield
+        with cause.because(name, of):
+            yield
     except BaseException as exc:
         status = "cancelled" if type(exc).__name__ == "CancelledError" else "failed"
         raise

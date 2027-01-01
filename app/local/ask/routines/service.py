@@ -17,7 +17,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from math import ceil
 
-from app.local import events, tenancy
+from app.local import cause, events, tenancy
 from app.local.ask import scout
 from app.local.ask.routines import research
 from app.local.ask.routines import store as s
@@ -252,7 +252,8 @@ async def _research_time(app, r: s.Routine, number: int, run: str, due: datetime
     code = "failed"
     try:
         async with lock:                        # one local model, one page at a time
-            done = await research.once(app, r, number, run, manual=manual)
+            with cause.because(cause.ROUTINE, r.id):
+                done = await research.once(app, r, number, run, manual=manual)
     except asyncio.CancelledError:
         raise                                   # its row has no end: it is begun again
     except Exception as exc:  # noqa: BLE001 - its rhythm goes on; the history says that this one failed

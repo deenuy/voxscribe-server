@@ -33,6 +33,7 @@ async def make_app(settings) -> SimpleNamespace:
     """What the steps need of an app: the database, the settings, the product's profile, traces and the ledger of what the models did."""
     from voxscribe.profile.loader import load_profile
 
+    from app.local.egress import gate
     from app.local.observability.tracer import Tracer
     from app.local.store import Store
     from app.local.usage import meter, rates
@@ -43,12 +44,16 @@ async def make_app(settings) -> SimpleNamespace:
     app.state.tracer = Tracer(app)
     app.state.usage = Ledger(app, rates.read(settings.usage_rates_file))
     meter.use(app.state.usage)
+    gate.use(app if settings.egress_log else None)          # its own searches and pages are in the same book
     for keeper in (app.state.tracer, app.state.usage):
         keeper.start()
     return app
 
 
 async def close(app) -> None:
+    from app.local.egress import gate
+
+    await gate.settle()
     for keeper in (app.state.tracer, app.state.usage):
         await keeper.stop()
     await app.state.store.close()

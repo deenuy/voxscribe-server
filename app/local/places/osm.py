@@ -18,6 +18,7 @@ from dataclasses import asdict, dataclass
 
 import httpx
 
+from app.local.egress import gate
 from app.local.version import engine_version
 
 log = logging.getLogger("app.local.places")
@@ -56,7 +57,7 @@ async def _ask(method: str, url: str, timeout_s: float, **more) -> object:
     async with _ONE:
         await asyncio.sleep(max(0.0, _last + APART_S - time.monotonic()))
         try:
-            async with httpx.AsyncClient(timeout=timeout_s, transport=TRANSPORT, headers={"User-Agent": f"VoxScribe/{engine_version()}"}) as client:
+            async with gate.client(gate.MAP, timeout=timeout_s, transport=TRANSPORT, headers={"User-Agent": f"VoxScribe/{engine_version()}"}) as client:
                 answer = await client.request(method, url, **more)
             if answer.status_code != 200:
                 raise Unavailable(f"http_{answer.status_code}")

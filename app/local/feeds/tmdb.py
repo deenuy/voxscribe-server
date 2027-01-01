@@ -14,6 +14,7 @@ from datetime import date
 
 import httpx
 
+from app.local.egress import gate as way_out
 from app.local.feeds.items import Item, Prefs
 
 log = logging.getLogger(__name__)
@@ -78,7 +79,7 @@ async def fetch(key: str, prefs: Prefs, first: date, last: date) -> list[Item]:
     """The titles of these days for each of the person's countries. Raises Failed."""
     span = {"gte": first.isoformat(), "lte": last.isoformat()}
     wanted: dict[tuple[str, int], set[tuple[str, str]]] = {}     # (movie|tv, number) -> {(country, kind)}
-    async with httpx.AsyncClient(timeout=TIMEOUT_S, transport=TRANSPORT) as client:
+    async with way_out.client(way_out.FILMS, secrets=(key,), timeout=TIMEOUT_S, transport=TRANSPORT) as client:
         for region in prefs.regions:
             asked = (
                 ("movie", "theatrical", {"region": region, "with_release_type": "2|3", "release_date.gte": span["gte"], "release_date.lte": span["lte"]}),

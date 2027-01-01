@@ -233,7 +233,7 @@ class RunLane:
         try:
             if state.next != s.END:
                 worker.team, worker.run_id = team, run.id
-                with traces.running(self._app, run.id):         # the task takes the run's trace with it
+                with traces.running(self._app, run.id, session=run.session_id, turn=run.turn_id):         # the task takes the run's trace with it
                     worker.steps = asyncio.create_task(self._graph.walk(state, team.step, max_steps=self._max_steps))
                 try:
                     await worker.steps

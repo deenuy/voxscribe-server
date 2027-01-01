@@ -15,6 +15,7 @@ import os
 from collections.abc import Iterable, Sequence
 
 from app.local import cards
+from app.local.egress import gate
 from app.local.tools import searxncrawl
 
 log = logging.getLogger("app.local.tools.web_search")
@@ -52,9 +53,8 @@ def address() -> str:
 
 
 async def _searxng(query: str) -> str:
-    import httpx
     try:
-        async with httpx.AsyncClient(timeout=_TIMEOUT_S, transport=TRANSPORT) as client:
+        async with gate.client(gate.WEB_SEARCH, to=SENT_TO, timeout=_TIMEOUT_S, transport=TRANSPORT) as client:
             r = await client.get(f"{address()}/search", params={"q": query, "format": "json", "language": "en"})
             r.raise_for_status()
             data = r.json()
@@ -94,7 +94,7 @@ async def execute(args: dict):
 
     text = await search(args["query"])        # the module's name, so a test can replace it
     if text.startswith("[web_search: unavailable"):
-        raise ToolFailed("unavailable")
+        raise ToolFailed(gate.NOT_RECORDED if gate.NotRecorded.__name__ in text else "unavailable")
     return ToolResult(fields={"text": text[:_RESULT_MAX_CHARS], "result_count": _count_results(text)},
                       items=getattr(text, "rows", ()))
 

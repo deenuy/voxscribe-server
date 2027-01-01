@@ -22,6 +22,7 @@ from collections.abc import AsyncIterator
 import httpx
 
 from app.local.config import Config
+from app.local.egress import gate
 from app.local.tools.apple import without_titles
 from app.local.usage import meter
 from app.local.usage.answers import Answer
@@ -201,7 +202,8 @@ async def stream_reply(
         with meter.Call(provider="ollama", model=model, own_machine=meter.on_own_machine(_host, model), feature="reply",
                         chars_in=sum(len(m["content"]) for m in messages), answer=answer or Answer(model)) as call:
             await call.permit()
-            async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT) as client:
+            outside = None if call.own_machine else "the model's provider"
+            async with gate.client(gate.MODEL, to=outside, timeout=_REQUEST_TIMEOUT) if outside else httpx.AsyncClient(timeout=_REQUEST_TIMEOUT) as client:
                 async with client.stream("POST", chat_url(), json=payload) as resp:
                     if resp.status_code != 200:
                         call.code = f"status_{resp.status_code}"

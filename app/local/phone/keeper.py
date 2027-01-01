@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from functools import partial
 
-from app.local import assembled, events, tenancy
+from app.local import assembled, cause, events, tenancy
 from app.local.checkins import quiet
 from app.local.checkins.store import Checkins
 from app.local.context import device_zone, zone
@@ -104,6 +104,7 @@ class Keeper:
         for m in messages:
             if not await self._begin(m, now):
                 continue
-            reason = await ntfy.send(self._app.state.settings, m.title, m.text, soft=soft)
+            with cause.because(cause.NOTICE, m.ref):
+                reason = await ntfy.send(self._app.state.settings, m.title, m.text, soft=soft)
             await self._end(m, reason)
             log.info("phone: kind=%s id=%s outcome=%s", m.kind, m.ref, reason or "accepted")
