@@ -23,8 +23,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
-from app.local import events
-from app.local.ask.live import Answers
+from app.local import events, forget_conversation
 from app.local.ask.store import AskStore
 from app.local.context import device_zone
 from app.local.errors import InvalidRequestError
@@ -189,10 +188,11 @@ async def update_project(request: Request, project_id: str, body: UpdateProjectR
 
 @router.delete("/{project_id}", status_code=204)
 async def delete_project(request: Request, project_id: str) -> Response:
-    """For good. An answer that is being made in it is stopped first."""
+    """For good, each of its sessions with all that belongs to it (app/local/forget_conversation.py). An answer that is being made in it is stopped first."""
     store = _store(request)
-    for live in list(Answers.of(request.app).of_threads(await store.threads(project_id))):
-        await Answers.of(request.app).stop(live)
+    await store.may_go(project_id)
+    for thread in await store.threads(project_id):
+        await forget_conversation.delete(request.app, thread=thread)
     await store.delete_project(project_id)
     events.publish("project.update", {"id": project_id, "deleted": True})
     return Response(status_code=204)
