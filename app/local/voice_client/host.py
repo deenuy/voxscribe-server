@@ -3,9 +3,10 @@ engine's word final on what is said and on when a conversation ends.
 
 What differs from the host on the engine's own machine, and why:
 
-  - Nothing is said that the engine did not send (VOX-RPL-013). No thinking line, no farewell and no
-    "got it" of its own: a closing phrase and a spoken control are turns like any other, and the
-    engine answers them. "Hold on" stays here, because it is answered with a sound.
+  - Nothing is said that the engine did not send (VOX-RPL-013). No farewell and no "got it" of its own: a
+    closing phrase and a spoken control are turns like any other, and the engine answers them. "Hold on"
+    stays here, because it is answered with a sound. The one exception is a line that lies ready as sound,
+    for an answer that has none after 2.5 seconds: it says that it takes a moment (waiting.py).
   - A conversation also ends when the engine says so (`endSession`). "Louder" and "quieter" come
     back from the engine as something for the voice to do; a sound says it was done, or that this
     voice cannot do it (Caramel has one pace).
@@ -59,6 +60,7 @@ from app.local.voice.host import (
     VoicePorts,
     WakeState,
 )
+from app.local.voice_client import waiting
 from app.local.voice_client.going_on import GoingOn, joined, without_wake_rest
 from app.local.voice_client.levels import Levels
 from app.local.voice_client.link import end_task
@@ -172,6 +174,7 @@ class ClientHost(VoiceHost):
         self._later: np.ndarray | None = None
         self._half = ""                 # words whose answer was given up, because the person went on
         self._went_on = self._answering = False
+        self._voice_first: asyncio.Task | None = None       # the moment of work while they talk (waiting.py)
         self.runs = Runs(ports.delegate, self.say_run)
         ports.delegate.on_run = self.runs.begun
 
@@ -276,9 +279,11 @@ class ClientHost(VoiceHost):
 
     async def _turn(self, p, audio_q, session_id, turn_n, use_turns, session, *args, **kw) -> bool:
         first, self._went_on, self._later = self._half, False, None
+        self._voice_first = asyncio.create_task(waiting.beforehand(p), name="voice-beforehand")
         try:
             goes_on = await super()._turn(p, audio_q, session_id, turn_n, use_turns, session, *args, **kw)
         finally:
+            await end_task(self._voice_first)
             self.ports.delegate.turn_over()         # nothing that was begun early outlives its turn
         if self._went_on:                           # nothing of the answer was heard, so what comes now is no echo of it. "Stop" still stops it
             session.played_text, session.echo_text, session.echo_question = "", "", ""
@@ -361,6 +366,8 @@ class ClientHost(VoiceHost):
         if self._half:
             text, self._half = text if base.is_stop_speaking(text) else joined(self._half, text), ""
         self._answering = True
+        if self._voice_first is not None:
+            self._voice_first.cancel()              # the voice is wanted now: what it did beforehand ends with its next piece
         try:
             result = await super()._reply(session_id, turn_n, text, **kw)
         finally:
@@ -451,5 +458,18 @@ class ClientHost(VoiceHost):
                          None if whole else "interrupted" if result.spoken else result.reason)
         return result, pre_roll
 
+    def _think_if_late(self, p: VoicePorts, turn_gate, speaker, source: str, text: str, turn_end_ms: int, turn_n: int) -> asyncio.Task | None:
+        session = self._open
+        if speaker is None or session is None:
+            return None
+
+        async def watch() -> None:
+            await asyncio.gather(waiting.lines(p, session, speaker, turn_end_ms, waiting.FIRST_S, waiting.AGAIN_S), waiting.begun(p, speaker, turn_n))
+
+        return asyncio.create_task(watch(), name="voice-waiting")
+
     async def _warm_lines(self, p: VoicePorts) -> None:
-        """This client has no lines of its own to prepare."""
+        """The two lines for an answer that has no sound yet, made once the voice is loaded."""
+        ready = getattr(p.talker, "wait_ready", None)
+        if ready is not None and await ready():
+            await waiting.prepare(p.talker)

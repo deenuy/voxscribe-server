@@ -160,6 +160,7 @@ VOXSCRIBE_CARAMEL_WEIGHTS_DIR=            # unset: ~/.voxscribe/caramel/<revisio
 VOXSCRIBE_CARAMEL_VOICE=caramel-2-female  # or caramel-2-male, or an added voice's name
 VOXSCRIBE_CARAMEL_VOICES_DIR=             # a folder of added voice profiles; unset: none
 VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB=6       # GPU memory the Caramel engine may use
+VOXSCRIBE_CARAMEL_WIRED_GB=0              # so much of the model stays in memory for good; 0 leaves it to macOS
 
 # The voice client's engine (voxscribe-voice-client only)
 VOXSCRIBE_ENGINE_URL=                     # https, or http on loopback
