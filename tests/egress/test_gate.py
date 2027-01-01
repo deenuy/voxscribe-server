@@ -26,6 +26,8 @@ from tests.testdb import TEST_DATABASE_URL
 
 pytestmark = pytest.mark.asyncio
 
+MADE_UP = "-".join(("sk", "abcdefghij" * 2))         # the shape of a key, and none
+
 
 async def _ask(url: str = "https://tides.test/today?place=Port+Ellen&api_key=k-9f8e7d6c5b", answer=None, **more) -> httpx.Response:
     async with gate.client(gate.PAGE, transport=httpx.MockTransport(answer or (lambda r: httpx.Response(200, text="high at noon"))), **more) as client:
@@ -168,7 +170,7 @@ async def test_a_server_on_the_internet_is_told_without_its_credential(app, rows
 
 
 @pytest.mark.parametrize("text, left", [
-    ("token=abc", "token=[key]"), ('{"api_key": "abc", "q": "ferns"}', '{"api_key": "[key]", "q": "ferns"}'), ("use sk-abcdefghijklmnopqrst now", "use [key] now"),
+    ("token=abc", "token=[key]"), ('{"api_key": "abc", "q": "ferns"}', '{"api_key": "[key]", "q": "ferns"}'), (f"use {MADE_UP} now", "use [key] now"),
     ("the key of the piece is C", "the key of the piece is C")])
 async def test_a_key_is_taken_out(text, left):
     said = words.sent(f"https://a.test/?{text}", b"", "") if text.startswith("token") else words.sent("https://a.test/", text.encode(), "application/json")
