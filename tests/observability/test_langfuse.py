@@ -183,6 +183,16 @@ async def test_a_deleted_conversation_goes_there_too_also_when_it_was_away(made,
     assert await _do(app, "SELECT 1 FROM langfuse_deletions") == []
 
 
+async def test_what_is_named_twice_is_noted_once(made, viewer):
+    app = await made()
+    one = str(uuid.uuid4())
+    for _ in range(2):
+        async with app.state.store.pool.connection() as conn:
+            await langfuse.let_go(conn, [one, one, one.replace("-", ""), "no identifier", None])
+            await conn.commit()
+    assert await _do(app, "SELECT trace_id FROM langfuse_deletions") == [(one.replace("-", ""),)]
+
+
 async def test_an_erase_and_old_age_reach_it(made, viewer):
     app = await made()
     _meeting, turn = await _a_turn(app)

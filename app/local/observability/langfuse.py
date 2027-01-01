@@ -192,7 +192,7 @@ def exporter(app) -> Exporter | None:
 
 async def let_go(conn, of: Sequence[str]) -> None:
     """These turns, questions and runs are deleted or emptied here. In the caller's transaction."""
-    if traces := [spans.trace_id(x) for x in of if spans.is_id(x)]:
+    if traces := sorted({spans.trace_id(x) for x in of if spans.is_id(x)}):
         await conn.execute("INSERT INTO langfuse_deletions (trace_id) SELECT unnest(%s::text[]) ON CONFLICT (trace_id) DO UPDATE SET at = now()", (traces,))
 
 
