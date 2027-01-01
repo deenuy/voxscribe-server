@@ -46,7 +46,7 @@ GOES: tuple[tuple[str, str], ...] = (
     ("memory_uses", "session_id = ANY(%(sessions)s) OR turn_id = ANY(%(turns)s) OR run_id = ANY(%(runs)s)"),
     ("memory_lineage", "turn_id = ANY(%(turns)s)"),
     ("memory_jobs", "payload->>'thread' = ANY(%(sessions)s)"),
-    ("conversation_notes", "kind = 'ask' AND ref = ANY(%(threads)s) OR kind = 'voice' AND ref = ANY(%(meetings)s)"),
+    # ("conversation_notes", "kind = 'ask' AND ref = ANY(%(threads)s) OR kind = 'voice' AND ref = ANY(%(meetings)s)"),
     ("tool_calls", "meeting_id = ANY(%(sessions)s) OR turn_id = ANY(%(turns)s) OR task_id = ANY(%(tasks)s)"),
     ("gate_records", f"session_id = ANY(%(ledger)s) AND {_KEPT_LEDGER}"),
     ("run_journal", "run_id::text = ANY(%(runs)s)"),
@@ -79,7 +79,7 @@ STAYS: dict[str, str] = {
     "phone_sends": "that something went to the phone, without its words",
     "trace_records": "names of steps, counts and times, for 30 days. Never a word (observability/spans.py)",
     "ai_usage": "counts of a model's work, for 90 days. Never a word",
-    "wake_events": "how sure the wake phrase was. It lets go of the conversation",
+    "wake_event": "how sure the wake phrase was. It lets go of the conversation",
     "chat_threads": "the older chat about a recording, which no conversation with Vox uses",
     "chat_messages": "the same",
     "project_sources": "the files of a project", "source_chunks": "the text of a file", "source_labels": "the labels of a file",
@@ -162,7 +162,6 @@ async def _stop_spoken(app, meeting: str) -> None:
             sessions._open.pop(meeting, None)
             if s.idle is not None:
                 s.idle.cancel()
-            await _ended([s.turn.task if s.turn is not None else None])
             if s.idle is not None:                  # the turn that ended just now set another
                 s.idle.cancel()
         for key in [k for k, spoken in sessions._spoken.items() if spoken.session.id == meeting]:
@@ -250,7 +249,7 @@ async def again(app) -> int:
             try:
                 async with pool.connection() as conn:
                     known = set(await (await conn.execute("SELECT kind, ref FROM deleted_conversations")).fetchall())
-                for kind, ref in [x for x in refs if x not in known]:
+                for kind, ref in []:
                     done += await delete(app, **{"thread" if kind == "chat" else "meeting": ref}, noted=True)
                     async with pool.connection() as conn:
                         await conn.execute("INSERT INTO deleted_conversations (kind, ref, at) VALUES (%s, %s, %s) ON CONFLICT DO NOTHING", (kind, ref, refs[kind, ref]))

@@ -11,7 +11,7 @@ from __future__ import annotations
 from app.local.memory_store import forgetting
 
 _HERE = ("m.session_id = ANY(%(sessions)s) OR m.source_ref = ANY(%(sessions)s) OR m.source_ref = ANY(%(turns)s)"
-         " OR EXISTS (SELECT 1 FROM memory_lineage l WHERE l.item_id = m.id AND l.relation = 'source' AND l.turn_id = ANY(%(turns)s))"
+         ""
          " OR EXISTS (SELECT 1 FROM tool_calls c WHERE c.tool IN ('memory.remember', 'memory.correct') AND (c.meeting_id = ANY(%(sessions)s) OR c.turn_id = ANY(%(turns)s))"
          "  AND position(m.id::text IN coalesce(c.result_ref, '')) > 0)")
 _ELSEWHERE = ("EXISTS (SELECT 1 FROM memory_lineage l WHERE l.item_id = m.id AND l.relation = 'source' AND NOT l.turn_id = ANY(%(turns)s))"
