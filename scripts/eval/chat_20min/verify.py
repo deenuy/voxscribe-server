@@ -70,6 +70,23 @@ def check(folder: Path) -> dict:
                                "p95_first_5_min": c.percentile([ms for at, ms in first if at < 300], 95), "p95_last_5_min": c.percentile([ms for at, ms in first if at > end - 300], 95)}, not_checked=NOT_CHECKED)
 
 
+def _rows(folder: Path) -> list[dict]:
+    return sorted((r for r in c.lines(folder / SOURCE) if (r.get("question") or "").strip()), key=lambda r: r["at"])
+
+
+def exchanges(folder: Path) -> list[dict]:
+    """The talk for the report: {at_s, sent, they, vox, ms}. `sent` is the time of day when the engine got the message."""
+    rows = _rows(folder)
+    return [{"at_s": (_at(r["at"]) - _at(rows[0]["at"])).total_seconds(), "sent": r["at"], "they": r["question"], "vox": r.get("answer") or "", "ms": _began(r)} for r in rows]
+
+
+def taken(folder: Path) -> dict:
+    """How turns were taken: a message in the middle of an answer is handled when it was answered itself."""
+    rows = _rows(folder)
+    cuts = sorted({*cut(rows), *(n for n, r in enumerate(rows[:-1]) if r.get("interrupted"))})
+    return {"interruptions tried": len(cuts), "interruptions handled": sum(bool((rows[n + 1].get("answer") or "").strip()) for n in cuts)}
+
+
 def evidence(folder: Path) -> str:
     """What the judge reads: the messages with their times, and the numbers. Nothing that anybody wrote about them."""
     rows, r = sorted(c.lines(folder / SOURCE), key=lambda x: x["at"]), check(folder)

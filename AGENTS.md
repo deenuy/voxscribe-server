@@ -46,7 +46,8 @@ Product requirements are not kept in this repository. The capability catalog, th
 - `python3 scripts/eval/status.py` says where both stand. **Every report to the owner begins with what it prints, unchanged**, also when it looks bad.
 - Only `scripts/eval/voice_20min/verify.py` and `scripts/eval/chat_20min/verify.py` say pass or fail. Nobody writes or edits a `result.json`, a judge's output or a log of breaks by hand, and nobody scores a run that they took part in.
 - Every run that was begun is listed. Every new commit on main sets both streaks to 0.
-- After each run the report shows, right under the status, the three places where the most points were lost and the pull request that repairs each, or that none does.
+- After each run its own report is shown after the status: `run-report.md`, in the form that stands in both test files. The two modes stay apart.
+- It shows, right under the status, the three places where the most points were lost and the pull request that repairs each, or that none does.
 - No run begins that is expected to fail on a known fault alone.
 - A threshold, a rubric or a rule for breaks changes only on the owner's word, in a pull request of its own.
 - How it works: `scripts/eval/README.md`.

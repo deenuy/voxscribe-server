@@ -33,4 +33,8 @@ When a streak is complete, the best, the worst and the funniest moment of it are
 Results, recordings and settings are outside this repository (`~/.voxscribe/eval.json`, see `common.py`): they are private. So GitHub cannot check the gate, and a
 pull request can only carry what the status printed.
 
+**The report of a run** is `run-<n>/run-report.md`, written by `report.py` at the end of each run and shown to the owner after the status. Numbers come from the evidence, grades and
+quotes from the judge, the cause of a bug from whoever looked for it (`bugs.jsonl` and `notes.json`, see `report.py`). `transcript-timed.md` has the time of day of every turn, and the
+summary of all runs of both modes is one file in the results. After a repair: write the bug's state, and run `report.py` again.
+
 What no program sees is listed in each `result.json` under `not_checked_by_program`.

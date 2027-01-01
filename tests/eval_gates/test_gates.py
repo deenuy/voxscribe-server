@@ -154,7 +154,7 @@ def test_the_speed_decides_nothing_in_travel_mode_and_says_so(tmp_path, heard):
     judge_says(folder, folder / "timings.jsonl", latency=0)
     full = heard().check(folder)
     assert full["result"] == "fail" and full["below_3"] == {"10": 0.0} and full["speed"] == {"mode": "full", "counts": True, "judges_score": 0}
-    assert full["top_losses"][0]["name"] == "turn-taking" and full["top_losses"][0]["points_lost"] == 10
+    assert full["top_losses"][0]["name"] == "speed" and full["top_losses"][0]["points_lost"] == 10
     run_json(folder, client_commit=COMMIT, travel_mode=True)
     away = heard().check(folder)
     assert away["result"] == "pass" and away["score"] == 90 and away["speed"] == {"mode": "travel mode", "counts": False, "judges_score": 0}
@@ -217,3 +217,24 @@ def test_the_status_counts_every_run_for_itself_and_does_not_believe_a_changed_r
     (tmp_path / "run-1-aborted" / "result.json").write_text(json.dumps({**told, "result": "pass", "minutes_reached": 20.5}))
     assert "result.json does not fit the evidence" in status.table("chat", tmp_path, COMMIT)
     assert "streak 0 of 3" in status.table("voice", tmp_path / "nothing", COMMIT)
+
+
+def test_the_report_of_a_run_keeps_numbers_grades_and_causes_apart(tmp_path, monkeypatch):
+    import report
+    settings = tmp_path / "eval.json"
+    settings.write_text(json.dumps({"chat_results": str(tmp_path / "chat"), "voice_results": str(tmp_path / "voice"), "summary": str(tmp_path / "all.md"), "person": "Mara", "zone": "America/Toronto"}))
+    monkeypatch.setenv("VOX_EVAL_CONFIG", str(settings))
+    gate, folder = status.checker("chat"), chat(tmp_path / "chat" / "run-1", spoil={9: {"first_ms": "16000"}})
+    raw = common.lines(folder / "judge-raw.jsonl")
+    raw[-1]["structured_output"]["segments"] = [{"topic": "love", "state": "cut short", "start": "00:00", "end": "01:00", "score": 3, "best": "b", "weakest": "w | x"}, {"topic": "wrap-up", "state": "skipped", "start": "", "end": "", "score": None, "best": "", "weakest": ""}]
+    raw[-1]["structured_output"]["bugs"] = [{"at": "01:00", "topic": "love", "severity": "P1", "what": "known"}, {"at": "02:00", "topic": "love", "severity": "P2", "what": "nobody looked"}]
+    (folder / "judge-raw.jsonl").write_text("".join(json.dumps(x) + "\n" for x in raw))
+    (tmp_path / "chat" / "bugs.jsonl").write_text(json.dumps({"id": "C1", "run": "1", "at": "01:00", "topic": "love", "severity": "P1", "what": "known", "layer": "rule", "status": "built", "fix": "PR 7", "judge": ["J1-1"]}) + "\n")
+    common.write(folder, gate.check(folder))
+    text = report.write("chat", folder)
+    assert text.startswith("# RUN #1: Experiment for Ask Voxscribe Chat") and "**RESULT: FAIL**" in text and "| love (CUT SHORT) | 00:00 to 01:00 | 4 | 3 | b | w / x |" in text and "| wrap-up | SKIPPED | 0 |" in text
+    assert "| No reply within 15 s | 1 |" in text and "| Web searches | not measured |" in text and "C1 (P1): known **PR 7, built and not live**" in text
+    assert "J1-2" in text and "J1-1" not in text and "not looked for yet" in text and "repair not named yet" in text
+    timed = (folder / "transcript-timed.md").read_text()
+    assert "**05:00:00 ET (00:00) Mara:** message 0" in timed and timed.count(" Mara:** ") == 62
+    assert report.summary().read_text().count("| 1 | Ask Voxscribe Chat | 01 Jan 2027 05:00 | 20:53 | FAIL | 90.0 | 1 / 0 |") == 1

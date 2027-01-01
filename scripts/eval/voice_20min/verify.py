@@ -11,6 +11,7 @@ import json
 import re
 import subprocess
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -72,6 +73,22 @@ def check(folder: Path) -> dict:
                      breaks=found(rows), needs={"20:00 of sound recorded": length >= c.LONG_S},
                      measured={"audio_s": round(length, 1), "lines_said": len(turns(rows)), "first_sound_ms_p50": c.percentile([ms for _, ms in first], 50), "first_sound_ms_p95": c.percentile([ms for _, ms in first], 95),
                                "p95_first_5_min": c.percentile([ms for at, ms in first if at < 300], 95), "p95_last_5_min": c.percentile([ms for at, ms in first if at > end - 300], 95)}, not_checked=NOT_CHECKED)
+
+
+def exchanges(folder: Path) -> list[dict]:
+    """The talk for the report: {at_s, sent, they, vox, ms}. `sent` is the time of day: the rig writes both clocks at the end."""
+    rows = c.lines(folder / SOURCE)
+    end = next((r for r in rows if r.get("kind") == "end"), None)
+    zero = datetime.fromisoformat(end["wall"]).astimezone() - timedelta(seconds=c.seconds(end["clock"])) if end else None
+    return [{"at_s": c.seconds(r["at"]), "sent": (zero + timedelta(seconds=c.seconds(r["at"]))).isoformat() if zero else None, "they": r["said"], "vox": r.get("vox") or "", "ms": r.get("first_ms")} for r in turns(rows)]
+
+
+def taken(folder: Path) -> dict:
+    """How turns were taken. An interruption is handled when Vox was speaking, was silent within a second and answered what was said. A mm-hm is ignored when Vox went on."""
+    rows = c.lines(folder / SOURCE)
+    cuts, hums = [r for r in rows if r.get("kind") == "cut"], [r for r in rows if r.get("kind") == "mmhm"]
+    return {"interruptions tried": len(cuts), "interruptions handled": sum(bool(r.get("was_speaking") and (r.get("stop_ms") or 9999) <= 1000 and r.get("vox")) for r in cuts),
+            "mm-hm tried": len(hums), "mm-hm ignored": sum(bool(r.get("went_on")) for r in hums)}
 
 
 def evidence(folder: Path) -> str:

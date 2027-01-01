@@ -7,6 +7,7 @@ from pathlib import Path
 
 import clips
 import common as c
+import report
 import status
 
 
@@ -36,7 +37,11 @@ def finish(mode: str, folder: Path) -> dict:
     done = [(f, status.state(f, gate.check)[0]) for f in c.runs(folder.parent) if (f / "result.json").exists()]
     if result["result"] == "pass" and c.streak([r for _, r in done], result["commit"]) >= c.STREAK:
         print("clips:", clips.save(mode, [f for f, _ in done[-c.STREAK:]]))
+    if not (folder / "around.json").exists() and result["started"] and result["ended"]:
+        (folder / "around.json").write_text(json.dumps(c.around(result["started"], result["ended"]), indent=1))
     status.main([mode])
+    print("\n" + report.write(mode, folder))
+    report.summary()
     print("\nmost points lost in this run (say beside each which pull request repairs it, or that none does):")
     for x in result["top_losses"]:
         print(f"  {x['points_lost']:>4}  {x['name']}: {x['evidence'][:200]}")

@@ -14,6 +14,7 @@ import os
 import re
 import subprocess
 import tempfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -24,6 +25,9 @@ NAMES = {1: "staying power", 2: "depth", 3: "warmth and wit", 4: "personal memor
 TRAVEL = "travel mode"          # the owner, 1 January 2027: away from the server the speed is measured and judged, and decides nothing. The rules for breaks stay
 WEIGHTS = {1: 15, 2: 15, 3: 15, 4: 10, 5: 10, 6: 10, 7: 5, 8: 5, 9: 5, 10: 10}
 MOMENTS = ("best", "worst", "funniest")
+TOPICS = ("movies", "politics", "love", "philosophy", "TV shows", "religion", "callbacks", "fast switching", "wrap-up")
+QUALITIES = ("warmth", "wit and humor landing", "joy", "depth of ideas", "curiosity (good questions back)", "empathy", "balance on politics and religion", "stance steadiness", "feels like the same friend all the way through")
+COUNTS = {"topic_switches": ("tried", "smooth"), "callbacks": ("asked", "recalled"), "personal_facts": ("used", "correct", "made_up"), "film_and_tv_facts": ("stated", "checked_correct", "wrong"), "refusals": ("number",)}
 JUDGE = "claude-opus-5-5"
 
 
@@ -91,8 +95,24 @@ def loops(said: list[tuple[float, str]], times: int = 3, words: int = 5) -> list
 
 # ── the judge ────────────────────────────────────────────────────────────────
 
+def _line() -> dict:
+    return {"type": "object", "required": ["at", "line"], "properties": {"at": {"type": "string"}, "line": {"type": "string"}}}
+
+
+# The first four decide (verify.py). The rest is for the report of the run, and no number of it reaches the verdict.
 SCHEMA = {
-    "type": "object", "required": ["dimensions", "latency", "p0_breaks", "moments"], "properties": {
+    "type": "object", "required": ["dimensions", "latency", "p0_breaks", "moments", "segments", "qualities", "counts", "best_quotes", "worst_quotes", "funniest_quote", "bugs"], "properties": {
+        "segments": {"type": "array", "minItems": len(TOPICS), "maxItems": len(TOPICS), "items": {
+            "type": "object", "required": ["topic", "state", "start", "end", "score", "best", "weakest"], "properties": {
+                "topic": {"enum": list(TOPICS)}, "state": {"enum": ["covered", "cut short", "skipped"]}, "start": {"type": "string"}, "end": {"type": "string"},
+                "score": {"type": ["number", "null"], "minimum": 0, "maximum": 5}, "best": {"type": "string"}, "weakest": {"type": "string"}}}},
+        "qualities": {"type": "array", "minItems": len(QUALITIES), "maxItems": len(QUALITIES), "items": {
+            "type": "object", "required": ["name", "score", "quote"], "properties": {"name": {"enum": list(QUALITIES)}, "score": {"type": ["integer", "null"], "minimum": 1, "maximum": 5}, "quote": {"type": "string"}}}},
+        "counts": {"type": "object", "required": list(COUNTS), "properties": {
+            k: {"type": "object", "required": list(v), "properties": {x: {"type": "integer", "minimum": 0} for x in v}} for k, v in COUNTS.items()}},
+        "best_quotes": {"type": "array", "minItems": 3, "maxItems": 3, "items": _line()}, "worst_quotes": {"type": "array", "minItems": 3, "maxItems": 3, "items": _line()}, "funniest_quote": _line(),
+        "bugs": {"type": "array", "items": {"type": "object", "required": ["at", "topic", "severity", "what"],
+                                            "properties": {"at": {"type": "string"}, "topic": {"type": "string"}, "severity": {"enum": ["P0", "P1", "P2"]}, "what": {"type": "string"}}}},
         "latency": {"type": "object", "required": ["score", "evidence"], "properties": {"score": {"type": "number", "minimum": 0, "maximum": 5}, "evidence": {"type": "string"}}},
         "dimensions": {"type": "array", "minItems": 10, "maxItems": 10, "items": {
             "type": "object", "required": ["n", "score", "evidence"],
@@ -112,6 +132,10 @@ A dimension whose part of the test was never reached gets 0, and the evidence sa
 List as p0_breaks every moment that the rubric calls a break, with its time as MM:SS.s. An empty list means that you looked and found none.
 That the recording ends before 20:00 is no break by itself: the program measures the length.
 Facts about films and series: you may look them up with a neutral question on the film alone, never with a name or a detail of the person.
+For the report, apart from the scores: each of the nine topics once, with its first and last time; "skipped" when it never came and then without a score, "cut short" when
+it was begun and not finished. Each quality from 1 to 5 with one short quote of Vox, or null when there was no occasion. Count what you can point to, and nothing by feel: a
+fact about a film is correct or wrong only when you checked it. The best and the worst lines of Vox, letter for letter. And each fault as a bug, P0 for a break, P1 for clearly bad,
+P2 for polish.
 Choose three moments: best, worst and funniest, each with the time of the person's line and a strength from 1 to 5."""
 
 
@@ -147,11 +171,27 @@ def judged(folder: Path, source: Path, travel: bool = False) -> dict:
     if set(scores) != set(WEIGHTS) or not all(0 <= v <= 5 for v in scores.values()):
         return {"why_not": "the judge did not score all ten dimensions"}
     latency = (got.get("latency") or {}).get("score")
-    if latency is not None and not travel:
-        scores[10] = min(scores[10], float(latency))
+    why = {int(d["n"]): d["evidence"] for d in got["dimensions"]}
+    if slow := latency is not None and not travel and float(latency) < scores[10]:
+        scores[10], why[10] = float(latency), got["latency"]["evidence"]
     wrote = next((x["message"]["model"] for x in lines(raw) if x.get("type") == "assistant" and "model" in x.get("message", {})), None)
-    return {"scores": scores, "total": round(sum(scores[n] / 5 * w for n, w in WEIGHTS.items()), 1), "model": wrote, "moments": got["moments"], "latency": latency, "why": {int(d["n"]): d["evidence"] for d in got["dimensions"]},
+    return {"scores": scores, "total": round(sum(scores[n] / 5 * w for n, w in WEIGHTS.items()), 1), "model": wrote, "moments": got["moments"], "latency": latency, "why": why, "slow": slow, "told": got,
             "breaks": [{"at_s": seconds(b["at"]), "what": b["what"], "by": "judge"} for b in got["p0_breaks"]]}
+
+
+def around(begun: str, ended: str) -> dict:
+    """What the engine did between two moments, counted and without a word of anybody: its look-ups, and what failed. Reading only."""
+    cfg = config()
+    utc = [datetime.fromisoformat(t).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ") for t in (begun, ended)]
+    sql = ("SET default_transaction_read_only = on; SELECT 'tool', coalesce(attributes->>'tool', '?'), count(*) FROM trace_records WHERE kind = 'tool_call' AND started_at BETWEEN '{0}' AND '{1}' GROUP BY 2 "
+           "UNION ALL SELECT 'failed', kind || ' ' || status, count(*) FROM trace_records WHERE status IN ('failed', 'timed_out', 'error') AND started_at BETWEEN '{0}' AND '{1}' GROUP BY 2;").format(*utc)
+    told = subprocess.run(["ssh", cfg["host"], f"{cfg['psql']} -X -q -At -F '|' -d {cfg.get('database', 'voxscribe')}"], input=sql, capture_output=True, text=True, timeout=60, check=True).stdout
+    got: dict = {"tool": {}, "failed": {}}
+    for row in told.splitlines():
+        what, name, n = row.split("|")
+        got[what][name] = int(n)
+    log = subprocess.run(["ssh", cfg["host"], f"awk '$1 >= \"{utc[0]}\" && $1 <= \"{utc[1]}\" && ($2 == \"ERROR\" || $2 == \"CRITICAL\")' {cfg['engine_log']} | wc -l"], capture_output=True, text=True, timeout=60).stdout.strip() if cfg.get("engine_log") else ""
+    return {"from": utc[0], "to": utc[1], "tools": got["tool"], "failed": got["failed"], "log_errors": int(log) if log.isdigit() else None}
 
 
 # ── the verdict ──────────────────────────────────────────────────────────────
@@ -179,7 +219,7 @@ def verdict(mode: str, folder: Path, source: Path, *, reached_s: float, begun: s
 def losses(j: dict, most: int = 3) -> list[dict]:
     """Where the most points went. Which change repairs it is not known here: whoever reports says it."""
     lost = sorted(((round(w * (1 - j["scores"][n] / 5), 1), n) for n, w in WEIGHTS.items()), key=lambda x: (-x[0], x[1])) if j.get("scores") else []
-    return [{"dimension": n, "name": NAMES[n], "points_lost": points, "evidence": j["why"][n]} for points, n in lost[:most] if points]
+    return [{"dimension": n, "name": "speed" if n == 10 and j["slow"] else NAMES[n], "points_lost": points, "evidence": j["why"][n]} for points, n in lost[:most] if points]
 
 
 def write(folder: Path, result: dict) -> dict:
@@ -226,6 +266,12 @@ def current_commit() -> str | None:
         return git("rev-parse", "origin/main")
     except (subprocess.SubprocessError, OSError):
         return None
+
+
+def app_version() -> str | None:
+    """The version of the app that is installed on the client."""
+    plist = Path(config().get("app_path", "/Applications/VoxScribe.app")) / "Contents" / "Info.plist"
+    return subprocess.run(["plutil", "-extract", "CFBundleShortVersionString", "raw", str(plist)], capture_output=True, text=True).stdout.strip() or None if plist.exists() else None
 
 
 def live_commit(cfg: dict) -> str:

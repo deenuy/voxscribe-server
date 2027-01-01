@@ -75,7 +75,7 @@ def main() -> None:
         client, commit = ready(), c.live_commit(CFG)
         if client != commit:
             raise SystemExit(f"Not started: the voice client is {client[:7]} and the engine {commit[:7]}.")
-        run = f.begin("voice", got.n, folder(got.n).parent, commit, got.player_model, client_commit=client)
+        run = f.begin("voice", got.n, folder(got.n).parent, commit, got.player_model, client_commit=client, app=c.app_version())
         with open(WORK / "talk.out", "w") as out:
             subprocess.Popen([str(Path(CFG["rig_python"]).expanduser()), "-u", str(HERE / "rig" / "talk.py"), str(run)], env=ENV, stdout=out, stderr=out, start_new_session=True)
         for _ in range(60):
