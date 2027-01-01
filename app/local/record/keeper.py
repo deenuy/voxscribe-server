@@ -181,6 +181,8 @@ class Recorder:
 
     def closed_by_person(self, ref: str, how: str) -> None:
         """The client says how a spoken conversation ended there: End was pressed, or the room was quiet. It knows better than the time that ran out here."""
+        if ref == self._spoken:
+            self._spoken = None
         if how in (CLOSED, TIMEOUT):
             self._put(lambda: self._do("UPDATE conversation_records SET ended_at = coalesce(ended_at, clock_timestamp()), end_reason = %(how)s WHERE kind = 'voice' AND ref = %(ref)s"
                                        " AND (ended_at IS NULL OR end_reason = 'timeout')", {"how": how, "ref": ref}))

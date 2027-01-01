@@ -128,7 +128,10 @@ async def test_the_engine_knows_which_conversation_was_open(running, model, monk
     assert made["machine"] == "mac_mini" and made["beside"]() == {"conversation_id": talk, "mode": "voice"}
     assert made["measured"]() == {"ollama_queue": 0, "model_load_ms": 0}
     assert await made["take"]([_line(machine="mac_mini")]) and len(await rows(app, "SELECT 1 FROM system_health")) == 1
-    await say(http, "goodbye", talk)
+    await http.post(f"/v1/voice/sessions/{talk}/over", json={"how": "user_closed"})
+    assert made["beside"]() == {}                                # at once, and not when the engine's own wait is over
+    again = (await say(http, "How are you?"))["sessionId"]
+    await say(http, "goodbye", again)
     await app.state.client_sessions.settle()
     assert made["beside"]() == {}
 
