@@ -44,7 +44,7 @@ def table(mode: str, folder: Path, commit: str | None) -> str:
             out.append(f"  run {name:<10} {remark}")
             continue
         counted.append(r)
-        why = remark or (f"break at {r['break_at']}: {r['break_reason'][:110]}" if r["break_reason"] else ", ".join(r["failed_on"]))
+        why = remark or (f"{'[NET] ' if r['break_kind'] == 'NET' else ''}break at {r['break_at']}: {r['break_reason'][:110]}" if r["break_reason"] else ", ".join(r["failed_on"]))
         if not r["counts_toward_the_limit"]:
             why += "   [not counted toward the limit, by the owner's word]"
         out.append(f"  run {name:<10} {r['reached']} of 20:00   {r['result'].upper():<5} score {r['score'] if r['score'] is not None else 'none':<5} commit {(r['commit'] or 'unknown')[:7]}   {why}")

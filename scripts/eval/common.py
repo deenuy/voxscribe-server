@@ -196,12 +196,15 @@ def around(begun: str, ended: str) -> dict:
 
 # ── the verdict ──────────────────────────────────────────────────────────────
 
-def verdict(mode: str, folder: Path, source: Path, *, reached_s: float, begun: str | None, ended: str | None, breaks: list[dict], needs: dict[str, bool], measured: dict, not_checked: list[str]) -> dict:
+def verdict(mode: str, folder: Path, source: Path, *, reached_s: float, begun: str | None, ended: str | None, breaks: list[dict], needs: dict[str, bool], measured: dict, not_checked: list[str],
+            waits: list[tuple[float, float | None]] = (), drops: list[dict] = ()) -> dict:
     """`reached_s`: how far the conversation went, by its evidence, whatever happened in it. `needs`: what this mode asks of the evidence, by name. A run passes when all of it, the score and every dimension are there, and no break came before 20:00."""
     run = json.loads((folder / "run.json").read_text()) if (folder / "run.json").exists() else {}
     travel = bool(run.get("travel_mode"))
     j = judged(folder, source, travel)
-    early = sorted((b for b in [*breaks, *logged_breaks(folder), *j.get("breaks", [])] if b["at_s"] < LONG_S), key=lambda b: b["at_s"])
+    import net                          # it needs this module itself
+    all_, recovered = net.sort([*breaks, *logged_breaks(folder), *j.get("breaks", [])], list(waits), list(drops))
+    early = sorted((b for b in all_ if b["at_s"] < LONG_S), key=lambda b: b["at_s"])
     low = {str(n): v for n, v in j.get("scores", {}).items() if v < LEAST}
     needs = {**needs, "20:00 reached": reached_s >= LONG_S, "no break before 20:00": not early, "the commit is known": bool(run.get("commit")),
              "judged by another model": bool(j.get("model")) and j["model"] != run.get("player_model"), f"score {SCORE:.0f} or more": j.get("total", 0) >= SCORE,
@@ -209,11 +212,12 @@ def verdict(mode: str, folder: Path, source: Path, *, reached_s: float, begun: s
     return {"mode": mode, "run": folder.name.removeprefix("run-"), "commit": run.get("commit"), "client_commit": run.get("client_commit"), "app": run.get("app"), "room": bool(run.get("room")),
             "started": run.get("started") or begun, "ended": ended, "minutes_reached": round(reached_s / 60, 2), "reached": clock(reached_s),
             "break_reason": early[0]["what"] if early else None, "break_at": clock(early[0]["at_s"]) if early else None, "break_found_by": early[0]["by"] if early else None, "breaks": early,
+            "break_kind": None if not early else "NET" if early[0].get("net") else "VOX", "net_drops": list(drops), "net_recovered": recovered,
             "score": j.get("total"), "dimensions": {str(k): v for k, v in sorted(j.get("scores", {}).items())}, "below_3": low,
             "speed": {"mode": TRAVEL if travel else "full", "counts": not travel, "judges_score": j.get("latency")}, "top_losses": losses(j),
             "counts_toward_the_limit": not (folder / "excused.json").exists(), "judge_model": j.get("model"), "not_judged_because": j.get("why_not"),
             "result": "pass" if all(needs.values()) else "fail", "failed_on": [k for k, v in needs.items() if not v], "measured": measured, "not_checked_by_program": not_checked,
-            "evidence_sha256": {p.name: sha256(p) for p in (source, folder / "audio.wav", folder / "judge-raw.jsonl", folder / "breaks.jsonl", folder / "run.json", folder / "excused.json") if p.exists()}}
+            "evidence_sha256": {p.name: sha256(p) for p in (source, folder / "audio.wav", folder / "judge-raw.jsonl", folder / "breaks.jsonl", folder / "run.json", folder / "excused.json", folder / "net.jsonl") if p.exists()}}
 
 
 def losses(j: dict, most: int = 3) -> list[dict]:

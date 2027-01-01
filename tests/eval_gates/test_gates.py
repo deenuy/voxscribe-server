@@ -286,3 +286,31 @@ def test_the_voice_is_not_done_without_a_run_in_the_room(tmp_path, heard, monkey
     common.write(room, gate.check(room))
     assert "GATE PASSED" in status.table("voice", tmp_path, COMMIT) and "room run: passed" in status.line("voice", tmp_path, COMMIT)
     assert "room run" not in status.line("voice", tmp_path, "b" * 40)
+
+
+def test_a_network_drop_is_told_apart_and_forgiven_only_when_vox_is_back_within_15_seconds(tmp_path, heard):
+    def dropped(folder, zero, start, end):
+        at = [(zero + timedelta(seconds=s)).isoformat() for s in (start, end)]
+        (folder / "net.jsonl").write_text(json.dumps({"down": at[0], "side": "server"}) + "\n" + json.dumps({"up": at[1], "seconds": end - start}) + "\n")
+    t = datetime.fromisoformat("2027-01-01T10:00:00+00:00")
+    folder = chat(tmp_path / "run-1", spoil={9: {"first_ms": "15500"}})                    # asked at 184.5, answered at 200
+    assert status.checker("chat").check(folder)["break_kind"] == "VOX"
+    dropped(folder, t, 186, 196)
+    r = status.checker("chat").check(folder)
+    assert r["result"] == "pass" and r["net_recovered"][0]["recovered_after_s"] == 14.0 and r["breaks"] == []
+    dropped(folder, t, 184, 196)                                                            # 16 s after the drop began
+    r = status.checker("chat").check(folder)
+    assert r["result"] == "fail" and r["break_kind"] == "NET"
+    dropped(folder, t, 400, 410)                                                            # a drop at another time excuses nothing
+    assert status.checker("chat").check(folder)["break_kind"] == "VOX"
+    lost = chat(tmp_path / "run-2", spoil={9: {"answer": None, "first_ms": None, "ms": None}})
+    dropped(lost, t, 186, 190)                                                              # the question was never answered
+    assert status.checker("chat").check(lost)["result"] == "fail" and status.checker("chat").check(lost)["break_kind"] == "NET"
+    spoken = voice(tmp_path / "v" / "run-1", spoil={30: {"first_ms": 9500}})                 # asked until 513, answered at 522.5
+    rows = common.lines(spoken / "timings.jsonl")
+    rows[-1] |= {"wall": "2027-01-01T10:21:00+00:00", "clock": "21:00.0"}
+    (spoken / "timings.jsonl").write_text("".join(json.dumps(x) + "\n" for x in rows))
+    judge_says(spoken, spoken / "timings.jsonl", breaks=[{"at": "08:33", "what": "more than 8 s of silence"}])
+    assert heard().check(spoken)["break_kind"] == "VOX"
+    dropped(spoken, t, 512, 520)
+    assert heard().check(spoken)["result"] == "pass" and len(heard().check(spoken)["net_recovered"]) == 2

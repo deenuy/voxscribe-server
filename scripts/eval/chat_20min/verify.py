@@ -14,6 +14,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common as c  # noqa: E402
+import net  # noqa: E402
 
 MODE, SOURCE = "chat", "records.jsonl"
 MESSAGES = 60
@@ -67,7 +68,9 @@ def check(folder: Path) -> dict:
     return c.verdict(MODE, folder, source, reached_s=span, begun=rows[0]["at"] if rows else None, ended=ended, breaks=found(rows),
                      needs={"20:00 between the first message and the last answer": span >= c.LONG_S, f"{MESSAGES} messages or more": len(rows) >= MESSAGES},
                      measured={"messages": len(rows), "cut_by_the_next_message": len(cut(rows)), "span_s": round(span, 1), "first_words_ms_p50": c.percentile([ms for _, ms in first], 50), "first_words_ms_p95": c.percentile([ms for _, ms in first], 95),
-                               "p95_first_5_min": c.percentile([ms for at, ms in first if at < 300], 95), "p95_last_5_min": c.percentile([ms for at, ms in first if at > end - 300], 95)}, not_checked=NOT_CHECKED)
+                               "p95_first_5_min": c.percentile([ms for at, ms in first if at < 300], 95), "p95_last_5_min": c.percentile([ms for at, ms in first if at > end - 300], 95)},
+                     not_checked=NOT_CHECKED, drops=net.drops(folder, zero),
+                     waits=[(at, None if (b := _began(r)) is None or not (r.get("answer") or "").strip() else at + b / 1000) for r in rows for at in [(_at(r["at"]) - zero).total_seconds()]])
 
 
 def _rows(folder: Path) -> list[dict]:

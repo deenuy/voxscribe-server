@@ -76,6 +76,8 @@ def stats(gate, folder: Path, r: dict, told: dict, person: str) -> list[list]:
             ["Movie and TV facts (judge)", f"{n('film_and_tv_facts', 'stated')} stated, {n('film_and_tv_facts', 'checked_correct')} checked and correct, {n('film_and_tv_facts', 'wrong')} wrong"],
             ["Web searches", f"{did['tools'].get('web.search', 0)}, and {did['tools'].get('maps.search_places', 0)} on the map (whole engine, during the run)" if did else None],
             ["Sentences said twice or more", "; ".join(f"\"{s}\" {k} times" for s, k in again.items() if k > 1) or "none"], ["Refusals (judge)", n("refusals", "number")],
+            ["Network [NET]", "; ".join(f"{c.clock(max(0, d['from_s']))} for {'the rest of the run' if d['to_s'] is None else f'{d["to_s"] - d["from_s"]:.0f} s'}, {d['side']} side" for d in r["net_drops"]) + f". Recovered in time: {len(r['net_recovered'])}"
+             if r["net_drops"] else "no drop" if (folder / "net.jsonl").exists() else None],
             ["Errors", f"{did['log_errors'] if did['log_errors'] is not None else NOT} in the engine's log; failed steps: {', '.join(f'{k} {v}' for k, v in did['failed'].items()) or 'none'}" if did else None]]
 
 
@@ -142,7 +144,7 @@ def write(mode: str, folder: Path) -> str:
         f"- **Date:** {begun:%d %B %Y}, {begun:%H:%M} to {f'{ended:%H:%M}' if ended else '?'} ET" if begun else "- **Date:** unknown",
         f"- **Commit:** {r['commit']}{' (voice client the same)' if r.get('client_commit') == r['commit'] else f', voice client ' + str(r['client_commit']) if r.get('client_commit') else ''}", f"- **App version:** {r.get('app') or 'not written down'}",
         f"- **Travel mode:** {'on: speed is measured and decides nothing' if r['speed']['mode'] == c.TRAVEL else 'off'}", *(["- **Sound:** loudspeaker into the real microphone"] if r.get("room") else ["- **Sound:** virtual microphone: no room, no echo, no noise"] if mode == "voice" else []), f"- **Minutes reached:** {r['reached']} of 20:00",
-        f"- **RESULT: {r['result'].upper()}**{'' if r['result'] == 'pass' else ' (' + (r['break_reason'] and 'break at ' + r['break_at'] + ': ' + r['break_reason'] + '; ' or '') + ', '.join(r['failed_on']) + ')'}",
+        f"- **RESULT: {r['result'].upper()}**{'' if r['result'] == 'pass' else ' (' + (r['break_reason'] and ('[NET] ' if r['break_kind'] == 'NET' else '') + 'break at ' + r['break_at'] + ': ' + r['break_reason'] + '; ' or '') + ', '.join(r['failed_on']) + ')'}",
         f"- **Streak:** {min(c.STREAK, c.streak([x for _, x in done[:at + 1] if not x.get('room')], r['commit']))} of {c.STREAK}", f"- **Runs used:** {used} of {c.LIMIT}", "",
         "## 1. Topics covered", "", table(["Topic", "Time", "Turns", "Score (0 to 5)", "Best moment", "Weakest moment"], segments), "",
         "## 2. Quantitative stats", "", table(["What", "Measured"], stats(gate, folder, r, told, person)), "",

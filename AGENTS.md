@@ -58,7 +58,8 @@ Every console report follows this format. The owner's rule of 1 January 2027, no
 
 - Titles in CAPS. Sections in this exact order. Skip a section only if it is empty. BREAKS → FIXES is in every report.
 - Bullets only. One line each, max about 15 words. No paragraphs.
-- Every line starts with a label: [DONE] [RUNNING] [BLOCKED] [FAIL] [P0] [P1] [P2] [ASK]
+- Every line starts with a label: [DONE] [RUNNING] [BLOCKED] [FAIL] [P0] [P1] [P2] [NET] [ASK]
+- [NET] marks a network drop, apart from faults of Vox. A drop that Vox recovers from within 15 s is no break.
 - Times in ET, 24-hour: 05:11. Numbers, PR numbers and commits always included.
 - Every pull request gets a name of 3 to 5 words when it is first mentioned: "PR 204 · deletion fix".
 - Only outcomes, blockers and decisions. No internal steps, such as who works on what or where somebody stopped.

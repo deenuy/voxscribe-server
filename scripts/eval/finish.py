@@ -7,6 +7,7 @@ from pathlib import Path
 
 import clips
 import common as c
+import net
 import report
 import status
 
@@ -26,11 +27,14 @@ def begin(mode: str, number: str, results: Path, commit: str, player_model: str,
     (folder / "run.json").write_text(json.dumps({"mode": mode, "run": number, "commit": commit, **tested, "player_model": player_model, "started": datetime.now().astimezone().isoformat(timespec="seconds")}, indent=1))
     c.busy().parent.mkdir(parents=True, exist_ok=True)
     c.busy().write_text(f"{mode} run {number}\n")
+    if c.config().get("host"):
+        net.begin(folder)
     return folder
 
 
 def not_begun(folder: Path) -> None:
     """The test itself could not start, so Vox was never asked anything: no run. What is there stays, under a name that says so."""
+    net.end(folder)
     folder.rename(folder.with_name(f"run-probe-{folder.name.removeprefix('run-')}-not-begun-{datetime.now():%H%M%S}"))
     c.busy().unlink(missing_ok=True)
 
@@ -43,6 +47,7 @@ def log_break(folder: Path, at: str, what: str, by: str = "tester") -> None:
 
 def finish(mode: str, folder: Path) -> dict:
     gate = status.checker(mode)
+    net.end(folder)
     c.busy().unlink(missing_ok=True)                        # the model is free: the judge is somewhere else
     if not (folder / "judge-raw.jsonl").exists():           # asked once: nobody asks again until a better number comes
         c.judge(folder, Path(gate.__file__).parent / "rubric.md", gate.evidence(folder), folder / gate.SOURCE)
