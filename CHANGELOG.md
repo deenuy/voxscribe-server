@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## What's New in VoxScribe 0.38.33
 
 ### Improved
 - Vox is no longer silent when the computer that speaks is short of memory. A short line that lies ready as sound is said after 2.5 seconds without an answer, and another one after 7 seconds. The voice also makes itself ready as soon as you begin to talk.
@@ -9,6 +9,8 @@
 - A 20-minute test is not begun on a computer that is short of memory, unless `--memory-short` is given. The run then says so.
 
 ### Bug Fixes
+- Fixed a question being lost, or asked twice, when the connection to the engine drops. Each message has an id and is answered once, also when it is sent again. An answer that was being made goes on, and is told when the connection is back.
+- Fixed a talk ending in the middle when the connection drops. Vox says so after eight seconds, keeps the question for a minute, and finishes the answer. No new "Hey Vox" is needed.
 - Fixed a spoken answer being replaced by "Fair. I walked into that one." when it only spoke of you by your name.
 - Fixed your name taking a place among the words that Vox avoids because it used them too often.
 
