@@ -72,9 +72,7 @@ def line(mode: str, folder: Path, commit: str | None) -> str:
 def main(modes: list[str], full: bool = False) -> None:
     cfg, commit = c.config(), c.current_commit()
     if not full:
-        print("STATUS
-" + "
-".join(line(m, Path(cfg.get(f"{m}_results", "/nowhere")).expanduser(), commit) for m in modes))
+        print("STATUS\n" + "\n".join(line(m, Path(cfg.get(f"{m}_results", "/nowhere")).expanduser(), commit) for m in modes))
         return
     if cfg.get("speed") == "travel":
         print(f"{c.TRAVEL}: in new runs the speed is measured and judged, and decides nothing. The rules for breaks stay.\n")
