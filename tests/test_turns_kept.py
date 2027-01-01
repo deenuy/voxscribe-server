@@ -60,10 +60,10 @@ async def test_who_speaks_over_the_reply_stops_it(running, model):  # noqa: F811
         await leave_after_the_first(http, body)
         assert (await http.post(f"/v1/voice/turns/{body['turnId']}/stop")).json() == {"stopped": True}
 
-        async def stopped():
-            return model.stopped == 1
-        await until(stopped)
-        assert (await http.post(f"/v1/voice/turns/{body['turnId']}/stop")).json() == {"stopped": False}
+        async def over():
+            return (await http.post(f"/v1/voice/turns/{body['turnId']}/stop")).json() == {"stopped": False}
+        await until(over)
+        assert model.stopped == 1
         assert said((await http.post("/v1/voice/turns", json=body)).json()) == "The first."     # and sent again it is not begun anew
     assert len(model.asked) == 1
 
