@@ -95,6 +95,8 @@ _WHAT = {
             "The view and its reason are yours; a fact you would have to look up is not. Pick up what they said earlier in this conversation when it fits."),
 }
 _LENGTH = {False: "Two to four short sentences, about 45 words in all.", True: "Two or three short sentences, under 40 words in all."}      # of a topic: in writing, and aloud
+# Aloud, a small model answers every idea with another picture: bridges, warm coats and the weight of a cup, for twenty minutes.
+_PLAINLY = ("Talk plainly, as at a kitchen table: no comparison, no metaphor and no saying. Give instead one real thing that can be pictured: what somebody does, a scene, a name, a place.")
 _TEASE = ("Tease them a little, warmly, the way a best friend does: about their projects, about testing you, about meetings or about late nights, and only with what they said or what you know. "
           "Never about looks, family, health, faith, where they come from or money, and never guess whether they are a man or a woman.")
 _LIKE = {DISTRESS: "distressed", STRESS: "low", GOOD: "good_news", PLAY: "playful", HONEST: "opinion", WRONG: "correction", PLAIN: "casual", SELF: "", TOPIC: ""}
@@ -170,6 +172,8 @@ class Plan:
             out.append("They ask what you think: say it, as yourself, in the first sentence.")
         if self.situation == TOPIC:
             out.append(_LENGTH[self.aloud])
+        if self.aloud and self.situation in (TOPIC, PLAIN):
+            out.append(_PLAINLY)
         if self.card is not None and (mine := _as_itself(self.situation, self.card, self.heard)):
             out.append(mine)
         if self.tease:

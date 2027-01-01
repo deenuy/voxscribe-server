@@ -245,6 +245,9 @@ class Config:
     caramel_voice: str = "caramel-2-female"
     # The GPU memory limit the Caramel engine runs under, in GB (VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB).
     caramel_memory_limit_gb: float = 6.0
+    # How much of the Caramel model stays in memory for good, in GB (VOXSCRIBE_CARAMEL_WIRED_GB). 0 leaves it to the system, which
+    # pushes an idle model out when other programs want the room (app/local/voice/adapters/mlx_memory.py).
+    caramel_wired_gb: float = 0.0
 
     # Wake word — any phrase, no model training required (VOXSCRIBE_WAKE_PHRASE)
     wake_phrase: str = "hey vox"
@@ -698,15 +701,15 @@ class Config:
                           f"must be {known}, got {caramel_voice!r}" + (f" ({why})" if why else ""))
             config_dict["caramel_voice"] = caramel_voice
 
-        memory_raw = env_vars.get("VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB", "").strip()
-        if memory_raw:
-            try:
-                memory_gb = float(memory_raw)
-            except ValueError:
-                _fail("VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB", f"must be a number of GB, got {memory_raw!r}")
-            if not memory_gb > 0:
-                _fail("VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB", f"must be above 0, got {memory_raw!r}")
-            config_dict["caramel_memory_limit_gb"] = memory_gb
+        for name, field, least in (("VOXSCRIBE_CARAMEL_MEMORY_LIMIT_GB", "caramel_memory_limit_gb", "above"), ("VOXSCRIBE_CARAMEL_WIRED_GB", "caramel_wired_gb", "at least")):
+            if raw := env_vars.get(name, "").strip():
+                try:
+                    gb = float(raw)
+                except ValueError:
+                    _fail(name, f"must be a number of GB, got {raw!r}")
+                if not (gb > 0 or gb == 0 and least == "at least"):
+                    _fail(name, f"must be {least} 0, got {raw!r}")
+                config_dict[field] = gb
 
         wake_phrase = env_vars.get("VOXSCRIBE_WAKE_PHRASE", "").strip().lower()
         if wake_phrase:

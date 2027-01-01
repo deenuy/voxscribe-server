@@ -30,7 +30,7 @@ from app.local.companion.planner import (
     about_vox,
 )
 from app.local.companion.selfcard import LOOKS, SelfCard
-from app.local.companion.state import NAME_EVERY, State, counted, grams, on, sentences, state
+from app.local.companion.state import GRAM, NAME_EVERY, State, counted, grams, on, sentences, state
 
 log = logging.getLogger("app.local.companion")
 _I = re.IGNORECASE
@@ -61,6 +61,11 @@ AGAIN = ("Again? You're {name}. I haven't forgotten in the last ten seconds.", "
 AGAIN_NAMELESS = ("Of course I do. You're testing me again, aren't you?", "Better than most people know their own phone number.", "I do. I even know what you'll ask next.", "Same person as a minute ago, as far as I can tell.",
                   "Yes. Should I be worried that you keep checking?", "I do, and I'm a little hurt you had to ask.", "Know you? I practically live on your desktop.", "Very well. Next you'll ask me your name.")
 
+# The question of a help desk after an answer among friends, and a turn of phrase with a second meaning that nobody wants to hear:
+_DESK = re.compile(r"^(?:would you like|do you want) (?:me )?to (?:see|know|hear|learn|explore|dive)\b.*\?$|^(?:let me know if|feel free to|is there anything else)\b", _I)
+_DOUBLE = re.compile(r"\bturn(?:s|ed|ing)? me on\b", _I)
+_SOFT = frozenset(("aside", "desk"))        # better said than a line that answers nothing, when it is all that there is
+
 _HERE = re.compile(r"\bi(?:'m| am) (?:right |always |still )?(?:here|around)\b(?: (?:for you|if|to help|to listen|whenever|when))?|\bi(?:'ve| have) got you\b|\byou're not alone\b|\bhelp you through\b", _I)
 # "Do you want to talk, or should we ...?": the first half is the question.
 _EITHER = re.compile(r"^(?P<first>.{12,}?),? or (?:should|would|shall|do|are|is|maybe|perhaps|just|we|i|rather|switch|talk|take|keep|try|something|let)\b.*\?$", _I)
@@ -89,6 +94,10 @@ def broke(sentence: str, plan: Plan | None) -> str:
         return "insides"
     if _CARD.search(said):
         return "card"
+    if _DOUBLE.search(said):
+        return "double"
+    if _DESK.search(said.strip()):
+        return "desk"
     if plan.called and re.search(rf"\b{re.escape(plan.called)}(?:'s\b| (?:built|made|created|designed|wrote|programmed|did|is|was|has|does|work|project|demo)\b)", said):
         return "aside"              # said about them and not to them: "<name> built ...", "<name>'s ..."
     if card is None:
@@ -127,6 +136,8 @@ _ONCE_MORE = {
     "length": "Your last try was too long. {most} short sentences at most.",
     "explained": "Your last try explained who you are. They know. Just say \"we\" and go on.",
     "third": "Your last try spoke of yourself as of somebody else. Say \"I\".",
+    "desk": "Your last try asked like a help desk. End with what you think.",
+    "double": "Your last try had a second meaning. Say it in other words.",
     "aside": "Your last try spoke about them as if they were not there. Speak to them, as \"you\".",
 }
 
@@ -208,6 +219,12 @@ def repeats(reply: str) -> bool:
     return bool(mine) and len(mine & set(state().phrases)) > 0.35 * len(mine)
 
 
+def again(sentence: str) -> bool:
+    """Whether Vox said this very sentence before in the talk, give or take a word at its beginning. Somebody who says it once more says so."""
+    mine = grams(sentence)
+    return len(mine) >= GRAM and len(mine & set(state().phrases)) > 0.6 * len(mine)
+
+
 def _terms(text: str) -> list[str]:
     return [w[:6] for w in re.findall(r"[a-z']+", text.casefold()) if len(w) > 3 and w not in _STOP]
 
@@ -264,7 +281,7 @@ class _Said:
     """One reply while it is given."""
 
     def __init__(self, plan: Plan | None) -> None:
-        self.plan, self.out, self.asked, self.named, self.cut = plan, [], False, False, []
+        self.plan, self.out, self.asked, self.named, self.cut, self.soft = plan, [], False, False, [], ""
 
     def take(self, sentence: str) -> str | None:
         p, s, text = self.plan, state(), " ".join(sentence.split())
@@ -275,6 +292,7 @@ class _Said:
             return None
         if why := broke(text, p):
             self.cut.append(why)
+            self.soft = self.soft or (text if why in _SOFT else "")
             return None
         if p.situation == GOOD and any(w.casefold() not in p.heard.casefold() and w != p.called for w in _NAMES.findall(text)):
             return None         # "I got the job!" is not a job at one of their own projects
@@ -288,6 +306,8 @@ class _Said:
             return None
         if p.called and p.called in text and (self.named or not p.name):
             text = _no_name(text, p.called)
+        if topic and not self.out and not text.endswith("?") and again(text):
+            text = "As I said, " + (text if re.match(r"I\b", text) else text[0].lower() + text[1:])
         self.asked |= text.endswith("?")
         self.named |= bool(p.called) and p.called in text
         self.out.append(text)
@@ -297,8 +317,8 @@ class _Said:
         """Nothing of it was left to say: a line in character that claims nothing."""
         if self.plan is None or self.out:
             return None
-        self.out.append(spare(self.plan))
-        self.cut.append("spare")
+        self.out.append(self.soft or spare(self.plan))
+        self.cut.append("kept" if self.soft else "spare")
         return self.out[0]
 
     def end(self) -> str:

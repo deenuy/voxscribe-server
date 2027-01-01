@@ -267,15 +267,15 @@ _EVERYDAY = frozenset("""about after again also always another around back becau
 WORN_IN, WORN_OF, WORN_MOST = 3, 12, 6        # a word in so many of Vox's last so many replies is worn; so many are named
 
 
-def worn(text: str) -> str:
+def worn(text: str, name: str = "") -> str:
     """The words that Vox keeps coming back to in this conversation, for the note of the turn: one picture from the first minute stood in
-    every third reply for ten minutes. Not a word that they used themselves just now."""
+    every third reply for ten minutes. Not a word that they used themselves just now, and not their name."""
     said = [str(m.get("content") or "").lower() for m in list(getattr(current_session(), "history", None) or ()) if m.get("role") == "assistant"][-WORN_OF:]
     count: dict[str, int] = {}
     for reply in said:
         for word in set(_WORD.findall(reply)) - _EVERYDAY:
             count[word] = count.get(word, 0) + 1
-    words = [w for w, n in sorted(count.items(), key=lambda x: (-x[1], x[0])) if n >= WORN_IN and w not in text.lower()][:WORN_MOST]
+    words = [w for w, n in sorted(count.items(), key=lambda x: (-x[1], x[0])) if n >= WORN_IN and w not in text.lower() and w not in name.lower()][:WORN_MOST]
     return f"You said these words too often in this talk, so leave them and their picture out now: {', '.join(words)}." if words else ""
 
 
@@ -289,7 +289,7 @@ def mooded(app, settings, text: str, note: str | None):
         settings = replace(settings, style=styled)
     if companion.on(app):                       # how this reply suits the moment (companion.py): the plan is kept for the sentences that come
         app.state.companion_plan = suits = about_me.plan(app, text, aloud=True)
-        more = " ".join(x for x in (more, suits.note(), TIE if _OF_THEM.search(text) else "", worn(text)) if x)
+        more = " ".join(x for x in (more, suits.note(), TIE if _OF_THEM.search(text) else "", worn(text, suits.called)) if x)
     return settings, (f"{note} {more}" if note else more) if more else note, styled is not None or bool(more)
 
 
