@@ -48,7 +48,7 @@ class Seen:
 
 
 async def across(link, body: dict) -> AsyncIterator:
-    from app.local.voice_client.link import end_task        # link.py uses this module
+    from app.local.voice_client.link import end_task  # link.py uses this module
 
     words: asyncio.Queue = asyncio.Queue()
     seen, said, over = Seen(), False, False
