@@ -124,7 +124,7 @@ async def test_without_an_id_each_is_a_question_of_its_own(running):
 async def test_the_id_of_somebody_elses_message_gives_nothing_of_it(tenant_engine, held):  # noqa: F811
     http, app, as_user = tenant_engine
     run, request = await started(app, http, headers=as_user("ann"))
-    got = await http.post("/v1/ask", json={"question": Q, "messageId": run}, headers=as_user("bob"))
+    got = await asyncio.wait_for(http.post("/v1/ask", json={"question": Q, "messageId": run}, headers=as_user("bob")), 30)        # were it begun, it would wait for `held`
     assert got.status_code == 409 and run not in got.text
     held.set()
     assert frames((await request).text)[-1]["type"] == "done"
