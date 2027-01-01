@@ -12,6 +12,7 @@ import pytest
 
 from app.local.routers import voice_turns
 from app.local.tools import web_search
+from app.local.voice.clause_splitter import split_into_clauses
 from app.local.voice.host import VoiceConfig
 from app.local.voice_client import lost
 from app.local.voice_client.link import EngineAddress, EngineLink, Sentence
@@ -24,6 +25,7 @@ from .test_client_host import client_host, spoken
 from .test_early_and_away import alone
 
 CUT_S, WITHIN_S = 10.0, 15.0
+SAID = split_into_clauses(LOST_LINE)            # as it is spoken
 ways = pytest.mark.parametrize("seen", [False, True], ids=["nobody is told", "the client sees it"])
 
 
@@ -86,7 +88,7 @@ async def test_a_timer_is_set_once_and_the_talk_goes_on(running, model, monkeypa
         await says("timer")
         assert loop.time() - began < WITHIN_S
         await says("Still here.")
-    assert said()[0] == LOST_LINE and said().count(LOST_LINE) == 1 and UNAVAILABLE_LINE not in said()
+    assert said()[:2] == SAID and said().count(SAID[0]) == 1 and UNAVAILABLE_LINE not in said()
     assert await rows(app, "SELECT count(*) FROM reminders") == [(1,)] and len(model.asked) == 1
     assert await conversations(app) == 1
 
@@ -107,7 +109,7 @@ async def test_an_answer_is_finished_from_where_it_was(running, model, seen):  #
         await relay.back()
         await says("The second.")
         assert loop.time() - began < WITHIN_S
-    assert said()[:3] == ["The first.", LOST_LINE, "The second."]
+    assert said()[:4] == ["The first.", *SAID, "The second."]
     assert len(model.asked) == 1 and model.stopped == 0 and await conversations(app) == 1
 
 
