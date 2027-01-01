@@ -172,6 +172,14 @@ class PostgresSessionStore:
 
         return await audit.turn_receipts(self._pool, session_id, turn_id)
 
+    async def kept_turn(self, turn_id: str) -> tuple[str, str] | None:
+        """(the meeting, the reply) of a turn that was begun, or None. The reply is "" when none came to its end."""
+        async with self._pool.connection() as conn:
+            row = await (await conn.execute(
+                "SELECT t.meeting_id, coalesce((SELECT r.text FROM replies r WHERE r.meeting_id = t.meeting_id AND r.turn_n = t.turn_n AND r.gate_category <> 'pending' AND NOT r.barge_in"
+                " ORDER BY r.created_at DESC LIMIT 1), '') FROM turns t WHERE t.id = %s", (turn_id,))).fetchone()
+        return (row[0], row[1]) if row else None
+
     async def unanswered_readback(self, session_id: str) -> tuple[str, str | None, bool] | None:
         """The read-back this session still had unanswered when it ended (audit.unanswered_readback).
         This extends the SessionStore port in this server."""
