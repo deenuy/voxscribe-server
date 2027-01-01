@@ -5,6 +5,7 @@
 
 It is said only in the personal product, with VOXSCRIBE_WARMTH on and the greeting Warm, and never
   - after a question, a read-back or an offer of something else: the person is to answer that;
+  - after a view on something they talk over: a film, love, faith, politics, an idea;
   - after small talk, the time, a refusal, or a tool that did not work: the row of every call of the turn must say that it did;
   - after an answer that says it found nothing or cannot say: "I found nothing about that. There you go." mocks the person;
   - after an answer that was cut short, or to words about something hard.
@@ -13,8 +14,8 @@ The sentences are fixed templates (personal_style/warmth.py). The router adds on
 every sentence, and it is never cut from the answer's own words. An offer waits for one turn of its conversation, for a short time.
 
 When an answer has not begun after LATE_S, one line is said before it ("One moment, Mara."), if the person chose that: not in small talk and not to words
-about something hard. text_reply.py says it, and only there is it known that nothing has come yet. The name is said at most once in a turn, and not in
-two turns in a row.
+about something hard. text_reply.py says it, and only there is it known that nothing has come yet. The name is said at most once in a turn, not in
+two turns in a row, and more seldom the longer they talk: nobody calls a friend by name in every sentence.
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ import re
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import timedelta
 
+from app.local import companion
 from app.local.ask import general, talk
 from app.local.personal_style import store as style
 from app.local.personal_style import warmth
@@ -57,6 +59,7 @@ class SpokenCloser:
         self._turn: dict[str, int] = {}         # turns of the session
         self._named: dict[str, int] = {}        # the turn that last named the person
         self._late: dict[str, int] = {}         # late lines said in the session
+        self._times: dict[str, int] = {}        # how often a line of ours named the person
 
     def answered(self, session_id: str, text: str, waited: timedelta | None) -> str | None:
         """What to look up after a yes, "" after a no, and None when the turn is about something else. Either way the offer is over."""
@@ -77,6 +80,8 @@ class SpokenCloser:
         if name is None:
             return None
         of_the_model = source in OF_THE_MODEL
+        if of_the_model and companion.is_topic(asked):
+            return None                         # a view on love or a film, and then "Hope that helps", is no friend any more
         if not (general.fits(asked) if of_the_model else await self._all_worked(turn_id)):
             return None
         n = self._count[session_id] = self._count.get(session_id, -1) + 1
@@ -97,11 +102,11 @@ class SpokenCloser:
         return warmth.spoken("late", n, self._call(session_id, name))
 
     def _call(self, session_id: str, name: str) -> str:
-        """The name, when neither this turn nor the one before it has said it."""
-        turn = self._turn.get(session_id, 0)
-        if not name or turn - self._named.get(session_id, -2) < 2:
+        """The name, when neither this turn nor the one before it has said it. After that it rests for four turns, then eight, and so on."""
+        turn, times = self._turn.get(session_id, 0), self._times.get(session_id, 0)
+        if not name or times and turn - self._named[session_id] < 2 ** times:
             return ""
-        self._named[session_id] = turn
+        self._named[session_id], self._times[session_id] = turn, times + 1
         return name
 
     async def _can_search(self) -> bool:
@@ -132,7 +137,7 @@ class SpokenCloser:
             kept.clear()
 
     def _kept(self) -> tuple[dict, ...]:
-        return self._open, self._count, self._offered, self._turn, self._named, self._late
+        return self._open, self._count, self._offered, self._turn, self._named, self._late, self._times
 
 
 __all__ = ["SpokenCloser"]

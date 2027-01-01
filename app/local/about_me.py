@@ -108,11 +108,11 @@ def priority(app) -> tuple[str, int]:
     return ranked[0], picked
 
 
-def plan(app, text: str) -> companion.Plan:
-    """By rule and from what is held: no database, no model."""
+def plan(app, text: str, *, aloud: bool = False) -> companion.Plan:
+    """By rule and from what is held: no database, no model. `aloud`: the reply is spoken."""
     rel, teasing, _ = _SET.get(tenancy.current_tenant(), ("", CHEEKY, 0.0))
     _, note, now = moods.turn(app, "", text)
-    return companion.plan(app, text, name=_name(app), teasing=teasing, focus=now is not None and now.mood == "focus", serious="serious matter" in (note or ""), rel=rel, card=card(app))
+    return companion.plan(app, text, name=_name(app), teasing=teasing, focus=now is not None and now.mood == "focus", serious="serious matter" in (note or ""), rel=rel, card=card(app), aloud=aloud)
 
 
 async def eased(app, text: str) -> list[str] | None:

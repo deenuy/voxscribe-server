@@ -180,7 +180,7 @@ FINALIZE_TIMEOUT_MS = 2000
 FINALIZE_NO_PARTIAL_MS = 8000
 # Speech guard (T03): a turn is answered only if it looks like a person spoke. Whisper hears the
 # acknowledgement chime as one of CHIME_TRANSCRIPTS.
-CHIME_TRANSCRIPTS = frozenset({"beep", "boop", "bing", ""})
+CHIME_TRANSCRIPTS = frozenset({"beep", "boop", "bing", "", "thanks for watching", "thank you for watching", "please subscribe", "thanks for watching and see you next time"})      # the last ones it writes for a noise
 MIN_REPLY_WORDS = 2
 MIN_AUDIO_MS = 500              # unmuted audio the turn must hold
 MAX_NO_SPEECH_PROB = 0.6        # Whisper's own no-speech threshold
@@ -2622,12 +2622,12 @@ class VoiceHost:
                 continue
             held.append(chunk)
             for event in detector.feed(chunk, playing=out.is_playing):
-                if event == BARGE_IN:
+                if event == BARGE_IN and not await detector.only_listening(out, audio_q, held, p.recognizer, ending=lambda: speak.done() and getattr(p.delegate, "asks", False)):
                     out.stop_playback()
                     if session is not None:
                         session.stop_ms = detector.voice_ms
                     log.info("voice host: barge-in, playback stopped after_ms=%d", detector.voice_ms)
-                    return np.concatenate([np.asarray(c, dtype=np.float32) for c in held])
+                    return np.concatenate([np.asarray(c, dtype=np.float32) for c in detector.heard or held])
                 if event in (BACKCHANNEL, OVERLAP):
                     log.info("voice host: %s during reply, keeping the floor", event)
         return None

@@ -420,16 +420,19 @@ def build_ports(settings, link: EngineLink, alone=None) -> VoicePorts:
     from app.local.voice.adapters.asr_whisper import WhisperRecognizer
     from app.local.voice.adapters.speech_heuristic import HeuristicSpeech
     from app.local.voice.wake_setup import make_detector
+    from app.local.voice.words_first import WordsFirst
 
     voice = build_voice(settings)
     recognizer = WhisperRecognizer(
-        LocalASRProvider(settings.asr_model, settings.asr_device, settings.asr_compute_type),
+        LocalASRProvider(settings.asr_model, settings.asr_device, settings.asr_compute_type, short_window=settings.quick_words),
         settings)
     recognizer.warm()
     wake = make_detector(transcribe=recognizer.confirm_words)
     speech = HeuristicSpeech(settings.end_of_turn_pause_s)
     if (hint := turn_hint.load(settings.turn_hint, settings.turn_hint_model)) is not None:
         speech = turn_hint.HintedSpeech(speech, hint, settings.turn_hint)
+    if settings.quick_words:
+        speech = WordsFirst(speech)
     second = np.zeros(audio_portaudio.CAPTURE_RATE, dtype=np.float32)
     speech.reset()                          # loads the turn detector
     speech.voice_ratio(second)              # and the voice check
@@ -445,6 +448,6 @@ def build_ports(settings, link: EngineLink, alone=None) -> VoicePorts:
     delegate = EngineDelegate(link, alone, head_start=settings.head_start)
     return VoicePorts(
         audio_in=audio_portaudio.PortAudioIn(audio, owned=True),
-        audio_out=audio_portaudio.PortAudioOut(audio), wake=wake, recognizer=recognizer,
+        audio_out=audio_portaudio.PortAudioOut(audio, holds=settings.quick_words), wake=wake, recognizer=recognizer,
         talker=Volume(voice), delegate=delegate, speech=speech, gate=EngineGate(delegate),
         store=SessionLedger(delegate, link, sound=settings.sound_source, hint=getattr(speech, "counted", None)), clock=StreamClock(mono=audio_portaudio.monotonic_ms))

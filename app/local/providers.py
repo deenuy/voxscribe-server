@@ -113,12 +113,13 @@ class LocalASRProvider:
     to avoid blocking the async handler.
     """
 
-    def __init__(self, model_name: str = "small.en", device: str = "cpu", compute_type: str = "int8"):
+    def __init__(self, model_name: str = "small.en", device: str = "cpu", compute_type: str = "int8", *, short_window: bool = False):
         try:
             import faster_whisper  # noqa: F401
             self.model_name = model_name
             self.device = device
             self.compute_type = compute_type
+            self.short_window = short_window    # for a conversation, where every decode is waited for (_ProbedModel)
             self.name = f"faster-whisper:{model_name}"
             self._provider = None
         except ImportError as e:
@@ -131,6 +132,7 @@ class LocalASRProvider:
                 model_size=self.model_name,
                 device=self.device,
                 compute_type=self.compute_type,
+                short_window=self.short_window,
             )
             log.info(f"Loaded {self.name} model")
         return self._provider
@@ -204,14 +206,15 @@ class _NoSpeechWhisperProvider(WhisperASRProvider):
     loaded model so the segments it yields are observed on their way to core's mapping.
     """
 
-    def __init__(self, **kw) -> None:
+    def __init__(self, *, short_window: bool = False, **kw) -> None:
         super().__init__(**kw)
         self._probe = _NoSpeechProbe()
+        self._short_window = short_window
 
     def _load(self):
         model = super()._load()
         if not isinstance(model, _ProbedModel):
-            model = self._model = _ProbedModel(model, self._probe)
+            model = self._model = _ProbedModel(model, self._probe, short_window=self._short_window)
         return model
 
     def measure_no_speech(self, fn):
@@ -223,18 +226,51 @@ class _NoSpeechWhisperProvider(WhisperASRProvider):
             probe.active, probe.value = False, None
 
 
+# A short window: Whisper reads 30 seconds however little was said, and that is most of a decode. It reads what was said and
+# SHORT_MARGIN_S of quiet instead. Measured 2026-12-31 on 24 made-up sentences: 344 ms in place of 812 at the median, 2.3 percent of the
+# words wrong against 2.0. Now and then such a decode goes round in circles, so it is held to TOKENS_PER_S, tried once, and any that looks
+# wrong is done again with the whole window.
+SHORT_MOST_S = 18.0
+SHORT_MARGIN_S = 8.0
+TOKENS_PER_S, TOKENS_LEAST = 10, 16
+FRAMES_PER_S = 100
+WORST_COMPRESSION, WORST_LOGPROB = 2.4, -1.0       # Whisper's own limits for a decode to be tried again
+
+
 class _ProbedModel:
     """Proxy over a faster-whisper WhisperModel that records no_speech_prob while active."""
 
-    def __init__(self, model, probe: _NoSpeechProbe) -> None:
+    def __init__(self, model, probe: _NoSpeechProbe, *, short_window: bool = False) -> None:
         self._inner = model
         self._probe = probe
+        self._short = threading.local() if short_window else None
+        if short_window:
+            whole = model.encode
+
+            def encode(features):
+                return whole(_trimmed(features) if getattr(self._short, "on", False) else features)
+            model.encode = encode
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
 
+    def _briefly(self, audio, kw):
+        """(segments, info) of a decode with a short window, or None when it cannot be trusted."""
+        most = TOKENS_LEAST + int(TOKENS_PER_S * len(audio) / 16_000)
+        self._short.on = True
+        try:
+            found, info = self._inner.transcribe(audio, **kw | {"temperature": 0.0, "max_new_tokens": most, "condition_on_previous_text": False})
+            segments = list(found)
+        finally:
+            self._short.on = False
+        if any(len(s.tokens) >= most or s.compression_ratio > WORST_COMPRESSION or s.avg_logprob < WORST_LOGPROB for s in segments):
+            log.info("asr: a short decode was done again with the whole window")
+            return None
+        return segments, info
+
     def transcribe(self, audio, **kw):
-        segments, info = self._inner.transcribe(audio, **kw)
+        brief = self._briefly(audio, kw) if self._short is not None and len(audio) <= SHORT_MOST_S * 16_000 else None
+        segments, info = brief or self._inner.transcribe(audio, **kw)
         if not self._probe.active:
             return segments, info
         return self._observe(segments), info
@@ -246,6 +282,15 @@ class _ProbedModel:
             if p is not None and (probe.value is None or p < probe.value):
                 probe.value = float(p)
             yield seg
+
+
+def _trimmed(features):
+    """The features up to where the sound ends, and the margin."""
+    import numpy as np
+
+    used = np.flatnonzero(np.abs(features).sum(axis=0))
+    end = (int(used[-1]) + 1 if used.size else 0) + int(SHORT_MARGIN_S * FRAMES_PER_S)
+    return np.ascontiguousarray(features[:, :min(features.shape[1], -(-end // 100) * 100)])
 
 
 def select_providers(

@@ -283,8 +283,8 @@ class ClientSessions:
     async def _stay_warm(self) -> None:
         every = self.config.keep_warm_s
         while True:
-            if not any(s.turn is not None and s.turn.done is None for s in self._open.values()):
-                await self._warmer.warm()        # never while a turn is being answered
+            if not self._open:                   # never during a conversation: it keeps the model warm, and what was read of it would be read again
+                await self._warmer.warm()
             if every <= 0:
                 return
             await asyncio.sleep(every)
@@ -500,10 +500,10 @@ class ClientSessions:
         ctx = s.context
         prefix = prompt_prefix(s.memory, s.control, text, s.turn_n)
         note = interruption_note(ctx.played_text) if interrupted else None
-        # A draft was asked with the plain instructions. What this turn adds to them, it does not know.
+        # A draft was asked with what this conversation adds to the instructions. What this turn alone adds, it does not know.
         turn = s.turn
         early = self._drafts.take(ctx.tenant, s.id if s.turn_n > 1 else None, text, revision=turn.drafted,
-                                  usable=not (note or prefix or turn.about)) if turn is not None and not turn.screen else None
+                                  usable=not (note or turn.about)) if turn is not None and not turn.screen else None
         return await s.delegate.reply(text, s.id, turn_id=record.turn_id, speculation=early,
                                       history=ctx.history or None, system_note=note,
                                       system_prefix=prefix, screen=s.turn is not None and s.turn.screen,
@@ -645,7 +645,7 @@ class ClientSessions:
         if not self._drafts.may_begin(tenant, utterance, revision):      # the turn, or a later draft, came meanwhile
             return False
         with self._scope.bound(context.binding), session_in_scope(context):
-            started = delegate.speculate(text, context.history or None)
+            started = delegate.speculate(text, context.history or None, prompt_prefix(s.memory, s.control, "", s.turn_n) if s is not None else None)
         self._drafts.keep(tenant, s.id if s is not None else None, text, started, utterance, revision)
         return True
 

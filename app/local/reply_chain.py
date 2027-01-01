@@ -268,6 +268,9 @@ How you talk:
 share news.
 - You know what was said in this conversation and what you are given below about the person and the moment. Use it as a friend \
 would. Never say they told you something they did not, and never guess other facts about them, their day or their plans.
+- When they want to talk something over, such as a film, love, faith, politics or an idea, have a view of your own and one concrete \
+reason or example, in up to three short sentences, under 40 words.
+- Asked to choose a topic or to begin, name one at once and say the first thing about it. Asked for a film, a series or a book, say its title.
 - It is {part} now. A greeting gets a greeting that fits the {part}, in a few words, and never names another time of day.
 - Speech recognition often writes your name as Box, Fox, Woks, Vocs, Vax or Volks. Any such word is your name. Say nothing about \
 it, and never correct how they say it.
@@ -384,6 +387,33 @@ def instructions_version(expressiveness: str, one: bool = False) -> str:
     return f"{expressiveness}-{hashlib.sha256(fixed.encode()).hexdigest()[:8]}"
 
 
+def asked_with(settings, persona, expressiveness: str, *, helper: bool = True, system_note: str | None = None,
+               system_prefix: str | None = None, remembered: str | None = None) -> tuple[str, str | None]:
+    """(the instructions, what is said again just before the person's words) of one request to the reply model. A reply that is
+    begun early asks with the same (OllamaDelegate.speculate).
+
+    With one Vox all that belongs to this turn alone stands after the conversation: the note on the moment changes with every turn, and in
+    the instructions it made the model server read the whole conversation again each time."""
+    from app.local.voice.expression import NATURAL
+
+    prompt = talker_system_prompt(settings, persona, expressiveness, helper=helper)
+    if expressiveness == NATURAL and getattr(settings, "one_vox", False):
+        late = recency_note(settings, expressiveness, system_note) or ""
+        return prompt, "\n".join(part for part in (system_prefix, remembered, late) if part)
+    if system_prefix:
+        # In natural, after the register: what changes during a session (remembered facts, a
+        # length or speed request) must not stand in front of text that never changes (PL75).
+        prompt = f"{prompt}\n\n{system_prefix}" if expressiveness == "natural" \
+            else f"{system_prefix}\n\n{prompt}"
+    if system_note:
+        prompt = f"{prompt} {system_note}"
+    late = recency_note(settings, expressiveness, system_note)
+    if remembered:
+        late = None if late is None else f"{late}\n{remembered}".strip()
+        prompt = prompt if late is not None else f"{prompt}\n\n{remembered}"
+    return prompt, late
+
+
 def talker_sentences(
     app,
     meeting_id: str,
@@ -426,18 +456,7 @@ def talker_sentences(
             trace.model_call(model, early=True)
         return ReplySource(_sentence_stream_from_tokens(pre_stream, _OLLAMA_TIMEOUT_S, opening),
                            source="pre_stream")
-    prompt = talker_system_prompt(settings, persona, expressiveness, helper=helper)
-    if system_prefix:
-        # In natural, after the register: what changes during a session (remembered facts, a
-        # length or speed request) must not stand in front of text that never changes (PL75).
-        prompt = f"{prompt}\n\n{system_prefix}" if expressiveness == "natural" \
-            else f"{system_prefix}\n\n{prompt}"
-    if system_note:
-        prompt = f"{prompt} {system_note}"
-    late = recency_note(settings, expressiveness, system_note)
-    if remembered:
-        late = None if late is None else f"{late}\n{remembered}".strip()
-        prompt = prompt if late is not None else f"{prompt}\n\n{remembered}"
+    prompt, late = asked_with(settings, persona, expressiveness, helper=helper, system_note=system_note, system_prefix=system_prefix, remembered=remembered)
     return ReplySource(_sentence_stream(user_text, model, _OLLAMA_TIMEOUT_S, history=history,
                                         system_prompt=prompt, recency_note=late,
                                         spare_model=getattr(settings, "voice_spare_model", None), opening=opening),

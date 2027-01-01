@@ -18,7 +18,17 @@ from collections.abc import AsyncIterator
 
 from app.local import assembled, dashes
 from app.local.companion import examples
-from app.local.companion.planner import DISTRESS, GOOD, MAKER, PLAY, SELF, SINCERE, Plan, about_vox
+from app.local.companion.planner import (
+    DISTRESS,
+    GOOD,
+    MAKER,
+    PLAY,
+    SELF,
+    SINCERE,
+    TOPIC,
+    Plan,
+    about_vox,
+)
 from app.local.companion.selfcard import LOOKS, SelfCard
 from app.local.companion.state import NAME_EVERY, State, counted, grams, on, sentences, state
 
@@ -26,6 +36,7 @@ log = logging.getLogger("app.local.companion")
 _I = re.IGNORECASE
 MOST = 3                        # sentences of a reply to somebody in real trouble
 SHORT = 2                       # ... of every other reply that is only talk: a third one spoils it
+TALKED, SPOKEN = 4, 3           # ... of a reply on something they want to talk about, in writing and aloud
 _NAMES = re.compile(r"(?<=[a-z,;:] )[A-Z][A-Za-z]{2,}")      # not at the beginning of a sentence
 # What a character never says. Its insides, as a tired joke about machines:
 _INSIDES = re.compile(r"\bmy (?:circuits?|circuitry|wir(?:es|ing)|processors?|algorithms?|code|servers?|sensors?|programming|software|hardware|data ?banks?|memory banks?|neural \w+|chips?|cpu|motherboard|batter(?:y|ies)|gears|bolts)\b"
@@ -54,6 +65,7 @@ _HERE = re.compile(r"\bi(?:'m| am) (?:right |always |still )?(?:here|around)\b(?
 # "Do you want to talk, or should we ...?": the first half is the question.
 _EITHER = re.compile(r"^(?P<first>.{12,}?),? or (?:should|would|shall|do|are|is|maybe|perhaps|just|we|i|rather|switch|talk|take|keep|try|something|let)\b.*\?$", _I)
 _TENDER = re.compile(r"\b(?:fat|ugly|bald|weight|wrinkl\w*|your (?:wife|husband|mom|mum|mother|dad|father|kids?|family|accent|religion|faith|country|salary|bank account|debts?)|broke|poor|rich|therap\w+|diagnos\w+|pray\w*|church|temple|mosque|(?:the )?only (?:guy|girl|man|woman)|dude|bro|sis)\b", _I)
+_LOOKS = re.compile(r"\b(?:fat|ugly|bald|wrinkl\w*)\b", _I)          # what stays tender when they talk about faith, family or money themselves
 _DENIES = re.compile(r"\b(?:i )?(?:don't|do not|can't|cannot|couldn't|could not) (?:actually |really |currently )?(?:know|have|find|see|tell|recall|identify)\b[^.?!]{0,60}\b(?:your name|who you are|(?:details|information|anything|data|much) about you|personal (?:information|details))\b", _I)
 _INSIDE = re.compile(r"\b(?:texts?|passages?|documents?|databases?|context|prompts?|provided|sources?|facts?|according to|instructions?|profile says|records?|on file|notes?)\b", _I)
 _ADMITS = re.compile(r"\b(?:haven't|have not|didn't|did not|never|not yet|don't know|do not know|no idea|no clue)\b", _I)
@@ -72,7 +84,8 @@ def broke(sentence: str, plan: Plan | None) -> str:
     somebody else. `denial`: it says that it is not what they see, or lectures on what it is made of, which only a sincere question may get.
     `insides`: a worn joke about machines. `card`: the words of a greeting card. `aside`: it speaks about the person and not to them. `third`: it speaks of itself as "the bear"."""
     said, card = sentence.replace("\u2019", "'"), plan.card if plan is not None else None
-    if _INSIDES.search(said) and not (plan is not None and _INSIDES.search(plan.heard)):
+    topic = plan is not None and plan.situation == TOPIC       # there they speak of ideas: "a glitch in the code" is a picture, and "my circuits" is still a joke about itself
+    if any(not topic or m.group(0).lower().startswith(("my ", "i was")) for m in _INSIDES.finditer(said)) and not (plan is not None and _INSIDES.search(plan.heard)):
         return "insides"
     if _CARD.search(said):
         return "card"
@@ -96,9 +109,14 @@ def broke(sentence: str, plan: Plan | None) -> str:
     if (re.search(rf"\b(?:the|a|an|this|that|your) (?:\w+ ){{0,3}}{re.escape(card.kind)}\b(?: \w+){{0,4}}? (?:is|was|feels|thinks|loves|likes|says|wants|will|would|has|did)\b", said, _I)
             and not re.search(r"\b(?:i|i'm|i've|i'll|i'd|me|my|myself)\b", said, _I)):
         return "third"              # "the bear on your screen is proud": of itself as of somebody else
-    if re.search(rf"\b{re.escape(card.name)} (?:is|was|can|will|would|does|has|loves?|likes?|thinks?)\b|\b(?:your|that|the) (?:project|product|app|assistant|tool|software) (?:{re.escape(card.product)}|is|was|sounds|looks)\b", said):
+    if re.search(rf"\b{re.escape(card.name)} (?:is|was|can|will|would|does|has|loves?|likes?|thinks?)\b|\b(?:your|that|the) (?:project|product|app|assistant|tool|software) (?:{re.escape(card.product)}{'' if topic else '|is|was|sounds|looks'})\b", said):
         return "stranger"
     return ""
+
+
+def most_of(plan: Plan) -> int:
+    """How many sentences this reply may have."""
+    return MOST if plan.situation == DISTRESS else (SPOKEN if plan.aloud else TALKED) if plan.situation == TOPIC else SHORT
 
 
 _ONCE_MORE = {
@@ -106,7 +124,7 @@ _ONCE_MORE = {
     "denial": "Your last try stepped out of character. You are the {kind} on their desktop: answer as that, and explain nothing about what you are.",
     "insides": "Your last try joked about machines. Say it as a friend would, with nothing about what is inside you.",
     "card": "Your last try sounded like a greeting card. Say it shorter and drier, the way a friend would.",
-    "length": "Your last try was too long. Two short sentences at most.",
+    "length": "Your last try was too long. {most} short sentences at most.",
     "explained": "Your last try explained who you are. They know. Just say \"we\" and go on.",
     "third": "Your last try spoke of yourself as of somebody else. Say \"I\".",
     "aside": "Your last try spoke about them as if they were not there. Speak to them, as \"you\".",
@@ -117,10 +135,10 @@ def wrong(reply: str, plan: Plan | None) -> tuple[str, str]:
     """(why a whole reply should be written once more, what to tell its writer), or two empty strings. Only what would be said counts."""
     if plan is None:
         return "", ""
-    parts, most = sentences(reply.replace("\u2019", "'")), MOST if plan.situation == DISTRESS else SHORT
+    parts, most = sentences(reply.replace("\u2019", "'")), most_of(plan)
     why = next((code for part in parts[:most] if (code := broke(part, plan))), "") or ("length" if len(parts) > most + 1 else "")
     card = plan.card or SelfCard()
-    return why, _ONCE_MORE[why].format(product=card.product, kind=card.kind) if why else ""
+    return why, _ONCE_MORE[why].format(product=card.product, kind=card.kind, most=most) if why else ""
 
 
 def spare(plan: Plan) -> str:
@@ -253,7 +271,7 @@ class _Said:
         if p is None or not text:
             return text or None
         text = dashes.plain(text)
-        if len(self.out) >= (MOST if p.situation == DISTRESS else SHORT):
+        if len(self.out) >= most_of(p):
             return None
         if why := broke(text, p):
             self.cut.append(why)
@@ -265,7 +283,8 @@ class _Said:
                 text = f"{m['first'].rstrip(' ,')}?"
             if (self.asked or not p.question) and self.out:
                 return None
-        if self.out and (grams(text) & set(s.phrases) or _HERE.search(text) and not p.here or _TENDER.search(text) and p.situation != DISTRESS):
+        topic = p.situation == TOPIC            # over twenty minutes four words in a row come back by themselves: there a sentence goes only when most of it was said before
+        if self.out and ((repeats(text) if topic else grams(text) & set(s.phrases)) or _HERE.search(text) and not p.here or (_LOOKS if topic else _TENDER).search(text) and p.situation != DISTRESS):
             return None
         if p.called and p.called in text and (self.named or not p.name):
             text = _no_name(text, p.called)
@@ -297,6 +316,7 @@ def _remember(reply: str, called: str = "") -> None:
         return
     s: State = state()
     s.questions = s.questions + 1 if reply.rstrip().endswith("?") or re.search(r"(?:^|[.!] )tell me\b", reply, _I) else 0       # "tell me what happened" asks too
+    s.since_question = 0 if s.questions else s.since_question + 1
     s.phrases.extend(grams(reply))
     s.used |= {w.casefold() for w in re.findall(r"(?<=\s)[A-Z][\w-]{3,}", reply)}
     s.openers.append(" ".join(reply.split()[:3]).rstrip(".,!?"))

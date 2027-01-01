@@ -292,7 +292,7 @@ class TurnRouter:
         # Reminders, timers and new calendar entries: deterministic, no model, every step through the
         # tool runtime (PL45, PL88). The read-back is spoken on one turn and acted on at the next.
         # A local tool that goes first takes its words before them, unless one waits for an answer.
-        handled = None
+        handled, here = None, False
         if self.awaiting_answer(session_id) or not local_tools.goes_first(self._app, text):
             handled = await self._ask_dialogs(text, session_id, turn_id, hist)
         prefix: list[str] = list(handled.sentences) if handled is not None else []
@@ -310,7 +310,7 @@ class TurnRouter:
                     fallback=reply_chain.FALLBACK_PHRASE,
                 )
 
-        elif (known := await self.recall.handle(text, session_id=session_id, turn_id=turn_id, history=hist,
+        elif not (here := one.said_here(self._app, text, hist)) and (known := await self.recall.handle(text, session_id=session_id, turn_id=turn_id, history=hist,
                                                 facts=system_prefix)) is not None:
             _stop(speculation)
             log.info("voice delegate: route=%s session_id=%s", recall.ROUTE, session_id)
@@ -321,17 +321,12 @@ class TurnRouter:
 
         offered, self._offered = self._offered, None
         begins: asyncio.Future[str] | None = None       # the first clause, for whoever says the answer (voice/opening.py)
-        fixed, source, deliver = await self._route(
+        fixed, source, deliver = (None, "llm", True) if here else await self._route(
             text, offered, submit, CallContext(session_id=session_id, turn_id=turn_id), screen=screen)
         if fixed is None:
             remembered = await recall.for_reply(self._app, text, turn_id)
             one.prompted(self._app, turn_id)
-            persona, anew = one.persona(self._app, session_persona())
-            persona, system_note, moved = one.mooded(self._app, persona, text, system_note)
-            anew = anew or moved
-            if (remembered or anew) and speculation is not None:      # it was asked without what is remembered, or with what was forgotten
-                speculation.cancel()
-                speculation = None
+            persona, system_note, speculation = one.fitted(self._app, session_persona(), text, system_note or (one.FROM_HERE if here else None), speculation, remembered, system_prefix)
             if speculation is None and (folded := one.folded(self._app, hist)):
                 system_prefix = f"{system_prefix}\n\n{folded}" if system_prefix else folded
 
@@ -390,8 +385,8 @@ class TurnRouter:
     def is_for_model(self, text: str) -> bool:
         """Whether the reply model would probably answer these words, asked without acting on any of them. It decides
         only what is worth starting early: the turn itself is routed as always."""
-        return (spare.may_ask(self.model) and dl.detect_intent(text) is None and reply_chain.route_turn(self._settings, text) is None
-                and not dl.delegation_signal(text) and not runs.asks_for_run(text)
+        return (spare.may_ask(self.model) and dl.detect_intent(text) is None and one.outright(self._app, text) is None
+                and not one.looks_up(self._app, text, reply_chain.route_turn(self._settings, text)) and not runs.asks_for_run(text)
                 and local_tools.find(self._app, text) is None and not (movies.on(self._app) and movies.asks(text, movies.today_of(self._app)))
                 and all(record(text) is None for record in page_of.RECORDS.values())
                 and (product_mode(self._app) != "personal" or remind_me.told(text) is None))
@@ -454,17 +449,17 @@ class TurnRouter:
         that"."""
         started = time.monotonic()
         for source in (lambda: first, again):
-            heard, shape = _Heard(), expression.ReplyShape()
+            heard, shape = _Heard(), one.shape(self._app)
             sentences = _until_marker(source().sentences, heard)
             if assembled.on(self._app):
-                sentences = one.without_slips(sentences)
+                sentences = one.without_slips(sentences, text, one.of(self._app, session_id or ""))
             if _natural():
                 sentences = _shaped(sentences, shape=shape)
             said = False
             async for sentence in sentences:
                 said = True
                 yield sentence
-            if heard.request and dl.needs_lookup(text, heard.request):
+            if heard.request and dl.needs_lookup(text, heard.request) and not one.is_talk(self._app, text):
                 yield await submit(heard.request) or self._begun(session_id)
                 return
             if said:
@@ -566,12 +561,12 @@ class TurnRouter:
             if tool.route == CALENDAR and tool.tool == APPLE_EVENTS:
                 said = self.rest.told(ctx.session_id, said, screen=screen)
             return said, tool.route, not self.rest.has_pending(ctx.session_id)     # nothing is told after an offer
-        if (route is not None or about_films or dl.delegation_signal(text) or one.starts(self._app, text, ctx.session_id)
+        if (one.looks_up(self._app, text, route) or about_films or one.starts(self._app, text, ctx.session_id)
                 or runs.asks_for_run(text) and await runs.runs_here(self._app)):
             explicit = kind is IntentKind.CHANGE and intent.explicit
             refusal = await submit(intent.request if explicit else text)
             return [refusal] if refusal else await self._while(text, ctx.session_id), "delegate", True
-        return None, "llm", True
+        return one.outright(self._app, text) or (None, "llm", True)
 
     async def _while(self, text: str, session_id: str | None) -> list[str]:
         """What is said while the lookup runs: nothing, a line, or one question whose answer it can use (turns/bridge.py)."""

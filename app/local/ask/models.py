@@ -37,6 +37,7 @@ log = logging.getLogger("app.local.ask.models")
 
 TIMED_OUT, UNREACHABLE, BUSY = "timed_out", "unreachable", "busy"
 LINES_TOKENS, ANSWER_TOKENS = 400, 1536
+READY_S = 60.0
 QUIET_S, GIVE_WAY_S = 3.0, 20.0         # the person has said nothing for so long; the longest a call waits for that
 # The first message of every call that has passages, and the passages come next: the model server keeps what it has read
 # for as long as the beginning is the same, and reading 8 passages takes it three seconds or more.
@@ -46,6 +47,7 @@ WITH_PASSAGES = "You work with numbered passages quoted from what one person kee
 class Models:
     manner = ""             # of the personal agent whose chat this is: for what is written to the person, and for no other step
     of_agent = ""           # the agent's part of it alone: long work keeps this, and reads what the person chose anew each time it writes
+    settled = passing = ""  # for a reply in conversation: what stays the same from turn to turn, and what is of this moment alone (talk.py)
     stopped_by_limit = False        # the last answer of stream() ended at its token limit, and not at its end
 
     def __init__(self, app, *, feature: str = "ask") -> None:
@@ -84,8 +86,9 @@ class Models:
                 trace.instructions_version = prompts.label(purpose)
                 trace.model_call(model, duration_ms=traces.now_ms() - began, **step)
 
-    async def stream(self, purpose: str, task: str, *, passages: str = "", timeout_s: float, most: int = ANSWER_TOKENS, temperature: float = 0.1, patient: bool = True) -> AsyncIterator[str]:
-        """The words as they are written, at most `most` tokens. Raises ModelFailed; with `timed_out` what came until then has been given."""
+    async def stream(self, purpose: str, task: str, *, passages: str = "", timeout_s: float, most: int = ANSWER_TOKENS, temperature: float = 0.1, patient: bool = True, turns: list[dict] | None = None) -> AsyncIterator[str]:
+        """The words as they are written, at most `most` tokens. Raises ModelFailed; with `timed_out` what came until then has been given.
+        `turns`: the conversation so far as messages. They stand between what is settled and the task, so that what the server has read of them it keeps."""
         until, model = time.monotonic() + timeout_s, self.writer
         if not is_local(self._url, model):
             raise ModelFailed(NOT_LOCAL)
@@ -93,7 +96,7 @@ class Models:
             raise ModelFailed(RESERVED)
         await self._give_way(until, patient=patient)
         self.stopped_by_limit = False
-        messages = _messages(purpose, task, passages, self.manner)
+        messages = _messages(purpose, task, passages, self.manner) if turns is None else _in_conversation(task, self.settled or self.manner, turns)
         body = {"model": model, "stream": True, "think": False, "keep_alive": self._settings.llm_keep_alive,
                 "messages": messages,
                 "options": {"temperature": temperature, "num_ctx": self._settings.llm_num_ctx, "num_predict": most}}
@@ -137,6 +140,19 @@ class Models:
         except ValueError:                          # a line that is not JSON
             raise ModelFailed(BAD_ANSWER) from None
 
+    async def ready(self) -> None:
+        """The person opened the chat: the model that answers there is read into memory now, and not while they wait for the first answer. Nothing of theirs is sent.
+        Left alone while somebody talks with the assistant, and a failure costs nothing: the first answer then waits as it did before."""
+        if self.offline or not is_local(self._url, self.writer) or same_model(self.writer, self._settings.voice_reply_model) or not await self._give_way(time.monotonic(), patient=False):
+            return
+        began = time.monotonic()
+        try:
+            async with httpx.AsyncClient(timeout=READY_S, transport=self.transport, trust_env=False) as client:
+                reply = await client.post(f"{self._url.rstrip('/')}/api/chat", json={"model": self.writer, "messages": [], "keep_alive": self._settings.llm_keep_alive, "options": {"num_ctx": self._settings.llm_num_ctx}})
+            log.info("ask: the model is ready status=%d ms=%d", reply.status_code, int((time.monotonic() - began) * 1000))
+        except httpx.HTTPError as exc:
+            log.info("ask: the model was not made ready error=%s", type(exc).__name__)
+
     async def _give_way(self, until: float, *, patient: bool = True) -> bool:
         """Not begun while a person is talking with the assistant: both models share one processor, and a call that has
         begun cannot be paused. It costs nothing when nobody talked lately, and never all of the answer's time."""
@@ -150,6 +166,11 @@ def _messages(purpose: str, task: str, passages: str, manner: str = "") -> list[
     if not passages:
         return [{"role": "system", "content": told}, {"role": "user", "content": asked}]
     return [{"role": "system", "content": WITH_PASSAGES}, {"role": "user", "content": f"Passages:\n{passages}\n\nTask:\n{told}\n\n{asked}"}]
+
+
+def _in_conversation(task: str, settled: str, turns: list[dict]) -> list[dict]:
+    told, _, asked = task.partition(TASK)
+    return [{"role": "system", "content": told + settled}, *turns, {"role": "user", "content": asked}]
 
 
 TASK = "\x1e"           # between a step's instructions and what they are about

@@ -1,5 +1,34 @@
 # Changelog
 
+## What's New in VoxScribe 0.38.28
+
+### Improved
+- In the chat Vox knows the conversation from its first message to its last. Until now it was given the last two exchanges, shortened. "What did I say about ...?" and "sum up our chat" are answered from the conversation itself.
+- On a topic such as a film, love, faith, politics or an idea Vox has a view with a reason, in up to four short sentences in writing and three aloud. When somebody holds against it, it does not give up its view at once.
+- A question of opinion in the middle of a talk is answered in the talk. A question of fact is looked up as before, and in the middle of a talk at once on the web.
+- A reply in conversation comes sentence by sentence. Each sentence is shown only after it passed every check that a whole reply passes. When something is asked to be done, the reply is still held until all of it was checked.
+- When a reply in conversation is stopped before it is finished, what was shown of it stays in the conversation.
+- The model is read into memory when the chat is opened.
+- In a spoken conversation, too, the whole of it is known, and what is said in the first minute can be asked for in the twentieth.
+- An answer that is begun during the pause is used. Before, it was always asked again, because each turn has a note of its own.
+- Words such as "I find that funny" or "good news" no longer begin a web search. In a talk about a film or a series, who plays in it, its year and how it ends are looked up. No other question gets a look-up that it did not have.
+- Lines that Vox says around an answer name the person more seldom, and none follows a view on a topic.
+- A spoken reply is written with calmer settings of the model: shorter, plainer, and a comparison only now and then. Asked for a topic, a film or a series, Vox names one.
+- During a conversation the model is not warmed up with other words in between, so what it has read of the conversation stays read.
+- With VOXSCRIBE_QUICK_WORDS on (off by default), a voice client writes the last words down during the pause and reads a shorter window of sound. No turn ends before its last words are there, so the second half of a slow question is no longer lost. A "mm-hm", "right" or "okay" while Vox speaks silences it for a moment, and it goes on from the same place; "stop" ends the reply as before.
+
+### Bug Fixes
+- Fixed a reply that said something was done when the request stood later in the sentence ("my reminder for Friday, delete it").
+- Fixed a spoken reply that said something was cleared, sent or done when nothing was. The voice now has the same check as the chat.
+- Fixed a title missing from a spoken reply ("I'd watch , again"): what stands between stars is said. Stage directions are still left out.
+- Fixed a new question being dropped, and the one before it answered again, when it ended with the same words as the reply it interrupted.
+- Fixed "what day of the week is March 14, 2027?" being answered with the day of today. The day of a date that is named is worked out, and the clock answers only when nothing else is asked.
+- Fixed a question being swallowed when it began with "hold on", or held "what did you say", "louder" or another word for the voice itself. Such words count only when nothing else is said with them.
+- Fixed the time in another city: it was answered with the time here. A place that is not known gets one sentence that says so, and nothing of a question for the time is looked up on the web.
+- Fixed "I'm a big fan of that film" being noted as the person's role.
+- Fixed a reply that said a reminder, a meeting or another thing that is kept was dismissed or gone after a wish said as a remark ("my Friday reminder can go now"). The reply itself is looked at, however the request was put.
+- Changed the answer to a plain request in a talk ("my Friday reminder can go now", "let my sister know I arrived"): it is one honest sentence by code that nothing has changed, with where it can be done. No model is asked for it.
+- Fixed "I can't do that from our chat" as the answer to a plain question that begins with an unusual word ("arranged marriage or love marriage?").
 ## What's New in VoxScribe 0.38.27
 
 ### Bug Fixes

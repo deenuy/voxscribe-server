@@ -35,6 +35,7 @@ from app.local.ask.skills.store import Skills
 from app.local.ask.survey import Survey, named_own
 from app.local.ask.tools.base import Look
 from app.local.ask.work import kinds, lane
+from app.local.companion.profile import TALKED
 from app.local.memory_store import forgetting, uses
 from app.local.notes import lately as notes
 from app.local.tools import web_search
@@ -51,6 +52,8 @@ TO_WEB: list = []
 ACK_WEB = "On it. I'm looking this up on the web."
 ACK_ROUTINE = "Let me set out what I would do."
 RECALL_S = 0.6
+TOPIC_HOLDS = 3         # so many messages after the last that named it, a topic is still what they talk about
+POINTS_BACK = 7         # "who directed it?": so short and with a word that points back, its words alone would find nothing on the web. The reply says that it would have to look
 BRIEF = 6               # a remark of so few words to an agent that looks things up is a remark
 _LOOK_IT_UP = re.compile(r"^(?:(?:yes|yeah|yep|sure|ok|okay|please|go on|go ahead|then)[\s,.!]+)*(?:please )?(?:look|check|search|find)(?: (?:it|that|this))?(?: up| out)?(?: (?:please|then|for me))?[\s.!]*$", re.I)
 
@@ -83,6 +86,8 @@ class Talk:
     last: str = ""                      # what they asked before
     open_action: str = ""               # what they asked to have done, while a question about it is open
     open_place: str = ""                # the place near them that they asked for, while it is asked where they live
+    turns: list[tuple[str, str]] = field(default_factory=list)      # all of it, for a reply in conversation (talk.py): what they said, and what Vox answered
+    topic: bool = False                 # they are talking about something: a film, faith, politics (companion.is_topic)
 
 
 def talk_of(runs: list[dict]) -> Talk:
@@ -90,6 +95,8 @@ def talk_of(runs: list[dict]) -> Talk:
     t = Talk(said=web.said_in(runs), begun=bool(runs))
     for r in runs:
         mine = r.get("routineId") is None
+        if mine:
+            t.turns.append((r["question"], r["answer"] or ""))
         if mine and r["intent"] == aims.RESEARCH:
             t.before.append(r["question"])
         if r["intent"] == aims.GOAL and r.get("card"):
@@ -99,6 +106,7 @@ def talk_of(runs: list[dict]) -> Talk:
         t.last = r["question"] if mine else t.last
         t.open_action = r["question"] if r["intent"] == aims.ACTION and not r.get("blocks") and (r["answer"] or "").rstrip().endswith("?") else ""
         t.open_place = r["question"] if (r["answer"] or "") == nearby.WHICH_PLACE else ""
+    t.topic = any(companion.is_topic(they) for they, _ in t.turns[-TOPIC_HOLDS:])
     t.lines = "\n".join(f"They: {r['question'][:300]}\nYou: {(r['answer'] or '')[:400]}" for r in runs[-2:])
     return t
 
@@ -166,7 +174,12 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.LOOKUP)
     if talking.in_danger(text):
         return Way(aims.TALK)
-    if not inside and about_me.on(app) and (about := about_me.kind_of(text)) is not None:
+    about = about_me.kind_of(text) if not inside and about_me.on(app) else None
+    # What Vox can do keeps its own way, also in the middle of a talk: a reminder, an event, a draft, a piece of work, a routine, a search.
+    only_talk = actions.wanted(text) is None and aims.of(text, names_own=names_own, thread_has_goal=bool(talk.said)) == aims.LOOKUP
+    if not inside and not narrowed and only_talk and about in (None, TALKED) and seeks.of_this_chat(text, talk.turns):
+        return Way(aims.TALK)                   # "what did I say about ...?", "sum up our chat": the conversation itself knows it, and more of it than the last three things they said
+    if about is not None:
         return Way(aims.TALK, about=about)
     if skill is not None and skill.named:
         return Way(aims.WORK, skill=skill)
@@ -185,6 +198,8 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.RESEARCH, ACK_WEB) if set(narrowed) == ONLY_WEB else Way(aims.LOOKUP)
     if not names_own and any(rule(app, text) for rule in TO_WEB):
         return Way(aims.RESEARCH, ACK_WEB)
+    if only_talk and talk.begun and talk.topic and not names_own and not of_theirs(text) and (len(text.split()) > POINTS_BACK or not rules.leans(text)) and seeks.fact(text) and seeks.source(text) in (seeks.WORLD, "") and not seeks.request(text):
+        return Way(aims.RESEARCH, ACK_WEB)      # a fact on it is looked up, and at once on the web: nothing they keep was asked for, and the look through it was the longest wait
     if talking.small(text) and (not names_own or talking.feels(text) or companion.is_told(text)):
         return Way(aims.TALK)                   # something is told: it is answered, and not looked up
     if rules.lists(text) is not None:           # "what else is on my list?" has a list for its answer
@@ -193,6 +208,8 @@ def decide(app, text: str, act: dict | None, talk: Talk, *, skill: skills.Found 
         return Way(aims.WORK, skill=skill)
     if talk.last_intent == aims.TALK and talk.last and not names_own and _LOOK_IT_UP.match(" ".join(text.split())):
         return Way(aims.RESEARCH, ACK_WEB, request=talk.last)       # "yes, look it up", after a reply in conversation that offered to: what they asked before is looked up
+    if only_talk and talk.begun and (talk.topic or companion.is_topic(text)) and seeks.talked_over(text, names_own=names_own, on_topic=companion.is_topic(text)):
+        return Way(aims.TALK)                   # a question on what they are talking about is part of the talk
     kind = aims.of(text, names_own=names_own, thread_has_goal=bool(talk.said))
     if kind == aims.LOOKUP and not names_own and len(text) <= talking.MOST_CHARS:
         why = seeks.source(text, after=seeks.TALKED if talk.last_intent == aims.TALK else seeks.LOOKED if talk.last_intent in (aims.LOOKUP, aims.RESEARCH) else "")
@@ -254,7 +271,7 @@ async def answer(app, way: Way, look: Look, survey: Survey, models: Models, talk
         companion.passed(said)
         return Told(said)
     if way.intent == aims.TALK:
-        body, by_code = await talking.write(models, text, talk.lines, "\n\n".join(filter(None, (await _remembered(look, survey, f"{text} about me", say, run), await notes.lately(app, but=look.thread)))), _token(say), fine, about_me.plan(app, text) if companion.on(app) and await about_me.settings(app) else None)
+        body, by_code = await talking.write(models, text, talk.lines, "\n\n".join(filter(None, (await _remembered(look, survey, f"{text} about me", say, run), await notes.lately(app, but=look.thread)))), _token(say), fine, about_me.plan(app, text) if companion.on(app) and await about_me.settings(app) else None, turns=talk.turns, key=look.thread)
         return Told(body, by_code=by_code)
     if way.intent == aims.ACTION:
         said, card = await actions.prepare(app, way.request, run=run, thread=look.thread, now=look.now)

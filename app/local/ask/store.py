@@ -76,6 +76,11 @@ class AskStore:
         """The person spoke into a spoken answer: its row holds what they heard of it (VOX-RPL-006 item 2)."""
         await self._do("UPDATE ask_runs SET answer = %s, interrupted = true WHERE id = %s AND modality = %s", (_text(unsaid(heard)), run, SPOKEN))
 
+    async def cut_short(self, run: str, shown: str) -> None:
+        """They wrote again while a reply was being written: its row holds what they saw of it, and the conversation goes on from there."""
+        await self._do("UPDATE ask_runs SET answer = %s, interrupted = true, checks = %s, finished_at = now() WHERE id = %s AND answer IS NULL",
+                       (_text(unsaid(shown)), Jsonb({"answered": True, "claims": 0, "unsupported": [], "complete": True}), run))
+
     async def put_closer(self, run: str, text: str) -> None:
         await self._do("UPDATE ask_runs SET closer = %s WHERE id = %s", (text, run))
 

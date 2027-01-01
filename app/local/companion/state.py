@@ -2,9 +2,12 @@
 or event. It goes when they have something forgotten. A passing feeling is never kept as a fact about them."""
 from __future__ import annotations
 
+import contextlib
+import copy
 import re
 import time
 from collections import deque
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from app.local import assembled, epoch, tenancy
@@ -29,6 +32,7 @@ class State:
     used: set = field(default_factory=set)                                  # names that were said already: a project, a place
     asked_again: dict = field(default_factory=dict)                         # a question of theirs -> how often it came
     questions: int = 0                  # replies in a row that ended in one
+    since_question: int = 9             # replies since one ended in a question
     since_name: int = NAME_EVERY
     since_tease: int = 2
     teasing: str = ""                   # their word for this session ("ease up"); empty: the setting holds
@@ -53,6 +57,36 @@ def state() -> State:
     if held is None or time.monotonic() - held.at > HOLDS_S or held.epoch != epoch.now():
         held = _STATES[who] = State()
     return held
+
+
+@contextlib.contextmanager
+def trial(moment: str = "") -> Iterator[Trial]:
+    """What happens to the state in here happens to a copy: for an answer that is begun before the person's turn is over, and may never be
+    said. `Trial.settle()` lets it count. `moment`: what kind of moment the words were then."""
+    who, held = tenancy.current_tenant(), state()
+    tried = _STATES[who] = copy.deepcopy(held)
+    try:
+        yield Trial(held, tried, held.at, moment)
+    finally:
+        if _STATES.get(who) is tried:
+            _STATES[who] = held
+
+
+@dataclass(frozen=True)
+class Trial:
+    before: State
+    after: State
+    at: float
+    moment: str = ""
+
+    def fits(self, moment: str) -> bool:
+        """Whether it still holds: nothing else was said or forgotten meanwhile, and the words are the same kind of moment as they were. An
+        answer planned as banter is never given to somebody who turned out to be in trouble."""
+        return moment == self.moment and _STATES.get(tenancy.current_tenant()) is self.before and self.before.at == self.at
+
+    def settle(self) -> None:
+        """It counts from now on."""
+        _STATES[tenancy.current_tenant()] = self.after
 
 
 def clear() -> None:

@@ -26,14 +26,18 @@ _OPENERS = re.compile(_LEAD + r"(?:" + "|".join((
 )) + r")", re.IGNORECASE)
 _TAIL = re.compile(r"\b(?:to|the|a|an|and|or|but|my|your|because|for|with|of|about|from|if|whether)$", re.IGNORECASE)
 _QUESTION = re.compile(r"\?\s*$")
+# These end no question either, whatever mark the recognizer puts behind them: "What is the capital of?", "Can you tell me the?"
+_NO_END = re.compile(r"\b(?:the|a|an|and|or|but|my|your|because|if|whether|(?:the|an?|my|your) \w+ of)$", re.IGNORECASE)
 
 
 def is_unfinished(text: str) -> bool:
     said = text.strip().replace("’", "'")
-    if said.endswith(("...", "…")):
+    if said.endswith(("...", "…", "-", "\u2014")):          # "How many d-": cut off in the middle of a word
         return True
     words = said.rstrip(" .,!?")
     if _OPENERS.fullmatch(words):
+        return True
+    if _NO_END.search(words):
         return True
     # "What are you looking for?" is finished, and "Set a timer for." is not.
     return bool(_TAIL.search(words)) and not _QUESTION.search(said)
