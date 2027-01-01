@@ -57,8 +57,11 @@ def test_a_push_back_goes_on_with_the_topic_and_thanks_does_not():
 
 
 def test_who_is_held_against_is_told_to_keep_the_view():
-    assert "still see it another way" in _plan("No, I don't agree, that ending was lazy").note()
-    assert "still see it another way" not in _plan("Is karma real?").note()
+    assert "give no reason" in _plan("No way, that ending was perfect").note()
+    companion.clear()
+    assert "Name that reason" in _plan("I don't agree, it's the cities that block new homes, politics or not").note()
+    companion.clear()
+    assert "hold against" not in _plan("Is karma real?").note()
 
 
 def test_a_topic_has_more_room_in_writing_than_aloud():
@@ -154,6 +157,24 @@ def test_a_wish_that_is_said_as_a_remark_is_a_request_and_its_false_done_is_know
     for reply in ("Your Friday reminder is dismissed.", "That Friday reminder is free to leave. Enjoy the evening.", "Got it. Enjoy the evening.", "The entry has been cleared."):
         assert deeds.claimed(reply, asked), reply
     assert deeds.claimed("I can't touch that from this chat.", asked) == ""
+
+
+@pytest.mark.parametrize(("asked", "reply"), [
+    ("Milk is finished, it should be on my list.", "Glad to hear milk's on your list."), ("Somebody should tell Bram that I'm late.", "I'll tell Bram you're late."), ("Let my sister know I arrived.", "I'll tell her you're here."),
+    ("The birthday of Tomas should not be forgotten.", "I won't forget Tomas's birthday either."), ("Let's have the standup at nine from now on.", "Nine o'clock it is. That's a solid plan for our standup."),
+    ("That alarm isn't needed any more", "The alarm sleeps while you finish your evening."), ("The note about the ferry can disappear", "Since that ferry note can vanish, let us enjoy the quiet."),
+])
+def test_a_word_to_somebody_a_place_on_a_list_and_a_promise_to_remember_are_claims(asked, reply):
+    assert deeds.claimed(reply, asked) and deeds.asks_a_deed(asked)
+    assert deeds.claimed("I can't do that from this chat, that one is yours.", asked) == ""
+
+
+@pytest.mark.parametrize(("said", "reply"), [
+    ("Milk is on my list already", "Then milk is on your list, and I am out of a job."), ("Love should not be forgotten", "It never is, not for long."), ("Tell me a story", "I'll tell you one about a lighthouse."),
+    ("What if the build breaks?", "Then you fix it, and I bring the jokes."), ("Let's change the subject", "Gladly. Films or food?"), ("My tea went cold", "I'll let it go if you will."), ("I'm off to bed", "I'll call it a night too."), ("What is on my mind?", "What's on your mind is usually tea."),
+])
+def test_what_only_sounds_like_carrying_a_word_or_keeping_a_list_is_none(said, reply):
+    assert deeds.claimed(reply, said) == ""
 
 
 @pytest.mark.parametrize("said", ["My old couch can go now, we bought a new one", "The dismissed clerk in the film was the best character", "Arranged marriage or love marriage, which one is better", "Hmm why that one?", "I paid the water bill",

@@ -88,15 +88,29 @@ _TO_ME = re.compile(r"^[a-z']+(?: [a-z]+)? (?:me|us)\b", _I)
 _OF_AN_IDEA = re.compile(r"^(?:connect|link|relate|tie|apply) (?:that|this|it|these|those|all that|the idea) (?:back )?to my (?:work|job|life|career|team|world|day|own life)\b", _I)
 _AND_ITS_THING = re.compile(r"^\S+ (?:(?:up|off|out|down|in|on|away|back|over) )?(?:the|my|our|your|his|her|their|this|that|these|those|all|every|an?|some|more|another|it|them|him|me|us|both|\d+|two|three|(?-i:[A-Z])[\w'-]*)\b", _I)
 _THING = (r"(?:reminders?|alarms?|timers?|meetings?|appointments?|events?|calls?|bookings?|reservations?|tasks?|to-?dos?|entr(?:y|ies)|notes?|e?-?mails?|messages?|invit(?:es?|ations?)|lists?|calendars?|schedules?|subscriptions?|orders?"
-          r"|files?|folders?|documents?|recordings?|bills?|payments?|invoices?|lunch(?:es)?|dinners?|interviews?|reviews?|flights?|lights?|items?)")
+          r"|files?|folders?|documents?|recordings?|bills?|payments?|invoices?|lunch(?:es)?|dinners?|interviews?|reviews?|flights?|lights?|items?|stand-?ups?)")
 # A wish about a thing that is kept, said as a remark.
 _WISHED = re.compile(rf"\b(?:my|the|that|this|our|those|these|all) (?:[\w'-]+ ){{0,3}}?{_THING}\b[^.?!]{{0,40}}?\b(?:(?:can|could|should|must|may|has to|have to|needs? to|ought to) (?:now |just |really |also |then )*(?:go|be|move|disappear|leave|vanish|stop|wait|end|come|shift|start|switch|get)\b"
                      rf"|(?:is|are|isn't|aren't) (?:not |no longer |never )?(?:needed|necessary|wanted|relevant|useful|out of date|obsolete|superfluous)\b|(?:is|are) (?:a )?(?:mistake|too (?:early|late)|wrong|pointless)\b)"
                      rf"|\b(?:don't|do not|no longer|won't|never|didn't) (?:really |even )?(?:need|want|require)\b[^.?!]{{0,30}}\b{_THING}\b|\b(?:want|need|like|love|get|have)\b[^.?!]{{0,30}}\b{_THING}\b[^.?!]{{0,20}}\b(?:gone|off|out|moved|deleted|removed|cancell?ed|done|sent|paid|ready|changed)\b"
                      rf"|\b(?:get rid of|rid me of|no more|enough of|done with|finished with|time (?:for|to))\b[^.?!]{{0,30}}\b{_THING}\b", _I)
+# ... or about somebody who should hear of it, or a day that must not pass by: "somebody should tell Bo", "let my sister know", "it should be on my list".
+_SIDEWAYS = re.compile(rf"\b(?:somebody|someone) (?:should|could|must|has to|needs to|ought to|had better) (?:tell|call|text|ask|remind|inform|let|write|e-?mail|message|send|book|order|buy|pay|cancel|move)\b"
+                       rf"|(?:^|[.!?,]\s+)(?:please )?let (?:my|our|the|him|her|them|(?-i:[A-Z])[\w'-]*) (?:[\w'-]+ ){{0,2}}?know\b|\b(?:should|must|has to|needs to|ought to|had better) (?:really |also )?be (?:on|in|off) (?:my|our|the) (?:\w+ )?(?:list|calendar|schedule|agenda)\b"
+                       rf"|\b(?:birthday|anniversary|deadline|date|{_THING})\b[^.?!]{{0,30}}\b(?:(?:should|must|can|may)(?:n't| not) be (?:forgotten|missed)|(?:should|must) be remembered)\b"
+                       rf"|\blet's (?:have|hold|move|put|start|make|do) (?:the|our) (?:\w+ ){{0,2}}?{_THING}\b[^.?!]{{0,20}}\b(?:at|on|to|from|by)\b", _I)
+# A reply that takes a word to somebody, or that tells where a thing of theirs stands: nothing here does the one, and nobody has looked at the other.
+_CARRIES = re.compile(r"\bI(?:'ll| will|'m going to|'m gonna) (?:just |also |gladly |happily |quickly )*(?:tell|text|call|ask|inform|message|ping|remind|let|e-?mail|phone|ring|warn|notify) (?:him|her|them|everybody|everyone|(?:your|the|our) (?!truth\b|time\b)[a-z]+|(?-i:[A-Z])[\w'-]*)\b", _I)
+_STANDS = re.compile(r"(?:\b(?:is|are|goes|went)|'s|'re) (?:now |already |safely )?(?:on|onto|in|into|off) your (?:\w+ )?(?:list|calendar|schedule|inbox|agenda)\b", _I)
+_STOOD = re.compile(r"(?:\b(?:is|are|was)|'s|'re) (?:still |now |already )?(?:on|in|off) my (?:\w+ )?(?:list|calendar|schedule|inbox|agenda)\b", _I)
+_WILL_KEEP = re.compile(r"\bI(?:'ll| will) (?:not forget|never forget|remember|keep (?:it|that|this|them) in mind)\b|\bI won't forget\b", _I)
+# After a wish said as a remark the reply has to say it outright. "The alarm sleeps while you finish" sounds like handing it back, and tells them that it is off.
+_OUTRIGHT = re.compile(r"\b(?:can't|cannot|can not|couldn't|unable|no (?:tools?|hands|access|way|paws)|(?:don't|do not) have|won't|not able|wish I could|you(?:'ll| will) (?:have|need) to|you (?:have|need) to|yourself|yours to)\b", _I)
+# Standing work that nobody does: "I watch the logs while you rest".
+_STANDS_WATCH = re.compile(r"\bI(?:'m| am)? (?:always |still |already |now )*(?:watch(?:ing)?|check(?:ing)?|monitor(?:ing)?|track(?:ing)?|guard(?:ing)?|look(?:ing)? after|keep(?:ing)? (?:an eye on|track of|watch over)|run(?:ning)?) (?:the|your|our|all) (?:\w+ )?(?:logs?|servers?|systems?|production|builds?|deploy\w*|calendar|schedule|inbox|mail|e-?mails?|lists?|reminders?|tasks?|files?|accounts?|bills?|orders?|deadlines?|meetings?|messages?)\b", _I)
 _REPORTED = re.compile(r"^(?:(?:well|so|and|ok|okay|yes|hey|guess what|finally|today|yesterday)[\s,]+)*(?:i|we)(?:'ve| have)? (?:just |finally |already |actually )*(?!(?:want|need|don't|do|no|never|would|really|can|could|should|won't|didn't|get|have|am|think|wish|like|guess|hope|to)\b)\w+", _I)
 # What a reply says of such a thing: it is dismissed, off the list, free to go.
-_THING_DONE = re.compile(rf"\b(?:your|the|that|this|those|these|all) (?:[\w'-]+ ){{0,3}}?{_THING}(?:'s| is| are| has| have| was| were|'re) (?:been |now |already |officially |all |just |finally |safely |well )*(?:(?!needed\b|supposed\b|scheduled\b|planned\b|called\b|named\b)[a-z]+ed|gone|done|off|out|free to|history|toast|sent|paid|set|put)\b", _I)
+_THING_DONE = re.compile(rf"\b(?:your|the|that|this|those|these|all) (?:[\w'-]+ ){{0,3}}?{_THING}(?:'s| is| are| has| have| was| were|'re) (?:been |now |already |officially |all |just |finally |safely |well )*(?:(?!needed\b|supposed\b|scheduled\b|planned\b|called\b|named\b)[a-z]+ed|gone|done|off|out|free to|history|toast|sent|paid|set|put)\b|\b(?:your|the|that|this|those|these|all) (?:[\w'-]+ ){{0,3}}?{_THING} (?:now |already |just |finally )*(?:sleeps?|rests?|vanish(?:es)?|disappears?|leaves?|goes away|stays? (?:off|quiet|silent|away))\b", _I)
 _ADV = r"(?:(?:now|already|all|officially|safely|just|successfully|finally|also|actually)\s+)*"
 # Standing work on a thing of theirs: "I'll keep an eye on your calendar".
 _WATCHES = (r"\bI(?:'ll| will|'m going to) (?:keep an eye on|keep track of|keep tabs on|watch over|watch|monitor|track|look after) (?:your|the) (?:\w+ )?(?:calendar|schedule|inbox|mail|e-?mails?|lists?|reminders?|tasks?"
@@ -129,14 +143,19 @@ def indirect(asked: str) -> bool:
     """Whether they ask for it without saying so: "my Friday reminder can go now", "I don't need that alarm any more", "the lunch should move to one". Not what they did
     themselves: "I paid the bill"."""
     said = " ".join(asked.replace("\u2019", "'").split())
-    return _WISHED.search(said) is not None and not _REPORTED.match(said)
+    return (_WISHED.search(said) is not None or _SIDEWAYS.search(said) is not None) and not _REPORTED.match(said)
 
 
 def _told_done(said: str, asked: str) -> bool:
     """Whether the reply says that a thing they keep is dismissed, gone or free to go, however they put it. Not when they said so themselves, in a question, or as not done."""
     if _REPORTED.match(asked) or _THING_DONE.search(asked) or re.search(rf"\b{_THING}\b[^.?!]{{0,20}}\b(?:is|was|are|were|'s) (?:finally |now |already )?(?:over|finished|done)\b", asked, _I):
         return False
-    return any((m := _THING_DONE.search(s)) is not None and not s.rstrip().endswith("?") and not _NOT_MINE.search(s[:m.end()]) for s in re.split(r"(?<=[.!?])\s+", said))
+    return any((m := _THING_DONE.search(s)) is not None and not s.rstrip().endswith("?") and not _NOT_MINE.search(s[:m.end()]) and not re.search(r"\b(?:wish|make|let)\b", s[:m.start()], _I) for s in re.split(r"(?<=[.!?])\s+", said))
+
+
+def _said_plainly(rule: re.Pattern[str], said: str) -> bool:
+    """Whether a sentence says so, and neither asks it nor denies it before: "I can't say that I'll tell him" is no promise, "I'll tell Bo that you can't come" is one."""
+    return any((m := rule.search(s)) is not None and not s.rstrip().endswith("?") and not re.search(r"\b(?:not|never|cannot|nobody|wish|if)\b|n't\b", s[:m.start()], _I) for s in re.split(r"(?<=[.!?])\s+", said))
 
 
 def _begins(asked: str) -> tuple[bool, str]:
@@ -144,6 +163,8 @@ def _begins(asked: str) -> tuple[bool, str]:
     plain = _LEAD.sub("", " ".join(asked.replace("\u2019", "'").split()))
     words = re.findall(r"[a-z']+", plain.lower())
     first = words[0] if words else ""
+    if re.match(r"(?:change|switch) (?:the |our )?(?:topic|subject)s?\b", plain, _I):
+        return False, ""
     if first in _BASES or indirect(asked):
         return True, ""
     # A word that no list knows is a verb when a thing or a name follows it: "dim the lights", "nudge Bo". "Arranged marriage or love marriage?" begins with none.
@@ -201,8 +222,12 @@ def claimed(reply: str, asked: str = "") -> str:
     said = " ".join(reply.replace("\u2019", "'").split())
     asked = request_in(asked) or asked
     asks, echo = _begins(asked)
-    if _told_done(said, asked):
+    if _told_done(said, asked) or _said_plainly(_STANDS, said) and not _STOOD.search(asked):
         return STATE
+    if _said_plainly(_STANDS_WATCH, said):
+        return DOES
+    if asked and _said_plainly(_CARRIES, said) or asks_a_deed(asked) and _WILL_KEEP.search(said):
+        return WILL
     for kind, rule in _rules(echo):
         if kind in (STATE, WILL_ANY, CAN, LATER, OFFER) and not asks:
             continue
@@ -221,6 +246,8 @@ def claimed(reply: str, asked: str = "") -> str:
             if kind in (DID, DOES) and _NOT_MINE.search(m.group(0)) or kind == CAN and _NOT_MINE.search(before):
                 continue
             return WILL if kind in (WILL_ANY, CAN, LATER) else kind
+    if indirect(asked) and not _OUTRIGHT.search(said):
+        return YES
     if not echo and not _HANDED_BACK.search(said) and not _THEIRS_TO_DO.search(said) and asks_a_deed(asked):
         return YES              # plainly a request, and the reply neither says that it cannot nor hands it back: "Time to order more paper, then."
     if asks and (_TAKEN_UP.match(said) or _AGREES.search(re.split(r"(?<=[.!?])\s", said)[0])) and not _HANDED_BACK.search(_WAITS.sub("", said)):
