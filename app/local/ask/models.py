@@ -70,7 +70,7 @@ class Models:
             async with asyncio.timeout(left):
                 with doing(self._feature):
                     done = await self._local.complete(model, _messages(purpose, task, passages), max_tokens=most, timeout_s=left)
-            step = {"tokens_in": done.tokens_in, "tokens_out": done.tokens_out, "words": (_messages(purpose, task, passages), done.text)}
+            step = {"tokens_in": done.tokens_in, "tokens_out": done.tokens_out, "said": (_messages(purpose, task, passages), done.text)}
             return done.text
         except TimeoutError:
             step = {"status": "failed", "error_code": TIMED_OUT}

@@ -110,8 +110,8 @@ class Exporter(Writer):
         self.full, self._away_until = full(s.langfuse_url), 0.0
         self._deleting: asyncio.Task | None = None
 
-    def told(self, span: spans.Span, words: tuple[Any, Any] | None) -> None:
-        self.put(Item(span, words if self.full else None))
+    def told(self, span: spans.Span, said: tuple[Any, Any] | None) -> None:
+        self.put(Item(span, said if self.full else None))
 
     def _client(self) -> httpx.AsyncClient:
         return gate.client(gate.TRACES, transport=TRANSPORT, timeout=SEND_S, auth=self._auth, trust_env=False, follow_redirects=False)

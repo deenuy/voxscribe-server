@@ -93,7 +93,7 @@ async def _a_turn(app) -> tuple[str, str]:
         call.wrote(f"{WORD} grows ")
         call.wrote("by the pond")
         call.counted(20, 6)
-    trace.current().add("tool_call", tool=builtin.WEB_SEARCH, words=({"query": WORD, "api_key": "abcd1234"}, {"text": f"{WORD}: a plant"}))
+    trace.current().add("tool_call", tool=builtin.WEB_SEARCH, said=({"query": WORD, "api_key": "abcd1234"}, {"text": f"{WORD}: a plant"}))
     trace.current().close([], decision="pass", category="ok", ended="complete")
     return meeting, turn
 
@@ -147,7 +147,7 @@ async def test_while_it_is_away_nothing_waits_and_nothing_breaks(made, viewer, c
     began = time.perf_counter()
     await _a_turn(app)
     for _ in range(100):
-        trace.current().add("tool_call", tool=builtin.WEB_SEARCH, words=("x" * 1000, "y"))
+        trace.current().add("tool_call", tool=builtin.WEB_SEARCH, said=("x" * 1000, "y"))
     assert time.perf_counter() - began < 1.0 and viewer.asked == []           # nobody has sent anything yet: it is on the queue
     await app.state.langfuse.flush()
     assert app.state.langfuse.dropped > 100 and len(viewer.asked) == 1          # tried once, and not again for a minute
@@ -159,7 +159,7 @@ async def test_while_it_is_away_nothing_waits_and_nothing_breaks(made, viewer, c
 async def test_it_is_off_without_the_switch_or_a_key_and_says_none(made, viewer):
     for settings in ({"langfuse": False}, {"langfuse_secret_key": ""}, {"langfuse_public_key": ""}, {"voice_mode": "seniorcare"}):
         app = await made(**settings)
-        app.state.tracer.emit(trace="a" * 32, kind="turn", words=(WORD, WORD)) if hasattr(app.state, "tracer") else None
+        app.state.tracer.emit(trace="a" * 32, kind="turn", said=(WORD, WORD)) if hasattr(app.state, "tracer") else None
         assert getattr(app.state, "langfuse", None) is None or not hasattr(app.state, "tracer")
     assert viewer.asked == [] and "the-made-up-secret" not in repr(Config(providers="fake", **KEYS)) and "pk-made-up" not in repr(Config(providers="fake", **KEYS))
 

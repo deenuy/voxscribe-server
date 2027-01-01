@@ -282,7 +282,7 @@ class Call:
             self._trace.model_call(model, duration_ms=ms, status=code if code == UNREACHABLE else status, error_code=code,
                                    first_token_ms=self._first_ms, tokens_in=read, tokens_out=wrote, estimated=estimated,
                                    load_ms=None if self._server_s[1] is None else round(self._server_s[1] * 1000),
-                                   words=None if self._asked is None else (self._asked, "".join(self._wrote)))
+                                   said=None if self._asked is None else (self._asked, "".join(self._wrote)))
         if self._keeper is None:
             return
         provider = spans.code(self.provider) or "unknown"

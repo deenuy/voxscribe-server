@@ -166,8 +166,8 @@ class Tracer(Writer):
     keeps = "traces"
 
     def emit(self, *, trace: str, kind: str, status: str = "ok", duration_ms: int = 0,
-             started_at: datetime | None = None, words: tuple[Any, Any] | None = None, **span: Any) -> None:
-        """One span that is over. Without `started_at` it ended now. `words`: what went into it and what came out, for a viewer on this machine
+             started_at: datetime | None = None, said: tuple[Any, Any] | None = None, **span: Any) -> None:
+        """One span that is over. Without `started_at` it ended now. `said`: what went into it and what came out, for a viewer on this machine
         (langfuse.py). They are no part of the record here, which holds none."""
         try:
             tenant = None if kind == spans.EVALUATION else tenancy.current_tenant()
@@ -175,19 +175,19 @@ class Tracer(Writer):
             made = spans.make(trace=trace, kind=kind, status=status, duration_ms=duration_ms, started_at=started, tenant=tenant, **span)
             self.put(made)
             if kind != spans.EVALUATION and (out := getattr(self._app.state, "langfuse", None)) is not None:
-                out.told(made, words)
+                out.told(made, said)
         except Exception as exc:  # noqa: BLE001 - tracing never changes what it watches
             self.dropped += 1
             log.warning("traces: span lost error=%s", type(exc).__name__)
 
     def span(self, name: str, kind: str, *, run_id: str, duration_ms: int, status: str,
-             attributes: Mapping[str, Any], words: tuple[Any, Any] | None = None) -> None:
+             attributes: Mapping[str, Any], said: tuple[Any, Any] | None = None) -> None:
         """A run's step: the port of app/local/agents/port.py."""
         if not spans.is_id(run_id):
             self.dropped += 1
             return
         self.emit(trace=spans.trace_id(run_id), kind=kind, name=name, status=status, duration_ms=duration_ms,
-                  root=kind == spans.RUN, run_id=run_id, attributes={**attributes, "run": run_id}, words=words)
+                  root=kind == spans.RUN, run_id=run_id, attributes={**attributes, "run": run_id}, said=said)
 
     async def write(self, batch: list[spans.Span]) -> None:
         await store.add(self._app.state.store.pool, batch)

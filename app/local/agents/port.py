@@ -54,11 +54,11 @@ def version_in_force(app, proposal: Proposal) -> str | None:
 class Tracer(Protocol):
     """What a run tells about its steps (VOX-OBS-001). app.state.run_tracer; the default keeps
     nothing. span() is called on the event loop after the step and has to return at once. It is
-    given names, counts, codes, digests and identifiers only, never a text, but for `words`: what went in and came out, which
+    given names, counts, codes, digests and identifiers only, never a text, but for `said`: what went in and came out, which
     is for a viewer on this machine and is not kept (observability/langfuse.py)."""
 
     def span(self, name: str, kind: str, *, run_id: str, duration_ms: int, status: str,
-             attributes: dict[str, Any], words: tuple[Any, Any] | None = None) -> None:
+             attributes: dict[str, Any], said: tuple[Any, Any] | None = None) -> None:
         """kind: run, handoff, model_call, tool_call, proposal, review or delivery."""
 
 
