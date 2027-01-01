@@ -2607,7 +2607,7 @@ class VoiceHost:
         """
         out = p.audio_out
         session = current_session()
-        detector = BargeInDetector(SAMPLE_RATE)
+        detector = BargeInDetector(SAMPLE_RATE, holds=getattr(out, "hold", None) is not None)
         held: deque = deque(maxlen=max(1, BARGE_IN_PRE_ROLL_MS * SAMPLE_RATE
                                        // (1000 * CHUNK_FRAMES)))
         while not (speak.done() and not out.is_playing):
