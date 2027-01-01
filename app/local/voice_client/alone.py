@@ -47,7 +47,12 @@ class Alone:
         said = await self._found(text, nothing_sent, answers)
         return said if self.able and self._gate.check(said, user_text=text).decision == GATE_PASS else None
 
-    async def _found(self, text: str, nothing_sent: bool, answers: bool) -> str:
+    async def itself(self, text: str) -> str | None:
+        """The time, the date or a sum, or None: then the engine is waited for."""
+        said = await self._own(text)
+        return said if said and self.able and self._gate.check(said, user_text=text).decision == GATE_PASS else None
+
+    async def _own(self, text: str) -> str | None:
         route = reply_chain.route_turn(self._settings, text)
         if route is not None and route[0] == "clock":
             return route[1]
@@ -56,6 +61,11 @@ class Alone:
                 return SUM.format(**await calc.execute({"expression": expression}))
             except ToolFailed:
                 return "That sum has no answer."
+        return None
+
+    async def _found(self, text: str, nothing_sent: bool, answers: bool) -> str:
+        if (own := await self._own(text)) is not None:
+            return own
         if answers or any(record(text) is not None for record in about.RECORDS.values()):
             return NOT_SET if nothing_sent else NOT_KNOWN
         if is_closing(text, ""):
