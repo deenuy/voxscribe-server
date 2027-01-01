@@ -12,6 +12,9 @@ repository for what is made on the way.
 | `room.py` | a faint noise, so that the silent line is no dead microphone. Runs as long as the test |
 | `calls.swift` | prints which programs record. A call ends the test, and the sound is given back: the person who owns the computer comes first |
 | `vol.swift` | reads and sets the volume of a device |
+| `wins.swift` | the number of the app's largest window, for the pictures |
 | `rig.py`, `talk.py` | play, record and measure; `../runner.py` starts and stops them |
 
 `$VOX_EVAL_WORK/restore.sh` is yours to write: it puts input, output and volume back as they were. `runner.py start` refuses to begin without it.
+
+`BUSY` in that folder says which run is going on, of either mode, and no other begins. A file `PAUSED` there, which the watch for calls writes, keeps every run from beginning.
