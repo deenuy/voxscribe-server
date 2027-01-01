@@ -21,8 +21,6 @@ from tests.voice_client.fake_engine import TOKEN
 from tests.voice_client.test_answers_and_halves import Speaking
 from tests.voice_client.test_client_host import client_host, converse, spoken
 
-pytestmark = pytest.mark.integration
-
 model, running = engine_side.model, engine_side.running         # fixtures
 TIMER = "set a timer for ten minutes"
 
