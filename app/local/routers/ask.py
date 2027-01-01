@@ -337,7 +337,7 @@ async def _begin(app, body: AskRequest, run: str) -> Live:
     added = await files.ready(app.state.store.pool, body.files)             # a 404 or a 409 as well
     act = None
     if body.picked is not None:
-        chosen = await _store(request).pick(str(body.picked.run), body.picked.key)
+        chosen = await AskStore(app.state.store.pool).pick(str(body.picked.run), body.picked.key)
         if chosen is None:
             raise ConflictError("this was answered already")
         body.question, act = chosen[0], chosen[1]
