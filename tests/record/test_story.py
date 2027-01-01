@@ -54,12 +54,12 @@ async def test_an_older_conversation_says_what_was_not_kept_then(running, throwa
         await rows(app, "INSERT INTO trace_records (trace_id, span_id, name, kind, started_at, duration_ms, status, attributes) VALUES (%s, %s, %s, %s, %s, %s, 'ok', %s)", turn.replace("-", ""), f"{n:016x}", kind, kind, trace, ms,
                    json.dumps(more))
     with psycopg.connect(TEST_DATABASE_URL, options=f"-c search_path={throwaway_schema},public") as conn:
-        assert backfill.fill(conn, "voice", talk) == 1
+        assert backfill.fill(conn, "voice", talk, {"test_run_id": "run-9", "travel_mode": "true"}) == 1
         conn.commit()
         assert backfill.fill(conn, "voice", talk) == 0                       # again, it changes nothing
     page = _read(throwaway_schema, "voice", talk)
     for part in ("filled in afterwards", "| How it ended | not kept then |", "| App and commit | not kept then, not kept then |", "how sure speech to text was: not kept then", "first sound 2.0 s (pause 0.6 s, written down not kept then, first token 0.3 s",
-                 "answered by llm, model", "| Model: reply | small:4b |"):
+                 "answered by llm, model", "| Model: reply | small:4b |", "| Test run, travel mode | run-9, True |"):
         assert part in page, part
     assert page.count("Not kept then.") == 2                                 # what went out, and the computers
 

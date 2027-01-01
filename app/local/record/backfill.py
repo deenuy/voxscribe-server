@@ -59,14 +59,24 @@ def is_copy(name: str) -> bool:
     return re.fullmatch(r"[a-z0-9_]+" + COPY, name) is not None
 
 
-def fill(conn, kind: str, ref: str) -> int:
-    """How many turns. The caller looked at the name of the database."""
+# What the report of a test run wrote down about its setup, if the conversation was one.
+KNOWN = ("app_version", "app_commit", "engine_commit", "engine_version", "device", "test_run_id", "travel_mode")
+_KNOWN = """
+UPDATE conversation_records SET client = jsonb_strip_nulls(jsonb_build_object('version', %(app_version)s::text, 'commit', %(app_commit)s::text, 'computer', %(device)s::text)),
+    engine_commit = %(engine_commit)s, engine_version = %(engine_version)s, test_run_id = %(test_run_id)s, travel_mode = %(travel_mode)s::boolean
+WHERE kind = %(kind)s AND ref = %(ref)s AND replayed"""
+
+
+def fill(conn, kind: str, ref: str, known: dict | None = None) -> int:
+    """How many turns. The caller looked at the name of the database. `known`: what was written down elsewhere at the time (KNOWN)."""
     from app.local.record.summary import _NUMBERS
 
     who = {"kind": kind, "ref": ref}
     with conn.transaction():
         conn.execute(STEPS[kind][0], who)
         turns = conn.execute(STEPS[kind][1], who).rowcount
+        if known:
+            conn.execute(_KNOWN, {**dict.fromkeys(KNOWN), **known, **who})
         conn.execute(_NUMBERS, who)
     return turns
 
@@ -78,13 +88,17 @@ def main() -> None:
     parser.add_argument("kind", choices=sorted(STEPS))
     parser.add_argument("ref")
     parser.add_argument("--database-url", required=True)
+    parser.add_argument("--known", action="append", default=[], metavar="NAME=VALUE", help=f"from the report of a test run: {', '.join(KNOWN)}")
     args = parser.parse_args()
+    known = dict(pair.split("=", 1) for pair in args.known)
+    if unknown := set(known) - set(KNOWN):
+        parser.error(f"not known: {', '.join(sorted(unknown))}")
     with psycopg.connect(args.database_url) as conn:
         name = conn.execute("SELECT current_database()").fetchone()[0]
         conn.commit()
         if not is_copy(name):
             sys.exit(f"refused: {name} is no copy. The name of a copy ends in {COPY}")
-        print(f"{fill(conn, args.kind, args.ref)} turns filled in")
+        print(f"{fill(conn, args.kind, args.ref, known)} turns filled in")
 
 
 if __name__ == "__main__":
