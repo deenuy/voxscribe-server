@@ -32,6 +32,7 @@ from app.local.ask import (
     helper,
     nearby,
     nodes,
+    outward,
     person,
     remember,
     rules,
@@ -278,6 +279,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
                 if held:
                     question = replace(question, sources=agent.places)
                     look = replace(look, only=frozenset(agent.places))
+            way = helper.for_the_web(way, talk, asks, also=any(rule(app, asks) for rule in helper.TO_WEB), chosen=set(question.sources) == helper.ONLY_WEB)
         if asks and way.places is not None:
             way.request, free_time, noted = await nearby.prepare(app, way.places, look, thread, way.town)
             for line in noted:
@@ -439,7 +441,7 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
             finally:
                 nodes.end_early(desk)
         if goes_on:
-            way, to_web = helper.Way(aims.RESEARCH, way.ack or helper.ACK_WEB), True         # a greeting that was said stays: no second one
+            way, to_web = helper.Way(aims.RESEARCH, way.ack or helper.ACK_WEB, request=outward.words_for(asks)), True         # a greeting that was said stays: no second one
             await store.way(rid, way.intent, way.ack)
             emit({"type": "reset"})
             emit({"type": "ack", "text": way.ack, "intent": way.intent})

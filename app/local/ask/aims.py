@@ -49,6 +49,11 @@ _RESEARCH = re.compile(
     r"|\b(?:on|from|search|in) the (?:web|internet)\b|\bonline\b[?.!]*$|\bup online\b", _I)
 
 
+def researches(text: str) -> bool:
+    """Whether the words ask for research by themselves: "find me startups in Lisbon", "compare the rents of two cities"."""
+    return _RESEARCH.search(" ".join(text.replace("’", "'").split())) is not None
+
+
 def of(text: str, *, names_own: bool = False, thread_has_goal: bool = False) -> str:
     """`names_own`: the words name a source of the person's own (survey.named)."""
     said = " ".join(text.replace("’", "'").split())
