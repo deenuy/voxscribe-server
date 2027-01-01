@@ -246,3 +246,26 @@ def test_the_report_of_a_run_keeps_numbers_grades_and_causes_apart(tmp_path, mon
     timed = (folder / "transcript-timed.md").read_text()
     assert "**05:00:00 ET (00:00) Mara:** message 0" in timed and timed.count(" Mara:** ") == 62
     assert report.summary().read_text().count("| 1 | Ask Voxscribe Chat | 01 Jan 2027 05:00 | 20:53 | FAIL | 90.0 | 1 / 0 |") == 1
+
+
+def test_one_test_at_a_time_and_a_rig_that_never_began_is_no_run(tmp_path, monkeypatch):
+    import finish
+    settings, results = tmp_path / "eval.json", tmp_path / "voice"
+    settings.write_text(json.dumps({"work": str(tmp_path / "work"), "speed": "travel"}))
+    monkeypatch.setenv("VOX_EVAL_CONFIG", str(settings))
+    run = finish.begin("voice", "1", results, COMMIT, "player-model")
+    assert json.loads((run / "run.json").read_text())["travel_mode"] is True and common.busy().read_text() == "voice run 1\n"
+    with pytest.raises(SystemExit, match="voice run 1 is going on"):
+        finish.begin("chat", "1", tmp_path / "chat", COMMIT, "player-model")
+    finish.not_begun(run)
+    assert common.runs(results) == [] and not common.busy().exists() and len(list(results.glob("run-probe-1-not-begun-*"))) == 1
+    (common.busy().parent / "PAUSED").touch()
+    with pytest.raises(SystemExit, match="paused"):
+        finish.begin("voice", "1", results, COMMIT, "player-model")
+    (common.busy().parent / "PAUSED").unlink()
+    for n in range(1, 11):
+        common.busy().unlink(missing_ok=True)
+        finish.begin("voice", str(n), results, COMMIT, "player-model")
+    common.busy().unlink()
+    with pytest.raises(SystemExit, match="10 of 10"):
+        finish.begin("voice", "11", results, COMMIT, "player-model")

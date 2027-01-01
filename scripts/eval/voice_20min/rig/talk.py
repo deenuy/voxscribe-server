@@ -134,7 +134,7 @@ def serve(folder):
         while not stop.wait(1 if tk.zero is None else 120):
             if tk.zero is None: continue
             p = d / "screenshots" / f"{tk.clock(r.now())[:5].replace(':', 'm')}.jpg"; f = V / "shot.png"        # only the bar with the state of Vox: no mail, no calendar
-            subprocess.run(["screencapture", "-x", "-o", f"-l{CFG.get('window', 0)}", str(f)], stderr=subprocess.DEVNULL)
+            subprocess.run(["screencapture", "-x", "-o", f"-l{os.environ.get('VOX_EVAL_WINDOW') or 0}", str(f)], stderr=subprocess.DEVNULL)
             if f.exists(): subprocess.run(["sips", "-s", "format", "jpeg", "-s", "formatOptions", "55", "--cropToHeightWidth", *CFG.get("crop", ["112", "1044"]), "--cropOffset", *CFG.get("crop_at", ["0", "1980"]), str(f), "--out", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); f.unlink()
             if p.exists():                          # the pictures of runs 1 and 2 were all one old image, and nobody noticed
                 seen = p.read_bytes(); log({"kind": "picture", "clock": tk.clock(r.now()), "same_as_before": seen == last_picture[0]}); print("PICTURE IS THE SAME AS BEFORE" if seen == last_picture[0] else "picture ok", flush=True); last_picture[0] = seen
@@ -147,9 +147,9 @@ def serve(folder):
         while not stop.wait(20):
             m = re.search(r"(\d+)%", subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout); left = int(m[1]) if m else 100
             if left <= 12:
-                log({"kind": "battery", "percent": left}); tk.breaks.append((tk.clock(r.now()), "the battery was empty")); save(); subprocess.run([str(V / "restore.sh")], stdout=subprocess.DEVNULL); os._exit(3)
+                log({"kind": "battery", "percent": left}); tk.breaks.append((tk.clock(r.now()), "the battery was empty")); save(); subprocess.run([str(V / "restore.sh")], stdout=subprocess.DEVNULL); SOCK.unlink(missing_ok=True); os._exit(3)
     threading.Thread(target=battery, daemon=True).start()
-    signal.signal(signal.SIGTERM, lambda *_: (save(), os._exit(0))); threading.Thread(target=shots, daemon=True).start()
+    signal.signal(signal.SIGTERM, lambda *_: (save(), SOCK.unlink(missing_ok=True), os._exit(0))); threading.Thread(target=shots, daemon=True).start()
     SOCK.unlink(missing_ok=True); srv = socket.socket(socket.AF_UNIX); srv.bind(str(SOCK)); srv.listen(4); srv.settimeout(0.15); print("ready", flush=True)
     while True:
         try: conn, _ = srv.accept()

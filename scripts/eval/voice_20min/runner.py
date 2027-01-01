@@ -40,6 +40,25 @@ def send(command: dict, timeout: float = 120) -> dict:
         return json.loads(s.makefile().readline())
 
 
+def going_on() -> bool:
+    """Whether a rig answers. A socket that nobody listens on is left from one that was stopped, and goes."""
+    path = WORK / "talk.sock"
+    if not path.exists():
+        return False
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.connect(str(path))
+            return True
+    except OSError:
+        path.unlink(missing_ok=True)
+        return False
+
+
+def window() -> str:
+    """The window that the pictures are taken of. Empty: there are none, and the run says so."""
+    return subprocess.run(["swift", str(HERE / "rig" / "wins.swift"), CFG.get("app_name", "VoxScribe")], capture_output=True, text=True).stdout.strip()
+
+
 def ready() -> str:
     """Stops with the reason when something is not as it has to be. Returns the commit of the voice client."""
     def runs(pattern: str) -> bool:
@@ -52,7 +71,7 @@ def ready() -> str:
     left = int(battery.split("%")[0].split()[-1]) if "%" in battery else 100
     for wrong, why in ((not (WORK / "restore.sh").exists(), "there is no restore.sh to give the sound back"), (source != "BlackHole 2ch", f"the microphone is {source}"),
                        (not runs("room.py"), "room.py does not run"), (not tap.exists() or tap.stat().st_size <= size, "the tap records nothing"),
-                       (left < 40 and "AC Power" not in battery, f"the battery is at {left} percent"), ((WORK / "talk.sock").exists(), "another run is going on")):
+                       (left < 40 and "AC Power" not in battery, f"the battery is at {left} percent"), (going_on(), "another run is going on")):
         if wrong:
             raise SystemExit(f"Not started: {why}.")
     return c.git("rev-parse", "HEAD", cwd=Path(CFG["client_dir"]).expanduser())
@@ -76,20 +95,27 @@ def main() -> None:
         if client != commit:
             raise SystemExit(f"Not started: the voice client is {client[:7]} and the engine {commit[:7]}.")
         run = f.begin("voice", got.n, folder(got.n).parent, commit, got.player_model, client_commit=client, app=c.app_version())
+        shown = window()
+        print(f"pictures of window {shown}" if shown else "NO PICTURES: no window of the app was found")
         with open(WORK / "talk.out", "w") as out:
-            subprocess.Popen([str(Path(CFG["rig_python"]).expanduser()), "-u", str(HERE / "rig" / "talk.py"), str(run)], env=ENV, stdout=out, stderr=out, start_new_session=True)
+            rig = subprocess.Popen([str(Path(CFG["rig_python"]).expanduser()), "-u", str(HERE / "rig" / "talk.py"), str(run)], env={**ENV, "VOX_EVAL_WINDOW": shown}, stdout=out, stderr=out, start_new_session=True)
         for _ in range(60):
             if (WORK / "talk.sock").exists():
                 return print("ready:", run)
+            if rig.poll() is not None:
+                break
             time.sleep(0.5)
+        rig.terminate()
+        f.not_begun(run)
         raise SystemExit(f"The rig did not start, see {WORK / 'talk.out'}")
     if got.do == "send":
         print(json.dumps(send(json.loads(got.command)), ensure_ascii=False))
     elif got.do == "break":
         f.log_break(folder(got.n), got.at, got.what)
     else:
-        if (WORK / "talk.sock").exists():
+        if going_on():
             send({"end": 1})
+        subprocess.run([str(WORK / "restore.sh")], stdout=subprocess.DEVNULL)       # the owner's sound first: the judge takes its time
         f.finish("voice", folder(got.n))
 
 

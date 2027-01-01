@@ -274,6 +274,16 @@ def app_version() -> str | None:
     return subprocess.run(["plutil", "-extract", "CFBundleShortVersionString", "raw", str(plist)], capture_output=True, text=True).stdout.strip() or None if plist.exists() else None
 
 
+def busy() -> Path:
+    """One test at a time, whichever mode: both need the same model. It names the run that is going on."""
+    return Path(config().get("work", "~/.voxscribe/eval-work")).expanduser() / "BUSY"
+
+
+def paused() -> bool:
+    """A call or the owner took the computer back (rig/README.md)."""
+    return (busy().parent / "PAUSED").exists()
+
+
 def live_commit(cfg: dict) -> str:
     """The commit of main whose files the engine runs. The server's own branch has merge commits, so the files are compared and not the names."""
     tree = subprocess.run(["ssh", cfg["host"], f"cd {cfg['engine_dir']} && git diff --quiet HEAD && git rev-parse 'HEAD^{{tree}}'"], capture_output=True, text=True, timeout=30).stdout.strip()
