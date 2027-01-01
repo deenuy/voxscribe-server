@@ -121,7 +121,7 @@ def write(mode: str, folder: Path) -> str:
     done = [(f, status.state(f, gate.check)[0]) for f in c.runs(results) if (f / "result.json").exists()]
     at = next(i for i, (f, _) in enumerate(done) if f == folder)
     r, told = done[at][1], c.judged(folder, folder / gate.SOURCE, done[at][1]["speed"]["mode"] == c.TRAVEL).get("told") or {}
-    used = sum(not (f / "excused.json").exists() for f in c.runs(results) if _number(f.name.removeprefix("run-")) <= _number(r["run"]))
+    used = sum(not (f / "excused.json").exists() and not f.name.endswith("-room") for f in c.runs(results) if _number(f.name.removeprefix("run-")) <= _number(r["run"]))
     begun, ended = _when(r["started"], zone), _when(r["ended"], zone)
     here, resolved, still = bugs_of(results, folder, told)
     notes = json.loads((folder / "notes.json").read_text()) if (folder / "notes.json").exists() else {}
@@ -141,9 +141,9 @@ def write(mode: str, folder: Path) -> str:
         f"# RUN #{r['run']}: Experiment for {TITLES[mode]}", "",
         f"- **Date:** {begun:%d %B %Y}, {begun:%H:%M} to {f'{ended:%H:%M}' if ended else '?'} ET" if begun else "- **Date:** unknown",
         f"- **Commit:** {r['commit']}{' (voice client the same)' if r.get('client_commit') == r['commit'] else f', voice client ' + str(r['client_commit']) if r.get('client_commit') else ''}", f"- **App version:** {r.get('app') or 'not written down'}",
-        f"- **Travel mode:** {'on: speed is measured and decides nothing' if r['speed']['mode'] == c.TRAVEL else 'off'}", f"- **Minutes reached:** {r['reached']} of 20:00",
+        f"- **Travel mode:** {'on: speed is measured and decides nothing' if r['speed']['mode'] == c.TRAVEL else 'off'}", *(["- **Sound:** loudspeaker into the real microphone"] if r.get("room") else ["- **Sound:** virtual microphone: no room, no echo, no noise"] if mode == "voice" else []), f"- **Minutes reached:** {r['reached']} of 20:00",
         f"- **RESULT: {r['result'].upper()}**{'' if r['result'] == 'pass' else ' (' + (r['break_reason'] and 'break at ' + r['break_at'] + ': ' + r['break_reason'] + '; ' or '') + ', '.join(r['failed_on']) + ')'}",
-        f"- **Streak:** {min(c.STREAK, c.streak([x for _, x in done[:at + 1]], r['commit']))} of {c.STREAK}", f"- **Runs used:** {used} of {c.LIMIT}", "",
+        f"- **Streak:** {min(c.STREAK, c.streak([x for _, x in done[:at + 1] if not x.get('room')], r['commit']))} of {c.STREAK}", f"- **Runs used:** {used} of {c.LIMIT}", "",
         "## 1. Topics covered", "", table(["Topic", "Time", "Turns", "Score (0 to 5)", "Best moment", "Weakest moment"], segments), "",
         "## 2. Quantitative stats", "", table(["What", "Measured"], stats(gate, folder, r, told, person)), "",
         table(["Rubric", "Score", "Weight", "Points"], [[c.NAMES[int(n)], v, c.WEIGHTS[int(n)], round(v / 5 * c.WEIGHTS[int(n)], 1)] for n, v in r["dimensions"].items()] + [["**Total**", "", 100, r["score"]], ["Speed, beside it", r["speed"]["judges_score"], "counts" if r["speed"]["counts"] else "travel mode", ""]]), "",

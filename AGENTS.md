@@ -42,7 +42,7 @@ Product requirements are not kept in this repository. The capability catalog, th
 
 ## The 20-minute gates
 
-- **No change to the voice or the chat is done until its gate shows 3 passes in a row on the current commit.** The voice and the desktop chat each have their own gate. Merged, released or "works for me" is not done.
+- **No change to the voice or the chat is done until its gate shows 3 passes in a row on the current commit.** The voice and the desktop chat each have their own gate. Merged, released or "works for me" is not done. The voice also needs one pass through the loudspeaker and the real microphone after that.
 - `python3 scripts/eval/status.py` says where both stand. Every report to the owner begins with what it prints, also when it looks bad.
 - Only `scripts/eval/voice_20min/verify.py` and `scripts/eval/chat_20min/verify.py` say pass or fail. Nobody writes or edits a `result.json`, a judge's output or a log of breaks by hand, and nobody scores a run that they took part in.
 - Every run that was begun is listed. Every new commit on main sets both streaks to 0.

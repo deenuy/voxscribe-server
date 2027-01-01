@@ -13,8 +13,8 @@ import status
 
 def begin(mode: str, number: str, results: Path, commit: str, player_model: str, **tested) -> Path:
     """A folder of its own for the run. One that exists is never used again: a broken run stays, and counts."""
-    used = sum(not (f / "excused.json").exists() for f in c.runs(results))
-    if used >= c.LIMIT:
+    used = sum(not (f / "excused.json").exists() and not f.name.endswith("-room") for f in c.runs(results))
+    if used >= c.LIMIT and not tested.get("room"):
         raise SystemExit(f"Not started: {used} of {c.LIMIT} runs are used. Report what still fails, and why.")
     if c.busy().exists():
         raise SystemExit(f"Not started: {c.busy().read_text().strip()} is going on.")
@@ -47,8 +47,8 @@ def finish(mode: str, folder: Path) -> dict:
     if not (folder / "judge-raw.jsonl").exists():           # asked once: nobody asks again until a better number comes
         c.judge(folder, Path(gate.__file__).parent / "rubric.md", gate.evidence(folder), folder / gate.SOURCE)
     result = c.write(folder, gate.check(folder))
-    done = [(f, status.state(f, gate.check)[0]) for f in c.runs(folder.parent) if (f / "result.json").exists()]
-    if result["result"] == "pass" and c.streak([r for _, r in done], result["commit"]) >= c.STREAK:
+    done = [(f, r) for f in c.runs(folder.parent) if (f / "result.json").exists() and not (r := status.state(f, gate.check)[0]).get("room")]
+    if result["result"] == "pass" and not result.get("room") and c.streak([r for _, r in done], result["commit"]) >= c.STREAK:
         print("clips:", clips.save(mode, [f for f, _ in done[-c.STREAK:]]))
     if not (folder / "around.json").exists() and result["started"] and result["ended"]:
         (folder / "around.json").write_text(json.dumps(c.around(result["started"], result["ended"]), indent=1))

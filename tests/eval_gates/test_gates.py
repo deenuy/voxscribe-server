@@ -269,3 +269,20 @@ def test_one_test_at_a_time_and_a_rig_that_never_began_is_no_run(tmp_path, monke
     common.busy().unlink()
     with pytest.raises(SystemExit, match="10 of 10"):
         finish.begin("voice", "11", results, COMMIT, "player-model")
+
+
+def test_the_voice_is_not_done_without_a_run_in_the_room(tmp_path, heard, monkeypatch):
+    gate = heard()
+    monkeypatch.setattr(status, "checker", lambda _m: gate)
+    for n in (1, 2, 3):
+        common.write(f := voice(tmp_path / f"run-{n}"), gate.check(f))
+    assert "NOT DONE" in status.table("voice", tmp_path, COMMIT) and "streak 3/3 · runs 3/10" in status.line("voice", tmp_path, COMMIT) and "room run: not yet" in status.line("voice", tmp_path, COMMIT)
+    room = voice(tmp_path / "run-4-room", spoil={30: {"first_ms": 9000}})
+    run_json(room, client_commit=COMMIT, room=True)
+    common.write(room, gate.check(room))
+    assert "room run: not yet" in status.line("voice", tmp_path, COMMIT) and "streak 3/3 · runs 3/10" in status.line("voice", tmp_path, COMMIT)         # it broke, and the streak stands
+    room = voice(tmp_path / "run-5-room")
+    run_json(room, client_commit=COMMIT, room=True)
+    common.write(room, gate.check(room))
+    assert "GATE PASSED" in status.table("voice", tmp_path, COMMIT) and "room run: passed" in status.line("voice", tmp_path, COMMIT)
+    assert "room run" not in status.line("voice", tmp_path, "b" * 40)

@@ -1,6 +1,7 @@
 """Runs one 20-minute conversation by voice. What it says is given line by line, by whoever plays the person; the rig says, records and measures.
 
     runner.py start <n> --player-model <model>      checks the set-up, writes run.json with the version that is live, begins the recording
+    runner.py start <n> --player-model <model> --room       the extra run after 3 of 3: the loudspeaker says the lines into the real microphone
     runner.py send '{"wake": 1}'                    then '{"say": "...", "topic": "..."}' and the other commands in rig/talk.py
     runner.py break <n> <MM:SS> "<what happened>"   logs a break. There is no command that takes one back
     runner.py finish <n>                            ends the recording, asks the judge, runs verify.py, prints the status
@@ -59,7 +60,7 @@ def window() -> str:
     return subprocess.run(["swift", str(HERE / "rig" / "wins.swift"), CFG.get("app_name", "VoxScribe")], capture_output=True, text=True).stdout.strip()
 
 
-def ready() -> str:
+def ready(room: bool = False) -> str:
     """Stops with the reason when something is not as it has to be. Returns the commit of the voice client."""
     def runs(pattern: str) -> bool:
         return subprocess.run(["pgrep", "-f", pattern], capture_output=True).returncode == 0
@@ -68,9 +69,12 @@ def ready() -> str:
     time.sleep(1)
     battery = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True).stdout
     source = subprocess.run(["SwitchAudioSource", "-c", "-t", "input"], capture_output=True, text=True).stdout.strip()
+    out = subprocess.run(["SwitchAudioSource", "-c", "-t", "output"], capture_output=True, text=True).stdout.strip()
+    loud = subprocess.run(["osascript", "-e", "output volume of (get volume settings) & output muted of (get volume settings)"], capture_output=True, text=True).stdout.replace(" ", "").split(",")
     left = int(battery.split("%")[0].split()[-1]) if "%" in battery else 100
-    for wrong, why in ((not (WORK / "restore.sh").exists(), "there is no restore.sh to give the sound back"), (source != "BlackHole 2ch", f"the microphone is {source}"),
-                       (not runs("room.py"), "room.py does not run"), (not tap.exists() or tap.stat().st_size <= size, "the tap records nothing"),
+    for wrong, why in ((not (WORK / "restore.sh").exists(), "there is no restore.sh to give the sound back"), (not room and source != "BlackHole 2ch", f"the microphone is {source}"),
+                       (not room and not runs("room.py"), "room.py does not run"), (room and "BlackHole" in source + out, f"microphone {source} and loudspeaker {out} are not the real ones"),
+                       (room and (loud[:1] in (["0"], [""]) or "true" in loud), "the loudspeaker is silent"), (not tap.exists() or tap.stat().st_size <= size, "the tap records nothing"),
                        (left < 40 and "AC Power" not in battery, f"the battery is at {left} percent"), (going_on(), "another run is going on")):
         if wrong:
             raise SystemExit(f"Not started: {why}.")
@@ -83,6 +87,7 @@ def main() -> None:
     p = sub.add_parser("start")
     p.add_argument("n")
     p.add_argument("--player-model", required=True)
+    p.add_argument("--room", action="store_true")
     sub.add_parser("send").add_argument("command")
     p = sub.add_parser("break")
     p.add_argument("n")
@@ -91,14 +96,14 @@ def main() -> None:
     sub.add_parser("finish").add_argument("n")
     got = a.parse_args()
     if got.do == "start":
-        client, commit = ready(), c.live_commit(CFG)
+        client, commit = ready(got.room), c.live_commit(CFG)
         if client != commit:
             raise SystemExit(f"Not started: the voice client is {client[:7]} and the engine {commit[:7]}.")
-        run = f.begin("voice", got.n, folder(got.n).parent, commit, got.player_model, client_commit=client, app=c.app_version())
+        run = f.begin("voice", got.n + ("-room" if got.room else ""), folder(got.n).parent, commit, got.player_model, client_commit=client, app=c.app_version(), room=got.room)
         shown = window()
         print(f"pictures of window {shown}" if shown else "NO PICTURES: no window of the app was found")
         with open(WORK / "talk.out", "w") as out:
-            rig = subprocess.Popen([str(Path(CFG["rig_python"]).expanduser()), "-u", str(HERE / "rig" / "talk.py"), str(run)], env={**ENV, "VOX_EVAL_WINDOW": shown}, stdout=out, stderr=out, start_new_session=True)
+            rig = subprocess.Popen([str(Path(CFG["rig_python"]).expanduser()), "-u", str(HERE / "rig" / "talk.py"), str(run)], env={**ENV, "VOX_EVAL_WINDOW": shown, **({"VOX_EVAL_MIC": CFG.get("room_mic", "MacBook Pro Microphone"), "VOX_EVAL_SPEAKER": CFG.get("room_speaker", "MacBook Pro Speakers")} if got.room else {})}, stdout=out, stderr=out, start_new_session=True)
         for _ in range(60):
             if (WORK / "talk.sock").exists():
                 return print("ready:", run)

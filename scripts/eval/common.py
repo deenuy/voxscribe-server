@@ -206,7 +206,7 @@ def verdict(mode: str, folder: Path, source: Path, *, reached_s: float, begun: s
     needs = {**needs, "20:00 reached": reached_s >= LONG_S, "no break before 20:00": not early, "the commit is known": bool(run.get("commit")),
              "judged by another model": bool(j.get("model")) and j["model"] != run.get("player_model"), f"score {SCORE:.0f} or more": j.get("total", 0) >= SCORE,
              f"no dimension below {LEAST:.0f}": bool(j.get("scores")) and not low}
-    return {"mode": mode, "run": folder.name.removeprefix("run-"), "commit": run.get("commit"), "client_commit": run.get("client_commit"), "app": run.get("app"),
+    return {"mode": mode, "run": folder.name.removeprefix("run-"), "commit": run.get("commit"), "client_commit": run.get("client_commit"), "app": run.get("app"), "room": bool(run.get("room")),
             "started": run.get("started") or begun, "ended": ended, "minutes_reached": round(reached_s / 60, 2), "reached": clock(reached_s),
             "break_reason": early[0]["what"] if early else None, "break_at": clock(early[0]["at_s"]) if early else None, "break_found_by": early[0]["by"] if early else None, "breaks": early,
             "score": j.get("total"), "dimensions": {str(k): v for k, v in sorted(j.get("scores", {}).items())}, "below_3": low,
@@ -229,7 +229,7 @@ def write(folder: Path, result: dict) -> dict:
 
 def key(result: dict) -> tuple:
     """What was tested, and whether the speed counted. One of it changed, and the streak begins anew."""
-    return result.get("commit"), result.get("client_commit"), result.get("app"), (result.get("speed") or {}).get("mode")
+    return result.get("commit"), result.get("client_commit"), result.get("app"), bool(result.get("room")), (result.get("speed") or {}).get("mode")
 
 
 def streak(results: list[dict], commit: str | None) -> int:
@@ -240,6 +240,12 @@ def streak(results: list[dict], commit: str | None) -> int:
             break
         n += 1
     return n
+
+
+def in_the_room(results: list[dict], commit: str | None) -> bool:
+    """Whether the voice also passed through the loudspeaker and the real microphone, on this commit and after its streak. Without it the voice is not done
+    (the owner, 1 January 2027): a virtual microphone hears no room, no echo and no noise."""
+    return any(r.get("room") and r["result"] == "pass" and r.get("commit") == commit for r in results)
 
 
 def runs(folder: Path) -> list[Path]:

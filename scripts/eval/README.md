@@ -25,6 +25,9 @@ beside `result.json`, and it is asked once for each run.
 gets an `excused.json` with their words and the date. It stays in the list with its result. `status.py` checks the evidence again each time and does not trust a `result.json` that
 does not fit it.
 
+**The voice needs one run more.** After 3 of 3 with the virtual microphone, `runner.py start <n> --room` plays the person's lines aloud from the Mac's loudspeaker into its real
+microphone, while Vox answers through the same loudspeaker. Same rules, same judge, same commit. Until it passes, the voice is not done, and the status says so. It counts neither into the streak nor into the ten.
+
 **Travel mode** (`"speed": "travel"` in the settings): while the owner is far from the server, the speed is measured and judged and decides nothing. Dimension 10 is then how turns are
 taken, alone. The breaks stay: 8 s of silence by voice, 15 s without an answer in the chat. Such a result says `travel mode`, it makes no streak with full ones, and three of them are no
 full pass: the speed gate runs again when the owner is back. In the full mode the lower one of the two halves of dimension 10 counts.
