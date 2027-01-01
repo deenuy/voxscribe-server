@@ -558,6 +558,8 @@ async def write(d: Desk, s: State) -> State:
         prompt += f"\n\n{_LEAVE_OUT}\n" + "\n".join(f"- {g}" for g in gaps)
     elif len(s["parts"]) > 1:
         prompt += "\n\nIts parts:\n" + "\n".join(f"{i}. {p}" for i, p in enumerate(s["parts"], 1)) + f"\n{_LAST_LINE}"
+    if d.look.soon:
+        prompt += f"\n\n{web_steps.SOON}"
     if critique:
         prompt += f"\n\nYour draft:\n{s['answer']}\n\n{_FIX}\n" + "\n".join(f"- {c['text']} ({c['reason']})" for c in critique)
     if still:
@@ -567,7 +569,7 @@ async def write(d: Desk, s: State) -> State:
     d.emit({"type": "reset"})
     try:
         async for t in d.models.stream(step, _task(step, prompt), passages=d.read(s["evidence"]), timeout_s=max(FEWEST_S, d.left(s, CHECK_S)),
-                                       most=web_steps.WEB_ANSWER_TOKENS if quick else ANSWER_TOKENS):
+                                       most=web_steps.SOON_TOKENS if d.look.soon else web_steps.WEB_ANSWER_TOKENS if quick else ANSWER_TOKENS):
             text += t
             if len(now := claims.showable(without_note(text), a_subject=subject)) > shown:
                 d.emit({"type": "token", "text": now[shown:]})

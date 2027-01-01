@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.local.ask import aims, helper, outward
+from app.local.ask import aims, helper, outward, seeks, web_steps
 from app.local.ask.tools.base import Look
 
 
@@ -62,6 +62,14 @@ def test_a_view_is_answered_in_conversation_and_any_other_question_is_looked_for
     assert outward.view(text) is talked
 
 
+def test_what_was_agreed_in_this_conversation_is_found_in_it():
+    turns = [("Here is a rule: no reminders after supper.", "I vote for that."), ("And the walk goes along the river.", "Deal.")]
+    assert seeks.of_this_chat("What did we decide about the reminders after supper?", turns) and seeks.of_this_chat("What did we agree about the walk, was it the river?", turns)
+    # Another day, a place that keeps things, or a thing that never came up here: that is looked for.
+    for text in ("What did we decide about the reminders last week?", "What did we decide about the reminders after supper in the recording?", "What did we decide about the logo?", "What did we decide about the reminders of the roofer?"):
+        assert not seeks.of_this_chat(text, turns), text
+
+
 def _way(text, **talk):
     app = SimpleNamespace(state=SimpleNamespace(settings=SimpleNamespace(providers="ollama", profile="personal", one_vox=True)))
     talk = helper.Talk(**{"begun": True, "topic": True, "last_intent": aims.TALK, "last": "Is luck real?", "turns": [("Is luck real?", "I lean yes."), ("I watched a good film last night.", "Which one?")]} | talk)
@@ -76,3 +84,26 @@ def test_in_a_conversation_a_view_is_talked_over_and_a_fact_is_looked_up(monkeyp
     for text in ("Oh, the poor keeper. Who inherits the lighthouse, Ada or Bram?", "In The Quiet Harbour, what does Ada Bram teach?", "Who directed the ferry film?"):
         assert _way(text).intent == aims.RESEARCH, text
     assert _way("When is the rent due?").intent == aims.LOOKUP           # no view and no fact of the world: what they keep may know it
+
+
+def test_a_short_fact_in_a_conversation_is_its_own_search_words():
+    look = Look(None, "", "t", datetime.now(UTC))
+    begun, said = helper.Talk(begun=True), "Oh, the poor keeper. Who inherits the lighthouse, Ada or Bram?"
+    made = helper.looks_for(helper.Way(aims.RESEARCH, request=outward.words_for(said)), look, begun, said)
+    assert made.soon and made.question == "Who inherits the lighthouse, Ada or Bram?"
+    asked = "Look up who built the lighthouse of Porto"
+    assert not helper.looks_for(helper.Way(aims.RESEARCH, request=asked), look, begun, asked).soon and not helper.looks_for(helper.Way(aims.RESEARCH, request=made.question), look, helper.Talk(), said).soon
+
+
+async def test_no_model_words_the_search_of_such_a_fact():
+    class Models:
+        offline = False
+
+        async def ask(self, *a, **k):
+            raise AssertionError("a model was asked for search words")
+
+    steps = []
+    desk = SimpleNamespace(look=Look(None, "Who built the lighthouse of Porto?", "t", datetime.now(UTC), web=True, soon=True), models=Models(), survey=SimpleNamespace(usable=lambda: {"search_web"}),
+                           begin=lambda *a: None, step=lambda *a, **k: steps.append(a), counted={})
+    state = await web_steps.plan(desk, {}, {})
+    assert [c.query for c in state["calls"]] == ["Who built the lighthouse of Porto?"] and desk.counted == {"of": "code"} and steps

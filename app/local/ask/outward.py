@@ -17,6 +17,7 @@ import re
 from app.local.ask import aims, seeks
 
 _I = re.IGNORECASE
+SHORT = 16                      # words
 _PARTS = re.compile(r"(?<=[.!?;])\s+|\n+|(?:,|\s+-)\s+(?=(?:and |but |so )?(?:who|whom|whose|what|which|when|where|why|how|is|are|was|were|does|do|did|can|could|has|have)\b)", _I)
 # About themselves. "How do I descale a kettle?" asks as anybody would.
 _AS_ANYBODY = re.compile(r"\b(?:(?:how|where|which \w+) (?:do|can|could|should|would|must)|(?:what|when) (?:can|should|must)) (?:i|we)\b|\b(?:tell|show|give|find|explain to) (?:me|us)\b|\bnear (?:me|us)\b", _I)
@@ -102,6 +103,11 @@ def _asks(part: str) -> bool:
 def question_in(text: str) -> str:
     asked = [p for p in _parts(text) if _asks(p)]
     return "" if any(personal(p) for p in asked) else " ".join(p for p in asked if needs(p))       # one question on their own things, and the other one is likely of them too
+
+
+def alone(text: str) -> bool:
+    """Whether what goes out is one short question, which is its own search words."""
+    return not asked_for(text) and (out := question_in(text)).count("?") <= 1 and 2 < len(out.split()) <= SHORT
 
 
 def asked_for(text: str) -> str:

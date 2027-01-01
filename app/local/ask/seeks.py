@@ -155,7 +155,11 @@ _THIS_CHAT = re.compile(r"\b(?:(?:i|we|you)(?:'ve)? (?:said|told|mentioned|talke
 _SAID_HERE = re.compile(r"\b(?:did|have) (?:i|we|you) (?:just |already |even )?(?:say|said|tell|told|mention(?:ed)?|call(?:ed)?|pick(?:ed)?|recommend(?:ed)?|suggest(?:ed)?|promised?|talk(?:ed)?|compared?|joked?)\b"
                         r"|\b(?:i|we|you) (?:just )?(?:said|told|mentioned|picked|recommended|suggested|compared|joked)\b", _I)
 _ASKING = frozenset("what when where which who whom said tell told mention mentioned about remember still again that this those these with from your mine have does were they them then vox earlier before just did talk talked call called pick picked"
+                    " decide decided agree agreed settle settled choose chosen chose vote voted"
                     " recommend recommended suggest suggested compare compared joke joked".split())
+# "What did we decide about the walk?": only who decided something here asks so, or who has a recording of it.
+_AGREED = re.compile(r"\b(?:did|have) we (?:just |already |ever )?(?:decided?|agreed?|settled?|choose|chosen|vote[dr]?)\b|\bwe (?:just )?(?:decided|agreed|settled|chose|voted)\b", _I)
+_IN_A_PLACE = re.compile(r"\b(?:in|on|from|by) (?:my|our|the|that|this) (?:[\w'-]+ )?(?:calendar|schedule|agenda|meetings?|notes?|e?-?mails?|inbox|recordings?|transcripts?|files?|documents?|projects?|lists?|library|books?)\b", _I)
 # Who did it, or who it is: a title, a name, a deed that is over, or what happens in a story. "Who apologises after a quarrel?" is asked of life, and no source knows it.
 _VIEW_OF = re.compile(r"^who(?:'s| is| are| was| were) (?:the )?(?:more|less|most) (?!popul|expens)|\b(?:should|would|could|better|best|worse|worst|right|wrong|to blame|at fault|fault|responsible|cooler|smarter|funnier|deserves?|need|enough|too)\b", _I)
 _WHO = re.compile(r"^who(?:'s| is| was| are| were) (?:the |an? )?(?:\w+ ){0,2}?(?:president|prime minister|king|queen|ceo|founder|author|writer|director|mayor|minister|captain|coach|owner|singer|actor|actress|inventor|winner|head|leader|governor|chancellor|pope|villain|killer|host|composer|painter|architect)\b"
@@ -243,6 +247,13 @@ def request(text: str) -> bool:
     return (_WANTS.match(body) or _A_WORD_AND_A_THING.match(asked) or _KEPT.search(said) and _ANY_DO.search(said)) is not None
 
 
+_NO_MATTER = frozenset("the and for you our did any was have had not but are his her its out with that this what when where which who about from your just now".split())
+
+
+def _words(text: str) -> set[str]:
+    return {w[:5] for w in re.findall(r"[a-z']{3,}|\d+", text.lower()) if w not in _NO_MATTER and (w == "before" or w not in _ASKING)}
+
+
 def of_this_chat(text: str, turns: list[tuple[str, str]]) -> bool:
     """Whether it asks for something that was said in this conversation. With "our chat" the words say so, and with "earlier" or "at the start" too, unless they name a thing they keep or another day. "What did I say about marriage?" may
     mean a recording as well: it is this conversation when that word came up in it."""
@@ -251,6 +262,10 @@ def of_this_chat(text: str, turns: list[tuple[str, str]]) -> bool:
         return False
     if _BY_NAME.search(said):
         return True
+    if _AGREED.search(said) and not _ANOTHER_TIME.search(said) and not _IN_A_PLACE.search(said):
+        about = _words(re.split(r"[,;] ", said, maxsplit=1)[0])
+        # One exchange of this conversation has most of it: then it is this one, also for "the reminders after supper", which the calendar would be asked for.
+        return bool(about) and any(len(both := about & _words(f"{they} {you}")) * 3 >= 2 * len(about) and (len(both) > 1 or not _KEPT.search(said)) for they, you in turns)
     # A thing they keep, another day or another place: a recording, the calendar or memory knows that, also when the word came up here by the way.
     if _KEPT.search(said) or named_own(said) or _ANOTHER_TIME.search(said):
         return False

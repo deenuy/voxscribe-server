@@ -17,6 +17,8 @@ log = logging.getLogger("app.local.ask.web_steps")
 
 PLAN_S = 40
 WEB_ANSWER_TOKENS = 320         # the most an answer from the web writes: a short version and at most three points
+SOON_TOKENS = 90                # in a conversation: a sentence or two
+SOON = "This came up in a friendly conversation. Answer in one or two short sentences and cite them. No \"Short version:\", no title, no list, and nothing that was not asked. When the passages speak of another thing of the same name, reply with exactly NOT_FOUND."
 NOTHING = "I found nothing on the web that answers this."
 NOTHING_NEW = "Nothing new today."
 NOT_LOOKED = "I could not look this time. The line below says why."
@@ -61,9 +63,10 @@ async def plan(d, s: State, empty: dict) -> State:
         parts = [look.routine.task]
     else:
         d.begin("Choosing what to search for")
-        found = await searches(d.models, look.question, look.before, look.now, timeout_s=PLAN_S)
+        # A short question is its own search words: nothing is added to it by a model, and it is two seconds sooner.
+        found = [(look.question, look.question)] if look.soon else await searches(d.models, look.question, look.before, look.now, timeout_s=PLAN_S)
         parts = list(dict.fromkeys(part for _, part in found))
-    d.counted = {"of": "code" if look.routine is not None or d.models.offline else "model"}
+    d.counted = {"of": "code" if look.routine is not None or look.soon or d.models.offline else "model"}
     d.step("plan", f"Searching the web for {len(found)} {'thing' if len(found) == 1 else 'things'}", parts=parts)
     return {**empty, "question": look.question, "simple": look.routine is not None, "parts": parts, "calls": calls(found), "evidence": told(look),
             # Up to three searches side by side, and then it is written: a model that is asked what is missing costs more than it finds.
