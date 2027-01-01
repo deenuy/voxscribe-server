@@ -1,8 +1,10 @@
-"""Deleting a conversation takes all of it, from whichever side it is asked for, and nothing that the person keeps for itself
-(app/local/forget_conversation.py)."""
+"""Deleting a conversation takes all of it, from whichever side it is asked for, with what was learned from it, and nothing that the person set or made
+for itself (app/local/forget_conversation.py, app/local/learned_from.py). A restored backup does not bring it back."""
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 import re
 import uuid
 
@@ -18,7 +20,7 @@ model, running = test_client_turns.model, test_client_turns.running
 
 WORD = "lanternwort"            # stands in everything that was said, and nowhere else
 # What the person keeps, though it came from the conversation.
-KEPT = {"memory_items", "reminders", "commitments", "pages", "ideas"}
+KEPT = {"reminders", "commitments", "pages"}
 
 
 async def _do(app, sql: str, *params) -> list[tuple]:
@@ -29,10 +31,12 @@ async def _do(app, sql: str, *params) -> list[tuple]:
         return found
 
 
-async def _conversation(app, *, spoken: bool = True) -> dict[str, str]:
+async def _conversation(app, *, spoken: bool = True, again: dict[str, str] | None = None) -> dict[str, str]:
     """One conversation with everything that can hang on it: two spoken turns that are in the history as well, or two typed ones."""
     meeting, thread, item, run, work, task, page = (str(uuid.uuid4()) for _ in range(7))
     turns = [str(uuid.uuid4()) for _ in range(2)]
+    if again is not None:           # the same one, as an older backup brings it back
+        meeting, thread, turns[0] = again["meeting"], again["thread"], again["turn"]
     asks = [thread, str(uuid.uuid4())]
     if spoken:
         await _do(app, "INSERT INTO meetings (id, title, status, origin) VALUES (%s, 'Conversation', 'done', 'wake')", meeting)
@@ -102,8 +106,7 @@ async def test_a_spoken_conversation_goes_whole_from_either_side(running, path):
     for table, number in (await _where(app, WORD)).items():
         assert table in KEPT or number * 2 == before[table], table
     assert set(await _where(app, gone["meeting"], gone["thread"], gone["run"], gone["work"], gone["turn"])) <= set(fc.STAYS)
-    assert {r[0] for r in await _do(app, "SELECT content FROM memory_items WHERE content IS NOT NULL")} == {f"likes {WORD} active", f"likes {WORD} quarantined"}
-    assert (await _do(app, "SELECT count(*) FROM memory_items WHERE content LIKE '%%quarantined'")) == [(1,)]        # the other one's
+    assert len(await _do(app, "SELECT 1 FROM memory_items")) == 2                # the facts of the other one. Not even an empty row is left of these
     assert (await _do(app, "SELECT state, count(*) FROM commitments GROUP BY 1 ORDER BY 1")) == [("open", 2), ("suggested", 1)]
     assert (await _do(app, "SELECT count(*) FROM reminders")) == [(2,)] and (await _do(app, "SELECT count(*) FROM pages")) == [(2,)]
     assert (await http.delete(path.format(**gone))).status_code == 204          # once more changes nothing
@@ -166,6 +169,83 @@ async def test_one_that_is_going_on_ends_and_is_written_down_by_nobody(running, 
     assert await _where(app, WORD) == {} and set(await _where(app, first["sessionId"])) <= {"trace_records"}       # counts and times
 
 
+# ── what was learned from it ─────────────────────────────────────────────────
+
+
+async def _fact(app, content: str, *, state: str = "active", source: str = "turn", ref: str | None = None, root: str | None = None, cites: list[str] | None = None, said_in: tuple[str, ...] = ()) -> str:
+    item = str(uuid.uuid4())
+    await _do(app, "INSERT INTO memory_items (id, scope, person, type, content, trust, source_kind, source_ref, root_id, state, cites, embedding, embedding_model, created_at, valid_from) VALUES (%s, 'person', 'owner',"
+                   " 'semantic', %s, 'user_stated', %s, %s, %s, %s, %s::uuid[], array_fill(0.1::real, ARRAY[768])::vector, 'm', now(), now())", item, content, source, ref, root or item, state, cites or [])
+    await _do(app, "INSERT INTO memory_events (id, actor, operation, item_ids, at) VALUES (gen_random_uuid(), 'engine', 'write', %s::uuid[], now())", [item])
+    for turn in said_in:
+        await _do(app, "INSERT INTO memory_lineage (item_id, turn_id, relation) VALUES (%s, %s, 'source')", item, turn)
+    return item
+
+
+async def test_what_was_learned_from_it_goes_and_what_was_said_elsewhere_stays(running):
+    app, http = running
+    one, other = await _conversation(app), await _conversation(app, spoken=False)
+    await _do(app, "DELETE FROM memory_items")
+    here, there = one["turn"], other["turn"]
+    lineage = await _fact(app, "the cat is called Biscuit", said_in=(here,))
+    receipt = await _fact(app, "the boat is blue")
+    await _do(app, "INSERT INTO tool_calls (id, turn_id, meeting_id, tool, result_ref, called_at) VALUES (%s, %s, %s, 'memory.remember', %s, '2026-05-01T10:00:00Z')", str(uuid.uuid4()), here, one["meeting"], receipt)
+    drawn = await _fact(app, "has a cat", source="session", cites=[lineage])
+    from_notes = await _fact(app, "goes sailing", source="session", ref=one["thread"])
+    older = await _fact(app, "the cat is called Crumb", state="superseded", root=lineage, said_in=(there,))         # replaced here: nothing uses it any more
+    both = await _fact(app, "lives by the harbour", said_in=(here, there))
+    drawn_from_both = await _fact(app, "likes water", source="session", cites=[lineage, both])
+    theirs = await _fact(app, "drinks tea", source="owner")
+    await _do(app, "INSERT INTO core_profile (text, item_ids, built_at) VALUES ('the cat is called Biscuit', %s::uuid[], now()) ON CONFLICT (only_row) DO UPDATE SET text = excluded.text", [lineage])
+    await _do(app, "INSERT INTO memory_events (id, actor, operation, item_ids, at) VALUES (gen_random_uuid(), 'owner', 'read', %s::uuid[], now())", [lineage, both])
+    assert (await http.delete(f"/v1/meetings/{one['meeting']}")).status_code == 204
+    left = {str(i): (c, v) for i, c, v in await _do(app, "SELECT id, content, embedding IS NOT NULL FROM memory_items")}
+    assert set(left) == {both, drawn_from_both, theirs} and all(v for _c, v in left.values())
+    gone = (lineage, receipt, drawn, from_notes, older)
+    assert set(await _where(app, *gone)) == set() and "Biscuit" not in str(await _do(app, "SELECT text FROM core_profile"))      # no embedding, no entry of the log, no profile
+    assert (await _do(app, "SELECT epoch FROM memory_state")) == [(1,)]         # what was made from the memory before is not used any more
+
+
+async def test_no_word_of_it_goes_to_the_log(running, caplog):
+    app, http = running
+    one = await _conversation(app)
+    with caplog.at_level(logging.DEBUG):
+        await http.delete(f"/v1/meetings/{one['meeting']}")
+    assert WORD not in caplog.text and "conversation: deleted" in caplog.text
+
+
+# ── a restored backup ────────────────────────────────────────────────────────
+
+
+async def test_an_older_backup_does_not_bring_it_back(running):
+    app, http = running
+    one, other = await _conversation(app), await _conversation(app)
+    await http.delete(f"/v1/meetings/{one['meeting']}")
+    listed = (app.state.data_dir / fc.FILE).read_text()
+    assert json.loads(listed)["meetings"] == [one["meeting"]] and WORD not in listed
+    assert await fc.again(app) == 0                                  # an ordinary start
+    await _do(app, "DELETE FROM deleted_conversations")              # the database of yesterday: the conversation is in it, and nothing says that it was deleted
+    await _conversation(app, again=one)
+    with open(app.state.data_dir / fc.FILE, "a", encoding="utf-8") as file:
+        file.write('{"at": "2026-05-0')                              # a line that was cut off by a stop
+    assert await fc.again(app) == 1
+    assert {m for (m,) in await _do(app, "SELECT id FROM meetings")} == {other["meeting"]} and one["thread"] not in str(await _do(app, "SELECT thread_id::text FROM ask_runs"))
+    assert await fc.again(app) == 0 and len((app.state.data_dir / fc.FILE).read_text().splitlines()) == 2
+
+
+async def test_a_deletion_that_was_cut_off_is_finished_at_the_next_start(running, monkeypatch):
+    app, _http = running
+    one = await _conversation(app)
+
+    async def stops(*_a, **_k):
+        raise RuntimeError("the engine is stopped here")
+    with monkeypatch.context() as patch:
+        patch.setattr(fc, "_rows_go", stops)
+        with pytest.raises(RuntimeError):
+            await fc.delete(app, meeting=one["meeting"])
+    assert await _do(app, "SELECT 1 FROM meetings") and await fc.again(app) == 1 and not await _do(app, "SELECT 1 FROM meetings")
+
+
 # ── the ledgers ──────────────────────────────────────────────────────────────
 
 
@@ -196,7 +276,7 @@ async def test_every_table_with_the_identifier_of_a_conversation_is_known(runnin
                                           " AND (column_name ~ '(meeting|session|thread|turn|run|conversation)' OR column_name IN ('ref', 'cause_ref', 'source_ref', 'source_id', 'begun_by'))")}
     known = {t for t, _ in fc.GOES} | fc.WITH | set(fc.STAYS)
     assert found - known == set(), "what becomes of these when a conversation is deleted?"
-    assert known - found - {"meetings"} == set(), "these are not there any more"
+    assert known - found - {"meetings", "memory_events"} == set(), "these are not there any more"
 
 
 async def test_what_the_database_takes_along_it_really_takes(running):

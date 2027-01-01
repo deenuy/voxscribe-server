@@ -113,6 +113,10 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         log.warning("model-roles: restore failed, defaults apply: %s", exc)
 
+    # What was deleted stays deleted, also after an older backup was restored.
+    from app.local import forget_conversation
+    await forget_conversation.again(app)
+
     # A crash during finalisation leaves a meeting 'processing': finish it now.
     try:
         from app.local.finalize import recover_unfinished
