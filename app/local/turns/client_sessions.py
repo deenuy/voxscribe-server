@@ -53,6 +53,7 @@ from app.local.observability import spans
 from app.local.observability import trace as traces
 from app.local.observability.tracer import tracer
 from app.local.occasions import answers as occasion_answers
+from app.local.record import recorder
 from app.local.tools import audit
 from app.local.tools import runtime as tool_runtime
 from app.local.tools.network import product_mode
@@ -601,9 +602,7 @@ class ClientSessions:
             return False
         s, text = spoken.session, hearing.played(spoken.sentences, report.clauses)
         with self._scope.bound(s.context.binding):
-            for step in hearing.steps(report, spoken):
-                more = step.pop("attributes", {})
-                tracer(self._app).emit(trace=spans.trace_id(turn_id), attributes={"turn": turn_id, "session": s.id, "sound": report.sound, **more}, **step)
+            hearing.tell(self._app, report, spoken, turn_id)
             if report.cut and report.clauses < hearing.total(spoken.sentences):
                 await one.heard_only(self._app, s.id, turn_id, text, self._store.heard_only(spoken.record, played=text, full=" ".join(spoken.sentences)))
         if report.cut and spoken.entry is not None:
@@ -712,7 +711,7 @@ class ClientSessions:
         if s.delegate.lane.has_open():
             self._kept.setdefault(tenant, []).append(s.delegate)
         log.info("client session: ended session_id=%s reason=%s turns=%d", s.id, reason, s.turn_n)
-        self._job(self._close(s), "client-session-close")
+        self._job(self._close(s, reason), "client-session-close")
 
     def _job(self, work, name: str) -> None:
         job = asyncio.get_running_loop().create_task(work, name=name,
@@ -720,8 +719,9 @@ class ClientSessions:
         self._jobs.add(job)
         job.add_done_callback(self._jobs.discard)
 
-    async def _close(self, s: ClientSession) -> None:
+    async def _close(self, s: ClientSession, reason: str) -> None:
         with self._scope.bound(s.context.binding), session_in_scope(s.context):
+            recorder(self._app).ended("voice", s.id, reason)
             try:
                 await s.delegate.session_closed(s.id)   # a read-back still waiting is declined
             except Exception:  # noqa: BLE001 - the session closes all the same

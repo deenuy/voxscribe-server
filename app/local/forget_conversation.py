@@ -40,6 +40,8 @@ GOES: tuple[tuple[str, str], ...] = (
     ("memory_jobs", "payload->>'thread' = ANY(%(sessions)s)"),
     ("conversation_notes", "kind = 'ask' AND ref = ANY(%(threads)s) OR kind = 'voice' AND ref = ANY(%(meetings)s)"),
     ("tool_calls", "meeting_id = ANY(%(sessions)s) OR turn_id = ANY(%(turns)s) OR task_id = ANY(%(tasks)s)"),
+    ("turn_records", "turn_id = ANY(%(turns)s)"),
+    ("conversation_records", "kind = 'voice' AND ref = ANY(%(meetings)s) OR kind = 'chat' AND ref = ANY(%(threads)s)"),
     ("egress_log", "session_id = ANY(%(meetings)s) OR turn_id = ANY(%(turns)s) OR cause_ref = ANY(%(turns)s) OR cause_ref = ANY(%(runs)s) OR cause_ref = ANY(%(works)s)"),
     ("gate_records", f"session_id = ANY(%(ledger)s) AND {_KEPT_LEDGER}"),
     ("run_journal", "run_id::text = ANY(%(runs)s)"),
@@ -197,6 +199,8 @@ async def _stop(app, c: Conversation) -> None:
         with contextlib.suppress(records.NotAllowed):
             if await AgentStore.for_app(app).move_run(run, records.CANCELLED) is not None:
                 agent_runner(app).notify(run)
+    if (kept := getattr(app.state, "record", None)) is not None:
+        await kept.settle()
     for ref in (*c.threads, *c.meetings):
         await Noticed.for_app(app).let_go(ref)      # what was proposed from it and has no answer yet
 

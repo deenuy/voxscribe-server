@@ -29,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.local import forget_conversation
 from app.local.agents.models import ModelFailed
 from app.local.answer_blocks import Block, FollowUp, ResultCard
-from app.local.ask import cards, files, graph, opened, search, warm, yes
+from app.local.ask import cards, files, graph, opened, prompts, search, warm, yes
 from app.local.ask import project as projects
 from app.local.ask import start as first_page
 from app.local.ask.answer import actions
@@ -38,6 +38,8 @@ from app.local.ask.models import Models
 from app.local.ask.store import AskStore
 from app.local.ask.work.store import Store as Pages
 from app.local.errors import ConflictError, EngineError, InvalidRequestError, NotFoundError
+from app.local.record.chat import Watch
+from app.local.record.client import ClientInfo
 from app.local.routers._control import may_change
 from app.local.routers.works import PageCard
 from app.local.tools.network import product_mode
@@ -91,6 +93,7 @@ class AskRequest(BaseModel):
     web: bool = True
     # The option of a card that was pressed. What it does is read from the card's row, and `question` is what it says.
     picked: Picked | None = None
+    client: ClientInfo | None = None        # the program that asks, for the record of the conversation
 
     @field_validator("question")
     @classmethod
@@ -320,15 +323,21 @@ async def ask(request: Request, body: AskRequest) -> StreamingResponse:
     question = graph.Question(body.question, str(body.threadId) if body.threadId else None, tuple(body.sources), body.projectId, added, act=act, agent=str(body.agentId) if body.agentId else None, web=body.web)
 
     async def work(live: Live) -> None:
+        seen = Watch(app, live.emit, client=body.client.told() if body.client else None, pressed=body.picked is not None,
+                     persona=f"agent:{body.agentId}" if body.agentId else "vox", prompts=prompts.fingerprint())
         try:
-            result = await graph.ask(app, question, live.emit)
+            result = await graph.ask(app, question, seen.emit)
             if line := await warm.closer(app, question.id, result):
                 live.emit({"type": "closer", "text": line})            # after the answer, as a block of its own (VOX-PSN-006)
+        except asyncio.CancelledError:
+            seen.stopped()
+            raise
         except Exception as exc:  # noqa: BLE001 - the stream has started: the error goes in it
             # The exception's text can carry a prompt or a model's words: only its type is logged or sent.
             code = exc.code if isinstance(exc, ModelFailed) else "project_archived" if isinstance(exc, ConflictError) else "internal_error"
             log.error("ask: failed run=%s error=%s code=%s", live.id, type(exc).__name__, code)
             live.emit({"type": "error", "code": code, "text": _WRONG.get(code, _WRONG_LINE)})
+            seen.failed(code)
     return _events(Answers.of(app).begin(question.id, work))
 
 

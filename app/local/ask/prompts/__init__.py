@@ -9,6 +9,7 @@ later ones of plan, reflect and suggest speak of more places than books, and ans
 """
 from __future__ import annotations
 
+from functools import cache
 from hashlib import sha256
 from pathlib import Path
 
@@ -52,6 +53,12 @@ def get(name: str, **values: str) -> str:
 def label(name: str) -> str:
     """Version and fingerprint, such as `v1-3f2a9c1b`. The fingerprint shows when a file was edited without a new version."""
     return f"{CURRENT[name]}-{sha256(_template(name).encode()).hexdigest()[:8]}"
+
+
+@cache
+def fingerprint() -> str:
+    """One digest for all of them together: which instructions an answer of this engine was given."""
+    return sha256("".join(label(name) for name in sorted(CURRENT)).encode()).hexdigest()[:8]
 
 
 for _name in CURRENT:  # a missing file stops the start, and is not discovered halfway through a question

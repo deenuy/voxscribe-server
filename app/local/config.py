@@ -347,6 +347,10 @@ class Config:
     egress_log: bool = False
     egress_retention_days: int = 365
 
+    # A record of each conversation while it goes on: its setup, how each turn went and how it ended (app/local/record/,
+    # VOXSCRIBE_CONVERSATION_RECORD). No words, which stay where they are. Off until switched on.
+    conversation_record: bool = False
+
     # What the AI models were used for (docs/usage.md). Single calls are kept this long, then only the sums of their
     # days (VOXSCRIBE_USAGE_RETENTION_DAYS, VOXSCRIBE_USAGE_SUMS_RETENTION_DAYS). The first is at least 62: this month
     # is compared with the one before. usage_rates_file names the operator's prices for models outside this machine
@@ -653,7 +657,7 @@ class Config:
         for env_name, field in (("VOXSCRIBE_HEAD_START", "head_start"), ("VOXSCRIBE_ANSWER_ALONE", "answer_alone"), ("VOXSCRIBE_EARLY_CLAUSE", "early_clause"), ("VOXSCRIBE_QUICK_WORDS", "quick_words"),
                                 ("VOXSCRIBE_QUALITY_DASHBOARD", "quality_dashboard"), ("VOXSCRIBE_WARMTH", "warmth"),
                                 ("VOXSCRIBE_AVATARS", "avatars"), ("VOXSCRIBE_ONE_VOX", "one_vox"), ("VOXSCRIBE_SHARED_MEMORY", "shared_memory"), ("VOXSCRIBE_FEEDS", "feeds"), ("VOXSCRIBE_CHECKINS", "checkins"), ("VOXSCRIBE_MOODS", "moods"), ("VOXSCRIBE_PLACES", "places"),
-                                ("VOXSCRIBE_RESEARCH_ROUTINES", "research_routines"), ("VOXSCRIBE_SCOUT_AGENT_ENABLED", "scout_agent_enabled"), ("VOXSCRIBE_STAFF_BOARD", "staff_board"), ("VOXSCRIBE_EGRESS_LOG", "egress_log")):
+                                ("VOXSCRIBE_RESEARCH_ROUTINES", "research_routines"), ("VOXSCRIBE_SCOUT_AGENT_ENABLED", "scout_agent_enabled"), ("VOXSCRIBE_STAFF_BOARD", "staff_board"), ("VOXSCRIBE_EGRESS_LOG", "egress_log"), ("VOXSCRIBE_CONVERSATION_RECORD", "conversation_record")):
             if given := env_vars.get(env_name, "").strip().lower():
                 config_dict[field] = given in ("on", "true", "1", "yes")
         for env_name, field in (("VOXSCRIBE_TMDB_KEY", "tmdb_key"), ("VOXSCRIBE_NTFY_URL", "ntfy_url"), ("VOXSCRIBE_NTFY_TOPIC", "ntfy_topic"), ("VOXSCRIBE_NTFY_TOKEN", "ntfy_token"),

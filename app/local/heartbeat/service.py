@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 from datetime import time
 
-from app.local import retention
+from app.local import record, retention
 from app.local.context import device_zone, zone
 from app.local.heartbeat.beat import Beat
 from app.local.heartbeat.periodic import SKIP, Job, Periodic
@@ -38,6 +38,8 @@ def jobs_of(app) -> list[Job]:
     ]
     if getattr(app.state, "memory_worker", None) is not None:
         found.append(Job("memory_jobs", lambda: app.state.memory_worker.round(), every_s=20, catch_up=SKIP, most_s=1800, look=True))
+    if getattr(app.state, "record", None) is not None:
+        found.append(Job("conversations", lambda: record.close_quiet(app), every_s=300, catch_up=SKIP, most_s=120, look=True))
     if getattr(app.state, "feeds", None) is not None:
         found.append(Job("feeds", lambda: app.state.feeds.round(), every_s=900, look=True))
     if getattr(app.state, "staff_chief", None) is not None:

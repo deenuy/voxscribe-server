@@ -67,6 +67,8 @@ from pydantic import BaseModel, Field
 
 from app.local.cards import AnyCard, Progress
 from app.local.errors import InvalidRequestError
+from app.local.record import recorder
+from app.local.record.client import ClientInfo
 from app.local.turns import heard as hearing
 from app.local.turns import one, taken_back
 from app.local.turns.client_sessions import Done, RunningTurn, client_sessions
@@ -163,6 +165,8 @@ class VoiceTurnRequest(BaseModel):
     about: Annotated[str, Field(max_length=80)] | None = None       # the id of the tool that these words are about
     heard: HeardBefore | None = None        # what was heard of an earlier reply, when that is not acknowledged yet
     draft: DraftSent | None = None          # the last draft of these words; any other is an old one
+    sure: Annotated[float, Field(ge=0, le=1)] | None = None         # how sure the recognizer was of these words
+    client: ClientInfo | None = None        # the program that sends them: once for each conversation is enough
 
 
 class SpokenSentence(BaseModel):
@@ -240,6 +244,11 @@ async def voice_turn(request: Request, body: VoiceTurnRequest):
         drafted=(str(body.draft.utteranceId), body.draft.revision) if body.draft else None,
         tenant=getattr(request.state, "tenant", None),
         identity=getattr(request.state, "identity", None))
+
+    if body.client is not None:
+        recorder(request.app).says("voice", turn.session_id, None, body.client.told())
+    if body.sure is not None:       # its row is there when the turn is over, and for "louder" there is none
+        turn.task.add_done_callback(lambda _t: recorder(request.app).says("voice", turn.session_id, turn.turn_id, None, body.sure))
 
     if EVENT_STREAM in request.headers.get("accept", ""):
         return StreamingResponse(_frames(turn, request), media_type=EVENT_STREAM, headers={

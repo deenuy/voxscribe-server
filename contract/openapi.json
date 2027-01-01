@@ -1279,6 +1279,16 @@
             ],
             "title": "Agentid"
           },
+          "client": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClientInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "files": {
             "default": [],
             "items": {
@@ -3668,6 +3678,153 @@
           "assignments"
         ],
         "title": "ChiefView",
+        "type": "object"
+      },
+      "ClientInfo": {
+        "description": "Which program this is and where it runs. `computer` is its kind, and never the name that somebody gave it.",
+        "properties": {
+          "app": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[\\w .:/@+()-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App"
+          },
+          "commit": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[\\w .:/@+()-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit"
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mac-mini",
+                  "mac-studio",
+                  "mac-pro",
+                  "macbook",
+                  "imac",
+                  "computer"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computer"
+          },
+          "models": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClientModels"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "testRun": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[\\w .:/@+()-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Testrun"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[\\w .:/@+()-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "title": "ClientInfo",
+        "type": "object"
+      },
+      "ClientModels": {
+        "description": "The model of each job that the client does itself, with its version.",
+        "properties": {
+          "speechToText": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[\\w .:/@+()-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speechtotext"
+          },
+          "textToSpeech": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[\\w .:/@+()-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Texttospeech"
+          },
+          "turnDetector": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[\\w .:/@+()-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turndetector"
+          },
+          "wakeWord": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "pattern": "^[\\w .:/@+()-]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wakeword"
+          }
+        },
+        "title": "ClientModels",
         "type": "object"
       },
       "CommitmentChange": {
@@ -20205,6 +20362,16 @@
             ],
             "title": "Answers"
           },
+          "client": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClientInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "draft": {
             "anyOf": [
               {
@@ -20246,6 +20413,19 @@
             "default": false,
             "title": "Show",
             "type": "boolean"
+          },
+          "sure": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sure"
           },
           "text": {
             "maxLength": 2000,
@@ -22125,7 +22305,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.38.32"
+    "version": "0.15.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -22938,7 +23118,7 @@
     },
     "/v1/ask/recent/{kind}/{item}": {
       "delete": {
-        "description": "Gone for good, its answers included, and what Vox proposed from it and nobody answered. An answer that is being made is\nstopped first. Idempotent.",
+        "description": "Gone for good, its answers included, what was said aloud in it, and what Vox proposed from it and nobody answered. An answer that is\nbeing made is stopped first, and so is a conversation that is going on. Idempotent. What stays is in app/local/forget_conversation.py.",
         "operationId": "remove_v1_ask_recent__kind___item__delete",
         "parameters": [
           {
@@ -26682,7 +26862,7 @@
     },
     "/v1/meetings/{meeting_id}": {
       "delete": {
-        "description": "Delete a meeting. Of a conversation, what its answers used of memory goes too.",
+        "description": "Delete a meeting. A conversation with Vox goes with all that belongs to it, in the chat history as well (app/local/forget_conversation.py).",
         "operationId": "delete_meeting_v1_meetings__meeting_id__delete",
         "parameters": [
           {

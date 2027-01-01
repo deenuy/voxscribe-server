@@ -23,6 +23,7 @@ from voxscribe.session.ports import ReplyOutcome, TranscriptSegment, TurnRecord
 from app.local import gate_records, reply_chain
 from app.local.observability import trace as traces
 from app.local.places.kept import unsaid
+from app.local.record import recorder
 from app.local.voice import replying
 from app.local.voice.adapters.scope import scoped_pool
 from app.local.voice.barge_in import Interruption
@@ -30,6 +31,9 @@ from app.local.voice.delegate_lane import OPEN_STATUSES, DelegateTask, TaskStatu
 from app.local.voice.host import current_session
 
 log = logging.getLogger("app.local.voice.store")
+
+# Why the one who answers was chosen, for the record. Any other route is a rule's.
+_WHY = {"llm": "no_rule", "delegate": "needs_work", "closing": "said_to_vox", "repeat": "said_to_vox", "length": "said_to_vox", "gate_fault": "fault"}
 
 CONSENT_VERSION = "wake-v1"        # consent is captured by arming the wake word
 WAKE_EVENT_PHRASE = "hey_vox"      # wake_events.phrase, as written before T02
@@ -92,6 +96,8 @@ class PostgresSessionStore:
                                detector=detector, speech_ratio=speech_ratio,
                                session_id=meeting_id)
         await self._start(meeting_id)
+        recorder(self._app).began("voice", meeting_id, persona=session.profile_version or None if session is not None else None,
+                                  prompts=reply_chain.instructions_version(getattr(session, "expressiveness", "plain"), bool(getattr(getattr(self._app.state, "settings", None), "one_vox", False))))
         return meeting_id
 
     async def _start(self, session_id: str) -> None:
@@ -132,6 +138,7 @@ class PostgresSessionStore:
         await gate_records.record_heard(self._pool, rec, stamp)
         traces.begin(self._app, turn_id=rec.turn_id, session_id=session_id, text=text, policy=stamp,
                     since_ms=taken_up)
+        recorder(self._app).turn("voice", session_id, rec.turn_id)
         return TurnRecord(session_id=session_id, turn_n=turn_n, turn_id=rec.turn_id, handle=rec)
 
     async def flush_gate_records(self, turn: TurnRecord, *, decision: str | None,
@@ -144,6 +151,9 @@ class PostgresSessionStore:
                                        category=category, ended=ended)
         if (trace := traces.current()) is not None:
             trace.close(turn.handle.gate_events, decision=decision, category=category, ended=ended)
+            recorder(self._app).routed(turn.turn_id, trace.route, _WHY.get(trace.route, "said_to_vox" if trace.route.startswith("control.") else "rule"))
+        history = getattr(current_session(), "history", None)
+        recorder(self._app).over(turn.turn_id, ended, left_out=history.begins() if hasattr(history, "begins") else None)
 
     async def record_decisions(self, turn: TurnRecord) -> bool:
         """The reply's evaluations so far, written before the sentence they decided is sent to a
@@ -198,6 +208,8 @@ class PostgresSessionStore:
             tts_first_audio_ms=outcome.first_audio_ms, playback_end_ms=outcome.playback_end_ms,
             played_text=unsaid(interruption.played_text) if interruption else None,
             full_text=unsaid(interruption.full_text) if interruption else None)
+        if outcome.first_sentence_ms is not None:
+            recorder(self._app).first(turn.turn_id, outcome.first_sentence_ms - turn_end_ms)
         if (trace := traces.current()) is not None:
             for kind, at in (("first_sentence", outcome.first_sentence_ms), ("first_audio", outcome.first_audio_ms)):
                 if at is not None:
@@ -225,6 +237,7 @@ class PostgresSessionStore:
                     (session_id,))
                 await conn.execute("DELETE FROM meetings WHERE id=%s", (session_id,))
                 await conn.commit()
+            recorder(self._app).dropped_silently("voice", session_id)
             log.info("voice store: silent close, meeting deleted meeting_id=%s", session_id)
         except Exception:
             log.exception("voice store: silent close cleanup failed meeting_id=%s", session_id)
@@ -234,6 +247,7 @@ class PostgresSessionStore:
         from app.local import meeting_bus
         from app.local.finalize import schedule_finalize
 
+        recorder(self._app).ended("voice", session_id, "unknown")       # a client's session has said before how it ended
         try:
             stopped_now = await self._stop(session_id)
         except Exception:

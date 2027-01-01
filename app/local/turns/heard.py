@@ -8,6 +8,7 @@ both sides cut a sentence into the same clauses (voice/clause_splitter.py).
     Report           what the client says of one reply: a count, whether it was cut, and durations
     played()         the first clauses of a reply, as text
     steps()          the report as steps of the turn's trace
+    tell()           those steps, and the same times for the record of the conversation
 
 Only durations are taken and never a time of day: the clocks of two machines differ. Where a step stands on the time line is
 worked out from the engine's own clock.
@@ -21,6 +22,9 @@ from typing import Any
 
 from voxscribe.session.ports import TurnRecord
 
+from app.local.observability import spans
+from app.local.observability.tracer import tracer
+from app.local.record import recorder
 from app.local.voice.clause_splitter import split_into_clauses
 
 
@@ -62,6 +66,14 @@ def played(sentences: Iterable[str], count: int) -> str:
 
 def total(sentences: Iterable[str]) -> int:
     return sum(len(split_into_clauses(sentence)) for sentence in sentences)
+
+
+def tell(app, report: Report, spoken: Spoken, turn_id: str) -> None:
+    """The report goes into the turn's trace and into the record of the conversation. In the person's scope."""
+    for step in steps(report, spoken):
+        more = step.pop("attributes", {})
+        tracer(app).emit(trace=spans.trace_id(turn_id), attributes={"turn": turn_id, "session": spoken.session.id, "sound": report.sound, **more}, **step)
+    recorder(app).heard(turn_id, report)
 
 
 def steps(report: Report, spoken: Spoken) -> Iterator[dict[str, Any]]:
