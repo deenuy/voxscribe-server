@@ -223,3 +223,11 @@ def ws_client(throwaway_schema):
     client = TestClient(app)
     yield client
     client.close()
+
+
+@pytest.fixture(autouse=True)
+def every_test_with_a_book_of_its_own():
+    """Only in this run: a test without an engine does not find the book of the engine before it."""
+    yield
+    from app.local.egress import gate
+    gate.use(None)

@@ -344,7 +344,7 @@ class Config:
 
     # Every call to somebody else's computer is written down before it is made, with the exact text that goes (app/local/egress/,
     # VOXSCRIBE_EGRESS_LOG). Off in code. On, a call whose row cannot be written is not made. Rows are kept this long (VOXSCRIBE_EGRESS_RETENTION_DAYS).
-    egress_log: bool = False
+    egress_log: bool = True
     egress_retention_days: int = 365
 
     # What the AI models were used for (docs/usage.md). Single calls are kept this long, then only the sums of their
