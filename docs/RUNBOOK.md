@@ -100,3 +100,7 @@ createdb -O voxscribe voxscribe_restored && pg_restore --exit-on-error -d voxscr
 ```
 
 Put the new name into `VOXSCRIBE_DATABASE_URL`, then `engine-service.sh install`, look at the app, and `engine-watchdog.sh install`. Keep the old database until all is well.
+
+A backup still holds the conversations that were deleted after it was made, for as long as it is kept. The engine deletes them again by itself when it starts on a restored
+database, from `deleted-conversations.jsonl` in its data folder (identifiers and times, no words): keep that file, and take it along to another computer. `engine.log` then says
+`deleted again after a restored backup count=`.

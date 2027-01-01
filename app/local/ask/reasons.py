@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
+from app.local.egress import gate
+
 # Nobody has set it up yet, or its part on this machine is not there.
 _NOT_SET_UP = frozenset({"no_secret", "not_configured", "helper_absent", "off", "unknown_provider", "not_installed", "keychain_unavailable"})
 
@@ -65,7 +67,9 @@ def plain(code: str | None) -> str | None:
 
 
 def about(tool: str, name: str, code: str | None, state: str | None = None) -> Notice:
-    if code in _NOT_SET_UP:
+    if code == gate.NOT_RECORDED:           # nothing is wrong with the source
+        text = gate.LINE
+    elif code in _NOT_SET_UP:
         text = _NOT_SET_UP_LINE
     else:
         text = _SAY.get(code or "") or _STATE.get(state or "") or _FAILED

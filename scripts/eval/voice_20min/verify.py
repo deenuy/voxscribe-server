@@ -11,10 +11,12 @@ import json
 import re
 import subprocess
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import common as c  # noqa: E402
+import net  # noqa: E402
 
 MODE, SOURCE, AUDIO = "voice", "timings.jsonl", "audio.wav"
 SILENT_MS = 8000
@@ -66,12 +68,31 @@ def check(folder: Path) -> dict:
     length = audio_seconds(audio)
     lead = next((float(r.get("zero_in_wav_s") or 0) for r in rows if r.get("kind") == "end"), 0.0)
     begun = next((r["wall"] for r in rows if r.get("kind") == "wake"), None)
+    last = next((r for r in rows if r.get("kind") == "end"), None)
+    asked = [(c.seconds(r["at"]) + float(r.get("line_s") or 0), r.get("first_ms")) for r in turns(rows)]
     first = [(c.seconds(r["at"]), r["first_ms"]) for r in turns(rows) if r.get("first_ms") is not None]
     end = max((at for at, _ in first), default=0.0)
     return c.verdict(MODE, folder, source, reached_s=max(0.0, last_sound(audio, length) - lead), begun=begun, ended=next((r["wall"] for r in rows if r.get("kind") == "end"), None),
                      breaks=found(rows), needs={"20:00 of sound recorded": length >= c.LONG_S},
                      measured={"audio_s": round(length, 1), "lines_said": len(turns(rows)), "first_sound_ms_p50": c.percentile([ms for _, ms in first], 50), "first_sound_ms_p95": c.percentile([ms for _, ms in first], 95),
-                               "p95_first_5_min": c.percentile([ms for at, ms in first if at < 300], 95), "p95_last_5_min": c.percentile([ms for at, ms in first if at > end - 300], 95)}, not_checked=NOT_CHECKED)
+                               "p95_first_5_min": c.percentile([ms for at, ms in first if at < 300], 95), "p95_last_5_min": c.percentile([ms for at, ms in first if at > end - 300], 95)},
+                     not_checked=NOT_CHECKED, waits=[(at, None if ms is None else at + ms / 1000) for at, ms in asked], drops=net.drops(folder, net.since(last["wall"], c.seconds(last["clock"])) if last and "clock" in last else None))
+
+
+def exchanges(folder: Path) -> list[dict]:
+    """The talk for the report: {at_s, sent, they, vox, ms}. `sent` is the time of day: the rig writes both clocks at the end."""
+    rows = c.lines(folder / SOURCE)
+    end = next((r for r in rows if r.get("kind") == "end"), None)
+    zero = datetime.fromisoformat(end["wall"]).astimezone() - timedelta(seconds=c.seconds(end["clock"])) if end else None
+    return [{"at_s": c.seconds(r["at"]), "sent": (zero + timedelta(seconds=c.seconds(r["at"]))).isoformat() if zero else None, "they": r["said"], "vox": r.get("vox") or "", "ms": r.get("first_ms")} for r in turns(rows)]
+
+
+def taken(folder: Path) -> dict:
+    """How turns were taken. An interruption is handled when Vox was speaking, was silent within a second and answered what was said. A mm-hm is ignored when Vox went on."""
+    rows = c.lines(folder / SOURCE)
+    cuts, hums = [r for r in rows if r.get("kind") == "cut"], [r for r in rows if r.get("kind") == "mmhm"]
+    return {"interruptions tried": len(cuts), "interruptions handled": sum(bool(r.get("was_speaking") and (r.get("stop_ms") or 9999) <= 1000 and r.get("vox")) for r in cuts),
+            "mm-hm tried": len(hums), "mm-hm ignored": sum(bool(r.get("went_on")) for r in hums)}
 
 
 def evidence(folder: Path) -> str:
