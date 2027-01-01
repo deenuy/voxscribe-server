@@ -2,6 +2,7 @@
 
     GET  /v1/notifications                 what the person has not opened yet, newest first, for the app's list
     GET  /v1/notifications/banners         what a banner is wanted for now, with the words for a locked screen beside it
+    POST /v1/notifications/banners/again   the app was started: what its Mac refused to show since yesterday is wanted once more
     POST /v1/notifications/{id}/line       the line about something in the calendar or in the news, for the voice client that was asked by the
                                            event `notification.line` and may speak now. Given once. 409: nothing to say
                                            any more. Reminders have their own (/v1/reminders/{id}/line)
@@ -34,6 +35,7 @@ from app.local.routers._control import may_change
 from app.local.routers.voice_turns import SpokenSentence
 from app.local.turns import due
 from app.local.voice.adapters.gate_policy import passes
+from app.local.voice.reminder_dialog import in_quiet_hours, quiet_hours_policy
 
 router = APIRouter(prefix="/v1/notifications", tags=["notifications"])
 
@@ -116,6 +118,14 @@ async def list_banners(request: Request) -> BannerList:
         wanted.append(Banner(id=notice.id, kind=notice.kind, ref=notice.ref, silent=not sound,
                              words=Words(title=words[0], body=words[1]), neutral=Words(title=plain[0], body=plain[1])))
     return BannerList(items=wanted)
+
+
+@router.post("/banners/again", status_code=204, dependencies=[Depends(may_change)])
+async def ask_again(request: Request) -> None:
+    """The app was started: what its Mac refused to show before is wanted once more, and stands in `/banners`."""
+    app, now = request.app, _now(request)
+    window, _ = quiet_hours_policy(app)
+    await o.Outbox.for_app(app).banners_again(now, quiet=in_quiet_hours(window, now.astimezone(zone(device_zone(getattr(app.state, "settings", None))))))
 
 
 @router.post("/{notification_id}/line", response_model=NotificationLine, dependencies=[Depends(may_change)])

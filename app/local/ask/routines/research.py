@@ -31,10 +31,11 @@ from app.local.agents.models import ModelFailed
 from app.local.ask import offline, prompts, web
 from app.local.ask.lines import _lines
 from app.local.ask.models import TASK, Models
-from app.local.ask.routines import boards, facts, jobposting, places, roundup
+from app.local.ask.routines import boards, facts, jobposting, places, roundup, spoken
 from app.local.ask.routines import store as s
 from app.local.ask.store import AskStore
 from app.local.context import zone
+from app.local.counting import alone, form
 from app.local.outbox import store as o
 from app.local.tools import web_search
 from app.local.tools.network import network_decision, product_mode
@@ -440,7 +441,7 @@ def compose(r: s.Routine, items: list[dict], counts: Counter, now: datetime, *, 
         part = "this morning" if local.hour < 12 else "this afternoon" if local.hour < 18 else "this evening"
         around = (roundup.before(len(items), said, part, old=old - undated, undated=undated, days=_days(r)) if items else "",
                   roundup.after(counts, no="a co-founder seat" if items and _FOUNDER.search(r.task) and not any(_FOUNDER.search(x["title"]) for x in items) else ""))
-    intro = f"{len(items)} new {said or ('find' if len(items) == 1 else 'finds')} on {local:%A} {local.day} {local:%B}, {order}. Each link was opened {opened} and was open then."
+    intro = f"{len(items)} new {form(len(items), alone(said or 'finds'), said or 'finds')} on {local:%A} {local.day} {local:%B}, {order}. Each link was opened {opened} and was open then."
     text = facts.render(r.template, [{"title": x["title"], "url": x["url"], **x["fields"]} for x in items], intro=intro, closing=_closing(counts),
                         more={"name": r.title, "date": f"{local:%A} {local.day} {local:%B}"})
     if not r.template.strip():
@@ -467,6 +468,10 @@ async def _found(app, r: s.Routine, seen: frozenset[str], number: int) -> Looked
         if found is not None:
             return found
     return await look(app, r, seen, turn=number)
+
+
+def notice_of(r: s.Routine, shown: int) -> str:
+    return f"{r.title}. {shown} new." if r.owner is None else f"{r.owner} found {spoken.counted(shown, str(r.delivery.get('item_word') or ''))}."
 
 
 async def once(app, r: s.Routine, number: int, run: str, *, manual: bool = False) -> bool:
@@ -497,7 +502,7 @@ async def once(app, r: s.Routine, number: int, run: str, *, manual: bool = False
         await store.note(r.id, number, ask_run_id=chat)
     if items and wants(r, "notification") and not manual:
         notice, new = await o.Outbox.for_app(app).put(key=f"routine:{r.id}:{number}", kind=o.ROUTINE, ref=r.id, now=now, about_at=now, until_at=now + SHOWN_FOR,
-                                                      text=f"{r.title}. {len(items)} new." if r.owner is None else f"{r.owner} found {roundup.number(len(items))} new {str(r.delivery.get('item_word') or '').strip() or 'finds'}.")
+                                                      text=notice_of(r, len(items)))
         if new and notice is not None:
             await o.Outbox.for_app(app).ask_banner(notice, now)
     await store.end(r.id, number, now, s.NEW if items else s.NOTHING_NEW, found=int((row["counts"] or {}).get("looked_at", 0)), shown=len(items), run=chat)

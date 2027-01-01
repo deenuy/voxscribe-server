@@ -9,6 +9,7 @@ from psycopg_pool import PoolTimeout
 from app.local.ask import own
 from app.local.ask.project import NOT_CONFIRMED, ONLY
 from app.local.ask.tools.base import Call, Found, Look, Tool, passage
+from app.local.counting import form
 from app.local.memory_store import records as r
 from app.local.memory_store.projects import ProjectMemory
 from app.local.memory_store.service import embedded_question
@@ -45,7 +46,7 @@ async def run(c: Call, look: Look) -> Found:
     if (trace := traces.current()) is not None:
         trace.add("memory", since_ms=began, items=len(items), of="project")
     here = sum(i.scope == r.PROJECT for i in items)
-    said = f"From this project's memory: {here or 'no'} {'item' if here == 1 else 'items'}"
+    said = f"From this project's memory: {here or 'no'} {form(here, 'item')}"
     return [_place(i) | {"beside": True} for i in items], said + (f", and {len(items) - here} about you" if len(items) > here else "")
 
 

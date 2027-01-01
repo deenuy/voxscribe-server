@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, tzinfo
 
+from app.local.counting import form
 from app.local.responsibilities import events as ev
 from app.local.responsibilities import store as s
 from app.local.voice import spoken_time as st
@@ -122,6 +123,6 @@ def ago(d: timedelta) -> str:
     if minutes < 1:
         return "less than a minute ago"
     if minutes < 90:
-        return f"{st.number_words(minutes) if minutes <= 20 else minutes} minute{'s' if minutes != 1 else ''} ago"
+        return f"{st.number_words(minutes) if minutes <= 20 else minutes} {form(minutes, 'minute')} ago"
     hours = round(minutes / 60)
     return f"{hours} hours ago" if hours < 48 else f"{round(hours / 24)} days ago"

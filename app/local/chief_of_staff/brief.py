@@ -21,6 +21,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
 
+from app.local import counting
 from app.local.agents import records as runs
 from app.local.agents.store import AgentStore
 from app.local.chief_of_staff import context, sources, triage
@@ -104,7 +105,7 @@ def _join(names: Sequence[str]) -> str:
 
 
 def count_words(n: int, one: str, many: str | None = None) -> str:
-    return f"{st.number_words(n) if n < 100 else n} {one if n == 1 else many or one + 's'}"
+    return f"{st.number_words(n) if n < 100 else n} {counting.form(n, one, many)}"
 
 
 def _capital(text: str) -> str:

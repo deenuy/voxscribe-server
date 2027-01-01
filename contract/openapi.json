@@ -22165,7 +22165,7 @@
   },
   "info": {
     "title": "VoxScribe Engine",
-    "version": "0.38.33"
+    "version": "0.38.34"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -29239,6 +29239,21 @@
           }
         },
         "summary": "List Banners",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/v1/notifications/banners/again": {
+      "post": {
+        "description": "The app was started: what its Mac refused to show before is wanted once more, and stands in `/banners`.",
+        "operationId": "ask_again_v1_notifications_banners_again_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ask Again",
         "tags": [
           "notifications"
         ]

@@ -16,18 +16,14 @@ from collections.abc import Mapping, Sequence
 
 from app.local import answer_blocks
 from app.local.ask.routines.facts import NOT_STATED
+from app.local.counting import alone, form, number
 
 BUILDS_WORDS = 16
-_NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 _AMOUNT = re.compile(r"(?P<mark>US\$|CA\$|C\$|A\$|\$|£|€|USD|CAD|GBP|EUR)?\s?(?P<n>\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s?(?P<k>[kKmM])?\b")
 _MARKS = {"USD": "$", "US$": "$", "GBP": "£", "EUR": "€", "CAD": "CA$", "C$": "CA$"}
 _SITES = (("ycombinator", "ycombinator.com"), ("ashby", "ashbyhq.com"), ("greenhouse", "greenhouse.io"), ("lever", "lever.co"))
 _TAIL = re.compile(r"\s*(?:\(([^()]+)\)|\s[-–|]\s+([^-–|()]+))$")
 _COUNTRY = re.compile(r",?\s*\b(?:CA|NY|WA|MA|TX|California|US|USA|United States)\b(?=\s*(?:,|/|;|\(|$))")
-
-
-def number(n: int) -> str:
-    return _NUMBERS[n] if n < len(_NUMBERS) else str(n)
 
 
 def _stated(value: object) -> str:
@@ -100,16 +96,15 @@ def site(url: str) -> str:
 
 def before(n: int, word: str, when: str, *, old: int, undated: int, days: int) -> str:
     """`old` and `undated` of the `n` finds: older than the `days` that count as fresh, and without a date."""
-    things = word or "finds"
-    things = things[:-1] if n == 1 and things.endswith("s") else things
+    things = form(n, alone(word or "finds"), word or "finds")
     opened = "I opened the posting and it is still up" if n == 1 else "I opened each posting and it is still up"
     late = [x for x, k in ((f"{'it is' if n == 1 else 'all are' if old == n else f'{number(old)} {_is(old)}'} more than {number(days)} days old", old),
-                           ("it shows no date" if n == 1 else "none shows a date" if undated == n else f"{number(undated)} show{'s' if undated == 1 else ''} no date", undated)) if k]
+                           ("it shows no date" if n == 1 else "none shows a date" if undated == n else f"{number(undated)} {form(undated, 'shows', 'show')} no date", undated)) if k]
     return f"Here {'is' if n == 1 else 'are'} {number(n)} new {things} for {when}. {opened}{', though ' + ' and '.join(late) if late else ''}."
 
 
 def _is(n: int) -> str:
-    return "is" if n == 1 else "are"
+    return form(n, "is", "are")
 
 
 def _about(n: int) -> str:
@@ -120,7 +115,7 @@ def after(counts: Counter | Mapping[str, int], *, no: str = "") -> str:
     """One or two sentences on what was left out, the most telling first. `no`: a kind that was asked for and that none of the finds is."""
     gone = counts.get("closed", 0) + counts.get("stale", 0)
     kinds = [said for key, said in (("junior", "too junior"), ("citizens_only", "only for US citizens"), ("other_place", "in another place"), ("ruled_out", "ruled out by you"), ("did_not_fit", "not what you asked for")) if counts.get(key)]
-    parts = [f"{_about(gone)} posting{'' if gone == 1 else 's'} that {_is(gone)} closed or older than three months"] if gone else []
+    parts = [f"{_about(gone)} {form(gone, 'posting')} that {_is(gone)} closed or older than three months"] if gone else []
     if kinds:
         what = f"{', '.join(kinds[:-1])} or {kinds[-1]}" if len(kinds) > 1 else kinds[0]
         parts.append(f"roles that were {what}")

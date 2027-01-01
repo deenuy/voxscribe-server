@@ -20,6 +20,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 from app.local import answer_blocks, assembled, epoch, outgoing, tenancy
+from app.local.counting import form
 from app.local.places import kept, maps, travel
 from app.local.places.saved import HOME, SavedPlace, SavedPlaces, meant
 from app.local.places.service import on
@@ -300,9 +301,9 @@ def _whole(n: float) -> int:
 
 def said_minutes(n: int) -> str:
     if n < 60:
-        return f"{n} minute{'' if n == 1 else 's'}"
+        return f"{n} {form(n, 'minute')}"
     h, m = divmod(n, 60)
-    return ("an hour" if h == 1 else f"{h} hours") + (f" and {m} minute{'' if m == 1 else 's'}" if m else "")
+    return ("an hour" if h == 1 else f"{h} hours") + (f" and {m} {form(m, 'minute')}" if m else "")
 
 
 def said_kilometres(km: float) -> str:

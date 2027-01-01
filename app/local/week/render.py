@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, tzinfo
 
+from app.local.counting import form
 from app.local.voice import spoken_time as st
 
 CHAT, VOICE = "chat", "voice"
@@ -98,7 +99,7 @@ def format_duration(length: timedelta, *, channel: str = VOICE) -> str:
     if channel != CHAT:
         return st.say_duration(length)
     hours, minutes = divmod(int(length.total_seconds()) // 60, 60)
-    return " ".join(filter(None, (f"{hours} {'hour' if hours == 1 else 'hours'}" if hours else "", f"{minutes} {'minute' if minutes == 1 else 'minutes'}" if minutes or not hours else "")))
+    return " ".join(filter(None, (f"{hours} {form(hours, 'hour')}" if hours else "", f"{minutes} {form(minutes, 'minute')}" if minutes or not hours else "")))
 
 
 def _cut(words: list[str], most: int) -> str:

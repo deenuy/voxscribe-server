@@ -12,6 +12,7 @@ from app.local.ask.lines import _lines
 from app.local.ask.models import TASK, Models
 from app.local.ask.state import State
 from app.local.ask.tools.base import Call, passage
+from app.local.counting import form
 
 log = logging.getLogger("app.local.ask.web_steps")
 
@@ -67,7 +68,7 @@ async def plan(d, s: State, empty: dict) -> State:
         found = [(look.question, look.question)] if look.soon else await searches(d.models, look.question, look.before, look.now, timeout_s=PLAN_S)
         parts = list(dict.fromkeys(part for _, part in found))
     d.counted = {"of": "code" if look.routine is not None or look.soon or d.models.offline else "model"}
-    d.step("plan", f"Searching the web for {len(found)} {'thing' if len(found) == 1 else 'things'}", parts=parts)
+    d.step("plan", f"Searching the web for {len(found)} {form(len(found), 'thing')}", parts=parts)
     return {**empty, "question": look.question, "simple": look.routine is not None, "parts": parts, "calls": calls(found), "evidence": told(look),
             # Up to three searches side by side, and then it is written: a model that is asked what is missing costs more than it finds.
             "judged": list(range(len(parts)))}

@@ -9,13 +9,13 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 
+from app.local import counting
 from app.local.ask.routines.facts import NOT_STATED
 
 WORDS = 70                              # of a brief: about thirty seconds
 MORE_WORDS = 60
 TOP = 3
 ORDINALS = ("first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth")
-NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 _CURRENCIES = ((r"CA\$|C\$|CAD", "Canadian dollars"), (r"A\$|AUD", "Australian dollars"), (r"£|GBP", "pounds"), (r"€|EUR", "euros"), (r"\$|USD", "dollars"))
 _AMOUNT = re.compile(r"(\d{1,3}(?:[,.]\d{3})+|\d+(?:\.\d+)?)\s?([kKmM])?\b")
 _PLAIN = re.compile(r"[^\w\s,.'’-]", re.UNICODE)
@@ -24,14 +24,13 @@ _COUNTRY = re.compile(r",\s*(?:[A-Z]{2}|California|United States|USA)(?=\s*(?:,|
 _SPAN = re.compile(r"\s*[-–—]\s*")
 
 
-def count(n: int) -> str:
-    return NUMBERS[n] if 0 <= n < len(NUMBERS) else str(n)
+count = counting.number
 
 
 def counted(n: int, word: str = "") -> str:
     """"five new roles", "one new role", "three new finds"."""
     word = clean(word) or "finds"
-    return f"{count(n)} new {word[:-1] if n == 1 and word.endswith('s') and len(word) > 2 else word}"
+    return counting.counted(n, f"new {counting.alone(word)}", f"new {word}")
 
 
 def clean(words: str) -> str:

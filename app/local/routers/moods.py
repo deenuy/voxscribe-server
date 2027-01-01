@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from app.local import events
+from app.local.counting import form
 from app.local.errors import EngineError
 from app.local.moods import profiles as p
 from app.local.moods import resolve as r
@@ -125,7 +126,7 @@ def _must_be_on(request: Request) -> None:
 
 
 def _weeks(n: int) -> str:
-    return "time" if n == 1 else "times"
+    return form(n, "time")
 
 
 async def _page(request: Request) -> MoodsPage:

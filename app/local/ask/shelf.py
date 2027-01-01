@@ -19,6 +19,7 @@ from app.local.agents.library.words import Ask
 from app.local.ask import library, rules
 from app.local.ask.tools.base import Look, Unavailable
 from app.local.connectors.catalog import CONNECTORS
+from app.local.counting import form
 from app.local.tools import builtin
 
 MOST_CALLS = 5
@@ -94,8 +95,8 @@ def _one(question: str) -> Wanted | None:
     if (found := words.read(question)) is not None:
         return None if found.kind == words.NO_MORE or found.document is None and not (found.book or found.subject) else Wanted(found)
     # "Who wrote Hamlet" is no question for the library. Words with the look of a title may be one, and are looked up.
-    for form, said in ((_TITLED, 'who wrote the book "{}"'), (_HAVE, 'do I have the book "{}"')):
-        if (m := form.fullmatch(question)) and words.looks_like_title(m["book"]) and (found := words.read(said.format(m["book"]))) is not None:
+    for shape, said in ((_TITLED, 'who wrote the book "{}"'), (_HAVE, 'do I have the book "{}"')):
+        if (m := shape.fullmatch(question)) and words.looks_like_title(m["book"]) and (found := words.read(said.format(m["book"]))) is not None:
             return Wanted(found)
     return None
 
@@ -195,7 +196,7 @@ def _told(asked: Ask, done: steps.Done, seen: Sequence[steps.Seen]) -> Told:
         raise Unavailable(card.reasonCode or "failed")
     if isinstance(card, cards.Outline):
         rows = tuple(f"{i.title}{f', page {i.page}' if i.page else ''}" for i in card.items)
-        many = f"{'at least ' if card.more else ''}{len(rows)} {'chapter' if len(rows) == 1 else 'chapters'}"
+        many = f"{'at least ' if card.more else ''}{len(rows)} {form(len(rows), 'chapter')}"
         return Told(f"Your library lists {many} for {card.title}." if asked.kind == words.CHAPTERS else f"Your library has no summary of {card.title}. It lists {many}.",
                     rows, _note(card.note) if asked.kind == words.CHAPTERS else "")
     if isinstance(card, cards.Books):
@@ -216,12 +217,12 @@ def _books(asked: Ask, done: steps.Done, card: cards.Books) -> Told:
             return Told(f"I found no book in your library that names {asked.subject} as an author.", known=False)
         rows = tuple(_line(b, but=asked.subject) for b in card.items)
         more = "The library cannot search by author alone, so there may be more." if card.more else ""
-        return Told(f"{yes} have {'at least ' if card.more else ''}{n} {'book' if n == 1 else 'books'} by {asked.subject}.", rows, f"{more} {_note(card.note)}".strip())
+        return Told(f"{yes} have {'at least ' if card.more else ''}{n} {form(n, 'book')} by {asked.subject}.", rows, f"{more} {_note(card.note)}".strip())
     if asked.kind == words.FIND:
         if not n or card.closest:           # near in meaning at best: a word that nobody knows gets that too
             return Told(f"You have no book on {asked.subject} in your library.")
         more = "There are more than these." if card.more else ""
-        return Told(f"{yes} have {'at least ' if card.more else ''}{n} {'book' if n == 1 else 'books'} on {asked.subject}.", tuple(map(_line, card.items)), f"{more} {_note(card.note)}".strip())
+        return Told(f"{yes} have {'at least ' if card.more else ''}{n} {form(n, 'book')} on {asked.subject}.", tuple(map(_line, card.items)), f"{more} {_note(card.note)}".strip())
     if not n:
         named = asked.book or asked.subject
         known = "document_id" in ((done.recent.book if done.recent else None) or {})
