@@ -4,6 +4,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 from voxscribe.session.ports import TurnDecision
 
 from app.local import companion, llm_adapter, pre_router, providers
@@ -232,3 +233,136 @@ async def test_a_comparison_is_heard_now_and_then_and_not_in_every_reply():
     assert told == ["You described it like a long walk."]
     for stays in ("Love is like a habit.", "It feels like the sea.", "I like the sea.", "Would you like a tip?"):
         assert one.plainer(stays) == stays
+
+
+async def test_a_name_that_they_gave_is_not_contradicted_from_memory():
+    async def reply(*sentences):
+        for sentence in sentences:
+            yield sentence
+    for asked in ("Who wrote that book on engines, was it Ada Lovelace?", "That song is by Ada Lovelace, right?"):
+        assert [s async for s in one.without_slips(reply("Not quite.", "It's Bea Miller."), asked)] == [one.UNSURE], asked
+        assert [s async for s in one.without_slips(reply("Yes, Ada Lovelace.", "A good one."), asked)] == ["Yes, Ada Lovelace.", "A good one."]
+    assert [s async for s in one.without_slips(reply("No, trains first."), "Is it better to build roads?")] == ["No, trains first."]
+
+
+@pytest.mark.parametrize("text, round_", [("But I saw it. It was the cook who won. But I saw it. It was the cook who won.", True), ("No, no, no, that is not what I meant at all.", False),
+                                          ("First you sign, then you find the bugs, and then you sign again.", False)])
+def test_a_decode_that_says_the_same_twice_over_goes_round(text, round_):
+    assert providers._goes_round(text) is round_
+
+
+def test_a_view_is_no_lookup_though_it_speaks_of_today(monkeypatch):
+    for talk in ("She had no phone. Would she be a better leader today or a worse one?", "Do you think people are kinder now?"):
+        assert not one.looks_up(ONE_VOX, talk, pre_router.route(talk, None)), talk
+    for asked in ("Would you look up the latest score?", "What's the news today?"):
+        assert one.looks_up(ONE_VOX, asked, pre_router.route(asked, None)), asked
+    monkeypatch.setattr(one, "current_session", lambda: SimpleNamespace(history=[{"role": "user", "content": "I finished the series."}]))
+    assert one.looks_up(ONE_VOX, "Who becomes the captain at the end of that series?", None)
+
+
+def test_a_picture_that_comes_back_too_often_is_named_to_the_model(monkeypatch):
+    replies = ["A lantern in the fog.", "Trust is a lantern.", "Plain words here.", "Hang up the lantern."]
+    monkeypatch.setattr(one, "current_session", lambda: SimpleNamespace(history=[{"role": "assistant", "content": r} for r in replies]))
+    assert one.worn("Tell me more.").endswith(": lantern.") and one.worn("Why the lantern?") == ""
+
+
+async def test_a_summary_waits_for_a_whole_talk_and_for_one_in_writing(monkeypatch):
+    from app.local.voice import replying
+
+    app = SimpleNamespace(state=SimpleNamespace(settings=SimpleNamespace(providers="local")))
+    monkeypatch.setattr(replying, "_heard_at", None)
+    monkeypatch.setattr(replying, "_wrote_at", None)
+    assert replying.AT_MOST_S >= 3600
+    replying.wrote()
+    assert await replying.quiet(app, at_most_s=0) is True               # the answer to what was written does not wait for itself
+    assert await replying.quiet(app, at_most_s=0, typed=True) is False
+
+
+def test_who_said_what_is_taken_from_the_turns():
+    talk = [{"role": "user", "content": "Can a long walk help?"}, {"role": "assistant", "content": "A walk is shorter than a worry."},
+            {"role": "user", "content": "I say a long walk is like a good meeting: you have to show up."}, {"role": "assistant", "content": "True. Shoes first."}]
+    theirs, ours = one.from_here("What did I say about a long walk?", talk), one.from_here("And what was your view on the walk?", talk)
+    assert "you have to show up" in theirs and "shorter than a worry" not in theirs and "as their words" in theirs
+    assert "shorter than a worry" in ours and "show up" not in ours
+    assert one.from_here("Sum up our chat, please.", talk) == one.FROM_HERE
+
+
+def test_no_do_not_do_that_is_taken_as_it_is_meant_and_a_goodbye_with_a_misheard_name_closes():
+    from app.local.voice.host import is_closing
+
+    assert one.outright(ONE_VOX, "No, do not do that.")[0] == ["Okay, I'll leave it as it is."]
+    assert one.outright(ONE_VOX, "Don't do that to your back, take a break.") is None
+    for goodbye in ("That is all, thanks works.", "Goodbye, Wox.", "That's all, thank you Vox."):
+        assert is_closing(goodbye, "hey vox"), goodbye
+    for talk in ("That is how it works.", "Is that all it takes?", "My watch works."):
+        assert not is_closing(talk, "hey vox"), talk
+
+
+def test_a_summary_under_way_makes_way_and_is_made_again(monkeypatch):
+    from app.local import making_way
+    from app.local.voice import replying
+
+    monkeypatch.setattr(replying, "_heard_at", None)
+    monkeypatch.setattr(replying, "QUIET_S", 0.0)
+    monkeypatch.setattr(making_way, "LOOK_S", 0.01)
+    begun = []
+
+    class Large:
+        name = "large"
+
+        def stream(self, system, prompt, max_tokens=2048):
+            begun.append(prompt)
+            yield "one "
+            if len(begun) == 1:
+                replying.heard()                # somebody says something in the middle of it
+            yield "two"
+
+    large = making_way.MakesWay(Large())
+    assert large.complete("s", "p") == "one two" and begun == ["p", "p"] and large.name == "large"
+    assert "".join(large.stream("s", "q")) == "one two" and begun[-1] == "q" and len(begun) == 3
+
+
+def test_when_it_is_about_them_what_is_known_of_them_is_asked_for():
+    for asked in ("Why would I like it? You know me a little.", "What should I learn from him for the things I am building?", "How does that fit my own career?"):
+        assert one._OF_THEM.search(asked), asked
+    for other in ("Why do people pray?", "Tell me a joke about managers.", "What time is it?"):
+        assert not one._OF_THEM.search(other), other
+
+
+def test_heavy_work_does_not_begin_while_a_conversation_is_open_however_silent(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    import pytest
+    from voxscribe.knowledge.llm_stream import ProviderUnavailable
+
+    from app.local import making_way
+    from app.local.voice import replying
+
+    monkeypatch.setattr(replying, "_heard_at", None)
+    monkeypatch.setattr(replying, "_wrote_at", None)
+    monkeypatch.setattr(making_way, "LOOK_S", 0.01)
+    sessions = SimpleNamespace(_open={"one": object()})
+    app = SimpleNamespace(state=SimpleNamespace(client_sessions=sessions))
+    assert replying.conversing(app)
+    assert asyncio.run(replying.quiet(app, for_s=0, at_most_s=0, typed=True)) is False
+    assert asyncio.run(replying.quiet(app, for_s=0, at_most_s=0)) is True           # light work waits for the silence only, as before
+    asked, looks = [], []
+
+    class Large:
+        def stream(self, system, prompt, max_tokens=2048):
+            asked.append(len(looks))
+            yield "done"
+
+    def conversing():
+        looks.append(1)
+        if len(looks) == 3:
+            sessions._open.clear()
+        return replying.conversing(app)
+
+    assert making_way.MakesWay(Large(), conversing).complete("s", "p") == "done" and asked == [3]
+    gone = making_way.MakesWay(Large(), lambda: True)
+    gone.stop()
+    with pytest.raises(ProviderUnavailable):
+        gone.complete("s", "p")
+    assert asked == [3]

@@ -67,6 +67,7 @@ from app.local.places import maps, where
 from app.local.places import service as places
 from app.local.responsibilities.dialog import WatchDialog
 from app.local.tools import builtin, listing
+from app.local.voice import replying
 from app.local.voice.adapters.gate_policy import passes
 from app.local.week import chat as week_chat
 
@@ -196,6 +197,8 @@ async def ask(app, question: Question, emit: Callable[[dict], None] = lambda _: 
     agent = await Agents.for_app(app).get(whose) if whose else None
     project = await projects.find(app.state.store.pool, inside) if inside else None
     emit({"type": "started", "id": rid, "threadId": thread})
+    if question.routine is None and question.act is None:
+        replying.wrote()                # a summary of something else waits until this conversation is over
     chosen = bool(question.sources or question.files)      # where to look was said for this question
     async with traces.job(app, "ask", of=rid):
         now = datetime.now(UTC).astimezone(zone(device_zone(app.state.settings)))

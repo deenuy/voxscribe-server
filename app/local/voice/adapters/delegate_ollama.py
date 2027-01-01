@@ -76,7 +76,9 @@ class OllamaDelegate(TurnRouter):
 
     def speculate(self, partial_text: str, history: Sequence[dict] | None, prefix: str | None = None) -> _Speculation:
         from app.local.llm_adapter import Whole, stream_reply
+        from app.local.voice.replying import heard
 
+        heard()                                 # somebody is talking: what is heavy makes way now, and not when the turn is over
         beside = one.beside(self._app, getattr(current_session(), "session_id", None))
         said, suits = [*assembled.as_messages(beside), *(self.closer.without(history) or ())], None
         persona, note = session_persona(), None

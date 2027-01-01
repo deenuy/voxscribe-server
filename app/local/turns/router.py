@@ -326,7 +326,7 @@ class TurnRouter:
         if fixed is None:
             remembered = await recall.for_reply(self._app, text, turn_id)
             one.prompted(self._app, turn_id)
-            persona, system_note, speculation = one.fitted(self._app, session_persona(), text, system_note or (one.FROM_HERE if here else None), speculation, remembered, system_prefix)
+            persona, system_note, speculation = one.fitted(self._app, session_persona(), text, system_note or (one.from_here(text, hist) if here else None), speculation, remembered, system_prefix)
             if speculation is None and (folded := one.folded(self._app, hist)):
                 system_prefix = f"{system_prefix}\n\n{folded}" if system_prefix else folded
 

@@ -263,7 +263,7 @@ CLOSING_PHRASES = frozenset({
     "thanks bye", "thank you bye",
 })
 CLOSING_FILLERS = frozenset({"okay", "ok", "alright", "well", "so", "great", "cool", "perfect",
-                             "thanks", "thank", "you", "much", "a", "lot", "vox", "then", "now",
+                             "thanks", "thank", "you", "much", "a", "lot", "vox", "wox", "woks", "works", "walks", "box", "then", "now",
                              "please", "oh", "um", "uh", "yeah", "for"})
 CLOSING_MAX_WORDS = 8
 # While the assistant is speaking these stop the speech and keep the session listening; while it
@@ -2607,7 +2607,7 @@ class VoiceHost:
         """
         out = p.audio_out
         session = current_session()
-        detector = BargeInDetector(SAMPLE_RATE)
+        detector = BargeInDetector(SAMPLE_RATE, holds=getattr(out, "hold", None) is not None)
         held: deque = deque(maxlen=max(1, BARGE_IN_PRE_ROLL_MS * SAMPLE_RATE
                                        // (1000 * CHUNK_FRAMES)))
         while not (speak.done() and not out.is_playing):

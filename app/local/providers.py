@@ -235,6 +235,13 @@ SHORT_MARGIN_S = 8.0
 TOKENS_PER_S, TOKENS_LEAST = 10, 16
 FRAMES_PER_S = 100
 WORST_COMPRESSION, WORST_LOGPROB = 2.4, -1.0       # Whisper's own limits for a decode to be tried again
+SAID_TWICE = 5                                     # words in a row: nobody says them twice in one breath, and a decode that goes round does
+
+
+def _goes_round(text: str) -> bool:
+    words = "".join(c if c.isalnum() or c in "' " else " " for c in text.lower()).split()
+    runs = [tuple(words[i:i + SAID_TWICE]) for i in range(len(words) - SAID_TWICE + 1)]
+    return len(set(runs)) < len(runs)
 
 
 class _ProbedModel:
@@ -263,7 +270,7 @@ class _ProbedModel:
             segments = list(found)
         finally:
             self._short.on = False
-        if any(len(s.tokens) >= most or s.compression_ratio > WORST_COMPRESSION or s.avg_logprob < WORST_LOGPROB for s in segments):
+        if _goes_round(" ".join(s.text for s in segments)) or any(len(s.tokens) >= most or s.compression_ratio > WORST_COMPRESSION or s.avg_logprob < WORST_LOGPROB for s in segments):
             log.info("asr: a short decode was done again with the whole window")
             return None
         return segments, info
