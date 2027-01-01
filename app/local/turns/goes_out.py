@@ -73,4 +73,4 @@ def wish(answer: str) -> str:
 
 
 def held(request: str) -> Out:
-    return request if isinstance(request, Out) else outward.aloud(request, yes=True)
+    return request if isinstance(request, Out) else outward.aloud(request, yes=True) or outward.changes(request)
