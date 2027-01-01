@@ -84,7 +84,7 @@ def evidence(folder: Path) -> str:
         elif "said" in x:
             over = f" (spoken over Vox, which was silent after {x.get('stop_ms')} ms)" if x.get("kind") == "cut" else ""
             told.append(f"[{x['at']}] PERSON{over}: {x['said']}{' ' + x['then'] if x.get('then') else ''}\n    Vox heard: {x.get('heard', '(nothing)')}\n    VOX after {x.get('first_ms')} ms: {x.get('vox', '(nothing)')}")
-    numbers = {k: r[k] for k in ("reached", "breaks", "measured")}
+    numbers = {k: r[k] for k in ("reached", "measured")}        # not the breaks that others found: the judge looks for itself
     return f"## What Vox knows about the person\n{c.known(folder)}\n\n## Numbers\n{json.dumps(numbers, indent=1)}\n\n## The conversation\n" + "\n".join(told)
 
 

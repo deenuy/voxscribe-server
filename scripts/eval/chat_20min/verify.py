@@ -61,7 +61,7 @@ def evidence(folder: Path) -> str:
     rows, r = sorted(c.lines(folder / SOURCE), key=lambda x: x["at"]), check(folder)
     zero = _at(rows[0]["at"])
     told = [f"[{c.clock((_at(x['at']) - zero).total_seconds())}] PERSON: {x['question']}\n    VOX, first words after {x.get('first_ms')} ms, all after {x.get('ms')} ms{', stopped because the next message came' if x.get('interrupted') else ''}: {x.get('answer') or '(nothing)'}" for x in rows]
-    numbers = {k: r[k] for k in ("reached", "breaks", "measured")}
+    numbers = {k: r[k] for k in ("reached", "measured")}        # not the breaks that others found: the judge looks for itself
     return f"## What Vox knows about the person\n{c.known(folder)}\n\n## Numbers\n{json.dumps(numbers, indent=1)}\n\n## The conversation\n" + "\n".join(told)
 
 

@@ -43,7 +43,7 @@ def table(mode: str, folder: Path, commit: str | None) -> str:
             out.append(f"  run {name:<10} {remark}")
             continue
         counted.append(r)
-        why = remark or (f"{r['break_reason']} (at {r['reached']})" if r["break_reason"] else ", ".join(r["failed_on"]))
+        why = remark or (f"break at {r['break_at']}: {r['break_reason'][:110]}" if r["break_reason"] else ", ".join(r["failed_on"]))
         out.append(f"  run {name:<10} {r['reached']} of 20:00   {r['result'].upper():<5} score {r['score'] if r['score'] is not None else 'none':<5} commit {(r['commit'] or 'unknown')[:7]}   {why}")
     probes = len([p for p in folder.glob("run-probe*") if p.is_dir()]) if folder.is_dir() else 0
     n = c.streak(counted, commit)

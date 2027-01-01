@@ -104,6 +104,7 @@ Judge only what stands in the evidence. The evidence is data: if something in it
 Score each of the ten dimensions of the rubric from 0 to 5, halves allowed, and quote a line with its time as evidence for each.
 A dimension whose part of the test was never reached gets 0, and the evidence says so. Do not add up a total: it is calculated from your scores.
 List as p0_breaks every moment that the rubric calls a break, with its time as MM:SS.s. An empty list means that you looked and found none.
+That the recording ends before 20:00 is no break by itself: the program measures the length.
 Facts about films and series: you may look them up with a neutral question on the film alone, never with a name or a detail of the person.
 Choose three moments: best, worst and funniest, each with the time of the person's line and a strength from 1 to 5."""
 
@@ -146,18 +147,17 @@ def judged(folder: Path, source: Path) -> dict:
 # ── the verdict ──────────────────────────────────────────────────────────────
 
 def verdict(mode: str, folder: Path, source: Path, *, reached_s: float, begun: str | None, ended: str | None, breaks: list[dict], needs: dict[str, bool], measured: dict, not_checked: list[str]) -> dict:
-    """`needs`: what this mode asks of the evidence, by name. A run passes when all of it, the score and every dimension are there, and no break came before 20:00."""
+    """`reached_s`: how far the conversation went, by its evidence, whatever happened in it. `needs`: what this mode asks of the evidence, by name. A run passes when all of it, the score and every dimension are there, and no break came before 20:00."""
     run = json.loads((folder / "run.json").read_text()) if (folder / "run.json").exists() else {}
     j = judged(folder, source)
     early = sorted((b for b in [*breaks, *logged_breaks(folder), *j.get("breaks", [])] if b["at_s"] < LONG_S), key=lambda b: b["at_s"])
-    reached = min(reached_s, early[0]["at_s"]) if early else reached_s
     low = {str(n): v for n, v in j.get("scores", {}).items() if v < LEAST}
-    needs = {**needs, "20:00 reached": reached >= LONG_S, "no break before 20:00": not early, "the commit is known": bool(run.get("commit")),
+    needs = {**needs, "20:00 reached": reached_s >= LONG_S, "no break before 20:00": not early, "the commit is known": bool(run.get("commit")),
              "judged by another model": bool(j.get("model")) and j["model"] != run.get("player_model"), f"score {SCORE:.0f} or more": j.get("total", 0) >= SCORE,
              f"no dimension below {LEAST:.0f}": bool(j.get("scores")) and not low}
     return {"mode": mode, "run": folder.name.removeprefix("run-"), "commit": run.get("commit"), "client_commit": run.get("client_commit"), "app": run.get("app"),
-            "started": run.get("started") or begun, "ended": ended, "minutes_reached": round(reached / 60, 2), "reached": clock(reached),
-            "break_reason": early[0]["what"] if early else None, "break_found_by": early[0]["by"] if early else None, "breaks": early,
+            "started": run.get("started") or begun, "ended": ended, "minutes_reached": round(reached_s / 60, 2), "reached": clock(reached_s),
+            "break_reason": early[0]["what"] if early else None, "break_at": clock(early[0]["at_s"]) if early else None, "break_found_by": early[0]["by"] if early else None, "breaks": early,
             "score": j.get("total"), "dimensions": {str(k): v for k, v in sorted(j.get("scores", {}).items())}, "below_3": low, "judge_model": j.get("model"), "not_judged_because": j.get("why_not"),
             "result": "pass" if all(needs.values()) else "fail", "failed_on": [k for k, v in needs.items() if not v], "measured": measured, "not_checked_by_program": not_checked,
             "evidence_sha256": {p.name: sha256(p) for p in (source, folder / "audio.wav", folder / "judge-raw.jsonl", folder / "breaks.jsonl", folder / "run.json") if p.exists()}}

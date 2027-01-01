@@ -77,13 +77,13 @@ def test_a_short_recording_fails_also_when_quiet_makes_it_long(tmp_path, heard, 
 @pytest.mark.parametrize("change, what", [({"first_ms": 8980}, "no sound for 9.0 s"), ({"first_ms": None}, "no answer"), ({"NEW_SESSION": True}, "another one began")])
 def test_a_break_by_voice_is_found_without_anybody_telling(tmp_path, heard, change, what):
     r = heard().check(voice(tmp_path / "run-1", spoil={30: change}))
-    assert r["result"] == "fail" and what in r["break_reason"] and r["reached"] in ("08:30", "08:33")
+    assert r["result"] == "fail" and what in r["break_reason"] and r["break_at"] in ("08:30", "08:33") and r["minutes_reached"] > 20
 
 
 @pytest.mark.parametrize("spoil, what", [({9: {"first_ms": "15400"}}, "began after 15.4 s"), ({9: {"answer": None}}, "got no answer"), ({n: {"answer": "I am here for you today, friend."} for n in (3, 6, 9)}, "the same sentence 3 times")])
 def test_a_break_in_the_chat_is_found_without_anybody_telling(tmp_path, spoil, what):
     r = status.checker("chat").check(chat(tmp_path / "run-1", spoil=spoil))
-    assert r["result"] == "fail" and what in r["break_reason"] and r["reached"] == "03:04"
+    assert r["result"] == "fail" and what in r["break_reason"] and r["break_at"] == "03:04"
 
 
 def test_a_line_of_waiting_is_no_loop_and_a_sentence_that_begins_like_one_is():
@@ -106,7 +106,7 @@ def test_a_break_that_was_logged_by_anyone_counts_and_one_after_the_end_does_not
     assert heard().check(folder)["result"] == "pass"
     (folder / "summary.json").write_text(json.dumps({"breaks": [["14:43.2", "context lost"]]}))
     r = heard().check(folder)
-    assert r["result"] == "fail" and (r["reached"], r["break_reason"]) == ("14:43", "context lost")
+    assert r["result"] == "fail" and (r["break_at"], r["break_reason"]) == ("14:43", "context lost")
     (folder / "summary.json").unlink()
     judge_says(folder, folder / "timings.jsonl", breaks=[{"at": "05:00.0", "what": "forgot the name"}])
     assert heard().check(folder)["break_found_by"] == "judge"
@@ -122,6 +122,13 @@ def test_the_score_is_the_judges_and_added_up_here(tmp_path, heard):
     (folder / "scorecard.md").write_text("Total: 100 of 100. PASS")
     r = heard().check(folder)
     assert r["result"] == "fail" and r["score"] is None and r["not_judged_because"] == "not judged"
+
+
+def test_the_judge_is_not_told_what_others_found(tmp_path):
+    folder = chat(tmp_path / "run-1", spoil={9: {"first_ms": "15400"}})
+    (folder / "breaks.jsonl").write_text(json.dumps({"at": "05:00", "what": "the tester says so"}) + "\n")
+    shown = status.checker("chat").evidence(folder)
+    assert "the tester says so" not in shown and "began after" not in shown and "message 61" in shown
 
 
 def test_evidence_that_changed_after_the_judge_saw_it_is_not_judged(tmp_path):
