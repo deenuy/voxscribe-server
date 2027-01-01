@@ -9,7 +9,7 @@ import httpx
 import psycopg
 import pytest
 
-from app.local import cause, tenancy
+from app.local import cause, forget_conversation, tenancy
 from app.local.ask import web
 from app.local.ask.routines import boards
 from app.local.ask.store import AskStore
@@ -207,14 +207,14 @@ async def _sent_by(known: dict) -> None:
         await _ask("https://tides.test/?q=typed")
 
 
-async def test_a_conversation_takes_along_what_it_sent(app, rows, do, conversation):
+async def test_a_conversation_takes_along_what_it_sent(app, rows, conversation):
     mine, other = await conversation(), await conversation()
     await _sent_by(mine)
     await _sent_by(other)
     await rows()
-    await do("DELETE FROM meetings WHERE id = %s", mine["meeting"])
+    await forget_conversation.delete(app, meeting=mine["meeting"])
     assert [r["sent"] for r in await rows()] == ["q=typed", "q=spoken", "q=typed"]
-    await AskStore(app.state.store.pool).remove("ask", mine["ask"])
+    await forget_conversation.delete(app, thread=mine["ask"])
     assert {r["cause_ref"] for r in await rows()} == {other["turn"], other["ask"]}
 
 
@@ -228,14 +228,13 @@ async def test_words_that_are_taken_out_of_the_history_are_out_of_the_book(app, 
     assert [(r["sent"], r["address"], r["digest"], r["destination"]) for r in await rows()] == [("[removed]", "[removed]", "", "tides.test")] * 2
 
 
-async def test_an_answer_of_a_routine_that_is_not_kept_leaves_its_search_on_record(app, rows, do, conversation):
+async def test_an_answer_of_a_routine_that_is_not_kept_leaves_its_search_on_record(app, rows, conversation):
     known = await conversation()
     with cause.because(cause.ASK, known["ask"]):
         await _ask()
     await rows()
     await AskStore(app.state.store.pool).drop(known["ask"])
-    (row,) = await rows()
-    assert row["cause"] == "routine"
+    assert [r["cause_ref"] for r in await rows()] == [known["ask"]]
 
 
 async def test_nobody_changes_what_was_sent(app, rows, do):

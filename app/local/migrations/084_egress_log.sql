@@ -12,8 +12,8 @@
 --   test           done in the trial space (tenancy.TRIAL)
 --
 -- The words of a person can be in it, so it is theirs like a conversation is: erase and export have it by themselves (routers/data.py), and with
--- a conversation its rows go, by the triggers below, whoever deletes it. Written once: afterwards only the outcome is filled in, and words that
--- were forgotten are taken out.
+-- a conversation its rows go (app/local/forget_conversation.py). Written once: afterwards only the outcome is filled in, and words that were
+-- forgotten are taken out.
 
 CREATE TABLE IF NOT EXISTS egress_log (
     id           UUID PRIMARY KEY,
@@ -52,20 +52,3 @@ BEGIN
 END;
 $$;
 CREATE OR REPLACE TRIGGER egress_log_no_change BEFORE UPDATE ON egress_log FOR EACH ROW EXECUTE FUNCTION egress_log_written_once();
-
--- A conversation that is deleted takes along what it sent out. A spoken one is a row of meetings, and since migration 060 also rows of ask_runs.
-CREATE OR REPLACE FUNCTION egress_log_follows_meeting() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    DELETE FROM egress_log WHERE session_id = OLD.id;
-    RETURN NULL;
-END;
-$$;
-CREATE OR REPLACE TRIGGER egress_log_goes_with_meeting AFTER DELETE ON meetings FOR EACH ROW EXECUTE FUNCTION egress_log_follows_meeting();
-
-CREATE OR REPLACE FUNCTION egress_log_follows_ask() RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-    DELETE FROM egress_log WHERE cause_ref = OLD.id::text OR OLD.turn_id IS NOT NULL AND turn_id = OLD.turn_id;
-    RETURN NULL;
-END;
-$$;
-CREATE OR REPLACE TRIGGER egress_log_goes_with_ask AFTER DELETE ON ask_runs FOR EACH ROW EXECUTE FUNCTION egress_log_follows_ask();
