@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "eval"))
-import memory  # noqa: E402
+import short_of_memory as memory  # noqa: E402
 
 FOOTPRINT = """======
 python3 [123]: 64-bit    Footprint: 3000 MB (16384 bytes per page)

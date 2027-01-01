@@ -2,7 +2,7 @@
 
     runner.py start <n> --player-model <model>      checks the set-up, writes run.json with the version that is live, begins the recording
     runner.py start <n> --player-model <model> --room       the extra run after 3 of 3: the loudspeaker says the lines into the real microphone
-    runner.py start <n> ... --memory-short          although the computer has too little memory left (memory.py)
+    runner.py start <n> ... --memory-short          although the computer has too little memory left (short_of_memory.py)
     runner.py send '{"wake": 1}'                    then '{"say": "...", "topic": "..."}' and the other commands in rig/talk.py
     runner.py break <n> <MM:SS> "<what happened>"   logs a break. There is no command that takes one back
     runner.py finish <n>                            ends the recording, asks the judge, runs verify.py, prints the status
@@ -24,7 +24,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import common as c  # noqa: E402
 import finish as f  # noqa: E402
-import memory  # noqa: E402
+import short_of_memory  # noqa: E402
 
 CFG = c.config()
 WORK = Path(CFG.get("work", "~/.voxscribe/eval-work")).expanduser()
@@ -102,8 +102,8 @@ def main() -> None:
         client, commit = ready(got.room), c.live_commit(CFG)
         if client != commit:
             raise SystemExit(f"Not started: the voice client is {client[:7]} and the engine {commit[:7]}.")
-        seen = memory.look()
-        if (why := memory.short(seen)) and not got.memory_short:
+        seen = short_of_memory.look()
+        if (why := short_of_memory.short(seen)) and not got.memory_short:
             raise SystemExit(f"Not started: {why}. Close programs, or start with --memory-short: then the run says so.")
         run = f.begin("voice", got.n + ("-room" if got.room else ""), folder(got.n).parent, commit, got.player_model, client_commit=client, app=c.app_version(), room=got.room, memory=seen)
         shown = window()
