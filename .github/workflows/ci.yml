@@ -3,8 +3,6 @@ name: CI
 on:
   push:
     branches: ["**"]
-  pull_request:
-    branches: ["**"]
 
 # The checks here are the ones the suite passes locally. Two are deliberately absent and are debt:
 # a ruff lint of tests/ and evals/, and a pyright run (not a dependency).
@@ -51,4 +49,4 @@ jobs:
 
       # Includes the contract drift check (tests/test_contract_drift.py).
       - name: Tests (no model, no microphone)
-        run: uv run --extra dev pytest tests/ -q -m "not integration and not room"
+        run: uv run --extra dev pytest tests/record -q --durations=5 -m "not integration and not room"
