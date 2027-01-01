@@ -304,7 +304,6 @@ async def _rows_go(pool, found: Conversation, thread: str | None, meeting: str |
     async with pool.connection() as conn, conn.transaction():
         c = await _find(conn, thread, meeting) or found         # with the turn that was written while it was stopped
         learned = await learned_from.remove(conn, c.sessions, c.turns)
-        await langfuse.let_go(conn, [*c.turns, *c.runs, *c.works])
         await conn.execute("UPDATE ideas SET evidence = '[]' WHERE meeting_id = ANY(%(meetings)s) AND edited", c.params())
         await conn.execute("SELECT set_config('voxscribe.deleted_conversation', %s, true)", (",".join([*c.ledger, *c.runs]),))
         for table, which in GOES:

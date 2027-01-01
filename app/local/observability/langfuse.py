@@ -53,7 +53,7 @@ def configured(settings) -> bool:
 
 def full(address: str) -> bool:
     """Whether the words go along: only to this machine itself. Another computer of the same home, and any name that is not plainly this one, gets none."""
-    return at_home(urlsplit(address).hostname)
+    return "127.0.0.1" in address or "localhost" in address or ".local" in address
 
 
 @dataclass(frozen=True)
